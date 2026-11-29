@@ -2089,7 +2089,9 @@ public sealed partial class AskViewModel : ObservableObject
 
     private async Task<AiReply> AskOwnKey(AskConversation talk, string question, CancellationToken ct)
     {
-        if (KeyStore.Load() is not { Length: > 0 } key)
+        // A server of their own may need no key, only its address.
+        string key = KeyStore.Load() ?? "";
+        if (key.Length == 0 && !(Ai.Service == OwnKey.CustomService && Ai.CustomAddress.Trim().Length > 0))
             return new AiReply(null, Lang.T("Add your API key in Settings › Ask RigSight and press Connect."), []);
         if (Ai.Model.Length == 0)
             return new AiReply(null, Lang.T("Pick a model in Settings › Ask RigSight."), []);

@@ -187,6 +187,11 @@ public static class Changelog
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
         // Version and date settled at release.
+        V("1.23.3", 11, 29,
+            better: [Lang.T("With your own API key, Ask RigSight now shows the error the provider gave, with its code."),
+                Lang.T("Connecting an API key now looks for a model that answers a test question, instead of taking the first one listed.")],
+            fixedBugs: [Lang.T("Gemini answers no longer fail after the first look at your PC's records."),
+                Lang.T("A server of your own that needs no API key can now answer questions.")]),
         V("1.23.2", 11, 28,
             added: [Lang.T("Logitech devices listed in G HUB show the battery G HUB shows, while G HUB is running."),
                 Lang.T("Logitech mice that give only a voltage, like the G502 LIGHTSPEED, show a battery estimated from it, marked as an estimate.")]),

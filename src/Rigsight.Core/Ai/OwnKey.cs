@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Rigsight.Core.Settings;
 
 namespace Rigsight.Core.Ai;
@@ -102,7 +103,7 @@ public static class KeyStore
 /// key can use and answers questions with the same look-ups and instructions as Ollama. No web search: that comes with
 /// RigSight AI (the user's ruling, 2026-10-19), except on a test copy with a search key (<see cref="WebSearch"/>).
 /// </summary>
-public static class OwnKey
+public static partial class OwnKey
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(4) };
 
@@ -125,6 +126,9 @@ public static class OwnKey
         "anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-5.5", "google/gemini-3.8-flash", "openai/gpt-6-luna",
         "deepseek/deepseek-v4.1-flash", "qwen/qwen3.8-flash",
     };
+
+    /// <summary>A server of the person's own, by the settings' name for it.</summary>
+    public const string CustomService = "Custom";
 
     /// <summary>Where each service answers in OpenAI's format; Custom uses the address typed in.</summary>
     public static string Root(string service, string custom) => service switch
@@ -161,12 +165,20 @@ public static class OwnKey
             {
                 using var check = Request(HttpMethod.Get, root + "/key", key);
                 using var keyRes = await Http.SendAsync(check, ct);
-                if (!keyRes.IsSuccessStatusCode) return (null, await ProblemAsync(service, keyRes, ct, inSettings: true));
+                if (!keyRes.IsSuccessStatusCode) return (null, (await ErrorAsync(service, keyRes, key, ct)).Say(service, inSettings: true));
             }
             using var req = Request(HttpMethod.Get, root + "/models", key);
             using var res = await Http.SendAsync(req, ct);
-            if (!res.IsSuccessStatusCode) return (null, await ProblemAsync(service, res, ct, inSettings: true));
-            var list = Parse(JsonNode.Parse(await res.Content.ReadAsStringAsync(ct))?["data"] as JsonArray ?? [], root, filterTools);
+            if (!res.IsSuccessStatusCode) return (null, (await ErrorAsync(service, res, key, ct)).Say(service, inSettings: true));
+            string body = await res.Content.ReadAsStringAsync(ct);
+            JsonArray? data = null;
+            try { data = (JsonNode.Parse(body) as JsonObject)?["data"] as JsonArray; } catch (JsonException) { }
+            if (data is null)
+            {
+                Log.Write("own-key", $"Expected {service}'s model list, got {body.Length} characters without one: {ProviderError.ForLog(body, key)}");
+                return (null, Lang.T($"{service} answered, but not with its list of models. Press Connect again."));
+            }
+            var list = Parse(data, root, filterTools);
             Log.Write("own-key", $"{service} key works: {list.Count} models it can use, {list.Count(m => m.Tier is not null)} of them suggested ({string.Join(", ", list.Where(m => m.Tier is not null).Select(m => $"{m.Tier}: {m.Id}"))})");
             return list.Count == 0 ? (null, Lang.T($"{service} accepted the key but listed no models that can look at RigSight's records. Try a key from another service.")) : (list, null);
         }
@@ -197,6 +209,8 @@ public static class OwnKey
             string id = Str(m?["id"]) ?? "";
             if (id.Length == 0) continue;
             if (filterTools && m?["supported_parameters"] is JsonArray can && !can.Any(p => Str(p) == "tools")) continue;
+            // Mistral says what each can do.
+            if (filterTools && m?["capabilities"] is JsonObject does && (IsFalse(does["completion_chat"]) || IsFalse(does["function_calling"]))) continue;
             string shown = Str(m?["display_name"]) ?? Str(m?["name"]) ?? id;
             string? maker = null;
             // OpenRouter names them "Anthropic: Claude Sonnet 5.5": the part before the colon is the maker.
@@ -227,7 +241,64 @@ public static class OwnKey
                     .OrderByDescending(x => x.Created ?? DateTime.MinValue).ThenBy(x => x.Order).FirstOrDefault();
                 if (newest.Model is not null) tiers[newest.Model.Id] = tier;
             }
+        // Speech, pictures, search tables: listed beside the rest by services that don't say what a model is for. A list of
+        // nothing else stays whole, rather than saying the key has no models.
+        if (filterTools && list.Any(x => !NotForChat(x.Model.Id))) list.RemoveAll(x => NotForChat(x.Model.Id));
         return [.. list.Select(x => tiers.TryGetValue(x.Model.Id, out var t) ? x.Model with { Tested = true, Tier = t } : x.Model)];
+    }
+
+    private static bool IsFalse(JsonNode? node) => node is JsonValue v && v.TryGetValue(out bool b) && !b;
+
+    /// <summary>A model whose name says it isn't for answering questions (whisper-1, text-embedding-3-small, gemini-3-pro-image).</summary>
+    internal static bool NotForChat(string id) => NotForChatWords().IsMatch(id);
+
+    [GeneratedRegex(@"(^|[-/_.])(whisper|tts|embed|embedding|embeddings|dall-e|image|imagen|veo|lyria|sora|moderation|transcribe|realtime|audio|speech|guard|safeguard|orpheus|babbage|davinci|aqa|rerank|ocr|live|robotics|computer-use|deep-research|search-api|search-preview)(?=$|[-/_.])", RegexOptions.IgnoreCase)]
+    private static partial Regex NotForChatWords();
+
+    /// <summary>
+    /// The models to try for a key with none picked yet, the first choice first: the suggested ones (Balanced first), the
+    /// ones from RigSight's own model test by their id at the service ("models/gemini-3.8-flash"), then the rest as listed.
+    /// The first one listed used to be picked, whatever it was: an old Gemini the key couldn't use (issue #19).
+    /// </summary>
+    public static IReadOnlyList<ServiceModel> PickOrder(IReadOnlyList<ServiceModel> models)
+    {
+        var tested = Tested.Select(t => t[(t.IndexOf('/') + 1)..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int Rank(ServiceModel m) => m.Tier switch
+        {
+            "Balanced" => 0,
+            "Cheapest" => 1,
+            "Best answers" => 2,
+            _ => NotForChat(m.Id) ? 5 : tested.Contains(m.Id[(m.Id.LastIndexOf('/') + 1)..]) ? 3 : 4,
+        };
+        return [.. models.OrderBy(Rank)];
+    }
+
+    /// <summary>How long picking a model for a new key may take, however many are tried.</summary>
+    internal static TimeSpan PickLimit { get; set; } = TimeSpan.FromSeconds(25);
+
+    /// <summary>
+    /// The model for a key just connected: one that answered a tiny question, of up to three tried. None did: the first
+    /// choice, with what the service said about it.
+    /// </summary>
+    public static async Task<(string Model, string? Problem)> PickAsync(string service, string root, string key, IReadOnlyList<ServiceModel> models, CancellationToken ct = default)
+    {
+        var order = PickOrder(models);
+        string? words = null, problem = null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(PickLimit);
+        try
+        {
+            foreach (var m in order.Take(3))
+            {
+                var (can, error) = await ProbeAsync(service, root, key, m.Id, timeout.Token);
+                if (can == true) return (m.Id, null);
+                if (can == false) words ??= m.Id;
+                problem ??= error?.Say(service, m.Id);
+                if (error?.WholeAccount == true) break;
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+        return words is not null ? (words, null) : (order[0].Id, problem);
     }
 
     /// <summary>A maker's usual name from an id's start or a service's owned_by ("meta-llama" is Meta); null for "system" and such.</summary>
@@ -285,12 +356,11 @@ public static class OwnKey
         bool notPrivate = uri.Scheme == "http" && !IsOwnNetwork(uri.Host);
         string where = uri.GetLeftPart(UriPartial.Authority) + uri.AbsolutePath.TrimEnd('/');
         string nothing = Lang.T($"Nothing answered at {address}. Check the server is running and the address is right; these usually end in /v1.");
-        string refused = Lang.T("The server didn't accept this key. Check that it was copied in full.");
         var first = await ListAsync(where, key, ct);
         if (first.Models is not null) return new ConnectResult(where, first.Models, null, NotPrivate: notPrivate);
         if (first.Code is null)
             return new ConnectResult(where, null, first.Failed is { } why && await Internet.ExplainsAsync(why) ? Internet.NoInternet(inSettings: true) : nothing, NotPrivate: notPrivate);
-        if (first.Code is 401 or 403) return new ConnectResult(where, null, refused, NotPrivate: notPrivate);
+        if (first.Error is { Status: 401 or 403 } no) return new ConnectResult(where, null, no.Say(CustomService, inSettings: true), NotPrivate: notPrivate);
         if (!where.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
         {
             var withV1 = await ListAsync(where + "/v1", key, ct);
@@ -299,7 +369,7 @@ public static class OwnKey
                 Log.Write("own-key", $"{where} answered only with /v1 on the end: saved as {where}/v1");
                 return new ConnectResult(where + "/v1", withV1.Models, null, AddedV1: true, NotPrivate: notPrivate);
             }
-            if (withV1.Code is 401 or 403) return new ConnectResult(where + "/v1", null, refused, NotPrivate: notPrivate);
+            if (withV1.Error is { Status: 401 or 403 } no2) return new ConnectResult(where + "/v1", null, no2.Say(CustomService, inSettings: true), NotPrivate: notPrivate);
             if (withV1.Code == 404 && first.Code == 404)
             {
                 Log.Write("own-key", $"{where} answers but lists no models at /models or /v1/models: the person types the model's name");
@@ -311,11 +381,12 @@ public static class OwnKey
             Log.Write("own-key", $"{where} answers but lists no models at /models: the person types the model's name");
             return new ConnectResult(where, [], null, NoModelList: true, NotPrivate: notPrivate);
         }
-        return new ConnectResult(where, null, Lang.T($"{address} answered, but not as an AI server does (HTTP {first.Code.Value.ToString(CultureInfo.InvariantCulture)})."), NotPrivate: notPrivate);
+        return new ConnectResult(where, null, Lang.T($"{address} answered, but not as an AI server does (HTTP {first.Code.Value.ToString(CultureInfo.InvariantCulture)}).")
+            + (first.Error is { Message: not null } other ? "\n" + other.Reply(CustomService) : ""), NotPrivate: notPrivate);
     }
 
     /// <summary>One try at a server's model list: its models, or the HTTP code it gave, or what stopped the request.</summary>
-    private static async Task<(List<ServiceModel>? Models, int? Code, Exception? Failed)> ListAsync(string root, string key, CancellationToken ct)
+    private static async Task<(List<ServiceModel>? Models, int? Code, Exception? Failed, ProviderError? Error)> ListAsync(string root, string key, CancellationToken ct)
     {
         try
         {
@@ -326,26 +397,26 @@ public static class OwnKey
             string body = await res.Content.ReadAsStringAsync(timeout.Token);
             if (!res.IsSuccessStatusCode)
             {
-                Log.Write("own-key", $"Expected a model list at {root}/models, got HTTP {(int)res.StatusCode}");
-                return (null, (int)res.StatusCode, null);
+                Log.Write("own-key", $"Expected a model list at {root}/models, got HTTP {(int)res.StatusCode}: {ProviderError.ForLog(body, key)}");
+                return (null, (int)res.StatusCode, null, ProviderError.Read((int)res.StatusCode, body, key));
             }
             JsonArray? data = null;
-            try { data = JsonNode.Parse(body)?["data"] as JsonArray; } catch (JsonException) { }
+            try { data = (JsonNode.Parse(body) as JsonObject)?["data"] as JsonArray; } catch (JsonException) { }
             if (data is null)
             {
                 // A web page or anything else at that path: as good as no list there.
                 Log.Write("own-key", $"Expected a model list at {root}/models, got {body.Length} characters without one");
-                return (null, 404, null);
+                return (null, 404, null, null);
             }
             var list = Parse(data, root, filterTools: false);
             Log.Write("own-key", $"{root} lists {list.Count} models");
-            return (list, null, null);
+            return (list, null, null, null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException)
         {
             if (ct.IsCancellationRequested) throw;
             Log.Write("own-key", $"Expected a model list at {root}/models, got {ex.GetType().Name}: {ex.Message}");
-            return (null, null, ex);
+            return (null, null, ex, null);
         }
     }
 
@@ -365,12 +436,15 @@ public static class OwnKey
     /// one, only calls tools when started with --enable-auto-tool-choice), so it is asked one tiny question with one harmless
     /// tool. True when it calls the tool, false when it answers in words, null when it couldn't be asked.
     /// </summary>
-    public static async Task<bool?> ProbeToolsAsync(string root, string key, string model, CancellationToken ct = default)
+    public static async Task<bool?> ProbeToolsAsync(string root, string key, string model, CancellationToken ct = default) =>
+        (await ProbeAsync(CustomService, root, key, model, ct)).Can;
+
+    /// <summary>The same check for a server or a service's model, with the reply when it refused.</summary>
+    public static async Task<(bool? Can, ProviderError? Error)> ProbeAsync(string service, string root, string key, string model, CancellationToken ct = default)
     {
         var body = new JsonObject
         {
             ["model"] = model,
-            ["max_tokens"] = 60,
             ["stream"] = false,
             ["tool_choice"] = "auto",
             ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "What time is it? Use the get_time tool to find out." }),
@@ -385,6 +459,14 @@ public static class OwnKey
                 },
             }),
         };
+        // A service's newer models refuse "max_tokens", and spend 60 on thinking alone. OpenRouter needs a cap, and is asked
+        // as a question is, so a privacy setting that would refuse a question refuses this too.
+        if (service == CustomService) body["max_tokens"] = 60;
+        else if (IsOpenRouter(root))
+        {
+            body["max_tokens"] = MaxAnswerTokens;
+            body["provider"] = new JsonObject { ["data_collection"] = "deny" };
+        }
         try
         {
             using var req = Request(HttpMethod.Post, root.TrimEnd('/') + "/chat/completions", key);
@@ -395,21 +477,28 @@ public static class OwnKey
             string text = await res.Content.ReadAsStringAsync(timeout.Token);
             if (!res.IsSuccessStatusCode)
             {
-                Log.Write("own-key", $"Look-up check of {model} at {root}: expected an answer, got HTTP {(int)res.StatusCode}: {text[..Math.Min(200, text.Length)]}");
-                return null;
+                Log.Write("own-key", $"Look-up check of {model} at {root}: expected an answer, got HTTP {(int)res.StatusCode}: {ProviderError.ForLog(text, key)}");
+                return (null, ProviderError.Read((int)res.StatusCode, text, key));
             }
-            var message = JsonNode.Parse(text)?["choices"]?[0]?["message"];
+            var reply = JsonNode.Parse(text) as JsonObject;
+            // OpenRouter can answer 200 with an error inside.
+            if (reply?["error"] is not null)
+            {
+                Log.Write("own-key", $"Look-up check of {model} at {root}: expected an answer, got: {ProviderError.ForLog(text, key)}");
+                return (null, ProviderError.Read(0, text, key));
+            }
+            var message = reply?["choices"]?[0]?["message"];
             bool calls = message?["tool_calls"] is JsonArray { Count: > 0 };
             Log.Write("own-key", calls
                 ? $"Look-up check of {model} at {root}: it called the tool, so it can read the records"
                 : $"Look-up check of {model} at {root}: expected a tool call, got words instead ({(Str(message?["content"]) ?? "").Length} characters), so it can't read the records");
-            return calls;
+            return (calls, null);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException or UriFormatException or InvalidOperationException)
         {
             if (ct.IsCancellationRequested) throw;
             Log.Write("own-key", $"Look-up check of {model} at {root}: expected an answer, got {ex.GetType().Name}: {ex.Message}");
-            return null;
+            return (null, null);
         }
     }
 
@@ -513,14 +602,16 @@ public static class OwnKey
             }
             Streamed got;
             var asked = DateTime.Now;
+            bool replied = false;
             try
             {
                 using var req = Request(HttpMethod.Post, root + "/chat/completions", key);
                 req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
                 using var res = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                replied = true;
                 if (!res.IsSuccessStatusCode)
                 {
-                    var problem = await ProblemAsync(service, res, ct);
+                    var problem = (await ErrorAsync(service, res, key, ct)).Say(service, model);
                     Log.Write("own-key", $"{model} round {round}: expected an answer, got HTTP {(int)res.StatusCode}");
                     return new AiReply(null, problem, lookUps);
                 }
@@ -530,10 +621,16 @@ public static class OwnKey
             {
                 Log.Write("own-key", $"No answer from {service} for {model}: {ex.GetType().Name}: {ex.Message}");
                 if (await Internet.ExplainsAsync(ex)) return new AiReply(null, Internet.NoInternet(), lookUps);
+                if (replied) return new AiReply(null, Lang.T($"The connection to {service} dropped before the answer was finished. Ask again."), lookUps);
                 return new AiReply(null, Lang.T($"{service} isn't answering. Check your internet connection, then ask again."), lookUps);
             }
             tokensIn += got.TokensIn;
             tokensOut += got.TokensOut;
+            if (got.ErrorBody is { } said)
+            {
+                Log.Write("own-key", $"{model} round {round}: expected an answer, got: {ProviderError.ForLog(said, key)}");
+                return new AiReply(null, ProviderError.Read(0, said, key).Say(service, model), lookUps);
+            }
             if (got.Error is { } error)
             {
                 Log.Write("own-key", $"{model} round {round}: expected an answer, got: {error}");
@@ -613,7 +710,7 @@ public static class OwnKey
         return t.Length >= 160 || (t.Contains('\n') && t.Length >= 80);
     }
 
-    internal sealed record Streamed(string Text, List<JsonObject> Calls, string Finish, long TokensIn, long TokensOut, string? Error, DateTime? FirstWords, bool CutOff = false);
+    internal sealed record Streamed(string Text, List<JsonObject> Calls, string Finish, long TokensIn, long TokensOut, string? Error, DateTime? FirstWords, bool CutOff = false, string? ErrorBody = null);
 
     /// <summary>
     /// Reads a streamed reply (server-sent events, "data: {...}" lines ending with "data: [DONE]"), handing on the words so
@@ -623,7 +720,7 @@ public static class OwnKey
     internal static async Task<Streamed> ReadStreamAsync(HttpResponseMessage res, Action<string?>? writing, CancellationToken ct, TimeSpan? quiet = null, Action<string>? relayStep = null)
     {
         var text = new StringBuilder();
-        var calls = new SortedDictionary<int, (string Id, string Name, StringBuilder Args)>();
+        var calls = new SortedDictionary<int, (string Id, string Name, StringBuilder Args, JsonNode? Extra)>();
         string finish = "";
         long tokensIn = 0, tokensOut = 0;
         DateTime? first = null;
@@ -652,7 +749,8 @@ public static class OwnKey
             JsonNode? chunk;
             try { chunk = JsonNode.Parse(data); } catch (JsonException) { continue; }
             if (chunk is not JsonObject) continue;
-            if (chunk["error"] is { } err) return new(text.ToString(), [], finish, tokensIn, tokensOut, Str(err["message"]) ?? err.ToJsonString(), first);
+            if (chunk["error"] is { } err)
+                return new(text.ToString(), [], finish, tokensIn, tokensOut, Str((err as JsonObject)?["message"]) ?? Str(err) ?? err.ToJsonString(), first, ErrorBody: chunk.ToJsonString());
             if (Str(chunk["rigsight"]?["step"]) is { Length: > 0 } said) { relayStep?.Invoke(said); continue; }
             if (chunk["usage"] is JsonObject usage)
             {
@@ -673,21 +771,32 @@ public static class OwnKey
             {
                 if (piece is not JsonObject) continue;
                 int index = (int?)Num(piece["index"]) ?? calls.Count;
-                var (id, name, args) = calls.TryGetValue(index, out var had) ? had : ("", "", new StringBuilder());
+                // Gemini can give every look-up of a round the same index: a new id there is another look-up.
+                if (calls.TryGetValue(index, out var there) && there.Id.Length > 0 && Str(piece["id"]) is { Length: > 0 } other && other != there.Id
+                    && Str(piece["function"]?["name"]) is { Length: > 0 })
+                    index = calls.Keys.Max() + 1;
+                var (id, name, args, extra) = calls.TryGetValue(index, out var had) ? had : ("", "", new StringBuilder(), null);
                 if (Str(piece["id"]) is { Length: > 0 } newId) id = newId;
                 if (Str(piece["function"]?["name"]) is { Length: > 0 } newName) name = newName;
                 args.Append(Str(piece["function"]?["arguments"]) ?? "");
-                calls[index] = (id, name, args);
+                // Gemini 3's signature for the look-up: it refuses the next round when this doesn't come back as it was.
+                if (piece["extra_content"] is { } more) extra = more.DeepClone();
+                calls[index] = (id, name, args, extra);
             }
         }
         // Ended with neither [DONE] nor a reason to stop: the connection dropped, and what came is only part of it.
         if (!done && finish.Length == 0 && (text.Length > 0 || calls.Count > 0))
             return new(text.ToString(), [], finish, tokensIn, tokensOut, "the answer was cut off before its end", first, CutOff: true);
-        var list = calls.Values.Select(c => new JsonObject
+        var list = calls.Values.Select(c =>
         {
-            ["id"] = c.Id,
-            ["type"] = "function",
-            ["function"] = new JsonObject { ["name"] = c.Name, ["arguments"] = c.Args.Length == 0 ? "{}" : c.Args.ToString() },
+            var call = new JsonObject
+            {
+                ["id"] = c.Id,
+                ["type"] = "function",
+                ["function"] = new JsonObject { ["name"] = c.Name, ["arguments"] = c.Args.Length == 0 ? "{}" : c.Args.ToString() },
+            };
+            if (c.Extra is not null) call["extra_content"] = c.Extra;
+            return call;
         }).ToList();
         return new(text.ToString(), list, finish, tokensIn, tokensOut, null, first);
     }
@@ -712,30 +821,11 @@ public static class OwnKey
         return req;
     }
 
-    /// <summary>
-    /// What a refused request means for the person: a wrong key, no credit left, too busy, or the service's own words.
-    /// <paramref name="inSettings"/>: said under the key in Settings (after Test), so it doesn't send them to Settings.
-    /// </summary>
-    private static async Task<string> ProblemAsync(string service, HttpResponseMessage res, CancellationToken ct, bool inSettings = false)
+    /// <summary>What a service sent instead of an answer: read for the person, and logged (without the key).</summary>
+    private static async Task<ProviderError> ErrorAsync(string service, HttpResponseMessage res, string key, CancellationToken ct)
     {
         string text = await res.Content.ReadAsStringAsync(ct);
-        string? said = null;
-        try { said = (string?)JsonNode.Parse(text)?["error"]?["message"]; } catch (JsonException) { }
-        Log.Write("own-key", $"{service} refused: HTTP {(int)res.StatusCode}: {said ?? text[..Math.Min(300, text.Length)]}");
-        return res.StatusCode switch
-        {
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => inSettings
-                ? Lang.T($"{service} didn't accept this key. Check that it was copied in full, then press Connect again.")
-                : Lang.T($"{service} didn't accept the API key. Check it in Settings › Ask RigSight."),
-            HttpStatusCode.PaymentRequired => inSettings
-                ? Lang.T($"Your {service} account is out of credit. Add some on {service}'s site, then press Connect again.")
-                : Lang.T($"Your {service} account is out of credit. Add some on {service}'s site, then ask again."),
-            HttpStatusCode.TooManyRequests => inSettings
-                ? Lang.T($"{service} is busy right now. Press Connect again in a moment.")
-                : Lang.T($"{service} is busy right now. Ask again in a moment."),
-            _ => inSettings
-                ? Lang.T($"{service} couldn't answer ({said ?? ((int)res.StatusCode).ToString(CultureInfo.InvariantCulture)}). Press Connect again in a moment.")
-                : Lang.T($"{service} couldn't answer ({said ?? ((int)res.StatusCode).ToString(CultureInfo.InvariantCulture)}). Ask again, or pick another model in Settings."),
-        };
+        Log.Write("own-key", $"{service} refused: HTTP {(int)res.StatusCode}: {ProviderError.ForLog(text, key)}");
+        return ProviderError.Read((int)res.StatusCode, text, key);
     }
 }

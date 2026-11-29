@@ -93,7 +93,7 @@ public sealed partial class AiSettingsViewModel
     public IReadOnlyList<string> Services { get; } = ["OpenRouter", "OpenAI", "Anthropic", "Google Gemini", "DeepSeek", "xAI", "Mistral", "Groq"];
 
     /// <summary>Settings' old name for a server's address; still read, never written.</summary>
-    private const string CustomService = "Custom";
+    private const string CustomService = OwnKey.CustomService;
 
     // ── The paste box ────────────────────────────────────────────────────
     /// <summary>What's in the box: a key or a server's address. Never saved until Connect works.</summary>
@@ -186,8 +186,10 @@ public sealed partial class AiSettingsViewModel
         if (result.NotPrivate && !_notPrivateAccepted) { NotPrivate = true; return; }
         if (result.NoModelList) { NoModelList = true; _pendingRoot = result.Root; return; }
         if (result.Problem is not null || result.Models is null) { KeyProblem = result.Problem ?? Lang.T("Nothing came back. Check what you pasted, then press Connect again."); return; }
-        string model = result.Models.FirstOrDefault(m => m.Tier == "Balanced")?.Id ?? result.Models.FirstOrDefault(m => m.Tier is not null)?.Id ?? result.Models[0].Id;
+        // A server's model is checked once shown (ProbeModel); a service's is tried here, so a key never starts on one it can't use.
+        var (model, problem) = address ? (OwnKey.PickOrder(result.Models)[0].Id, null) : await OwnKey.PickAsync(service, result.Root, text, result.Models);
         SaveAndUse(service, address ? ServerKey.Trim() : text, address ? result.Root : "", model, result.Models);
+        if (problem is not null && KeyProblem is null) ModelsProblem = problem;
         if (result.AddedV1) V1Note = Lang.T($"Your server didn't answer at {text}, but did with /v1 on the end, so RigSight saved it that way.");
     }
 
@@ -338,6 +340,7 @@ public sealed partial class AiSettingsViewModel
         bool server = key.Address.Length > 0 && !Services.Contains(key.Service);
         _settings.Update(s => { s.Ai.Service = server ? CustomService : key.Service; s.Ai.Model = key.Model; s.Ai.CustomAddress = key.Address; });
         V1Note = null;
+        ModelsProblem = null;
         LoadKeys();
         OnPropertyChanged(nameof(Model));
         OnPropertyChanged(nameof(SendingWhere));
@@ -440,7 +443,7 @@ public sealed partial class AiSettingsViewModel
         // A model picked before that the key can't use any more: the Balanced one, or the first.
         if (_models.Count > 0 && !_models.Any(m => m.Id == Ai.Model))
         {
-            string pick = (_models.FirstOrDefault(m => m.TierOrder == 1) ?? _models.FirstOrDefault(m => m.TierOrder < 3) ?? _models[0]).Id;
+            string pick = OwnKey.PickOrder(models)[0].Id;
             _settings.Update(s => s.Ai.Model = pick);
             if (SavedKeys.Active() is { } k) SavedKeys.SetModel(k.Id, pick);
         }
@@ -492,6 +495,7 @@ public sealed partial class AiSettingsViewModel
         _settings.Update(s => s.Ai.Model = row.Id);
         if (SavedKeys.Active() is { } k) SavedKeys.SetModel(k.Id, row.Id);
         foreach (var m in _models) m.Picked = m == row;
+        ModelsProblem = null; // it was about the model before
         ModelForNow = false;
         OnPropertyChanged(nameof(ModelLine));
         OnPropertyChanged(nameof(Model));
@@ -508,7 +512,8 @@ public sealed partial class AiSettingsViewModel
         if (SavedKeys.Active() is not { } key || row.CheckBad || row.Check == Lang.T("Can read your PC's records")) return;
         row.Check = Lang.T("Checking…");
         row.CheckBad = false;
-        bool? can = await OwnKey.ProbeToolsAsync(key.Address, key.Secret, row.Id);
+        var (can, error) = await OwnKey.ProbeAsync(CustomService, key.Address, key.Secret, row.Id);
+        if (row.Id == Ai.Model) ModelsProblem = error?.Say(CustomService, row.Id);
         row.Check = can switch { true => Lang.T("Can read your PC's records"), false => Lang.T("Can't read your PC's records"), _ => Lang.T("Couldn't check") };
         row.CheckBad = can == false;
         OnPropertyChanged(nameof(PickedCantLookUp));

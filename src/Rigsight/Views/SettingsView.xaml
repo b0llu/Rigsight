@@ -1443,7 +1443,7 @@
                                     </Grid>
                                 </DockPanel>
 
-                                <TextBlock Text="{Binding KeyProblem}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource WarmBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                <ctl:ProblemText Text="{Binding KeyProblem}" HeadSize="{x:Static ctl:TextSize.Detail}" HeadBrush="{DynamicResource WarmBrush}" Margin="0,8,0,0"
                                            Visibility="{Binding HasKeyProblem, Converter={StaticResource Vis}}" />
 
                                 <!-- An http:// address outside the person's own network: asked before anything goes there unprotected. -->
@@ -1574,7 +1574,7 @@
                                 <ctl:Spinner Width="16" Height="16" Margin="0,0,10,0" />
                                 <TextBlock Text="{ctl:T 'Getting the models your key can use…'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" />
                             </StackPanel>
-                            <TextBlock Text="{Binding ModelsProblem}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource WarmBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                            <ctl:ProblemText Text="{Binding ModelsProblem}" HeadSize="{x:Static ctl:TextSize.Detail}" HeadBrush="{DynamicResource WarmBrush}" Margin="0,0,0,8"
                                        Visibility="{Binding HasModelsProblem, Converter={StaticResource Vis}}" />
 
                             <ctl:SmoothBorder CornerRadius="{x:Static ctl:Corner.Control}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" Visibility="{Binding HasModels, Converter={StaticResource Vis}}">

@@ -1277,8 +1277,8 @@
             <DockPanel Margin="0,0,0,14">
                 <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource WarmBrush}" Margin="0,2,10,0" VerticalAlignment="Top" />
                 <StackPanel>
-                    <TextBlock Text="{Binding Text}" FontSize="{x:Static ctl:TextSize.BodyPlus}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
-                    <WrapPanel Margin="0,8,0,0" Visibility="{Binding HasActions, Converter={StaticResource Vis}}">
+                    <ctl:ProblemText Text="{Binding Text}" HeadSize="{x:Static ctl:TextSize.BodyPlus}" HeadBrush="{DynamicResource TextBrush}" />
+                    <WrapPanel Margin="0,12,0,0" Visibility="{Binding HasActions, Converter={StaticResource Vis}}">
                         <Button Style="{StaticResource SecondAction}" Margin="0,0,8,0" AutomationProperties.Name="{ctl:T 'Try again'}"
                                 Visibility="{Binding CanRetry, Converter={StaticResource Vis}}"
                                 Command="{Binding DataContext.TryAgainCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
