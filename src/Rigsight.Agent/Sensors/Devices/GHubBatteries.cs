@@ -143,22 +143,13 @@ internal sealed class GHubBatteries
     };
 
     /// <summary>
-    /// Whether a device RigSight reads itself is this one in G HUB: the same name ("G309 LIGHTSPEED"), or G HUB's long
-    /// name that is it plus only what kind of device it is ("G309 LIGHTSPEED Wireless Gaming Mouse"). "G309" isn't
-    /// "G309 LIGHTSPEED", and "G502" isn't "G502 X PLUS".
+    /// Whether a device RigSight reads itself is this one in G HUB: the same model by G HUB's short or long name, however
+    /// each spells it ("PRO X 3 LIGHTSPEED" and "PRO X3 LIGHTSPEED", see <see cref="OneReading"/>), and the same kind of
+    /// device. "G309" isn't "G309 LIGHTSPEED", and "G502" isn't "G502 X PLUS".
     /// </summary>
-    internal static bool Same(string ownName, Item g)
-    {
-        if (string.Equals(ownName, g.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(ownName, g.LongName, StringComparison.OrdinalIgnoreCase)) return true;
-        if (!g.LongName.StartsWith(ownName + " ", StringComparison.OrdinalIgnoreCase)) return false;
-        return g.LongName[(ownName.Length + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => KindWords.Contains(w));
-    }
-
-    // The words G HUB's long names add after a device's own name.
-    private static readonly HashSet<string> KindWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Wireless", "Gaming", "Mouse", "Headset", "Keyboard", "RGB", "Mechanical", "Controller", "Racing", "Wheel", "Earbuds", "Speaker",
-    };
+    internal static bool Same(string ownName, DeviceKind ownKind, Item g) =>
+        OneReading.SameKind(ownKind, g.Kind)
+        && (OneReading.SameName(ownName, g.Name, ownKind) || OneReading.SameName(ownName, g.LongName, ownKind));
 
     private static bool Succeeded(JsonElement answer) =>
         answer.TryGetProperty("result", out var r) && Text(r, "code") == "SUCCESS";

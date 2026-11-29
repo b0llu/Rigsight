@@ -20,6 +20,8 @@ internal sealed class DeviceBatteries : IDisposable
     private readonly GHubBatteries _ghub = new();
     // A device only G HUB knows (no reading of its own here): its last reading, kept while it's off, like the others.
     private readonly Dictionary<string, DeviceBattery> _ghubOnly = [];
+    private readonly OneReading.Pairs _pairs = new(Path.Combine(RigsightPaths.DataDir, "ghub-devices.json"));
+    private readonly OneReading.Ids _ids = new(Path.Combine(RigsightPaths.DataDir, "logitech-devices.json"));
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _stop = new();
     private readonly AutoResetEvent _now = new(false);
@@ -45,6 +47,13 @@ internal sealed class DeviceBatteries : IDisposable
     /// <summary>Reads again at once (a device was plugged in, the PC woke up).</summary>
     public void ReadNow() => _now.Set();
 
+    /// <summary>
+    /// Reading ids that changed since last asked: a device shown as G HUB's turned out to be one read here too, or one
+    /// shown another way (on its cable) goes on under the id it had.
+    /// </summary>
+    public IEnumerable<(string From, string To)> TakeMoved() =>
+        _pairs.TakeMoved().Concat(_ids.TakeMoved()).Select(m => (DeviceHardware.IdOf(m.Key) + "/battery/0", DeviceHardware.IdOf(m.Value) + "/battery/0"));
+
     private void Loop()
     {
         bool first = true;
@@ -56,8 +65,10 @@ internal sealed class DeviceBatteries : IDisposable
             Take(logitech, "Logitech headset", () => _headsets.Read(Environment.TickCount64));
             List<GHubBatteries.Item>? ghub = null;
             try { ghub = _ghub.Read(); } catch (Exception ex) { Log.Write("devices", $"Reading G HUB batteries failed: {ex.Message}"); }
-            list.AddRange(WithGHub(logitech, ghub, _ghubOnly));
-            Take(list, "Bluetooth", WindowsDevices.Bluetooth);
+            list.AddRange(WithGHub(_ids.Kept(OneReading.Joined(logitech)), ghub, _ghubOnly, _pairs));
+            var bluetooth = new List<DeviceBattery>();
+            Take(bluetooth, "Bluetooth", WindowsDevices.Bluetooth);
+            OneReading.AddBluetooth(list, bluetooth);
             Take(list, "Xbox", WindowsDevices.Xbox);
             if (RigsightPaths.IsTestInstance) Take(list, "test", TestDevices);
             if (first || Changed(_current, list))
@@ -77,22 +88,34 @@ internal sealed class DeviceBatteries : IDisposable
     /// voltage). A
     /// device only G HUB has is added; while it's off (G HUB still running) its last reading stays, not connected.
     /// </summary>
-    internal static List<DeviceBattery> WithGHub(List<DeviceBattery> own, IReadOnlyList<GHubBatteries.Item>? ghub, Dictionary<string, DeviceBattery> ghubOnly)
+    internal static List<DeviceBattery> WithGHub(List<DeviceBattery> own, IReadOnlyList<GHubBatteries.Item>? ghub, Dictionary<string, DeviceBattery> ghubOnly,
+        OneReading.Pairs? pairs = null)
     {
+        pairs ??= new OneReading.Pairs(null);
         if (ghub is null) { ghubOnly.Clear(); return own; }
         var used = new HashSet<GHubBatteries.Item>();
         var list = new List<DeviceBattery>();
         foreach (var d in own)
         {
-            var g = ghub.FirstOrDefault(g => !used.Contains(g) && GHubBatteries.Same(d.Name, g));
-            if (g is not null) used.Add(g);
+            // The one spelled the same first, then the one spelled another way; of those, one that's on or off as this one is.
+            var g = ghub.Where(g => !used.Contains(g) && GHubBatteries.Same(d.Name, d.Kind, g))
+                .OrderByDescending(g => string.Equals(d.Name, g.Name, StringComparison.OrdinalIgnoreCase)).ThenByDescending(g => g.Active == d.Connected).FirstOrDefault();
+            if (g is not null)
+            {
+                used.Add(g);
+                // Shown as a device only G HUB had until now (its receiver answered later): the same device, not one that went away.
+                ghubOnly.Remove("ghub/" + g.Name);
+                // Two of one model: the one it's paired with is here, so this is the other.
+                if (!own.Any(o => o.Key == pairs.KeyOf(g.Name))) pairs.Pair(g.Name, d.Key);
+            }
             // In G HUB: G HUB's figure only, even when the device gives its own (not connected while G HUB says it's off).
             list.Add(g is null ? d : FromGHub(g, d.Key, d.Name, d.Kind) with { Connected = g.Active });
         }
         var seen = new HashSet<string>();
         foreach (var g in ghub.Where(g => !used.Contains(g)))
         {
-            string key = "ghub/" + g.Name;
+            string key = pairs.KeyOf(g.Name);
+            if (list.Any(d => d.Key == key)) key = "ghub/" + g.Name; // a second one of the same name
             if (!seen.Add(key)) continue;
             if (g.Active) list.Add(ghubOnly[key] = FromGHub(g, key, g.Name, g.Kind));
             else if (ghubOnly.TryGetValue(key, out var last)) list.Add(last with { Connected = false });

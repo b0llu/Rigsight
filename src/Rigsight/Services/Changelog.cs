@@ -187,6 +187,9 @@ public static class Changelog
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
         // Version and date settled at release.
+        V("1.23.4", 11, 29,
+            fixedBugs: [Lang.T("A Logitech mouse or keyboard on the taskbar no longer comes back as a new reading after a restart."),
+                Lang.T("A Logitech device that G HUB spells differently no longer shows two battery readings.")]),
         V("1.23.3", 11, 29,
             better: [Lang.T("With your own API key, Ask RigSight now shows the error the provider gave, with its code."),
                 Lang.T("Connecting an API key now looks for a model that answers a test question, instead of taking the first one listed.")],

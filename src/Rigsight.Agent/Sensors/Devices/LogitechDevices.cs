@@ -18,6 +18,10 @@ internal sealed class LogitechDevices : IDisposable
     private const byte Software = 0x0E;
     // A first question can take most of a second: the receiver wakes its link to the device.
     private const int AnswerMs = 1500;
+    // How many rounds a device that answers only in part is asked again before it's taken as it is.
+    private const int PartialRounds = 4;
+    /// <summary>The name of a device that gave none.</summary>
+    internal const string NoName = "Logitech device";
 
     private sealed class Device
     {
@@ -42,6 +46,8 @@ internal sealed class LogitechDevices : IDisposable
         public void Dispose() { Channel.Dispose(); Short?.Dispose(); }
         public List<Device> Devices { get; } = [];
         public HashSet<byte> Silent { get; } = [];
+        /// <summary>Places that answered only in part (a mouse still waking up), and how many times they were asked.</summary>
+        public Dictionary<byte, int> Partial { get; } = [];
     }
 
     private readonly List<Receiver> _receivers = [];
@@ -76,10 +82,15 @@ internal sealed class LogitechDevices : IDisposable
             }
             _lastLookMs = nowMs;
         }
-        else if (nowMs - _lastLookMs >= 600_000)
+        else
         {
-            _lastLookMs = nowMs;
-            foreach (var r in _receivers.Where(r => r.Silent.Count > 0)) Look(r, [.. r.Silent]);
+            // One that answered only in part is asked again each round: what it is, is only settled by whole answers.
+            foreach (var r in _receivers.Where(r => r.Partial.Count > 0)) Look(r, [.. r.Partial.Keys]);
+            if (nowMs - _lastLookMs >= 600_000)
+            {
+                _lastLookMs = nowMs;
+                foreach (var r in _receivers.Where(r => r.Silent.Count > 0)) Look(r, [.. r.Silent]);
+            }
         }
 
         var list = new List<DeviceBattery>();
@@ -106,15 +117,32 @@ internal sealed class LogitechDevices : IDisposable
             var ping = Ask(r, index, 0x00, 1, [0, 0, 0xAA]);
             if (ping is null || ping[4] < 2)
             {
+                r.Partial.Remove(index);
                 if (index != 0xFF) r.Silent.Add(index);
                 continue;
             }
-            var (name, kind) = NameAndKind(r, index);
-            if (kind is null) continue; // the receiver itself
-            byte unified = Feature(r, index, 0x1004), status = 0, voltage = 0;
+            var (name, kind, whole) = NameAndKind(r, index);
+            if (kind is null) { r.Partial.Remove(index); continue; } // the receiver itself
+            byte? unified = Feature(r, index, 0x1004), status = 0, voltage = 0;
             if (unified == 0) status = Feature(r, index, 0x1000);
             if (unified == 0 && status == 0) voltage = Feature(r, index, 0x1001);
             string where = $"{r.Port.Vendor:x4}:{r.Port.Product:x4} place {index}";
+            // Its name is part of its reading's id, so a name cut short by a question out of time would make it another
+            // device until the next start; and a battery question out of time isn't a device with no battery.
+            bool battery = unified is not null && status is not null && voltage is not null;
+            if (!whole || !battery)
+            {
+                int asked = r.Partial[index] = r.Partial.GetValueOrDefault(index) + 1;
+                Log.Write("devices", $"Logitech {name} ({where}): expected its {(whole ? "battery feature" : battery ? "name and kind" : "name, kind and battery feature")}; not all came in time (asked {asked} of {PartialRounds})");
+                if (asked < PartialRounds) continue;
+                if (!battery)
+                {
+                    r.Partial.Remove(index);
+                    r.Silent.Add(index);
+                    continue;
+                }
+            }
+            r.Partial.Remove(index);
             if (unified == 0 && status == 0 && voltage == 0)
             {
                 Log.Write("devices", $"Logitech {name} ({where}): expected a battery feature (1004, 1000 or 1001); found none");
@@ -123,7 +151,7 @@ internal sealed class LogitechDevices : IDisposable
             var device = new Device
             {
                 Key = $"logitech/{r.Port.Product:x4}/{index}/{name}", Name = name, Kind = kind.Value, Index = index,
-                BatteryFeature = unified != 0 ? unified : status != 0 ? status : voltage,
+                BatteryFeature = (unified != 0 ? unified : status != 0 ? status : voltage) ?? 0,
                 BatteryType = unified != 0 ? (ushort)0x1004 : status != 0 ? (ushort)0x1000 : (ushort)0x1001,
             };
             r.Devices.Add(device);
@@ -131,12 +159,14 @@ internal sealed class LogitechDevices : IDisposable
         }
     }
 
-    private static (string Name, DeviceKind? Kind) NameAndKind(Receiver channel, byte index)
+    /// <summary>The device's name and kind (null: a receiver), and whether all of it came (a question can run out of time while it wakes up).</summary>
+    private static (string Name, DeviceKind? Kind, bool Whole) NameAndKind(Receiver channel, byte index)
     {
-        string name = "Logitech device";
+        string name = NoName;
         DeviceKind? kind = DeviceKind.Other;
-        byte feature = Feature(channel, index, 0x0005);
-        if (feature == 0) return (name, kind);
+        if (Feature(channel, index, 0x0005) is not { } feature) return (name, kind, false);
+        if (feature == 0) return (name, kind, true);
+        bool whole = false;
         if (Ask(channel, index, feature, 0, []) is { } count && count[4] is > 0 and <= 64 and var length)
         {
             var chars = new List<byte>();
@@ -146,6 +176,7 @@ internal sealed class LogitechDevices : IDisposable
                 chars.AddRange(part.AsSpan(4, take).ToArray());
                 if (take == 0) break;
             }
+            whole = chars.Count >= length;
             string text = System.Text.Encoding.UTF8.GetString([.. chars]).TrimEnd('\0', ' ');
             if (text.Length > 0) name = Log.Printable(text);
         }
@@ -159,7 +190,8 @@ internal sealed class LogitechDevices : IDisposable
                 10 or 11 or 12 => DeviceKind.Controller,
                 _ => DeviceKind.Other,
             };
-        return (name, kind);
+        else whole = false;
+        return (name, kind, whole);
     }
 
     private DeviceBattery? Battery(Receiver r, Device d)
@@ -250,15 +282,22 @@ internal sealed class LogitechDevices : IDisposable
     internal static (double? Percent, BatteryLevel? Level, bool? Charging)? Status(byte percent, byte state) =>
         percent is > 0 and <= 100 ? (percent, null, state is 1 or 2 or 3 or 4) : null;
 
-    /// <summary>The place of a feature on the device (0 when it hasn't it).</summary>
-    private static byte Feature(Receiver channel, byte index, ushort id) =>
-        Ask(channel, index, 0x00, 0, [(byte)(id >> 8), (byte)id]) is { } a ? a[4] : (byte)0;
+    /// <summary>The place of a feature on the device: 0 when it hasn't it (or says it can't say), null when no answer came.</summary>
+    private static byte? Feature(Receiver channel, byte index, ushort id)
+    {
+        var a = Send(channel, index, 0x00, 0, [(byte)(id >> 8), (byte)id]);
+        return a is null ? null : a.Length == 0 ? (byte)0 : a[4];
+    }
 
     /// <summary>
     /// One question, as a long report; its answer (the whole report), or null when the device says it can't, the
     /// receiver says nothing is there (a short "8F" report), or nothing comes in time (off, asleep, out of range).
     /// </summary>
-    private static byte[]? Ask(Receiver r, byte index, byte feature, byte function, ReadOnlySpan<byte> args)
+    private static byte[]? Ask(Receiver r, byte index, byte feature, byte function, ReadOnlySpan<byte> args) =>
+        Send(r, index, feature, function, args) is { Length: > 0 } a ? a : null;
+
+    /// <summary>As <see cref="Ask"/>, with the device's own "can't" told apart: an empty answer.</summary>
+    private static byte[]? Send(Receiver r, byte index, byte feature, byte function, ReadOnlySpan<byte> args)
     {
         var q = new byte[20];
         q[0] = 0x11; q[1] = index; q[2] = feature; q[3] = (byte)(function << 4 | Software);
@@ -288,7 +327,7 @@ internal sealed class LogitechDevices : IDisposable
                     if (a.Length >= 20 && a[0] == 0x11 && a[1] == index)
                     {
                         if (a[2] == feature && a[3] == q[3]) return a;
-                        if (a[2] == 0xFF && a[3] == feature && a[4] == q[3]) return null; // the device's "can't"
+                        if (a[2] == 0xFF && a[3] == feature && a[4] == q[3]) return []; // the device's "can't"
                     }
                     longRead = r.Channel.ReceiveAsync(cts.Token);
                 }

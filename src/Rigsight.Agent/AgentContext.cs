@@ -470,6 +470,7 @@ internal sealed partial class AgentContext : ApplicationContext
                         Log.Write("sensors", $"Wireless devices changed: now {_sensors.SensorCount} sensors");
                         if (_pipe.ClientCount > 0) _pipe.Broadcast(BuildHello());
                     }
+                    MoveDeviceReadings();
                     MaybeCheckDevices();
                 }
                 catch (Exception ex) { _errors.Failed("device batteries", ex); }
@@ -2697,6 +2698,20 @@ internal sealed partial class AgentContext : ApplicationContext
     }
 
     /// <summary>
+    /// A device shown as G HUB's that turned out to be one read here too, or one reached another way: what the person set
+    /// up with that reading (taskbar, widgets, overlay, its own name) goes on with the device's one reading.
+    /// </summary>
+    private void MoveDeviceReadings()
+    {
+        foreach (var (from, to) in _sensors.Devices.TakeMoved())
+        {
+            if (!SettingsStore.Serialize(_settings).Contains(from, StringComparison.Ordinal)) continue;
+            Log.Write("settings", $"{from} is now {to}: moved wherever it's used");
+            MutateSettings(_ => { }, replaceWith: null, rewrite: text => text.Replace(from, to, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
     /// The agent is the only writer of settings.json. Every change goes through here: copy, change,
     /// save, apply locally, and tell the app.
     /// </summary>
@@ -2710,7 +2725,8 @@ internal sealed partial class AgentContext : ApplicationContext
 
     /// <param name="replaceWith">A copy from the app: its change, merged onto the agent's copy, with the agent's own fields kept.</param>
     /// <param name="appBase">The agent's copy the app's change was made on, when the app said.</param>
-    private void MutateSettings(Action<RigsightSettings> change, RigsightSettings? replaceWith, long? appBase = null)
+    /// <param name="rewrite">The settings as written, changed as text (a reading's id, wherever it's used) before <paramref name="change"/>.</param>
+    private void MutateSettings(Action<RigsightSettings> change, RigsightSettings? replaceWith, long? appBase = null, Func<string, string>? rewrite = null)
     {
         RigsightSettings updated;
         bool yieldChanged, trayChanged, pingChanged;
@@ -2725,7 +2741,7 @@ internal sealed partial class AgentContext : ApplicationContext
             }
             else
             {
-                updated = current.Clone();
+                updated = rewrite is null ? current.Clone() : SettingsStore.Deserialize(rewrite(SettingsStore.Serialize(current)));
                 change(updated);
             }
             yieldChanged = updated.YieldToHardwareApps != current.YieldToHardwareApps;

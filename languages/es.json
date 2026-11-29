@@ -4127,6 +4127,8 @@
     "NEW PAGE": "PÁGINA NUEVA",
     "NEW FEATURE": "FUNCIÓN NUEVA",
     "REMOVED": "ELIMINADO",
+    "A Logitech mouse or keyboard on the taskbar no longer comes back as a new reading after a restart.": "Un ratón o teclado Logitech en la barra de tareas ya no vuelve como una lectura nueva después de reiniciar.",
+    "A Logitech device that G HUB spells differently no longer shows two battery readings.": "Un dispositivo Logitech cuyo nombre G HUB escribe de otra forma ya no muestra dos lecturas de batería.",
     "With your own API key, Ask RigSight now shows the error the provider gave, with its code.": "Con tu propia clave de API, Pregunta a RigSight muestra ahora el error que dio el proveedor, con su código.",
     "Connecting an API key now looks for a model that answers a test question, instead of taking the first one listed.": "Al conectar una clave de API, ahora se busca un modelo que responda a una pregunta de prueba, en vez de tomar el primero de la lista.",
     "Gemini answers no longer fail after the first look at your PC's records.": "Las respuestas de Gemini ya no fallan después de la primera consulta a los registros de tu PC.",
