@@ -696,11 +696,8 @@
             </Button>
             <Popup x:Name="FoldPop" PlacementTarget="{Binding ElementName=FoldButton}" Placement="Bottom" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True"
                    PopupAnimation="Fade" Opened="FoldPop_Opened" Closed="FoldPop_Closed">
-                <ctl:SmoothBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Control}"
+                <ctl:ShadowBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Control}"
                                   Padding="5" Margin="0,0,8,8" MinWidth="236" PreviewKeyDown="FoldPop_KeyDown">
-                    <Border.Effect>
-                        <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-                    </Border.Effect>
                     <ItemsControl ItemsSource="{Binding FoldChoices}" Focusable="False" AutomationProperties.Name="{ctl:T 'Fold'}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -708,7 +705,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </ctl:SmoothBorder>
+                </ctl:ShadowBorder>
             </Popup>
             <TextBox Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search changes…'}" Width="220" Margin="22,0,0,0" VerticalAlignment="Center"
                      AutomationProperties.Name="{ctl:T 'Search the timeline'}" ctl:Debounce.Text="{Binding Search}" HorizontalAlignment="Left" />

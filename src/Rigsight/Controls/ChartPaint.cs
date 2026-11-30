@@ -19,6 +19,15 @@ public readonly record struct HoverNote(string? Label, string? Value, string Sen
 /// </summary>
 internal static class ChartPaint
 {
+    /// <summary>Your usual across a chart, the same dashed line on every page (the user, 2026-11-30: a line, never a box).</summary>
+    public static void UsualLine(DrawingContext dc, double left, double right, double y)
+    {
+        var pen = new Pen(Muted, 1.2) { DashStyle = new DashStyle([3, 3], 0) };
+        pen.Freeze();
+        y = Math.Round(y) + 0.5;
+        dc.DrawLine(pen, new Point(left, y), new Point(right, y));
+    }
+
     public static Brush Grid { get; private set; } = null!;
     public static Brush Label { get; private set; } = null!;
     public static Brush TextBrush { get; private set; } = null!;

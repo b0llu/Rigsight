@@ -273,7 +273,8 @@ public sealed partial class ReportService(SettingsModel settings)
     /// Every app that read or wrote on the drives over <paramref name="span"/> (see <see cref="Core.Storage.AppDrives.Span(int, DateTime)"/>;
     /// one drive by its key, or all), most first, by name, each with its drives busiest first (1.23.0: the list and its
     /// split by drive come from this one read). What Windows' file cache wrote for them is said as "Windows, for apps".
-    /// The apps' icons are read here, off the window's thread. With the list, the first day on record (Custom's calendar).
+    /// The icons of the first lines are read here, off the window's thread; the rest as their lines come into view (a month's
+    /// 468 apps held the list up while every icon was read, 2026-11-30). With the list, the first day on record (Custom's calendar).
     /// </summary>
     public Task<(List<Models.DiskUseLine> Lines, DateTime? FirstDay)?> DiskUseAsync((long From, long To, bool ByHour) span, string? disk, int? top = null)
     {
@@ -291,7 +292,7 @@ public sealed partial class ReportService(SettingsModel settings)
                         system ? null : app?.Path) { Drives = u.Drives };
                 })
                 .ToList();
-            IconCache.Warm(lines.Select(l => l.Path));
+            IconCache.Warm(lines.Take(Models.DiskUseRow.InView).Select(l => l.Path));
             return (lines, db.FirstDiskDay() is long first ? TimeUtil.FromUnix(first).Date : null);
         });
     }
@@ -321,7 +322,7 @@ public sealed partial class ReportService(SettingsModel settings)
     public Task<List<SystemMinute>?> MinutesAsync(long from, long to) => Run(db => db.GetMinutes(from, to));
 
     /// <summary>Hour-by-hour (or day-by-day) temperatures for [from, to) (Unix seconds): each one's average, highest and lowest.</summary>
-    public Task<List<SystemMinute>?> TempHoursAsync(long from, long to, bool byDay = false) => Run(db => TempHours(db, from, to, byDay));
+    public Task<List<SystemMinute>?> TempHoursAsync(long from, long to, bool byDay = false) => Run(db => db.GetTempHours(from, to, byDay));
 
     public Task<List<AppRow>?> KnownAppsAsync() => Run(db => db.LoadApps());
 

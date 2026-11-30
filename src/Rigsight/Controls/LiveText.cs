@@ -12,17 +12,14 @@ namespace Rigsight.Controls;
 
 /// <summary>
 /// A live figure that glides from its last reading to this one in 180 ms ("64°" to "67°", "1,460 RPM" to "1,502 RPM"), as
-/// the 1.24 mock-ups move, and lights up for a moment when it has moved by a step that matters
-/// (<see cref="StepProperty"/>), never on every reading. Set <c>ctl:LiveText.Text</c> in place of <c>Text</c>.
+/// the 1.24 mock-ups move. Nothing lights up behind it (the user, 2026-11-30: too much). Set <c>ctl:LiveText.Text</c> in
+/// place of <c>Text</c>.
 /// Only when the two read alike ("No reading" to "64°" just changes), on screen, and with Windows' animations on. A row
 /// used again for another sensor or app (a recycled list row) just shows its own figure.
 /// </summary>
 public static partial class LiveText
 {
     internal static readonly TimeSpan Glide = TimeSpan.FromMilliseconds(180);
-    internal static readonly TimeSpan Lit = TimeSpan.FromMilliseconds(900);
-    /// <summary>A figure lights at most this often, so one that keeps swinging isn't lit all the time.</summary>
-    internal static readonly TimeSpan LitApart = TimeSpan.FromSeconds(8);
     // About 30 a second: a dozen figures gliding every second must not cost more than drawing them once did.
     private static readonly TimeSpan Apart = TimeSpan.FromMilliseconds(30);
 
@@ -30,12 +27,6 @@ public static partial class LiveText
         "Text", typeof(string), typeof(LiveText), new PropertyMetadata(null, (d, e) => Changed((TextBlock)d, e.NewValue as string)));
     public static string? GetText(DependencyObject d) => (string?)d.GetValue(TextProperty);
     public static void SetText(DependencyObject d, string? value) => d.SetValue(TextProperty, value);
-
-    /// <summary>How far the first figure has to move, since it last lit, to light up (in the unit shown); NaN: never.</summary>
-    public static readonly DependencyProperty StepProperty = DependencyProperty.RegisterAttached(
-        "Step", typeof(double), typeof(LiveText), new PropertyMetadata(double.NaN));
-    public static double GetStep(DependencyObject d) => (double)d.GetValue(StepProperty);
-    public static void SetStep(DependencyObject d, double value) => d.SetValue(StepProperty, value);
 
     [GeneratedRegex(@"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")]
     private static partial Regex Figures();
@@ -83,17 +74,12 @@ public static partial class LiveText
         return sb.ToString();
     }
 
-    /// <summary>Whether a move from <paramref name="from"/> to <paramref name="to"/> is a step worth lighting.</summary>
-    internal static bool Steps(double from, double to, double step) => !double.IsNaN(step) && step > 0 && Math.Abs(to - from) >= step;
-
     private sealed class State
     {
         public object? Of;
         public string From = "", To = "";
         public long Started;
         public bool Gliding;
-        public double LitAt = double.NaN;
-        public long LastLit;
     }
 
     private static readonly ConditionalWeakTable<TextBlock, State> States = new();
@@ -108,18 +94,10 @@ public static partial class LiveText
         state.Of = block.DataContext;
         string shown = block.Text;
         Stop(block, state);
-        double value = Parse(now).Figures is [var first, ..] ? first.Value : double.NaN;
-        if (!same || double.IsNaN(state.LitAt)) state.LitAt = value;
         if (!same || !block.IsVisible || !SystemParameters.ClientAreaAnimation || !Motion.GetMoves(block) || shown == now || shown.Length == 0 || !Alike(shown, now))
         {
             block.Text = now;
             return;
-        }
-        if (Steps(state.LitAt, value, GetStep(block)) && (state.LastLit == 0 || Stopwatch.GetElapsedTime(state.LastLit) >= LitApart))
-        {
-            state.LitAt = value;
-            state.LastLit = Stopwatch.GetTimestamp();
-            Light(block);
         }
         state.From = shown;
         state.To = now;
@@ -150,19 +128,6 @@ public static partial class LiveText
             if (t >= 1) Stop(block, state);
         }
         if (Moving.Count == 0) CompositionTarget.Rendering -= Tick;
-    }
-
-    /// <summary>The accent behind the figure, gone in under a second. Also for a tile's own change (a new peak).</summary>
-    /// <param name="brushKey">The colour's theme brush: the accent, or the amber for a reading that needs a look.</param>
-    public static void Light(TextBlock block, string brushKey = "AccentBrush")
-    {
-        if (!SystemParameters.ClientAreaAnimation || !block.IsVisible) return;
-        var accent = (block.TryFindResource(brushKey) as SolidColorBrush)?.Color ?? Color.FromRgb(96, 165, 250);
-        var brush = new SolidColorBrush(accent) { Opacity = 0 };
-        block.Background = brush;
-        var fade = new DoubleAnimation(0.32, 0, Lit) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
-        fade.Completed += (_, _) => { if (ReferenceEquals(block.Background, brush)) block.ClearValue(TextBlock.BackgroundProperty); };
-        brush.BeginAnimation(Brush.OpacityProperty, fade);
     }
 }
 

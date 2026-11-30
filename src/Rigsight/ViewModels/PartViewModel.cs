@@ -40,8 +40,6 @@ public sealed partial class PartTile(string caption, string glyph, string ink, s
     [ObservableProperty] private string _sub = "";
     [ObservableProperty] private HistoryBuffer? _source;
     [ObservableProperty] private long _version;
-    /// <summary>How far the figure has to move to be lit: a step that matters for it, in the unit shown (1.24).</summary>
-    public double Step { get; init; } = double.NaN;
 }
 
 /// <summary>A thread's bar in a core's tile (0 to 100).</summary>
@@ -317,10 +315,10 @@ public sealed partial class PartViewModel : ObservableObject
 
     private TileSpec Spec(
         string caption, string glyph, string ink, string back, SensorKind kind, SensorItem? sensor, Func<string> sub,
-        Func<double, (string, string)> shown, Func<double?>? read = null, HistoryBuffer? own = null, double step = double.NaN)
+        Func<double, (string, string)> shown, Func<double?>? read = null, HistoryBuffer? own = null)
     {
         var existing = _tileSpecs.FirstOrDefault(s => s.Tile.Caption == caption)?.Tile;
-        var tile = existing is not null && existing.Ink == ink ? existing : new PartTile(caption, glyph, ink, back, kind) { Step = step };
+        var tile = existing is not null && existing.Ink == ink ? existing : new PartTile(caption, glyph, ink, back, kind);
         return new TileSpec(tile, read ?? (() => sensor?.Value), sub, sensor, own, shown);
     }
 
@@ -339,7 +337,7 @@ public sealed partial class PartViewModel : ObservableObject
         bool main = !IsSecond;
         if (Read(gpu.Load))
             list.Add(Spec(Lang.T("LOAD"), "", "GpuBrush", "GpuSoftBrush", SensorKind.Load, gpu.Load,
-                () => main && Live.Activity is { Category: AppCategory.Game, Name: { Length: > 0 } game } ? Lang.T($"In {game}") : "", Percent, step: 20));
+                () => main && Live.Activity is { Category: AppCategory.Game, Name: { Length: > 0 } game } ? Lang.T($"In {game}") : "", Percent));
         if (Read(gpu.Temp))
             list.Add(Spec(Lang.T("TEMPERATURE"), "", "GpuBrush", "GpuSoftBrush", SensorKind.Temperature, gpu.Temp,
                 () => (gpu.HotSpot?.Value, gpu.MemJunction?.Value) switch
@@ -348,31 +346,31 @@ public sealed partial class PartViewModel : ObservableObject
                     (double hot, null) => Lang.T($"Hot spot {Units.TempShort(hot)}"),
                     (null, double mem) => Lang.T($"Memory {Units.TempShort(mem)}"),
                     _ => "",
-                }, Degrees, step: Units.Fahrenheit ? 5 : 3));
+                }, Degrees));
         if (Read(gpu.Clock))
         {
             var memory = node?.Sensors.FirstOrDefault(s => s.Kind == SensorKind.Clock && s.Name == "GPU Memory");
             list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, gpu.Clock,
-                () => memory?.Value is double m ? Lang.T($"Memory {N0(Math.Round(m))} MHz") : "", Mhz, step: 400));
+                () => memory?.Value is double m ? Lang.T($"Memory {N0(Math.Round(m))} MHz") : "", Mhz));
         }
         // The power limit isn't read on any card yet, so the grey line stays empty (the mock-up's "Of 220 W allowed").
         if (Read(gpu.Power))
-            list.Add(Spec(Lang.T("POWER"), "", "IndigoBrush", "IndigoSoftBrush", SensorKind.Power, gpu.Power, () => "", Watts, step: 60));
+            list.Add(Spec(Lang.T("POWER"), "", "IndigoBrush", "IndigoSoftBrush", SensorKind.Power, gpu.Power, () => "", Watts));
         if (Read(gpu.VramUsed))
             list.Add(Spec(Lang.T("GPU MEMORY"), "", "PinkBrush", "PinkSoftBrush", SensorKind.SmallData, gpu.VramUsed,
                 () => main && Live.Activity is { VramMb: double vram and >= 1, Name: { Length: > 0 } app } ? $"{app} {Units.Megabytes(vram)}" : "",
                 v => gpu.VramTotal?.Value is double total and > 0
                     ? ((v / 1024).ToString("0.0", CultureInfo.CurrentCulture), Lang.T($"of {(total / 1024).ToString("0.#", CultureInfo.CurrentCulture)} GB"))
-                    : ((v / 1024).ToString("0.0", CultureInfo.CurrentCulture), "GB"), step: 1));
+                    : ((v / 1024).ToString("0.0", CultureInfo.CurrentCulture), "GB")));
         // A CPU's own graphics has no memory of its own: what it takes of the system's (1.24).
         else if (node?.Sensors.FirstOrDefault(s => s.Kind == SensorKind.SmallData && s.Name == "D3D Shared Memory Used") is { } shared && Read(shared))
             list.Add(Spec(Lang.T("GPU MEMORY"), "", "PinkBrush", "PinkSoftBrush", SensorKind.SmallData, shared, () => Lang.T("Shared with the system"),
-                v => ((v / 1024).ToString("0.0", CultureInfo.CurrentCulture), "GB"), step: 1));
+                v => ((v / 1024).ToString("0.0", CultureInfo.CurrentCulture), "GB")));
         if (Read(gpu.Fan))
         {
             var control = node?.Sensors.FirstOrDefault(s => s.Kind == SensorKind.Control && s.Name.StartsWith("GPU Fan", StringComparison.Ordinal));
             list.Add(Spec(Lang.T("FAN"), "", "MutedBrush", "Surface2Brush", SensorKind.Fan, gpu.Fan,
-                () => control?.Value is double c ? $"{Math.Round(c):0}%" : "", Rpm, step: 300));
+                () => control?.Value is double c ? $"{Math.Round(c):0}%" : "", Rpm));
         }
         return list;
     }
@@ -383,38 +381,38 @@ public sealed partial class PartViewModel : ObservableObject
         var cpu = CpuNode;
         var sensors = cpu?.Sensors.ToList() ?? [];
         if (Read(Live.CpuLoad))
-            list.Add(Spec(Lang.T("LOAD"), "", "CpuBrush", "CpuSoftBrush", SensorKind.Load, Live.CpuLoad, () => Lang.T("All cores together"), Percent, step: 20));
+            list.Add(Spec(Lang.T("LOAD"), "", "CpuBrush", "CpuSoftBrush", SensorKind.Load, Live.CpuLoad, () => Lang.T("All cores together"), Percent));
         if (Read(Live.CpuTemp))
         {
             string where = Live.CpuTemp!.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) ? Lang.T("Package") : SensorWords.Show(Live.CpuTemp.Name);
-            list.Add(Spec(Lang.T("TEMPERATURE"), "", "CpuBrush", "CpuSoftBrush", SensorKind.Temperature, Live.CpuTemp, () => where, Degrees, step: Units.Fahrenheit ? 5 : 3));
+            list.Add(Spec(Lang.T("TEMPERATURE"), "", "CpuBrush", "CpuSoftBrush", SensorKind.Temperature, Live.CpuTemp, () => where, Degrees));
         }
         // The clock: the library's own average of the cores, else one worked out from each core's.
         var coreClocks = sensors.Where(s => s.Kind == SensorKind.Clock && CpuCores.ClockName(s.Name) is not null).ToList();
         if (Read(Live.CpuClock) && Live.CpuClock!.Name == "Cores (Average)")
-            list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, Live.CpuClock, () => Lang.T("Average of the cores"), Mhz, step: 500));
+            list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, Live.CpuClock, () => Lang.T("Average of the cores"), Mhz));
         else if (coreClocks.Any(Read))
             list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, null, () => Lang.T("Average of the cores"), Mhz,
-                () => coreClocks.Select(s => s.Value).OfType<double>().Where(v => v > 0).DefaultIfEmpty(double.NaN).Average() is var a && double.IsFinite(a) ? a : null, _clockOwn, step: 500));
+                () => coreClocks.Select(s => s.Value).OfType<double>().Where(v => v > 0).DefaultIfEmpty(double.NaN).Average() is var a && double.IsFinite(a) ? a : null, _clockOwn));
         else if (Read(Live.CpuClock))
-            list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, Live.CpuClock, () => "", Mhz, step: 500));
+            list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, Live.CpuClock, () => "", Mhz));
         if (Read(Live.CpuPower))
         {
             string where = Live.CpuPower!.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) ? Lang.T("Package") : "";
-            list.Add(Spec(Lang.T("POWER"), "", "IndigoBrush", "IndigoSoftBrush", SensorKind.Power, Live.CpuPower, () => where, Watts, step: 15));
+            list.Add(Spec(Lang.T("POWER"), "", "IndigoBrush", "IndigoSoftBrush", SensorKind.Power, Live.CpuPower, () => where, Watts));
         }
         // The voltage: the highest of each core's, else the one the CPU gives.
         var vids = sensors.Where(s => s.Kind == SensorKind.Voltage && CpuCores.VidName(s.Name) is not null).ToList();
         static (string, string) Volts(double v) => (v.ToString("0.00", CultureInfo.CurrentCulture), "V");
         if (vids.Any(Read))
             list.Add(Spec(Lang.T("VOLTAGE"), "", "PinkBrush", "PinkSoftBrush", SensorKind.Voltage, null, () => Lang.T("Highest core"), Volts,
-                () => vids.Select(s => s.Value).OfType<double>().Where(v => v > 0).DefaultIfEmpty(double.NaN).Max() is var m && double.IsFinite(m) ? m : null, _voltOwn, step: 0.15));
+                () => vids.Select(s => s.Value).OfType<double>().Where(v => v > 0).DefaultIfEmpty(double.NaN).Max() is var m && double.IsFinite(m) ? m : null, _voltOwn));
         else if (Read(Live.CpuVoltage))
-            list.Add(Spec(Lang.T("VOLTAGE"), "", "PinkBrush", "PinkSoftBrush", SensorKind.Voltage, Live.CpuVoltage, () => "", Volts, step: 0.15));
+            list.Add(Spec(Lang.T("VOLTAGE"), "", "PinkBrush", "PinkSoftBrush", SensorKind.Voltage, Live.CpuVoltage, () => "", Volts));
         // The CPU's fan where the board or the person names one so ("CPU Fan", "CPU_FAN", a label with CPU in it).
         var fan = Live.Fans.FirstOrDefault(f => Read(f) && (f.Name.Contains("CPU", StringComparison.OrdinalIgnoreCase) || f.DisplayName.Contains("CPU", StringComparison.OrdinalIgnoreCase)));
         if (fan is not null)
-            list.Add(Spec(Lang.T("FAN"), "", "MutedBrush", "Surface2Brush", SensorKind.Fan, fan, () => fan.DisplayName, Rpm, step: 300));
+            list.Add(Spec(Lang.T("FAN"), "", "MutedBrush", "Surface2Brush", SensorKind.Fan, fan, () => fan.DisplayName, Rpm));
         return list;
     }
 

@@ -12,16 +12,18 @@ namespace Rigsight.ViewModels;
 /// <summary>The stretch "Biggest memory users" shows: its chart and its list follow it, nothing else on the page does.</summary>
 public enum MemoryPeriod { Today, Week, Month, Custom }
 
-// The whole PC's memory beyond now (1.24, T11): its usual on the gauge, and the period of the card beside it.
+// The whole PC's memory beyond now (1.24, T11): its usual on the bar, and the period of the history under it.
 public sealed partial class MemoryViewModel : Views.IDayRange
 {
-    // ── The whole PC's usual, on the gauge ──
+    // ── The whole PC's usual, on the bar ──
 
     private MemoryUsualInUse? _usual;
 
-    /// <summary>The usual share of the memory in use, for the band outside the ring and across the chart; null too soon.</summary>
+    /// <summary>The usual share of the memory in use, for the dots over the bar; null too soon.</summary>
     [ObservableProperty] private double? _usualLow;
     [ObservableProperty] private double? _usualHigh;
+    /// <summary>Its middle (the median day), for the line across the chart.</summary>
+    [ObservableProperty] private double? _usualMiddle;
 
     /// <summary>"52 to 61%", or that it is too soon to say; empty until it has been read.</summary>
     [ObservableProperty] private string _usualText = "";
@@ -54,18 +56,18 @@ public sealed partial class MemoryViewModel : Views.IDayRange
         _usual = usual;
         if (usual is null || TotalGB <= 0)
         {
-            (UsualLow, UsualHigh, UsualKnown, UsualText, UsualTip) = (null, null, false, "", null);
+            (UsualLow, UsualHigh, UsualMiddle, UsualKnown, UsualText, UsualTip) = (null, null, null, false, "", null);
             return;
         }
         UsualKnown = usual.Known;
         if (usual.Known)
         {
-            (UsualLow, UsualHigh) = (Percent(usual.LowGB), Percent(usual.HighGB));
+            (UsualLow, UsualHigh, UsualMiddle) = (Percent(usual.LowGB), Percent(usual.HighGB), Percent(usual.MiddleGB));
             UsualText = UsualRange(UsualLow.Value, UsualHigh.Value);
             UsualTip = Lang.T($"The middle half of the {usual.Days} days on record in the {AppPast.UsualDays} before today.");
             return;
         }
-        (UsualLow, UsualHigh) = (null, null);
+        (UsualLow, UsualHigh, UsualMiddle) = (null, null, null);
         UsualText = Lang.T("Too soon to say");
         UsualTip = usual.Days == 0 ? Lang.T($"It needs {AppPast.MinUsualDays} days of records.")
             : Lang.T($"It needs {AppPast.MinUsualDays} days of records, and has {usual.Days} so far.");
@@ -82,8 +84,56 @@ public sealed partial class MemoryViewModel : Views.IDayRange
     /// <summary>"10.8 GB of 15.9 GB usable": the memory Windows can use, a little under what is installed (which the heading says).</summary>
     [ObservableProperty] private string _usableText = "";
 
+    /// <summary>"14.0 GB in use", beside how full that is.</summary>
+    [ObservableProperty] private string _inUseText = "";
+
+    // ── All of the memory on one bar ──
+
+    /// <summary>How many apps the bar names; the others are one part.</summary>
+    public const int NamedParts = 4;
+
+    /// <summary>The bar's parts from the left, always the same ones: the biggest apps now, every other app, compressed, free.</summary>
+    public IReadOnlyList<MemoryPart> Parts { get; } =
+    [
+        new(1), new(0.78), new(0.62), new(0.5), new(0.36),
+        new(0.2, note: Lang.T("Memory apps aren't using right now, squeezed by Windows so more fits in your RAM. Task Manager calls it Memory Compression.")),
+        new(1, isFree: true),
+    ];
+
+    // An app keeps its place until another has clearly held more for a moment (as the list's rows do).
+    private readonly HeldOrder<ProcRow> _biggest = new(p => p.MemMB, 0.05, 50);
+
+    internal void ShowParts()
+    {
+        if (Live.RamUsed?.Value is not double used || Live.RamAvailable?.Value is not double free)
+        {
+            foreach (var p in Parts) p.Set(p.Name, 0, 0);
+            return;
+        }
+        double total = used + free, compressed = Math.Min(Live.Compressed.Value ?? 0, used), left = used - compressed;
+        var apps = _biggest.Next(Live.Procs).Take(NamedParts).ToList();
+        for (int i = 0; i < NamedParts; i++)
+        {
+            var app = i < apps.Count ? apps[i] : null;
+            double gb = app is null ? 0 : Math.Min(left, app.MemMB / 1024);
+            left -= gb;
+            Parts[i].Set(app?.Name ?? "", gb, total, app is { HasUsual: true } ? app.UsualText : null, app?.MemMB / 1024);
+        }
+        Parts[NamedParts].Set(Lang.T("Every other app"), left, total);
+        Parts[NamedParts + 1].Set(Lang.T("Compressed"), compressed, total);
+        Parts[NamedParts + 2].Set(Lang.T("Free"), free, total);
+    }
+
+    /// <summary>"Usually 36 to 49%" over the bar, or that it's too soon to say.</summary>
+    public string UsualLine => UsualText.Length == 0 ? "" : UsualKnown ? Lang.T($"Usually {UsualText}") : Lang.T("Too soon to say how full it usually is");
+
+    partial void OnUsualTextChanged(string value) => OnPropertyChanged(nameof(UsualLine));
+    partial void OnUsualKnownChanged(bool value) => OnPropertyChanged(nameof(UsualLine));
+
     private void ShowGaugeRange()
     {
+        InUseText = Live.RamUsed?.Value is double inUse ? Lang.T($"{Units.DataGb(inUse)} in use") : "";
+        ShowParts();
         GaugeRange = Live.RamLoad is { Min: double lo, Max: double hi } ? Lang.T($"{UsualRange(lo, hi)} today") : "";
         UsableText = Live.RamUsed?.Value is null ? "" : Lang.T($"{Live.RamText} usable");
     }

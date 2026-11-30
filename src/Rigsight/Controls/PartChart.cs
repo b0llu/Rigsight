@@ -12,7 +12,7 @@ public sealed record PartBar(double Average, double? Highest, bool Game);
 
 /// <summary>
 /// One stretch of the GPU or CPU chart: an hour (one bar, coloured by whether a game was in front), or a day or a week
-/// (a pair: with a game in front | everything else, either missing where it had none). Hatched when not recorded.
+/// (a pair: with a game in front | everything else, either missing where it had none). Empty when not recorded.
 /// </summary>
 /// <param name="Axis">Its label under the axis, or empty where the axis skips it.</param>
 /// <param name="Tip">Its rich hover, made when first shown (so the games' icons are in).</param>
@@ -144,18 +144,12 @@ public sealed class PartChart : FanChartBase
         cap.Freeze();
         var softCap = new Pen(soft, 2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         softCap.Freeze();
-        var hatch = Hatch();
 
         for (int i = 0; i < slots.Count; i++)
         {
             var s = slots[i];
             double x0 = plot.Left + slotW * i;
-            if (s.NotRecorded)
-            {
-                double hw = Math.Max(2, slotW - 6);
-                dc.DrawRoundedRectangle(hatch, null, new Rect(x0 + (slotW - hw) / 2, plot.Top, hw, plot.Height), 3, 3);
-                continue;
-            }
+            if (s.NotRecorded) continue; // nothing drawn: its hover says so
             if (s.Old) dc.PushOpacity(OldOpacity);
             int n = s.Paired ? 2 : 1;
             double bw = Math.Max(2, Math.Min(s.Paired ? 34 : 30, (slotW - 6) / n - 2)), gap = n > 1 ? Math.Min(3, bw / 3) : 0;
@@ -321,24 +315,5 @@ public sealed class PartChart : FanChartBase
         var tip = make();
         _tip = (Slots, i, tip);
         return tip;
-    }
-
-    // The stripes of a stretch not recorded (as Start-up's).
-    private static Brush? _hatch;
-    private static int _hatchTheme = -1;
-
-    private static Brush Hatch()
-    {
-        if (_hatch is not null && _hatchTheme == Services.ThemeManager.Version) return _hatch;
-        _hatchTheme = Services.ThemeManager.Version;
-        var group = new DrawingGroup();
-        using (var g = group.Open())
-        {
-            g.DrawRectangle(ChartPaint.Track, null, new Rect(0, 0, 6, 6));
-            g.DrawRectangle(ChartPaint.Brush(ChartPaint.Res("FaintColor", 0x6B), 0.3), null, new Rect(0, 0, 3, 6));
-        }
-        var brush = new DrawingBrush(group) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 6, 6), ViewportUnits = BrushMappingMode.Absolute, Transform = new RotateTransform(45) };
-        brush.Freeze();
-        return _hatch = brush;
     }
 }

@@ -77,6 +77,9 @@ public partial class MemoryView : UserControl
         if (Math.Abs(LiveHead.Margin.Right - right) > 0.1) LiveHead.Margin = new Thickness(0, 0, right, 6);
     }
 
+    /// <summary>How much of the page's own height the live list takes at the least.</summary>
+    private const double MostOfWindow = 0.85;
+
     /// <summary>
     /// The live list fills what the window has left under the cards above it, as tall as the window allows, and stops
     /// shrinking at its MinHeight: a smaller window scrolls the page instead of squeezing the list to a few rows.
@@ -85,7 +88,8 @@ public partial class MemoryView : UserControl
     {
         double above = Layout.RowDefinitions[0].ActualHeight + Layout.RowDefinitions[1].ActualHeight;
         double room = Math.Floor(Scroller.ActualHeight - Layout.Margin.Top - Layout.Margin.Bottom - LiveCard.Margin.Top - above);
-        double height = Math.Max(LiveCard.MinHeight, room);
+        // Most of the window at least, so an app opened to its processes has room (the user, 2026-11-30: 440 was too small).
+        double height = Math.Max(LiveCard.MinHeight, Math.Max(room, Math.Floor(Scroller.ActualHeight * MostOfWindow)));
         if (LiveCard.Height != height) LiveCard.Height = height;
     }
 

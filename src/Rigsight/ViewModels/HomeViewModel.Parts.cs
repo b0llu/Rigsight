@@ -28,7 +28,7 @@ public sealed partial class HomeViewModel
                 _followsLive = true;
                 Live.PropertyChanged += (_, e) =>
                 {
-                    if (e.PropertyName is nameof(LiveData.StoppedAt) or nameof(LiveData.AgentWithoutAdmin) or nameof(LiveData.StandardAccount)) StateMoved();
+                    if (e.PropertyName is nameof(LiveData.StoppedAt) or nameof(LiveData.ReadingsPending) or nameof(LiveData.AgentWithoutAdmin) or nameof(LiveData.StandardAccount)) StateMoved();
                     if (!_isShown) return;
                     if (e.PropertyName == nameof(LiveData.Tick)) PartsMoved();
                     else if (e.PropertyName is nameof(LiveData.DriveUseSince)) _ = LoadCardsAsync();
@@ -40,6 +40,12 @@ public sealed partial class HomeViewModel
 
     private void PartsMoved()
     {
+        KeepParts();
+        OnPropertyChanged(nameof(CpuLabel));
+        OnPropertyChanged(nameof(GpuLabel));
+        OnPropertyChanged(nameof(ShowCpuFigure));
+        OnPropertyChanged(nameof(ShowGpuFigure));
+        OnPropertyChanged(nameof(ShowRamFigure));
         OnPropertyChanged(nameof(CpuNow));
         OnPropertyChanged(nameof(CpuNowTemp));
         OnPropertyChanged(nameof(CpuNowWord));
@@ -48,7 +54,10 @@ public sealed partial class HomeViewModel
         OnPropertyChanged(nameof(GpuNowTemp));
         OnPropertyChanged(nameof(GpuNowWord));
         OnPropertyChanged(nameof(ShowGpuPart));
+        OnPropertyChanged(nameof(CpuRoom));
+        OnPropertyChanged(nameof(GpuRoom));
         OnPropertyChanged(nameof(RamNow));
+        OnPropertyChanged(nameof(RamRoom));
         OnPropertyChanged(nameof(RamOf));
         OnPropertyChanged(nameof(ShowRamPart));
         // An open hover moves with them; a closed one isn't asked.
@@ -76,29 +85,85 @@ public sealed partial class HomeViewModel
 
     // ── The parts ──
 
-    /// <summary>How far a temperature moves to light up: 5°, 9 in °F.</summary>
-    public double LitDegrees => Units.Fahrenheit ? 9 : 5;
-
     /// <summary>"Not recorded since 9:41 PM" while the agent is off; null while it runs.</summary>
     public string? NotRecordedText => Live.StoppedAt is { } at ? AgentWords.NotRecordedSince(at, DateTime.Now) : null;
 
     private bool NoAdmin => Live.AgentWithoutAdmin || Live.StandardAccount;
 
-    public bool ShowCpuPart => Live.CpuLoad is not null || Live.CpuTemp is not null;
-    public bool ShowGpuPart => Live.GpuTemp is not null || Live.GpuLoad is not null;
-    public bool ShowRamPart => Live.RamTotalText.Length > 0;
+    // The bar has its whole size from the first frame: until the agent has sent this PC's parts, the names it had last time,
+    // each figure's room kept empty (it was built in three steps as the app opened, the user 2026-11-30).
+    private HomePartsKept _kept = HomePartsKept.Read();
 
-    public double? CpuNowTemp => Live.IsStopped ? null : Live.CpuTemp?.Value;
+    public string CpuLabel => Live.HasHardware ? Live.CpuName : _kept.Cpu;
+    public string GpuLabel => Live.HasHardware ? Live.GpuName : _kept.Gpu;
+    private string RamTotal => Live.RamTotalText.Length > 0 ? Live.RamTotalText : _kept.Ram;
+
+    public bool ShowCpuPart => Live.HasHardware ? Live.CpuLoad is not null || Live.CpuTemp is not null : _kept.Cpu.Length > 0;
+    public bool ShowGpuPart => Live.HasHardware ? Live.GpuTemp is not null || Live.GpuLoad is not null : _kept.Gpu.Length > 0;
+    public bool ShowRamPart => RamTotal.Length > 0;
+
+    /// <summary>A figure's place is kept while readings are on their way; none while the agent is off, or where there's no reading to come.</summary>
+    public bool ShowCpuFigure => !Live.IsStopped && (CpuNow.Length > 0 || Live.ReadingsPending);
+    public bool ShowGpuFigure => !Live.IsStopped && (GpuNow.Length > 0 || Live.ReadingsPending);
+    public bool ShowRamFigure => !Live.IsStopped && (RamNow.Length > 0 || Live.ReadingsPending);
+
+    /// <summary>A gap this short (the window opening, the agent reached again) keeps the last reading instead of emptying the bar.</summary>
+    private static readonly TimeSpan HoldFor = TimeSpan.FromSeconds(6);
+    private (double? Temp, double? Load, long At) _cpuHeld, _gpuHeld;
+    private (double? Used, long At) _ramHeld;
+
+    private static (double? Temp, double? Load) Held(ref (double? Temp, double? Load, long At) held, double? temp, double? load)
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (temp is not null || load is not null) held = (temp, load, now);
+        else if (held.At == 0 || System.Diagnostics.Stopwatch.GetElapsedTime(held.At) > HoldFor) return (null, null);
+        return (held.Temp, held.Load);
+    }
+
+    private (double? Temp, double? Load) CpuReading => Live.IsStopped ? (null, null) : Held(ref _cpuHeld, Live.CpuTemp?.Value, Live.CpuLoad?.Value);
+    private (double? Temp, double? Load) GpuReading => Live.IsStopped ? (null, null) : Held(ref _gpuHeld, Live.GpuTemp?.Value, Live.GpuLoad?.Value);
+    private double? RamReading
+    {
+        get
+        {
+            if (Live.IsStopped) return null;
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (Live.RamUsed?.Value is { } used) _ramHeld = (used, now);
+            else if (_ramHeld.At == 0 || System.Diagnostics.Stopwatch.GetElapsedTime(_ramHeld.At) > HoldFor) return null;
+            return _ramHeld.Used;
+        }
+    }
+
+    /// <summary>The parts as they are, kept for the next time the app opens.</summary>
+    private void KeepParts()
+    {
+        if (!Live.HasHardware || Live.RamTotalText.Length == 0 || RamNow.Length == 0) return;
+        var now = new HomePartsKept(ShowCpuPart ? Live.CpuName : "", ShowGpuPart ? Live.GpuName : "", Live.RamTotalText, RamRoom);
+        // The room is the memory's own size, read a little differently each second: kept again only when the parts changed.
+        if (now with { RamRoom = "" } == _kept with { RamRoom = "" } && _kept.RamRoom.Length == now.RamRoom.Length) return;
+        _kept = now;
+        now.Save();
+    }
+
+    public double? CpuNowTemp => CpuReading.Temp;
     /// <summary>"46°"; where the temperature isn't read, how busy it is ("12%", with <see cref="CpuNowWord"/>); empty while the agent is off.</summary>
-    public string CpuNow => Live.IsStopped ? "" : CpuNowTemp is { } t ? Units.TempShort(t) : Live.CpuLoad?.Value is { } load ? Units.Short(SensorKind.Load, load) : "";
+    public string CpuNow => CpuNowTemp is { } t ? Units.TempShort(t) : CpuReading.Load is { } load ? Units.Short(SensorKind.Load, load) : "";
     public string CpuNowWord => CpuNow.Length > 0 && CpuNowTemp is null ? Lang.T("busy") : "";
 
-    public double? GpuNowTemp => Live.IsStopped ? null : Live.GpuTemp?.Value;
-    public string GpuNow => Live.IsStopped ? "" : GpuNowTemp is { } t ? Units.TempShort(t) : Live.GpuLoad?.Value is { } load ? Units.Short(SensorKind.Load, load) : "";
+    public double? GpuNowTemp => GpuReading.Temp;
+    public string GpuNow => GpuNowTemp is { } t ? Units.TempShort(t) : GpuReading.Load is { } load ? Units.Short(SensorKind.Load, load) : "";
     public string GpuNowWord => GpuNow.Length > 0 && GpuNowTemp is null ? Lang.T("busy") : "";
 
-    public string RamNow => Live.IsStopped || Live.RamUsed?.Value is not { } used ? "" : Units.DataGb(used);
-    public string RamOf => RamNow.Length > 0 ? Lang.T($"of {Live.RamTotalText}") : Live.RamTotalText;
+    public string RamNow => RamReading is { } used ? Units.DataGb(used) : "";
+    /// <summary>
+    /// The widest each figure gets ("100°", 212° in °F, "100%", all the memory there is): its room under the date, so the
+    /// parts beside it stay where they are whatever it reads (the user, 2026-11-30).
+    /// </summary>
+    public string CpuRoom => RoomOf(CpuNowTemp, CpuNow.Length == 0);
+    public string GpuRoom => RoomOf(GpuNowTemp, GpuNow.Length == 0);
+    public string RamRoom => Live.RamUsed?.Value is { } used && Live.RamAvailable?.Value is { } free ? Units.DataGb(used + free) : RamNow.Length > 0 && _kept.RamRoom.Length == 0 ? RamNow : _kept.RamRoom;
+    private static string RoomOf(double? temp, bool pending) => temp is null && !pending ? Units.Short(SensorKind.Load, 100) : Units.TempShort(100);
+    public string RamOf => ShowRamFigure ? Lang.T($"of {RamTotal}") : RamTotal;
 
     // ── Their hovers ──
 

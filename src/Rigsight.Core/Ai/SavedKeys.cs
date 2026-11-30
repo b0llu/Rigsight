@@ -6,9 +6,10 @@ namespace Rigsight.Core.Ai;
 
 /// <summary>
 /// One saved key: the service it's for, the name the person gave it, the key itself (empty for a server of their own
-/// that needs none), the server's address for "Custom", the model picked with it, and when it was added and last used.
+/// that needs none), the server's address for "Custom", the model picked with it, when it was added and last used, and for
+/// an OpenRouter key whether a question may go to providers that collect data (off until switched on, issue #19).
 /// </summary>
-public sealed record SavedKey(string Id, string Service, string Name, string Secret, string Address, string Model, DateTime Added, DateTime? LastUsed);
+public sealed record SavedKey(string Id, string Service, string Name, string Secret, string Address, string Model, DateTime Added, DateTime? LastUsed, bool MayCollect = false);
 
 /// <summary>
 /// Every key pasted in Settings › Ask RigSight, one of them in use (the user's ask, 2026-10-27: keep keys for several
@@ -116,6 +117,11 @@ public static class SavedKeys
     }
 
     public static void SetModel(string id, string model) => Change(id, k => k with { Model = model ?? "" });
+    public static void SetMayCollect(string id, bool may)
+    {
+        Change(id, k => k with { MayCollect = may });
+        Log.Write("own-key", $"Saved key {Describe(id)}: {(may ? "any provider its account allows" : "only providers that don't collect data")}");
+    }
     public static void Rename(string id, string name) => Change(id, k => k with { Name = name.Trim().Length > 0 ? name.Trim() : DefaultName(k.Service, k.Address) });
 
     /// <summary>The key in use was just used for a question.</summary>

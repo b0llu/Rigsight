@@ -536,12 +536,9 @@
              Enter a new line), questions to start from and the last chats while nothing is typed, and how it works at the foot. -->
         <Popup x:Name="AskDrop" PlacementTarget="{Binding ElementName=AskBox}" Placement="Custom" AllowsTransparency="True" StaysOpen="True"
                PopupAnimation="None" Focusable="True">
-            <Border x:Name="AskDropRoot" Width="640" Margin="14,0,14,20" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource AiStrokeBrush}"
-                    BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}" RenderTransformOrigin="0.5,0" KeyboardNavigation.TabNavigation="Cycle">
+            <ctl:ShadowBorder x:Name="AskDropRoot" Width="640" Margin="14,0,14,20" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource AiStrokeBrush}"
+                    BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}" RenderTransformOrigin="0.5,0" KeyboardNavigation.TabNavigation="Cycle" Blur="24" Depth="8" Strength="0.5">
                 <Border.RenderTransform><ScaleTransform x:Name="AskDropScale" /></Border.RenderTransform>
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="24" ShadowDepth="8" Opacity="0.5" Color="Black" />
-                </Border.Effect>
                 <StackPanel x:Name="AskDropContent" Opacity="0">
                     <!-- Before the first question (the person's call, 2026-10-27): the consent here, before anything is typed, instead of
                          after Enter. Start asking turns the drop into the box to type in; nothing reaches RigSight's server before it. -->
@@ -751,7 +748,7 @@
                         </Border>
                     </StackPanel>
                 </StackPanel>
-            </Border>
+            </ctl:ShadowBorder>
         </Popup>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <!-- The zoom, for a moment while it changes (Ctrl + wheel): up here, where it isn't zoomed itself; beside the window's
@@ -832,11 +829,8 @@
         <Grid x:Name="NoticesDropRoot" Width="440" Margin="14,0,14,20" AutomationProperties.Name="{ctl:T 'Notifications'}">
             <!-- The shadow on a plain box behind the list, not on the list itself: on the list, every row's hover and every
                  frame of the fade blurred all of it again (2026-11-26). -->
-            <Border Background="{DynamicResource TooltipBrush}" CornerRadius="{x:Static ctl:Corner.Tile}" IsHitTestVisible="False">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="24" ShadowDepth="8" Opacity="0.5" Color="Black" />
-                </Border.Effect>
-            </Border>
+            <ctl:ShadowBorder Background="{DynamicResource TooltipBrush}" CornerRadius="{x:Static ctl:Corner.Tile}" IsHitTestVisible="False" Blur="24" Depth="8" Strength="0.5">
+            </ctl:ShadowBorder>
             <Border Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="18,10,10,6">
@@ -1835,12 +1829,9 @@
             <!-- Darker than What's new's: the card is about as dark as the page's own cards, so the page steps back further -->
             <Border Background="#B8000000" MouseLeftButtonDown="SupportBackdrop_MouseDown" />
             <!-- The card's shadow, on a box of its own behind it: on the card itself it would soften the text -->
-            <Border Width="420" Height="{Binding ActualHeight, ElementName=SupportCard}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    CornerRadius="{x:Static ctl:Corner.Card}" Background="{DynamicResource SurfaceBrush}" IsHitTestVisible="False">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="48" ShadowDepth="10" Opacity="0.75" Color="Black" />
-                </Border.Effect>
-            </Border>
+            <ctl:ShadowBorder Width="420" Height="{Binding ActualHeight, ElementName=SupportCard}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    CornerRadius="{x:Static ctl:Corner.Card}" Background="{DynamicResource SurfaceBrush}" IsHitTestVisible="False" Blur="48" Depth="10" Strength="0.75">
+            </ctl:ShadowBorder>
             <ctl:SmoothBorder x:Name="SupportCard" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="28,28,28,22"
                               Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource HoverBrush}" BorderThickness="1.5" CornerRadius="{x:Static ctl:Corner.Card}"
                               AutomationProperties.Name="{ctl:T 'Support RigSight'}">

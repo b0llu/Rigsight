@@ -298,6 +298,35 @@ public sealed partial class DiskUseRow(string name, bool isWindows, string? path
     public string Name { get; } = name;
     public bool IsWindows { get; } = isWindows;
     public string? Path { get; } = path;
+    /// <summary>The lines the list shows before it's scrolled, a little over: their icons are read with the list.</summary>
+    public const int InView = 12;
+
+    private bool _iconAsked;
+    /// <summary>
+    /// Its icon: at once when it has been read already, else read off the window's thread when its line first comes into
+    /// view and shown as it arrives. Windows' plain program icon for a program with none.
+    /// </summary>
+    public ImageSource? Icon
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(Path)) return Services.IconCache.Program;
+            if (Services.IconCache.Has(Path)) return Services.IconCache.Get(Path) ?? Services.IconCache.Program;
+            if (!_iconAsked)
+            {
+                _iconAsked = true;
+                _ = ReadIconAsync();
+            }
+            return null;
+        }
+    }
+
+    private async Task ReadIconAsync()
+    {
+        await Task.Run(() => Services.IconCache.Get(Path));
+        OnPropertyChanged(nameof(Icon));
+    }
+
     public double ReadShare { get; } = readShare;
     public double WriteShare { get; } = writeShare;
     public long ReadBytes { get; } = readBytes;

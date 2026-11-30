@@ -64,11 +64,8 @@
 
     <!-- Floats over the page, so nothing under it moves (opened by its owner next to the button pressed). -->
     <Popup x:Name="Pop" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" Placement="Bottom" VerticalOffset="6">
-        <ctl:SmoothBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+        <ctl:ShadowBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                           CornerRadius="{x:Static ctl:Corner.Tile}" Padding="13,12,13,12" Margin="0,0,8,8">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-            </Border.Effect>
             <StackPanel Width="205">
                 <TextBlock x:Name="Heading" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
 
@@ -172,6 +169,6 @@
                     <TextBlock x:Name="DefaultText" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                 </DockPanel>
             </StackPanel>
-        </ctl:SmoothBorder>
+        </ctl:ShadowBorder>
     </Popup>
 </UserControl>

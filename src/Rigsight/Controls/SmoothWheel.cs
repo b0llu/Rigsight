@@ -56,8 +56,8 @@ public static class SmoothWheel
     internal static double Step(int delta, int wheelLines, double viewport) =>
         -(delta / 120.0) * (wheelLines < 0 ? viewport : wheelLines * 16.0);
 
-    /// <summary>Where a glide is at a moment of it (0 to 1): fast at first, settling into place.</summary>
-    internal static double Ease(double t) => 1 - Math.Pow(1 - Math.Clamp(t, 0, 1), 3);
+    /// <summary>Where a glide is at a moment of it (0 to 1): fast at first, slower into place (gently: its end is cut to steps that stay sharp, see <see cref="LeastStep"/>).</summary>
+    internal static double Ease(double t) => 1 - Math.Pow(1 - Math.Clamp(t, 0, 1), 1.7);
 
     private static void OnWheel(object sender, MouseWheelEventArgs e)
     {
@@ -155,6 +155,23 @@ public static class SmoothWheel
         return true;
     }
 
+    /// <summary>
+    /// The least a glide moves in a frame. WPF keeps text on the screen's pixels while it stands still or jumps, but a move
+    /// of 3 px or less it takes for an animation: the text is drawn between the pixels (blurred) and takes 0.4 s to settle
+    /// back once it stops. The end of every glide was such moves (measured 2026-11-30; the user: "they become blurry for a
+    /// few milliseconds and then become sharp again").
+    /// </summary>
+    internal const double LeastStep = 4;
+
+    /// <summary>The next place of a glide at <paramref name="was"/> going to <paramref name="target"/>, its curve's being <paramref name="at"/>: never a step too small to stay sharp.</summary>
+    internal static double Sharp(double was, double at, double target)
+    {
+        double left = target - was;
+        if (Math.Abs(left) < LeastStep * 2) return target; // what's left makes one step
+        if (Math.Abs(at - was) < LeastStep || Math.Sign(at - was) != Math.Sign(left)) at = was + Math.Sign(left) * LeastStep;
+        return Math.Abs(target - at) < LeastStep ? target : at;
+    }
+
     /// <summary>A glide: from where, to where, the frame time it began on (null until its first frame), where it was last put.</summary>
     private sealed record Going(double From, double Target, TimeSpan? Start, double Set);
     private static readonly Dictionary<ScrollViewer, Going> Glides = [];
@@ -190,9 +207,9 @@ public static class SmoothWheel
             }
             var start = g.Start ?? now - FirstStep;
             double t = (now - start).TotalMilliseconds / Duration.TotalMilliseconds;
-            double at = g.From + (g.Target - g.From) * Ease(t);
+            double at = Sharp(g.Set, g.From + (g.Target - g.From) * Ease(t), g.Target);
             sv.ScrollToVerticalOffset(at);
-            if (t >= 1) Glides.Remove(sv);
+            if (t >= 1 || at == g.Target) Glides.Remove(sv);
             else Glides[sv] = g with { Start = start, Set = at };
         }
         if (Glides.Count == 0) CompositionTarget.Rendering -= OnFrame;

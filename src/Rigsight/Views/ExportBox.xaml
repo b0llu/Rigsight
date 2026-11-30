@@ -66,17 +66,14 @@
                 </StackPanel>
             </DockPanel>
             <Popup x:Name="RangePopup" PlacementTarget="{Binding ElementName=PeriodHost}" Placement="Custom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                <ctl:SmoothBorder Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+                <ctl:ShadowBorder Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                                   CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10" Margin="0,0,8,8">
-                    <Border.Effect>
-                        <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-                    </Border.Effect>
                     <StackPanel>
                         <Calendar x:Name="Cal" SelectionMode="SingleRange" FirstDayOfWeek="Monday"
                                   AutomationProperties.Name="{ctl:T 'Days to export'}" />
                         <TextBlock x:Name="RangeHint" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="8,2,8,4" />
                     </StackPanel>
-                </ctl:SmoothBorder>
+                </ctl:ShadowBorder>
             </Popup>
 
             <Border Height="1" Background="{DynamicResource StrokeBrush}" />

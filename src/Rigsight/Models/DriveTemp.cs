@@ -75,15 +75,12 @@ public sealed partial class DriveTemp : ObservableObject
                 OnPropertyChanged(nameof(LimitTip));
                 OnPropertyChanged(nameof(Steps));
                 OnPropertyChanged(nameof(Top));
-                OnPropertyChanged(nameof(LimitWidth));
-                OnPropertyChanged(nameof(AboveLimitWidth));
             };
     }
 
     public string Name { get; }
     /// <summary>"NVMe SSD · 1 TB · the C drive"; empty when Windows said nothing of the drive.</summary>
     public string Detail { get; }
-    public bool HasDetail => Detail.Length > 0;
     public SensorItem Sensor { get; }
     /// <summary>The drive's own "Warning Temperature" sensor, when it has one.</summary>
     public SensorItem? ReportedLimit { get; }
@@ -117,10 +114,6 @@ public sealed partial class DriveTemp : ObservableObject
 
     /// <summary>The bar's right end: past the limit, so the mark at the limit stands inside the bar.</summary>
     public double Top => Math.Max(90, Limit + 10);
-
-    /// <summary>The two sides of the mark, as star widths of the bar.</summary>
-    public System.Windows.GridLength LimitWidth => new(Limit, System.Windows.GridUnitType.Star);
-    public System.Windows.GridLength AboveLimitWidth => new(Top - Limit, System.Windows.GridUnitType.Star);
 }
 
 /// <summary>
@@ -130,8 +123,6 @@ public sealed partial class DriveTemp : ObservableObject
 /// </summary>
 public sealed record BoardChip(string Chip, string? Board, IReadOnlyList<PartTemp> Tiles)
 {
-    /// <summary>The chip's name in the small capitals of a group's header.</summary>
-    public string ChipCaps => Chip.ToUpperInvariant();
     /// <summary>"6 sensors", beside the chip's name.</summary>
     public string CountText => Tiles.Count == 1 ? Core.Lang.T("1 sensor") : Core.Lang.T($"{Tiles.Count} sensors");
     public bool HasBoard => !string.IsNullOrEmpty(Board);

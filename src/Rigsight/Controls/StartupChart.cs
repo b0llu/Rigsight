@@ -58,7 +58,7 @@ public sealed record StartupBar(double? Bios, double? Windows, double? After, St
 
 /// <summary>
 /// The Start-up page's chart (approved mock-up 2026-11-27, chart()): one bar per start (per week on Year), the three parts
-/// stacked in their colours, a dashed band for the usual of each kind shown, an amber dot over a longer start, an F over a
+/// stacked in their colours, a dashed line for the usual of each kind shown, an amber dot over a longer start, an F over a
 /// Fast Startup, a restart after an update striped (cut with a break and its figure when past the top), a dashed outline
 /// where Windows didn't record a start, and a ring around the opened one. Day places the bars on a 12 AM to 12 AM clock.
 /// Hover: the column lit and a rich box beside the bar; a click opens the start (or the week).
@@ -94,7 +94,7 @@ public sealed class StartupChart : FrameworkElement
     public IReadOnlyList<StartupBar>? Bars { get => (IReadOnlyList<StartupBar>?)GetValue(BarsProperty); set => SetValue(BarsProperty, value); }
     /// <summary>The top of the scale, in seconds (a bar past it is cut).</summary>
     public double Top { get => (double)GetValue(TopProperty); set => SetValue(TopProperty, value); }
-    /// <summary>The usual of each kind shown, a dashed band each.</summary>
+    /// <summary>The usual of each kind shown, a dashed line each.</summary>
     public IReadOnlyList<Usual>? Bands { get => (IReadOnlyList<Usual>?)GetValue(BandsProperty); set => SetValue(BandsProperty, value); }
     /// <summary>The opened bar (-1 none), ringed.</summary>
     public int Selected { get => (int)GetValue(SelectedProperty); set => SetValue(SelectedProperty, value); }
@@ -221,19 +221,6 @@ public sealed class StartupChart : FrameworkElement
         if (_hover >= 0 && _hover < bars.Count && !bars[_hover].Empty)
             dc.DrawRoundedRectangle(ChartPaint.Track, null, new Rect(X(bars, _hover) + 1, T - 26, slot - 2, plot.Bottom - T + 28), 6, 6);
 
-        // The usual of each kind: a dashed band across the chart.
-        if (Bands is { } bands)
-        {
-            var bandFill = ChartPaint.Brush(ChartPaint.Res("TextColor", 0xFF), 0.07);
-            var bandPen = new Pen(ChartPaint.Brush(ChartPaint.Res("FaintColor", 0x6B), 0.8), 1) { DashStyle = new DashStyle([4, 4], 0) };
-            bandPen.Freeze();
-            foreach (var u in bands)
-            {
-                double y1 = Y(u.Hi), y2 = Y(u.Lo);
-                dc.DrawRectangle(bandFill, bandPen, new Rect(plot.Left, Math.Round(y1) + 0.5, plot.Width, Math.Max(1, Math.Round(y2 - y1))));
-            }
-        }
-
         var hatch = Hatch();
         var outline = new Pen(ChartPaint.Label, 1) { DashStyle = new DashStyle([3, 3], 0) };
         outline.Freeze();
@@ -243,6 +230,7 @@ public sealed class StartupChart : FrameworkElement
         // dropped January to August).
         int named = bars.Where((b, i) => b.Axis.Length > 0 && (i == 0 || bars[i - 1].Axis != b.Axis)).Count();
         int every = Math.Max(1, (int)Math.Ceiling(named / 16.0)), label = 0;
+        var fast = new List<Point>();
         for (int i = 0; i < bars.Count; i++)
         {
             var b = bars[i];
@@ -281,7 +269,7 @@ public sealed class StartupChart : FrameworkElement
                 markTop = Y(acc);
                 if (b.Fast)
                 {
-                    ChartPaint.Text(dc, this, "F", new Point(cx, markTop - 8), 10, ChartPaint.Label, ChartPaint.Align.Center);
+                    fast.Add(new Point(cx, markTop - 8));
                     markTop -= 18;
                 }
                 // A longer start: an amber dot, its figure only in the hover and the opened start.
@@ -301,6 +289,16 @@ public sealed class StartupChart : FrameworkElement
             bool repeat = i > 0 && bars[i - 1].Axis == b.Axis;
             if (!IsClock && b.Axis.Length > 0 && !repeat && label++ % every == 0)
                 ChartPaint.Text(dc, this, b.Axis, new Point(cx, ActualHeight - 9), 11, ChartPaint.Label, ChartPaint.Align.Center);
+        }
+
+        // The usual of each kind: a dashed line across the chart.
+        if (Bands is { } bands)
+            foreach (var u in bands) ChartPaint.UsualLine(dc, plot.Left, plot.Right, Y(u.Middle));
+        // The F's over it: a Fast Startup is about as long as the usual.
+        foreach (var at in fast)
+        {
+            dc.DrawRectangle(ChartPaint.Backdrop, null, new Rect(at.X - 6, at.Y - 7, 12, 14));
+            ChartPaint.Text(dc, this, "F", at, 10, ChartPaint.Label, ChartPaint.Align.Center);
         }
 
         if (bars.Count == 0 && EmptyText is { Length: > 0 } empty)
@@ -518,7 +516,7 @@ public sealed class StartSplitBar : FrameworkElement
 }
 
 /// <summary>
-/// The opened start's wide bar (approved mock-up, startHero): its three parts in their colours, against the dashed box of
+/// The opened start's wide bar (approved mock-up, startHero): its three parts in their colours, against a dashed line at
 /// its usual (scaled to 1m 30s, or the start when it's longer); a restart after an update is striped whole.
 /// </summary>
 public sealed class StartHeroBar : FrameworkElement
@@ -576,9 +574,10 @@ public sealed class StartHeroBar : FrameworkElement
         }
         if (Usual is { } u)
         {
-            var pen = new Pen(ChartPaint.Brush(ChartPaint.Res("MutedColor", 0x8A)), 1) { DashStyle = new DashStyle([3, 3], 0) };
+            var pen = new Pen(ChartPaint.TextBrush, 1.4) { DashStyle = new DashStyle([2, 2], 0) };
             pen.Freeze();
-            dc.DrawRoundedRectangle(null, pen, new Rect(Math.Round(w * u.Lo / max) + 0.5, 0.5, Math.Max(4, Math.Round(w * (u.Hi - u.Lo) / max)), h + 2 * top - 1), 5, 5);
+            double ux = Math.Round(Math.Min(w - 1, w * u.Middle / max)) + 0.5;
+            dc.DrawLine(pen, new Point(ux, 0), new Point(ux, h + 2 * top));
         }
     }
 }

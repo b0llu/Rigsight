@@ -160,116 +160,75 @@
             </StackPanel>
         </DockPanel>
 
-        <!-- Overview -->
-        <Grid x:Name="Overview" Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="18" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <!-- Laid out like the CPU and GPU cards on the Temperatures page. -->
-            <ctl:SmoothBorder Style="{StaticResource Card}">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
-                        <Border Style="{StaticResource Badge}" Background="{DynamicResource RamSoftBrush}">
-                            <TextBlock Text="RAM" Style="{StaticResource BadgeText}" Foreground="{DynamicResource RamBrush}" />
-                        </Border>
-                        <TextBlock Text="{Binding Live.RamHeading}" Style="{StaticResource H2}" Margin="12,0,0,0" />
-                    </DockPanel>
-
-                    <!-- How it's split: apps, compressed, free. -->
-                    <StackPanel DockPanel.Dock="Bottom" Margin="5,14,5,0">
-                        <DockPanel Margin="0,0,0,8">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding UsableText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                            <TextBlock Text="{ctl:T BREAKDOWN}" Style="{StaticResource Caption}" />
-                        </DockPanel>
-                        <Border Height="8" CornerRadius="4" Background="{DynamicResource Surface2Brush}">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="{Binding Live.MemAppsWidth}" />
-                                    <ColumnDefinition Width="{Binding Live.MemCompressedWidth}" />
-                                    <ColumnDefinition Width="{Binding Live.MemFreeWidth}" />
-                                </Grid.ColumnDefinitions>
-                                <!-- The used part is one rounded piece (compressed, lighter), with the apps' share laid over it, also
-                                     rounded: so it ends round like every other bar, whatever the split (it ended square on Compressed). -->
-                                <Border Grid.ColumnSpan="2" Background="{DynamicResource RamBrush}" Opacity="0.45" CornerRadius="{x:Static ctl:Corner.Tag}" />
-                                <Border Background="{DynamicResource RamBrush}" CornerRadius="{x:Static ctl:Corner.Tag}" />
-                            </Grid>
-                        </Border>
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <Ellipse Width="8" Height="8" Fill="{DynamicResource RamBrush}" VerticalAlignment="Center" />
-                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,16,0">
-                                <Run Text="{ctl:T Apps}" /> <Run Text="{Binding Live.MemAppsText, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
-                            </TextBlock>
-                            <Ellipse Width="8" Height="8" Fill="{DynamicResource RamBrush}" Opacity="0.45" VerticalAlignment="Center" />
-                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,16,0"
-                                       ToolTip="{ctl:T 'Memory apps aren\'t using right now, squeezed by Windows so more fits in your RAM. Task Manager calls it Memory Compression.'}">
-                                <Run Text="{ctl:T Compressed}" /> <Run Text="{Binding Live.Compressed.FormattedValue, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
-                            </TextBlock>
-                            <Ellipse Width="8" Height="8" Fill="{DynamicResource Surface2Brush}" Stroke="{DynamicResource FaintBrush}" StrokeThickness="1" VerticalAlignment="Center" />
-                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0">
-                                <Run Text="{ctl:T Free}" /> <Run Text="{Binding Live.RamAvailable.FormattedValue, Mode=OneWay, FallbackValue='—'}" Foreground="{DynamicResource TextBrush}" />
-                            </TextBlock>
+        <!-- All of the memory in one card (approved mock-up 2026-11-30): how full it is, what holds it on one bar, and under it
+             the history of the period picked and the apps that held the most in it. -->
+        <ctl:SmoothBorder x:Name="Overview" Grid.Row="1" Style="{StaticResource Card}">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                    <Border Style="{StaticResource Badge}" Background="{DynamicResource RamSoftBrush}">
+                        <TextBlock Text="RAM" Style="{StaticResource BadgeText}" Foreground="{DynamicResource RamBrush}" />
+                    </Border>
+                    <TextBlock Text="{Binding Live.RamHeading}" Style="{StaticResource H2}" Margin="12,0,0,0" />
+                </StackPanel>
+                <!-- How full it is, with the other figures beside it; under it where the card is too narrow for both. -->
+                <ctl:SideOrStack Threshold="800" Gap="28">
+                    <StackPanel Orientation="Horizontal" MinWidth="330">
+                        <!-- Coloured by how full the memory is, on the steps the sidebar's figure uses: amber from 75%, red from 90%. -->
+                        <TextBlock ctl:LiveText.Text="{Binding Live.RamLoad.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Lead60}" FontWeight="SemiBold" MinWidth="148"
+                                   LineHeight="60" LineStackingStrategy="BlockLineHeight" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="0,-4,0,4"
+                                   Foreground="{Binding Live.RamLoad.Value, Converter={StaticResource TempBrush}, ConverterParameter='0,75,90'}" />
+                        <StackPanel VerticalAlignment="Center" Background="Transparent" ToolTip="{Binding UsableText}">
+                            <TextBlock Text="{Binding InUseText}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" MinHeight="27" />
+                            <TextBlock Text="{Binding GaugeRange}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" MinHeight="16" />
                         </StackPanel>
                     </StackPanel>
-
-                    <!-- The gauge beside its tiles; above them where the card is too narrow for both (see SideOrStack). -->
-                    <ctl:SideOrStack VerticalAlignment="Top">
-                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                        <Grid Width="200" Height="196" HorizontalAlignment="Center">
-                            <!-- Coloured by how full the memory is, on the steps the sidebar's figure uses: amber from 75%, red from 90%.
-                                 Outside the ring, how full it usually is. -->
-                            <ctl:ArcGauge Width="184" Height="184" VerticalAlignment="Bottom" Value="{Binding Live.RamLoad.Value}" Maximum="100" Thickness="13"
-                                          UsualFrom="{Binding UsualLow}" UsualTo="{Binding UsualHigh}"
-                                          Brush="{Binding Live.RamLoad.Value, Converter={StaticResource TempBrush}, ConverterParameter='0,75,90'}" />
-                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,12,0,0">
-                                <TextBlock ctl:LiveText.Text="{Binding Live.RamLoad.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Gauge}" FontWeight="SemiBold" HorizontalAlignment="Center"
-                                           Foreground="{Binding Live.RamLoad.Value, Converter={StaticResource TempBrush}, ConverterParameter='0,75,90'}" />
-                                <TextBlock Text="{ctl:T 'IN USE'}" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
-                                <TextBlock Text="{Binding GaugeRange}" ToolTip="{ctl:T 'Lowest and highest today'}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}"
-                                           HorizontalAlignment="Center" Margin="0,4,0,0" />
+                    <UniformGrid Rows="1" VerticalAlignment="Center">
+                        <StackPanel Margin="0,0,20,0">
+                            <TextBlock Text="{ctl:T FREE}" Style="{StaticResource Caption}" />
+                            <TextBlock ctl:LiveText.Text="{Binding Live.RamAvailable.FormattedValue, FallbackValue='—'}" Style="{StaticResource TileValue}" Margin="0,1,0,0" />
+                            <TextBlock Text="{Binding Live.RamAvailable.RangeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" MinHeight="16" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,20,0" Background="Transparent" ToolTip="{ctl:T 'Memory apps aren\'t using right now, squeezed by Windows so more fits in your RAM. Task Manager calls it Memory Compression.'}">
+                            <TextBlock Text="{ctl:T COMPRESSED}" Style="{StaticResource Caption}" />
+                            <TextBlock ctl:LiveText.Text="{Binding Live.Compressed.FormattedValue, FallbackValue='—'}" Style="{StaticResource TileValue}" Margin="0,1,0,0" />
+                            <TextBlock Text="{Binding Live.Compressed.RangeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" MinHeight="16" />
+                        </StackPanel>
+                        <StackPanel Background="Transparent" ToolTip="{ctl:T 'How much of Windows\' memory limit (your RAM plus the page file) is promised to apps.'}">
+                            <TextBlock Text="{ctl:T 'VIRTUAL MEMORY'}" Style="{StaticResource Caption}" />
+                            <TextBlock ctl:LiveText.Text="{Binding Live.VirtualLoad.ShortValue, FallbackValue='—'}" Style="{StaticResource TileValue}" Margin="0,1,0,0" />
+                            <TextBlock Text="{Binding Live.VirtualLoad.RangeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" MinHeight="16" />
+                        </StackPanel>
+                    </UniformGrid>
+                </ctl:SideOrStack>
+                <ctl:MemorySplit Margin="0,12,0,0" Parts="{Binding Parts}" UsualFrom="{Binding UsualLow}" UsualTo="{Binding UsualHigh}" UsualText="{Binding UsualLine}" UsualTip="{Binding UsualTip}"
+                               Brush="{DynamicResource PurpleBrush}" AutomationProperties.Name="{ctl:T 'What holds the memory now'}" />
+                <ItemsControl ItemsSource="{Binding Parts}" Focusable="False" Margin="0,11,0,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,20,4" Visibility="{Binding IsShown, Converter={StaticResource Vis}}">
+                                <Border x:Name="Key" Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center" Background="{DynamicResource PurpleBrush}" Opacity="{Binding Opacity}" />
+                                <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" Margin="8,0,6,0" />
+                                <TextBlock Text="{Binding Figure}" FontSize="{x:Static ctl:TextSize.Detail}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" MinWidth="44" Typography.NumeralAlignment="Tabular" />
                             </StackPanel>
-                        </Grid>
-                        <!-- How full it usually is, in words (its line keeps its place until it has been read). -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Height="20" Background="Transparent" ToolTip="{Binding UsualTip}">
-                            <TextBlock Text="{ctl:T USUALLY}" FontSize="{x:Static ctl:TextSize.MiniPlus}" FontWeight="Bold" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"
-                                       Visibility="{Binding UsualText, Converter={StaticResource Vis}}" />
-                            <TextBlock Text="{Binding UsualText}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" Margin="8,0,0,0">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding UsualKnown}" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                                <Setter Property="FontWeight" Value="SemiBold" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </StackPanel>
-                        </StackPanel>
-                        <UniformGrid Columns="2">
-                            <ctl:MetricTile Label="{ctl:T 'IN USE'}" Sensor="{Binding Live.RamUsed}" Accent="{DynamicResource RamBrush}" />
-                            <ctl:MetricTile Label="{ctl:T FREE}" Sensor="{Binding Live.RamAvailable}" Accent="{DynamicResource RamBrush}" />
-                            <ctl:MetricTile Label="{ctl:T COMPRESSED}" Sensor="{Binding Live.Compressed}" Accent="{DynamicResource RamBrush}"
-                                            ToolTip="{ctl:T 'Memory apps aren\'t using right now, squeezed by Windows so more fits in your RAM. Task Manager calls it Memory Compression.'}" />
-                            <ctl:MetricTile Label="{ctl:T 'VIRTUAL MEMORY'}" Sensor="{Binding Live.VirtualLoad}" Accent="{DynamicResource RamBrush}" SparkMinimum="0" SparkMaximum="100"
-                                            ToolTip="{ctl:T 'How much of Windows\' memory limit (your RAM plus the page file) is promised to apps.'}" />
-                        </UniformGrid>
-                    </ctl:SideOrStack>
-                </DockPanel>
-            </ctl:SmoothBorder>
-            <!-- As tall as the RAM card beside it: its list shows as many of today's apps as fit that height (see FitStack),
-                 and today's fullest moment comes right under them, so the card has no empty space above or within it. -->
-            <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsFree}" Value="True">
+                                    <Setter TargetName="Key" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <ctl:CardPair Margin="0,20,0,0" Threshold="860" Gap="44" FirstShare="0.51">
+                <!-- The card's own period (1.24): it changes this chart and the list beside it, and nothing else on the page. -->
                 <DockPanel>
-                    <!-- The card's own period (1.24): it changes this chart and this list, and nothing else on the page. -->
-                    <ctl:TextAndSide DockPanel.Dock="Top" Margin="0,-4,0,0" MinText="180" Gap="10">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{ctl:T 'Biggest memory users'}" Style="{StaticResource H2}" />
-                            <ctl:Spinner Late="True" Margin="12,1,0,0" VerticalAlignment="Center" Visibility="{Binding ShowReading, Converter={StaticResource Vis}}" />
-                        </StackPanel>
+                    <ctl:TextAndSide DockPanel.Dock="Top" MinText="130" Gap="10" Margin="0,0,0,10">
+                        <TextBlock Text="{ctl:T 'Memory in use'}" Style="{StaticResource H2}" VerticalAlignment="Center" />
                         <Border x:Name="PeriodHost" HorizontalAlignment="Left" Style="{StaticResource SegmentHost}">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton Style="{StaticResource Segment}" GroupName="MemoryPeriod" Content="{ctl:T 'Today'}"
@@ -281,33 +240,34 @@
                                 <RadioButton Style="{StaticResource Segment}" GroupName="MemoryCustom" Content="{ctl:T Custom}" Click="Custom_Click"
                                              IsChecked="{Binding Period, Converter={StaticResource Equals}, ConverterParameter=Custom, Mode=OneWay}" />
                                 <Popup x:Name="RangePopup" PlacementTarget="{Binding ElementName=PeriodHost}" Placement="Custom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                                    <ctl:SmoothBorder Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+                                    <ctl:ShadowBorder Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                                                       CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10" Margin="0,0,8,8">
-                                        <Border.Effect>
-                                            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-                                        </Border.Effect>
                                         <StackPanel>
                                             <Calendar x:Name="Cal" SelectionMode="SingleRange" FirstDayOfWeek="Monday" AutomationProperties.Name="{ctl:T 'Days to show'}" />
                                             <TextBlock x:Name="RangeHint" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="8,2,8,4" />
                                         </StackPanel>
-                                    </ctl:SmoothBorder>
+                                    </ctl:ShadowBorder>
                                 </Popup>
                             </StackPanel>
                         </Border>
                     </ctl:TextAndSide>
-                    <StackPanel DockPanel.Dock="Top" Margin="0,14,0,12" Visibility="{Binding HasUse, Converter={StaticResource Vis}}">
-                        <TextBlock Text="{ctl:T 'MEMORY IN USE'}" Style="{StaticResource Caption}" Margin="0,0,0,2" />
-                        <ctl:MemoryUseChart x:Name="UseChart" Height="140" Bars="{Binding Bars}" UsualLow="{Binding UsualLow}" UsualHigh="{Binding UsualHigh}" Brush="{DynamicResource PurpleBrush}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <Rectangle Width="9" Height="9" RadiusX="2" RadiusY="2" VerticalAlignment="Center" Fill="{DynamicResource PurpleBrush}" />
-                            <TextBlock Text="{ctl:T Average}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,14,0" />
-                            <Rectangle Width="9" Height="9" RadiusX="2" RadiusY="2" VerticalAlignment="Center" Fill="{DynamicResource PurpleBrush}" Opacity="0.28" />
-                            <TextBlock Text="{ctl:T Highest}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,14,0" />
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding UsualKnown, Converter={StaticResource Vis}}">
-                                <Rectangle Width="10" Height="10" VerticalAlignment="Center" Stroke="{DynamicResource FaintBrush}" StrokeDashArray="2 2" />
-                                <TextBlock Text="{ctl:T 'Your usual'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
-                            </StackPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                        <Rectangle Width="9" Height="9" RadiusX="2" RadiusY="2" VerticalAlignment="Center" Fill="{DynamicResource PurpleBrush}" />
+                        <TextBlock Text="{ctl:T Average}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,14,0" />
+                        <Rectangle Width="9" Height="9" RadiusX="2" RadiusY="2" VerticalAlignment="Center" Fill="{DynamicResource PurpleBrush}" Opacity="0.28" />
+                        <TextBlock Text="{ctl:T Highest}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,14,0" />
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding UsualKnown, Converter={StaticResource Vis}}">
+                            <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="3 3" VerticalAlignment="Center" Margin="0,1,1,0" />
+                            <TextBlock Text="{ctl:T 'Your usual'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
                         </StackPanel>
+                    </StackPanel>
+                    <!-- As tall as the list beside it leaves; its place is kept until it has been read. -->
+                    <ctl:MemoryUseChart x:Name="UseChart" MinHeight="200" Bars="{Binding Bars}" Usual="{Binding UsualMiddle}" Brush="{DynamicResource PurpleBrush}" />
+                </DockPanel>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" MinHeight="32" Margin="0,0,0,8">
+                        <TextBlock Text="{ctl:T 'Biggest memory users'}" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                        <ctl:Spinner Late="True" Margin="12,1,0,0" VerticalAlignment="Center" Visibility="{Binding ShowReading, Converter={StaticResource Vis}}" />
                     </StackPanel>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding EmptyText}" Style="{StaticResource Muted}"
                                Visibility="{Binding ShowCollecting, Converter={StaticResource Vis}}" />
@@ -382,8 +342,9 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </DockPanel>
-            </ctl:SmoothBorder>
-        </Grid>
+                </ctl:CardPair>
+            </StackPanel>
+        </ctl:SmoothBorder>
 
         <!-- Live list -->
         <StackPanel Grid.Row="2">
@@ -401,7 +362,7 @@
                     <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="0,12,0,0" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
                 </StackPanel>
             </ctl:SmoothBorder>
-            <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Padding="20,16,12,12" x:Name="LiveCard" MinHeight="440" Height="440">
+            <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Padding="20,16,12,12" x:Name="LiveCard" MinHeight="640" Height="640">
                 <DockPanel>
                     <!-- The title, with the filters beside it; under it where beside them it would be cut (see TextAndSide). -->
                     <ctl:TextAndSide DockPanel.Dock="Top" MinText="360" Margin="0,0,8,10">
@@ -493,11 +454,11 @@
                                             </Grid.ToolTip>
                                             <ProgressBar Style="{StaticResource Bar}" VerticalAlignment="Center" Maximum="100"
                                                          ctl:GlideBar.Value="{Binding Bar, Mode=OneWay}" Foreground="{DynamicResource RamBrush}" />
-                                            <!-- Its usual: the middle half of its days as a dashed band over the bar (1.23.0 mock-up, Memory). -->
-                                            <ctl:UsualBand Height="14" VerticalAlignment="Center" From="{Binding MarkLow, Mode=OneWay}" To="{Binding MarkHigh, Mode=OneWay}"
-                                                           Stroke="{DynamicResource MutedBrush}" Visibility="{Binding HasUsual, Converter={StaticResource Vis}}" />
+                                            <!-- Its usual: the middle of its days as a dashed mark across the bar. -->
+                                            <ctl:UsualMark Height="16" VerticalAlignment="Center" At="{Binding Mark, Mode=OneWay}"
+                                                           Stroke="{DynamicResource TextBrush}" Visibility="{Binding HasUsual, Converter={StaticResource Vis}}" />
                                         </Grid>
-                                        <TextBlock x:Name="Now" Grid.Column="2" ctl:LiveText.Text="{Binding MemText}" ctl:LitCell.Step="200" ctl:LitCell.Value="{Binding MemMB}" Style="{StaticResource Body}" FontWeight="SemiBold"
+                                        <TextBlock x:Name="Now" Grid.Column="2" ctl:LiveText.Text="{Binding MemText}" Style="{StaticResource Body}" FontWeight="SemiBold"
                                                    HorizontalAlignment="Right" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="3" Text="{Binding UsualText}" Style="{StaticResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                    ToolTip="{Binding UsualTip}" />

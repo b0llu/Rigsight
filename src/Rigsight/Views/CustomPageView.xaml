@@ -100,12 +100,12 @@
             <Grid>
                 <ctl:ArcGauge Value="{Binding Live.CpuTemp.Value}" Maximum="100" Thickness="11"
                               Brush="{Binding Live.CpuTemp.Value, Converter={StaticResource TempBrush}}" />
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <ctl:GaugeText>
                     <TextBlock Text="{Binding Live.CpuTemp.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.HeroLarge}" FontWeight="SemiBold" HorizontalAlignment="Center"
                                Foreground="{Binding Live.CpuTemp.Value, Converter={StaticResource TempBrush}}" />
                     <TextBlock Text="{Binding Live.CpuLoad.ShortValue, StringFormat={ctl:T 'load {0}'}, FallbackValue=''}" FontSize="{x:Static ctl:TextSize.Caption}"
                                Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
-                </StackPanel>
+                </ctl:GaugeText>
             </Grid>
         </DataTemplate>
 
@@ -113,12 +113,12 @@
             <Grid>
                 <ctl:ArcGauge Value="{Binding Live.GpuTemp.Value}" Maximum="100" Thickness="11"
                               Brush="{Binding Live.GpuTemp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <ctl:GaugeText>
                     <TextBlock Text="{Binding Live.GpuTemp.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.HeroLarge}" FontWeight="SemiBold" HorizontalAlignment="Center"
                                Foreground="{Binding Live.GpuTemp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
                     <TextBlock Text="{Binding Live.GpuLoad.ShortValue, StringFormat={ctl:T 'load {0}'}, FallbackValue=''}" FontSize="{x:Static ctl:TextSize.Caption}"
                                Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
-                </StackPanel>
+                </ctl:GaugeText>
             </Grid>
         </DataTemplate>
 

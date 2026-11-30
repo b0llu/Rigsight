@@ -60,7 +60,7 @@ internal static class HeatHover
     /// still there, saying <paramref name="instead"/> (or <see cref="NoApp"/>), so the box keeps its size. Returns the
     /// height used (<see cref="RowHeight"/>).
     /// </summary>
-    public static double DrawFront(DrawingContext dc, Visual v, HeatWho? who, double x, double y, double width, string? instead = null)
+    public static double DrawFront(DrawingContext dc, Visual v, HeatWho? who, double x, double y, double width, string? instead = null, string? right = null)
     {
         if (who?.FrontWords is not { } words)
         {
@@ -72,6 +72,12 @@ internal static class HeatHover
             return RowHeight;
         }
         DrawIcon(dc, v, who.Front[0].Path, who.Front[0].Name, x, y + (LineH - Icon) / 2);
+        if (right is { Length: > 0 })
+        {
+            var time = ChartPaint.Format(v, right, 12, ChartPaint.Muted);
+            dc.DrawText(time, new Point(x + width - time.Width, y + (LineH - time.Height) / 2));
+            width -= time.Width + Gap;
+        }
         var ft = ChartPaint.Format(v, words, 12, ChartPaint.TextBrush);
         ft.MaxTextWidth = Math.Max(10, width - Icon - Gap);
         ft.MaxLineCount = 1;
@@ -81,9 +87,9 @@ internal static class HeatHover
     }
 
     /// <summary>The app's own icon, or its first letter on a small tile when it has none.</summary>
-    private static void DrawIcon(DrawingContext dc, Visual v, string? path, string name, double x, double y)
+    internal static void DrawIcon(DrawingContext dc, Visual v, string? path, string name, double x, double y, double size = Icon)
     {
-        var rect = new Rect(x, y, Icon, Icon);
+        var rect = new Rect(x, y, size, size);
         if (Services.IconCache.Get(path) is { } icon)
         {
             dc.DrawImage(icon, rect);
@@ -91,6 +97,6 @@ internal static class HeatHover
         }
         dc.DrawRoundedRectangle(ChartPaint.Track, null, rect, 4, 4);
         string letter = name.Length > 0 ? name[..1].ToUpperInvariant() : "?";
-        ChartPaint.Text(dc, v, letter, new Point(x + Icon / 2, y + Icon / 2), 10, ChartPaint.Muted, ChartPaint.Align.Center, bold: true);
+        ChartPaint.Text(dc, v, letter, new Point(x + size / 2, y + size / 2), 10, ChartPaint.Muted, ChartPaint.Align.Center, bold: true);
     }
 }

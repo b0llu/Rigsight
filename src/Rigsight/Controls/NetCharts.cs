@@ -701,18 +701,11 @@ public sealed class NetBarsChart : NetChartBase
         }
     }
 
-    /// <summary>Time that wasn't recorded: a grey line under the bar, and for a bar with nothing a dashed outline in its place.</summary>
+    /// <summary>Time that wasn't recorded: a grey line under the bar (its hover says how long and why).</summary>
     private void Unrecorded(DrawingContext dc, Rect plot, NetBin b, double x, double bar)
     {
         if (b.UnrecordedMinutes < MinUnrecorded) return;
-        var grey = Faded(MutedBrush, 0.7);
-        dc.DrawRoundedRectangle(grey, null, new Rect(x, plot.Bottom + 2, bar, 3), 1.5, 1.5);
-        if (b.Total == 0 && bar > 4)
-        {
-            var dashed = new Pen(grey, 1) { DashStyle = new DashStyle([3, 3], 0) };
-            dashed.Freeze();
-            dc.DrawRoundedRectangle(null, dashed, new Rect(x + 0.5, plot.Bottom - 28.5, Math.Max(0, bar - 1), 28), 2.5, 2.5);
-        }
+        dc.DrawRoundedRectangle(Faded(MutedBrush, 0.7), null, new Rect(x, plot.Bottom + 2, bar, 3), 1.5, 1.5);
     }
 
     private void DrawGrid(DrawingContext dc, Rect plot, double top, Func<double, string> label)

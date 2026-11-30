@@ -36,6 +36,8 @@
             <Setter Property="ToolTipService.InitialShowDelay" Value="300" />
             <Setter Property="ToolTipService.ShowDuration" Value="60000" />
             <Setter Property="ToolTipService.Placement" Value="Bottom" />
+            <!-- A gap between the part and its box (the user, 2026-11-30: the two touched). -->
+            <Setter Property="ToolTipService.VerticalOffset" Value="8" />
             <EventSetter Event="ToolTipOpening" Handler="Part_TipOpening" />
             <EventSetter Event="ToolTipClosing" Handler="Part_TipClosing" />
         </Style>
@@ -54,7 +56,11 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="9,0,0,0" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+        </Style>
+        <!-- A figure keeps the room of the widest it gets (see CpuRoom), so a digit more or less moves nothing beside it. -->
+        <Style x:Key="PartRoom" TargetType="TextBlock" BasedOn="{StaticResource PartFigure}">
+            <Setter Property="Visibility" Value="Hidden" />
         </Style>
         <!-- The rich box as a tool tip: it draws its own edge and shade. -->
         <Style x:Key="RichToolTip" TargetType="ToolTip">
@@ -177,50 +183,62 @@
                     <TextBlock Text="{Binding DateText}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
                     <!-- The parts by name with their readings now (1.24). With the agent off, the one quiet line saying since
                          when nothing is recorded, and no reading: the last ones aren't now. -->
-                    <WrapPanel Margin="0,9,0,0">
+                    <WrapPanel Margin="0,9,0,0" MinHeight="32">
                         <StackPanel Orientation="Horizontal" Margin="0,0,21,2" Visibility="{Binding NotRecordedText, Converter={StaticResource Vis}}">
                             <Ellipse Width="7" Height="7" Fill="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="0,1,7,0" />
                             <TextBlock x:Name="NotRecorded" Text="{Binding NotRecordedText}" Style="{StaticResource PartName}" FontSize="{x:Static ctl:TextSize.Detail}" />
                         </StackPanel>
-                        <Button Style="{StaticResource PartPill}" CommandParameter="cpu" Tag="cpu" AutomationProperties.Name="{Binding Live.CpuName}"
+                        <Button Style="{StaticResource PartPill}" CommandParameter="cpu" Tag="cpu" AutomationProperties.Name="{Binding CpuLabel}"
                                 Visibility="{Binding ShowCpuPart, Converter={StaticResource Vis}}">
                             <Button.ToolTip><ToolTip Style="{StaticResource RichToolTip}"><ctl:RichTipBox Tip="{Binding CpuTip}" /></ToolTip></Button.ToolTip>
                             <StackPanel Orientation="Horizontal" Margin="7,4">
                                 <Border Style="{StaticResource PartSquare}" Background="{DynamicResource CpuSoftBrush}">
                                     <TextBlock Text="&#xE950;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource CpuBrush}" HorizontalAlignment="Center" />
                                 </Border>
-                                <TextBlock Text="{Binding Live.CpuName}" Style="{StaticResource PartName}" />
-                                <TextBlock x:Name="CpuFigure" ctl:LiveText.Text="{Binding CpuNow}" ctl:LiveText.Step="{Binding LitDegrees, Mode=OneTime}" Visibility="{Binding CpuNow, Converter={StaticResource Vis}}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource PartFigure}">
-                                            <Setter Property="Foreground" Value="{Binding CpuNowTemp, Converter={StaticResource TempBrush}}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding CpuNowTemp}" Value="{x:Null}"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <TextBlock Text="{Binding CpuLabel}" Style="{StaticResource PartName}" />
+                                <Grid Margin="9,0,0,0" Visibility="{Binding ShowCpuFigure, Converter={StaticResource Vis}}">
+                                    <TextBlock Text="{Binding CpuRoom}" Style="{StaticResource PartRoom}" />
+                                    <TextBlock x:Name="CpuFigure" ctl:LiveText.Text="{Binding CpuNow}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource PartFigure}">
+                                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                                <Setter Property="Foreground" Value="{Binding CpuNowTemp, Converter={StaticResource TempBrush}}" />
+                                                <Style.Triggers>
+                                                    <!-- A temperature starts by its name; a load ends by its word. -->
+                                                    <DataTrigger Binding="{Binding CpuNowWord}" Value=""><Setter Property="HorizontalAlignment" Value="Left" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding CpuNowTemp}" Value="{x:Null}"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
                                 <TextBlock Text="{Binding CpuNowWord}" Style="{StaticResource PartName}" Margin="7,0,0,0" Visibility="{Binding CpuNowWord, Converter={StaticResource Vis}}" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource PartPill}" CommandParameter="gpu" Tag="gpu" AutomationProperties.Name="{Binding Live.GpuName}"
+                        <Button Style="{StaticResource PartPill}" CommandParameter="gpu" Tag="gpu" AutomationProperties.Name="{Binding GpuLabel}"
                                 Visibility="{Binding ShowGpuPart, Converter={StaticResource Vis}}">
                             <Button.ToolTip><ToolTip Style="{StaticResource RichToolTip}"><ctl:RichTipBox Tip="{Binding GpuTip}" /></ToolTip></Button.ToolTip>
                             <StackPanel Orientation="Horizontal" Margin="7,4">
                                 <Border Style="{StaticResource PartSquare}" Background="{DynamicResource GpuSoftBrush}">
                                     <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource GpuBrush}" HorizontalAlignment="Center" />
                                 </Border>
-                                <TextBlock Text="{Binding Live.GpuName}" Style="{StaticResource PartName}" />
-                                <TextBlock x:Name="GpuFigure" ctl:LiveText.Text="{Binding GpuNow}" ctl:LiveText.Step="{Binding LitDegrees, Mode=OneTime}" Visibility="{Binding GpuNow, Converter={StaticResource Vis}}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource PartFigure}">
-                                            <Setter Property="Foreground" Value="{Binding GpuNowTemp, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding GpuNowTemp}" Value="{x:Null}"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <TextBlock Text="{Binding GpuLabel}" Style="{StaticResource PartName}" />
+                                <Grid Margin="9,0,0,0" Visibility="{Binding ShowGpuFigure, Converter={StaticResource Vis}}">
+                                    <TextBlock Text="{Binding GpuRoom}" Style="{StaticResource PartRoom}" />
+                                    <TextBlock x:Name="GpuFigure" ctl:LiveText.Text="{Binding GpuNow}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource PartFigure}">
+                                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                                <Setter Property="Foreground" Value="{Binding GpuNowTemp, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
+                                                <Style.Triggers>
+                                                    <!-- A temperature starts by its name; a load ends by its word. -->
+                                                    <DataTrigger Binding="{Binding GpuNowWord}" Value=""><Setter Property="HorizontalAlignment" Value="Left" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding GpuNowTemp}" Value="{x:Null}"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
                                 <TextBlock Text="{Binding GpuNowWord}" Style="{StaticResource PartName}" Margin="7,0,0,0" Visibility="{Binding GpuNowWord, Converter={StaticResource Vis}}" />
                             </StackPanel>
                         </Button>
@@ -232,7 +250,10 @@
                                     <TextBlock Text="&#xE964;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource PurpleBrush}" HorizontalAlignment="Center" />
                                 </Border>
                                 <TextBlock Text="{ctl:T 'RAM'}" Style="{StaticResource PartName}" />
-                                <TextBlock x:Name="RamFigure" ctl:LiveText.Text="{Binding RamNow}" ctl:LiveText.Step="1" Style="{StaticResource PartFigure}" Visibility="{Binding RamNow, Converter={StaticResource Vis}}" />
+                                <Grid Margin="9,0,0,0" Visibility="{Binding ShowRamFigure, Converter={StaticResource Vis}}">
+                                    <TextBlock Text="{Binding RamRoom}" Style="{StaticResource PartRoom}" />
+                                    <TextBlock x:Name="RamFigure" ctl:LiveText.Text="{Binding RamNow}" Style="{StaticResource PartFigure}" HorizontalAlignment="Right" />
+                                </Grid>
                                 <TextBlock Text="{Binding RamOf}" Style="{StaticResource PartName}" Margin="9,0,0,0" />
                             </StackPanel>
                         </Button>
@@ -344,7 +365,7 @@
                                     Visibility="{Binding Live.ShowCpuBusiest, Converter={StaticResource Vis}, ConverterParameter=Invert}">
                                 <StackPanel Margin="14,11">
                                     <TextBlock Text="{ctl:T 'CPU PEAK'}" Style="{StaticResource Caption}" />
-                                    <TextBlock x:Name="CpuPeakFigure" HorizontalAlignment="Left" ctl:LiveText.Text="{Binding Live.Today.CpuPeak, Converter={StaticResource TempShort}, FallbackValue='—', TargetNullValue='—'}" ctl:LiveText.Step="1">
+                                    <TextBlock x:Name="CpuPeakFigure" HorizontalAlignment="Left" ctl:LiveText.Text="{Binding Live.Today.CpuPeak, Converter={StaticResource TempShort}, FallbackValue='—', TargetNullValue='—'}">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource StatValue}">
                                                 <Setter Property="Foreground" Value="{Binding Live.Today.CpuPeak, Converter={StaticResource TempBrush}}" />
@@ -372,7 +393,7 @@
                             <Button Style="{StaticResource RowButton}" Margin="5" Command="{Binding OpenPartCommand}" CommandParameter="gpu" AutomationProperties.Name="{ctl:T 'GPU PEAK'}">
                                 <StackPanel Margin="14,11">
                                     <TextBlock Text="{ctl:T 'GPU PEAK'}" Style="{StaticResource Caption}" />
-                                    <TextBlock x:Name="GpuPeakFigure" HorizontalAlignment="Left" ctl:LiveText.Text="{Binding Live.Today.GpuPeak, Converter={StaticResource TempShort}, FallbackValue='—', TargetNullValue='—'}" ctl:LiveText.Step="1">
+                                    <TextBlock x:Name="GpuPeakFigure" HorizontalAlignment="Left" ctl:LiveText.Text="{Binding Live.Today.GpuPeak, Converter={StaticResource TempShort}, FallbackValue='—', TargetNullValue='—'}">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource StatValue}">
                                                 <Setter Property="Foreground" Value="{Binding Live.Today.GpuPeak, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />

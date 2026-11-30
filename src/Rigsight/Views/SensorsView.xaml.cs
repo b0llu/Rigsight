@@ -45,6 +45,12 @@ public partial class SensorsView : UserControl
     public static readonly DependencyProperty ShowSparkProperty = DependencyProperty.Register(nameof(ShowSpark), typeof(bool), typeof(SensorsView), new PropertyMetadata(true));
     public bool ShowSpark { get => (bool)GetValue(ShowSparkProperty); set => SetValue(ShowSparkProperty, value); }
 
+    /// <summary>The line's width: on a wide page it takes a share of what would be an empty gap between a name and its reading.</summary>
+    public static readonly DependencyProperty SparkWidthProperty = DependencyProperty.Register(nameof(SparkWidth), typeof(double), typeof(SensorsView), new PropertyMetadata(LeastSpark));
+    public double SparkWidth { get => (double)GetValue(SparkWidthProperty); set => SetValue(SparkWidthProperty, value); }
+    internal const double LeastSpark = 92, MostSpark = 340;
+    internal static double SparkFor(double list) => Math.Clamp(Math.Floor((list - 620) * 0.5), LeastSpark, MostSpark);
+
     // The page's side margins; the pane with its gap; a row with its line and the list's scrollbar strip; the least the
     // list is left beside the pane.
     internal const double Sides = 64, PaneWidth = 320, RowWithSpark = 500, LeastList = 420;
@@ -61,6 +67,7 @@ public partial class SensorsView : UserControl
         var (pane, spark) = Fits(width);
         Pane.Visibility = pane ? Visibility.Visible : Visibility.Collapsed;
         ShowSpark = spark;
+        SparkWidth = SparkFor(Math.Min(width, 1560) - Sides - (pane ? PaneWidth : 0));
     }
 
     // ── What moves: a group opening, and the pane's rows when one really passes another ──
@@ -88,7 +95,7 @@ public partial class SensorsView : UserControl
 
     /// <summary>The hover stands left of the line and the reading, level with the row: the eye and the menu at the right stay in sight.</summary>
     private System.Windows.Controls.Primitives.CustomPopupPlacement[] PlaceRowTip(Size popup, Size row, Point offset) =>
-        [new(new Point(Math.Max(-20, row.Width - 66 - 110 - (ShowSpark ? 92 : 0) - 8 - popup.Width), 0), System.Windows.Controls.Primitives.PopupPrimaryAxis.Vertical)];
+        [new(new Point(Math.Max(-20, row.Width - 66 - 110 - (ShowSpark ? SparkWidth : 0) - 8 - popup.Width), 0), System.Windows.Controls.Primitives.PopupPrimaryAxis.Vertical)];
 
     // ── What isn't read: the one thing to do about it ──
 

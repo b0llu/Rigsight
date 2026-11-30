@@ -34,18 +34,18 @@
         <!-- A live tile (the second GPU's page has the same one, in its own resources). -->
         <DataTemplate x:Key="PartTile">
             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}"
-                    Padding="16,14,16,10" Margin="7,0">
+                    Padding="12,14,12,10" Margin="7,0">
                 <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                        <Border Width="22" Height="22" CornerRadius="{x:Static ctl:Corner.Small}" Background="{Binding Back, Converter={StaticResource ResourceBrush}}" Margin="0,0,8,0">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="20" Height="20" CornerRadius="{x:Static ctl:Corner.Small}" Background="{Binding Back, Converter={StaticResource ResourceBrush}}" Margin="0,0,6,0">
                             <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{Binding Ink, Converter={StaticResource ResourceBrush}}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                    <!-- The figure glides and lights by itself (LiveText), its unit stays. -->
+                    </DockPanel>
+                    <!-- The figure glides by itself (LiveText), its unit stays. -->
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock ctl:LiveText.Text="{Binding Value}" ctl:LiveText.Step="{Binding Step}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock ctl:LiveText.Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                         <TextBlock Text="{Binding Unit}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="4,0,0,4" />
                     </StackPanel>
                     <!-- The grey line keeps its height when empty, so every tile's line sits at the same place. -->
@@ -240,24 +240,6 @@
                                     </Canvas>
                                     <TextBlock Text="{ctl:T 'Highest'}" Style="{StaticResource LegendText}" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Margin="0,0,6,0" VerticalAlignment="Center">
-                                        <Rectangle.Fill>
-                                            <DrawingBrush TileMode="Tile" Viewport="0,0,6,6" ViewportUnits="Absolute">
-                                                <DrawingBrush.Transform>
-                                                    <RotateTransform Angle="45" />
-                                                </DrawingBrush.Transform>
-                                                <DrawingBrush.Drawing>
-                                                    <DrawingGroup>
-                                                        <GeometryDrawing Brush="{DynamicResource Surface2Brush}" Geometry="M0,0 H6 V6 H0 Z" />
-                                                        <GeometryDrawing Brush="{DynamicResource FaintBrush}" Geometry="M0,0 H3 V6 H0 Z" />
-                                                    </DrawingGroup>
-                                                </DrawingBrush.Drawing>
-                                            </DrawingBrush>
-                                        </Rectangle.Fill>
-                                    </Rectangle>
-                                    <TextBlock Text="{ctl:T 'Not recorded'}" Style="{StaticResource LegendText}" />
-                                </StackPanel>
                                 <!-- The marks, only when the period has one: an older part's faint bars, a driver update's diamond. -->
                                 <StackPanel Orientation="Horizontal" Visibility="{Binding HasOldPart, Converter={StaticResource Vis}}">
                                     <Border Style="{StaticResource PartSwatch}" Opacity="0.35" />
@@ -296,8 +278,8 @@
                                     <ColumnDefinition Width="44" />
                                     <ColumnDefinition Width="1.4*" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="90" />
-                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="0.7*" MinWidth="90" />
+                                    <ColumnDefinition Width="0.8*" MinWidth="110" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="1" Text="{ctl:T 'APP IN FRONT'}" Style="{StaticResource ColumnHeading}" />
                                 <TextBlock Grid.Column="2" Text="{Binding FiguresHeading}" Style="{StaticResource ColumnHeading}" Margin="14,0,0,0" />
@@ -312,8 +294,8 @@
                                                 <ColumnDefinition Width="44" />
                                                 <ColumnDefinition Width="1.4*" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="90" />
-                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="0.7*" MinWidth="90" />
+                                                <ColumnDefinition Width="0.8*" MinWidth="110" />
                                             </Grid.ColumnDefinitions>
                                             <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource AppSquare}" HorizontalAlignment="Left" />
                                             <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource Body}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />

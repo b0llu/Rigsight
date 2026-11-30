@@ -46,6 +46,8 @@ public sealed class FanScale : FrameworkElement
     /// <summary>The reading now (NaN: none, no dot).</summary>
     public double Now { get => (double)GetValue(NowProperty); set => SetValue(NowProperty, value); }
 
+    private const double Dot = 6.5;
+
     // The dot glides as every live figure does (see LiveText): on screen, with Windows' animations on.
     private void Move(double from, double to)
     {
@@ -116,10 +118,9 @@ public sealed class FanScale : FrameworkElement
         }
         double now = (double)GetValue(ShownProperty);
         if (double.IsNaN(now)) return;
-        double nx = Math.Clamp(X(now), 8, ActualWidth - 8);
-        var ring = new Pen(ChartPaint.Backdrop, 3);
-        ring.Freeze();
-        dc.DrawEllipse(Brush, ring, new Point(nx, top + h / 2), 8, 8);
+        // No ring round it, and a little over the bar's height (the user, 2026-11-30: too big with its black edge).
+        double nx = Math.Clamp(X(now), Dot, ActualWidth - Dot);
+        dc.DrawEllipse(Brush, null, new Point(nx, top + h / 2), Dot, Dot);
         var text = Text(NowText, ChartPaint.TextBrush);
         dc.DrawText(text, new Point(Centre(text, nx), top + h + 6));
     }

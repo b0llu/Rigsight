@@ -5,11 +5,8 @@
     <!-- A custom range: from a date and hour to another (whole hours: history per app is kept by the hour). It takes no
          room of its own: only the pop-up, under the control it is opened from. -->
     <Popup x:Name="RangePopup" Placement="Custom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-        <ctl:SmoothBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+        <ctl:ShadowBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                           CornerRadius="{x:Static ctl:Corner.Tile}" Padding="16" Margin="0,0,8,8">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-            </Border.Effect>
             <StackPanel Width="400">
                 <TextBlock Text="FROM" Style="{StaticResource Caption}" Margin="0,0,0,6" />
                 <DockPanel>
@@ -27,6 +24,6 @@
                     <Button Style="{StaticResource AccentButton}" Content="{ctl:T Show}" Click="Apply_Click" AutomationProperties.Name="{ctl:T 'Show range'}" />
                 </StackPanel>
             </StackPanel>
-        </ctl:SmoothBorder>
+        </ctl:ShadowBorder>
     </Popup>
 </UserControl>

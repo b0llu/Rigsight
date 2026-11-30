@@ -238,6 +238,14 @@ public static class Units
         return t.TotalMinutes >= 1 ? Lang.T($"{t.Minutes}m {t.Seconds:00}s") : Lang.T($"{t.Seconds}s");
     }
 
+    /// <summary>A duration where there's no room for both: "3h", "45m" (the nearest hour from one up).</summary>
+    public static string DurationShort(double seconds)
+    {
+        if (!double.IsFinite(seconds) || seconds < 0) seconds = 0;
+        int hours = (int)Math.Round(seconds / 3600), minutes = (int)Math.Round(seconds / 60);
+        return minutes >= 60 ? Lang.T($"{Math.Max(1, hours)}h") : Lang.T($"{minutes}m");
+    }
+
     public static string Duration(double seconds)
     {
         if (!double.IsFinite(seconds) || seconds < 0) seconds = 0;

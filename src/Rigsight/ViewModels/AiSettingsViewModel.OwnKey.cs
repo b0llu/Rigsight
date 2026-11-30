@@ -23,13 +23,20 @@ public sealed partial class SavedKeyRow : ObservableObject
     public string BadgeColor => ServiceLook.Color(Service);
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Line))] private string _fact = "";
     public required string Used { get; init; }
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanUse), nameof(ShowInUse))] private bool _inUse;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanUse), nameof(ShowInUse), nameof(ShowNoCollect))] private bool _inUse;
     /// <summary>Connect just added it: "Added just now" where "In use" goes, for a few seconds (approved mock-up 2026-10-28).</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowInUse))] private bool _justAdded;
     public bool ShowInUse => InUse && !JustAdded;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(NotAsking))] private bool _askingRemove;
     public bool NotAsking => !AskingRemove;
     public bool CanUse => !InUse;
+
+    /// <summary>An OpenRouter key in use: only providers that don't collect data (on unless switched off, issue #19).</summary>
+    public bool ShowNoCollect => InUse && Service == "OpenRouter";
+    [ObservableProperty] private bool _noCollect = true;
+    /// <summary>Run with what it was switched to, once the row is up.</summary>
+    public Action<bool>? NoCollectChanged { get; set; }
+    partial void OnNoCollectChanged(bool value) => NoCollectChanged?.Invoke(value);
     /// <summary>What sits after the key's characters: a fact and when it was last used.</summary>
     public string Line => Fact.Length > 0 ? $"{Fact} · {Used}" : Used;
     public string RemoveQuestion => Lang.T($"Remove {Name} ({Mask}) from this PC? This can't be undone.");
@@ -275,14 +282,24 @@ public sealed partial class AiSettingsViewModel
         var active = SavedKeys.Active();
         Keys.Clear();
         foreach (var k in SavedKeys.All())
-            Keys.Add(new SavedKeyRow
+        {
+            var row = new SavedKeyRow
             {
                 Id = k.Id, Service = k.Address.Length > 0 && !Services.Contains(k.Service) ? CustomService : k.Service, Name = k.Name, Mask = SavedKeys.Mask(k),
                 IsServer = k.Address.Length > 0 && !Services.Contains(k.Service),
                 Fact = k.Address.Length > 0 && k.Secret.Length == 0 ? Lang.T("no key needed") : "",
                 Used = k.LastUsed is { } used ? UsedWhen(used) : Lang.T("Never used"),
                 InUse = k.Id == active?.Id,
-            });
+                NoCollect = !k.MayCollect,
+            };
+            row.NoCollectChanged = only =>
+            {
+                SavedKeys.SetMayCollect(row.Id, !only);
+                ModelsProblem = null; // what Connect's own check was refused for may no longer be so
+            };
+            Keys.Add(row);
+        }
+        OnPropertyChanged(nameof(SendingWhere));
         OnPropertyChanged(nameof(HasKeys));
         OnPropertyChanged(nameof(ShowPasteBox));
         OnPropertyChanged(nameof(ShowAddAnother));

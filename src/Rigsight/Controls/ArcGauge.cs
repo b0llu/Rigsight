@@ -28,14 +28,6 @@ public sealed class ArcGauge : FrameworkElement
     public static readonly DependencyProperty TrackBrushProperty = DependencyProperty.Register(
         nameof(TrackBrush), typeof(Brush), typeof(ArcGauge), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>The usual stretch of the scale, as a dashed band outside the ring (Memory, 1.24); null: none.</summary>
-    public static readonly DependencyProperty UsualFromProperty = DependencyProperty.Register(
-        nameof(UsualFrom), typeof(double?), typeof(ArcGauge), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
-    public static readonly DependencyProperty UsualToProperty = DependencyProperty.Register(
-        nameof(UsualTo), typeof(double?), typeof(ArcGauge), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
-    public double? UsualFrom { get => (double?)GetValue(UsualFromProperty); set => SetValue(UsualFromProperty, value); }
-    public double? UsualTo { get => (double?)GetValue(UsualToProperty); set => SetValue(UsualToProperty, value); }
-
     private static readonly DependencyProperty FractionProperty = DependencyProperty.Register(
         "Fraction", typeof(double), typeof(ArcGauge), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
@@ -137,13 +129,6 @@ public sealed class ArcGauge : FrameworkElement
             dc.DrawLine(tickPen,
                 new Point(center.X + outer * Math.Cos(a), center.Y + outer * Math.Sin(a)),
                 new Point(center.X + inner * Math.Cos(a), center.Y + inner * Math.Sin(a)));
-        }
-
-        if (UsualFrom is double from && UsualTo is double to && Maximum > Minimum)
-        {
-            double a = Math.Clamp((from - Minimum) / (Maximum - Minimum), 0, 1), b = Math.Clamp((to - Minimum) / (Maximum - Minimum), 0, 1);
-            var band = Frozen(new Pen(ChartPaint.Faint, 5) { DashStyle = new DashStyle([0.6, 0.6], 0), DashCap = PenLineCap.Flat });
-            DrawArc(dc, band, center, radius + t / 2 + 9, StartAngle + SweepAngle * a, Math.Max(2, SweepAngle * (b - a)));
         }
 
         double fraction = (double)GetValue(FractionProperty);

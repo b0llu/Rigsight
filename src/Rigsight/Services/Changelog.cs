@@ -186,7 +186,23 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
-        // Version and date settled at release.
+        V("1.24.1", 11, 30,
+            added: [Lang.T("Crashes can show a row for each problem, so you see what keeps coming back and what has stopped."),
+                Lang.T("An OpenRouter key has its own switch to only use providers that don't collect your data, on unless you turn it off.")],
+            better: [Lang.T("On Temperatures, the last 30 days and 12 months show a column a day or a week, with time in games apart from the rest."),
+                Lang.T("On Temperatures, the apps in front are drawn on the chart and named under it, with their time and highest temperatures."),
+                Lang.T("Temperatures shows the CPU's and the GPU's reading now, today's range and your alert limit on one bar."),
+                Lang.T("On Crashes, When they happened stays readable with many crashes, and shows a column a week over 12 months."),
+                Lang.T("Memory shows what holds the memory now, today's peak and your usual in one card."),
+                Lang.T("Your usual is a dashed line on every chart that has one."),
+                Lang.T("On Storage, the month under What reads and writes the most opens quicker."),
+                Lang.T("Figures no longer light up behind as they change, and a stretch that wasn't recorded is left empty on charts."),
+                Lang.T("The electricity price on Power opens in a box of its own again, so the page stays where it was.")],
+            fixedBugs: [Lang.T("Dragging a page in the sidebar no longer leaves a line and a stuck cursor behind."),
+                Lang.T("On Temperatures, a sudden shut-off no longer shows on the wrong day of the longer ranges."),
+                Lang.T("Text in pop-ups is no longer blurry, and text stays sharp after scrolling."),
+                Lang.T("Home's CPU, GPU and RAM readings keep their place as they change and while Home opens."),
+                Lang.T("The note on what Ask RigSight sends no longer says your own API key goes through RigSight's server.")]),
         V("1.24.0", 11, 30,
             feature: new(Lang.T("Pages with tabs"), Lang.T("A shorter sidebar, with pages that belong together side by side as tabs."),
                 [Lang.T("Crashes & Changes holds Crashes and what was Timeline, on one period."),

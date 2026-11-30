@@ -49,9 +49,6 @@ public sealed partial class ProcRow(string exe) : ObservableObject
     [ObservableProperty] private double _bar;
     /// <summary>Where its usual falls on the bar (0–100), for the mark there: the middle of its spread.</summary>
     [ObservableProperty] private double _mark;
-    /// <summary>Where its usual's spread starts and ends on the bar (0–100), for the dashed band there (1.23.0).</summary>
-    [ObservableProperty] private double _markLow;
-    [ObservableProperty] private double _markHigh;
 
     /// <summary>Its usual memory as one figure (MB), the middle of its spread, as the Memory page read it for every app; null with too little on record.</summary>
     [ObservableProperty]

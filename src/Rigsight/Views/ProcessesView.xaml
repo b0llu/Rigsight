@@ -167,16 +167,13 @@
                                 <RadioButton Style="{StaticResource Segment}" Content="{ctl:T Custom}" GroupName="{Binding Exe, StringFormat='custom-{0}'}" Click="Custom_Click"
                                              IsChecked="{Binding History.Period, Converter={StaticResource Equals}, ConverterParameter=Custom, Mode=OneWay}" />
                                 <Popup x:Name="RangePopup" PlacementTarget="{Binding ElementName=PeriodHost}" Placement="Custom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                                    <ctl:SmoothBorder Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+                                    <ctl:ShadowBorder Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                                                       CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10" Margin="0,0,8,8">
-                                        <Border.Effect>
-                                            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-                                        </Border.Effect>
                                         <StackPanel>
                                             <Calendar x:Name="Cal" SelectionMode="SingleRange" FirstDayOfWeek="Monday" AutomationProperties.Name="{ctl:T 'Days to show'}" />
                                             <TextBlock x:Name="RangeHint" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="8,2,8,4" />
                                         </StackPanel>
-                                    </ctl:SmoothBorder>
+                                    </ctl:ShadowBorder>
                                 </Popup>
                             </StackPanel>
                         </Border>
@@ -396,14 +393,14 @@
                              room from the rows that a fixed margin here could only guess at. -->
                         <Grid x:Name="LiveHead" DockPanel.Dock="Top" Margin="10,0,18,9">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="3*" />
                                 <ColumnDefinition Width="{Binding CategoryWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                <ColumnDefinition Width="92" />
-                                <ColumnDefinition Width="70" />
-                                <ColumnDefinition Width="70" />
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="112" />
+                                <ColumnDefinition Width="0.92*" MinWidth="92" />
+                                <ColumnDefinition Width="0.7*" MinWidth="70" />
+                                <ColumnDefinition Width="0.7*" MinWidth="70" />
+                                <ColumnDefinition Width="*" MinWidth="100" />
+                                <ColumnDefinition Width="*" MinWidth="100" />
+                                <ColumnDefinition Width="1.12*" MinWidth="112" />
                                 <ColumnDefinition Width="36" />
                             </Grid.ColumnDefinitions>
                             <Button Style="{StaticResource SortHead}" DataContext="{Binding NameHeading}" HorizontalAlignment="Left" Margin="54,0,0,0" />
@@ -439,14 +436,14 @@
                                             <Border x:Name="Head" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Control}" Padding="10,8" MouseLeftButtonUp="App_Click" MouseRightButtonUp="App_RightClick">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="3*" />
                                                         <ColumnDefinition Width="{Binding CategoryWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                                        <ColumnDefinition Width="92" />
-                                                        <ColumnDefinition Width="70" />
-                                                        <ColumnDefinition Width="70" />
-                                                        <ColumnDefinition Width="100" />
-                                                        <ColumnDefinition Width="100" />
-                                                        <ColumnDefinition Width="112" />
+                                                        <ColumnDefinition Width="0.92*" MinWidth="92" />
+                                                        <ColumnDefinition Width="0.7*" MinWidth="70" />
+                                                        <ColumnDefinition Width="0.7*" MinWidth="70" />
+                                                        <ColumnDefinition Width="*" MinWidth="100" />
+                                                        <ColumnDefinition Width="*" MinWidth="100" />
+                                                        <ColumnDefinition Width="1.12*" MinWidth="112" />
                                                         <ColumnDefinition Width="36" />
                                                     </Grid.ColumnDefinitions>
                                                     <DockPanel>
@@ -474,11 +471,11 @@
                                                     </Border>
                                                     <!-- Each figure glides to its new reading, and lights for a moment when it jumps (1.24): 200 MB, 8 points
                                                          of the CPU, 15 of the GPU, 500 KB/s of internet, 1 MB/s of files. -->
-                                                    <TextBlock Grid.Column="2" ctl:LiveText.Text="{Binding MemText}" ctl:LitCell.Step="200" ctl:LitCell.Value="{Binding MemMB}" Style="{StaticResource FigMemory}" />
-                                                    <TextBlock Grid.Column="3" ctl:LiveText.Text="{Binding CpuCell}" ctl:LitCell.Step="8" ctl:LitCell.Value="{Binding Cpu}" Style="{StaticResource FigCpu}" />
-                                                    <TextBlock Grid.Column="4" ctl:LiveText.Text="{Binding GpuCell}" ctl:LitCell.Step="15" ctl:LitCell.Value="{Binding GpuRank}" Style="{StaticResource FigGpu}" />
-                                                    <TextBlock Grid.Column="5" ctl:LiveText.Text="{Binding NetCell}" ctl:LitCell.Step="512000" ctl:LitCell.Value="{Binding Net}" Style="{StaticResource FigInternet}" />
-                                                    <TextBlock Grid.Column="6" ctl:LiveText.Text="{Binding DiskCell}" ctl:LitCell.Step="1048576" ctl:LitCell.Value="{Binding Disk}" Style="{StaticResource FigDisk}" />
+                                                    <TextBlock Grid.Column="2" ctl:LiveText.Text="{Binding MemText}" Style="{StaticResource FigMemory}" />
+                                                    <TextBlock Grid.Column="3" ctl:LiveText.Text="{Binding CpuCell}" Style="{StaticResource FigCpu}" />
+                                                    <TextBlock Grid.Column="4" ctl:LiveText.Text="{Binding GpuCell}" Style="{StaticResource FigGpu}" />
+                                                    <TextBlock Grid.Column="5" ctl:LiveText.Text="{Binding NetCell}" Style="{StaticResource FigInternet}" />
+                                                    <TextBlock Grid.Column="6" ctl:LiveText.Text="{Binding DiskCell}" Style="{StaticResource FigDisk}" />
                                                     <!-- Its load today: the word and its three steps, and what it comes from under the pointer. -->
                                                     <StackPanel Grid.Column="7" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Background="Transparent"
                                                                 ToolTip="{Binding LoadTip}">

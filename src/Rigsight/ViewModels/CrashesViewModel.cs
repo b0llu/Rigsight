@@ -172,11 +172,25 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
         _ = LoadAsync(); // "Today, 3:10 PM" on a row and "stable for N days" are read against the new day
     }
 
-    /// <summary>A day clicked on the chart: its latest problem opens as its own case.</summary>
+    /// <summary>Clicked on the chart: a day's latest problem opens as its own case, a week or a month as the period.</summary>
     [RelayCommand]
-    private Task OpenDay(DateTime day) =>
-        _groups.Where(g => !g.IsMuted && g.Rows.Any(r => r.Time.Date == day.Date)).MaxBy(g => g.Rows.Where(r => r.Time.Date == day.Date).Max(r => r.Time)) is { } group
-            ? OpenAtAsync(group, day) : Task.CompletedTask;
+    private Task OpenPick(CrashPick pick)
+    {
+        var column = pick.Column;
+        if (column.Days.Count == 1)
+            return pick.Marks.MaxBy(m => m.Row.Time) is { } mark ? OpenAtAsync(mark.Group, column.From) : Task.CompletedTask;
+        if (column.Span == CrashSpan.Week && column.Days.Count == 7)
+        {
+            Anchor = column.Last;
+            Unit = Core.Reports.ReportRange.Week;
+            return Task.CompletedTask;
+        }
+        // The days first, then the period: one load, not one for the old custom days and another for these.
+        CustomFrom = column.From;
+        CustomTo = column.Last == DateTime.Today ? Core.Reports.ReportBuilder.HourEnd(DateTime.Now) : column.Last.AddDays(1);
+        Unit = Core.Reports.ReportRange.Custom;
+        return Task.CompletedTask;
+    }
 
     /// <summary>Opens a row's case at the latest of its times on a day (a grouped row stands for several days).</summary>
     private async Task OpenAtAsync(CrashGroup group, DateTime day)
@@ -199,12 +213,16 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
         else if (line.OpenCrash is { } time) await ShowCrashAsync(time, _cameFrom);
     }
 
-    /// <summary>The chart's day under the pointer: its rows in the list are lit.</summary>
-    [ObservableProperty] private DateTime? _hoverDay;
+    /// <summary>The chart as a row for each problem in place of the columns, for as long as the app runs.</summary>
+    [ObservableProperty] private bool _byProblem;
 
-    partial void OnHoverDayChanged(DateTime? value)
+    /// <summary>The chart's problems under the pointer: their rows in the list are lit.</summary>
+    [ObservableProperty] private IReadOnlyList<CrashMark>? _hoverMarks;
+
+    partial void OnHoverMarksChanged(IReadOnlyList<CrashMark>? value)
     {
-        foreach (var g in GroupsShown) g.IsLit = value is { } day && g.Rows.Any(r => r.Time.Date == day);
+        var lit = value?.Select(m => m.Group).ToHashSet();
+        foreach (var g in GroupsShown) g.IsLit = lit?.Contains(g) == true;
     }
 
     /// <summary>The list's row under the pointer: the chart keeps its bars bright.</summary>

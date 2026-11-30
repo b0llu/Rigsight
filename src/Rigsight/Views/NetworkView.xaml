@@ -140,7 +140,7 @@
                                         <Ellipse Style="{StaticResource LineDot}" Visibility="{Binding IsChecking, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                                         <ctl:Spinner Width="13" Height="13" StrokeThickness="2" Visibility="{Binding IsChecking, Converter={StaticResource Vis}}" />
                                     </Grid>
-                                    <TextBlock x:Name="LineWords" Text="{Binding LineWords}" ToolTip="{Binding LineTip}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding LineWords}" ToolTip="{Binding LineTip}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <Rectangle Width="1" Height="18" Fill="{DynamicResource StrokeBrush}" Margin="18,0,18,0" VerticalAlignment="Center" />
                                 <!-- Your router, your provider. -->
@@ -525,11 +525,8 @@
                             <Popup IsOpen="{Binding HoverOpen, Mode=OneWay}" PlacementTarget="{Binding ElementName=Chart}" Placement="Relative"
                                    HorizontalOffset="{Binding HoverPoint.X}" VerticalOffset="{Binding HoverPoint.Y}" AllowsTransparency="True"
                                    IsHitTestVisible="False" Focusable="False">
-                                <Border Width="{x:Static ctl:NetBarsChart.HoverBoxWidth}" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource HoverBrush}"
+                                <ctl:ShadowBorder Width="{x:Static ctl:NetBarsChart.HoverBoxWidth}" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource HoverBrush}"
                                         BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Control}" DataContext="{Binding HoverBox}" Margin="0,0,8,8">
-                                    <Border.Effect>
-                                        <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" />
-                                    </Border.Effect>
                                     <StackPanel>
                                         <StackPanel Margin="14,10,14,9">
                                             <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
@@ -553,7 +550,7 @@
                                                     <Rectangle Width="{x:Static vm:NetHoverBox.RangeWidth}" Height="10" RadiusX="5" RadiusY="5" Fill="{DynamicResource Surface2Brush}" />
                                                     <Rectangle Canvas.Left="{Binding AllLeft}" Width="{Binding AllWidth}" Height="10" RadiusX="5" RadiusY="5" Fill="{DynamicResource CpuBrush}" Opacity="0.3" />
                                                     <Rectangle Canvas.Left="{Binding MostLeft}" Width="{Binding MostWidth}" Height="10" RadiusX="5" RadiusY="5" Fill="{DynamicResource CpuBrush}" Opacity="0.65" />
-                                                    <Ellipse Canvas.Left="{Binding DotLeft}" Width="10" Height="10" Fill="{DynamicResource TextBrush}" Stroke="{DynamicResource CpuBrush}" StrokeThickness="2" />
+                                                    <Ellipse Canvas.Left="{Binding DotLeft}" Width="10" Height="10" Fill="{DynamicResource TextBrush}" />
                                                 </Canvas>
                                                 <DockPanel Width="{x:Static vm:NetHoverBox.RangeWidth}" HorizontalAlignment="Left" Margin="0,3,0,0">
                                                     <TextBlock DockPanel.Dock="Right" Text="{Binding ScaleTop}" FontSize="{x:Static ctl:TextSize.MiniPlus}" Foreground="{DynamicResource FaintBrush}" />
@@ -704,7 +701,7 @@
                                         <Border Height="1" Background="{DynamicResource HoverBrush}" Visibility="{Binding HasFooter, Converter={StaticResource Vis}}" />
                                         <TextBlock Text="{Binding Footer}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" Margin="14,7,14,8" TextWrapping="Wrap" Visibility="{Binding HasFooter, Converter={StaticResource Vis}}" />
                                     </StackPanel>
-                                </Border>
+                                </ctl:ShadowBorder>
                             </Popup>
                         </Grid>
                         <!-- The Ping view's status line, in every state: what's being done, then Pause (asks first) or Resume, underlined. -->
@@ -731,11 +728,8 @@
                                 <!-- Pausing asks first and says what happens to the ping already checked. -->
                                 <Popup IsOpen="{Binding ConfirmStopOpen}" PlacementTarget="{Binding ElementName=PingStatusLink}" Placement="Top" HorizontalOffset="-24"
                                        StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                                    <Border Width="340" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource HoverBrush}" BorderThickness="1"
+                                    <ctl:ShadowBorder Width="340" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource HoverBrush}" BorderThickness="1"
                                             CornerRadius="{x:Static ctl:Corner.Control}" Padding="16,14" Margin="0,8,8,8" AutomationProperties.Name="{ctl:T 'Pause ping checks'}">
-                                        <Border.Effect>
-                                            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" />
-                                        </Border.Effect>
                                         <StackPanel>
                                             <TextBlock Text="{ctl:T 'Pause ping checks?'}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                                             <TextBlock Text="{ctl:T 'Your router and your provider\'s router won\'t be pinged until you resume. The ping already checked stays on this graph. You can also resume in Settings › Tracking.'}"
@@ -745,7 +739,7 @@
                                                 <Button Style="{StaticResource AccentButton}" Content="{ctl:T 'Pause checks'}" Command="{Binding StopPingCommand}" />
                                             </StackPanel>
                                         </StackPanel>
-                                    </Border>
+                                    </ctl:ShadowBorder>
                                 </Popup>
                             </StackPanel>
                         </Border>

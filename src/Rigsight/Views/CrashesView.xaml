@@ -280,27 +280,45 @@
                         <!-- The title keeps its room; the key wraps in what is left. -->
                         <DockPanel Margin="0,0,0,10">
                             <TextBlock Text="{ctl:T 'When they happened'}" Style="{StaticResource H2}" DockPanel.Dock="Left" Margin="0,0,16,0" />
+                            <Border Style="{StaticResource SegmentHost}" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,20,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="CrashChart" Content="{ctl:T 'By time'}"
+                                                 IsChecked="{Binding ByProblem, Converter={StaticResource Equals}, ConverterParameter=False}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="CrashChart" Content="{ctl:T 'By problem'}" IsChecked="{Binding ByProblem}" />
+                                </StackPanel>
+                            </Border>
                             <WrapPanel VerticalAlignment="Center" HorizontalAlignment="Right">
-                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.CriticalBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="{ctl:T 'Blue screen / sudden shut-off'}" Style="{StaticResource Legend}" />
-                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.SeriousBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="{ctl:T 'Graphics driver reset / freeze'}" Style="{StaticResource Legend}" />
-                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.MinorBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="{ctl:T 'App crash'}" Style="{StaticResource Legend}" />
-                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.InfoBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="{ctl:T 'Cause likely outside the PC'}" Style="{StaticResource Legend}"
-                                           ToolTip="{ctl:T 'A sudden shut-off while asleep or shutting down, one most likely from a power cut, and an app that crashed while a driver was being installed'}" />
-                                <Rectangle Width="6" Height="6" Fill="{DynamicResource CpuBrush}" VerticalAlignment="Center" Margin="1,0">
-                                    <Rectangle.LayoutTransform>
-                                        <RotateTransform Angle="45" />
-                                    </Rectangle.LayoutTransform>
-                                </Rectangle>
-                                <TextBlock Text="{ctl:T 'Driver or Windows update'}" Style="{StaticResource Legend}" Margin="6,0,0,0" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.CriticalBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{ctl:T 'Blue screen / sudden shut-off'}" Style="{StaticResource Legend}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.SeriousBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{ctl:T 'Graphics driver reset / freeze'}" Style="{StaticResource Legend}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.MinorBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{ctl:T 'App crash'}" Style="{StaticResource Legend}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.InfoBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{ctl:T 'Cause likely outside the PC'}" Style="{StaticResource Legend}"
+                                               ToolTip="{ctl:T 'A sudden shut-off while asleep or shutting down, one most likely from a power cut, and an app that crashed while a driver was being installed'}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Rectangle Width="6" Height="6" Fill="{DynamicResource CpuBrush}" VerticalAlignment="Center" Margin="1,0">
+                                        <Rectangle.LayoutTransform>
+                                            <RotateTransform Angle="45" />
+                                        </Rectangle.LayoutTransform>
+                                    </Rectangle>
+                                    <TextBlock Text="{ctl:T 'Driver or Windows update'}" Style="{StaticResource Legend}" Margin="6,0,0,0" />
+                                </StackPanel>
                             </WrapPanel>
                         </DockPanel>
-                        <Grid MinHeight="124">
-                            <ctl:CrashStrip x:Name="Strip" Height="124" Days="{Binding Days}" DayCommand="{Binding OpenDayCommand}" ChangesCommand="{Binding OpenChangesDayCommand}"
-                                            HoverDay="{Binding HoverDay}" Lit="{Binding HoverGroup}"
+                        <Grid MinHeight="90">
+                            <ctl:CrashStrip x:Name="Strip" Days="{Binding Days}" Since="{Binding Since}" ByProblem="{Binding ByProblem}"
+                                            OpenCommand="{Binding OpenPickCommand}" ChangesCommand="{Binding OpenChangesDayCommand}"
+                                            HoverMarks="{Binding HoverMarks}" Lit="{Binding HoverGroup}"
                                             Visibility="{Binding ShowListLoader, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                             <ctl:Spinner Late="True" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" VerticalAlignment="Center"
                                          Visibility="{Binding ShowListLoader, Converter={StaticResource Vis}}" />

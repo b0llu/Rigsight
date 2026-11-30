@@ -301,7 +301,9 @@ public sealed record AskProblem(string Text) : AskMessage
     public string? FromPage { get; init; }
     public bool CanRetry => Question is not null;
     public bool CanOpenSettings { get; init; }
-    public bool HasActions => CanRetry || CanOpenSettings;
+    /// <summary>OpenRouter's own privacy settings stand in the way: a button opens its page.</summary>
+    public bool CanOpenPrivacy { get; init; }
+    public bool HasActions => CanRetry || CanOpenSettings || CanOpenPrivacy;
 }
 
 /// <summary>
@@ -1309,6 +1311,12 @@ public sealed partial class AskViewModel : ObservableObject
 
     [RelayCommand] private void Settings() => OpenSettings?.Invoke();
 
+    [RelayCommand]
+    private void OpenRouterPrivacy()
+    {
+        try { Launch("https://openrouter.ai/settings/privacy"); } catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Write("ask", $"Couldn't open OpenRouter's privacy page: {ex.Message}"); }
+    }
+
     /// <summary>An Explain button: the window opens on a new conversation about that crash or change.</summary>
     public void Explain(string what)
     {
@@ -1690,7 +1698,7 @@ public sealed partial class AskViewModel : ObservableObject
     {
         bool settingsOnly = text == Lang.T("Add your API key in Settings › Ask RigSight and press Connect.") || text == Lang.T("Pick a model in Settings › Ask RigSight.")
             || text == Lang.T("Ollama has no models yet. Download one in Ollama, then pick it in Settings › Ask RigSight.");
-        return new AskProblem(text) { Question = settingsOnly ? null : question, Aside = aside, FromPage = fromPage, CanOpenSettings = SendsToSettings(text) };
+        return new AskProblem(text) { Question = settingsOnly ? null : question, Aside = aside, FromPage = fromPage, CanOpenSettings = SendsToSettings(text), CanOpenPrivacy = ProviderError.IsAccountPolicy(text) };
     }
 
     /// <summary>The words send them to Settings ("… in Settings › Ask RigSight"), in English or the language pack's words.</summary>
@@ -2097,7 +2105,7 @@ public sealed partial class AskViewModel : ObservableObject
             return new AiReply(null, Lang.T("Pick a model in Settings › Ask RigSight."), []);
         Tools().NewQuestion();
         return Used(await OwnKey.AskAsync(Ai.Service, OwnKey.Root(Ai.Service, Ai.CustomAddress), key, Ai.Model, [.. talk.Sent], question, _tools,
-            step => talk.Messages.OfType<AskThinking>().LastOrDefault()?.Show(step.Text, step.Note, step.Loading), Writer(talk), ct));
+            step => talk.Messages.OfType<AskThinking>().LastOrDefault()?.Show(step.Text, step.Note, step.Loading), Writer(talk), ct, mayCollect: SavedKeys.Active()?.MayCollect == true));
     }
 
     /// <summary>Past this many characters a first line is a paragraph, not an opening sentence.</summary>

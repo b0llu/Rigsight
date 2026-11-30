@@ -118,9 +118,9 @@ public static class StartupWords
     /// <summary>The dashed box's tooltip on the opened start.</summary>
     public static string UsualBox(StartKind kind, Usual u) => kind switch
     {
-        StartKind.Fast => Lang.T($"The dashed box is your usual Fast Startup, {Range(u)}"),
-        StartKind.Hibernate => Lang.T($"The dashed box is your usual start from hibernation, {Range(u)}"),
-        _ => Lang.T($"The dashed box is your usual full start, {Range(u)}"),
+        StartKind.Fast => Lang.T($"The dashed line is your usual Fast Startup, {Range(u)}"),
+        StartKind.Hibernate => Lang.T($"The dashed line is your usual start from hibernation, {Range(u)}"),
+        _ => Lang.T($"The dashed line is your usual full start, {Range(u)}"),
     };
 
     // ── The apps that start with Windows ──

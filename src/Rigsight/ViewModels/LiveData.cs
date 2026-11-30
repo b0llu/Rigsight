@@ -149,13 +149,11 @@ public sealed partial class LiveData : ObservableObject
 
     /// <summary>The Temperatures page's "Motherboard": the board's temperature sensors as tiles, grouped by the chip they're read from.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasBoardTemps), nameof(HasPartTemps), nameof(BoardName), nameof(BoardColumns))]
+    [NotifyPropertyChangedFor(nameof(HasBoardTemps), nameof(HasPartTemps), nameof(BoardName))]
     private IReadOnlyList<BoardChip> _boardChips = [];
     public bool HasBoardTemps => BoardChips.Count > 0;
     /// <summary>The board's name, beside the Motherboard card's title (each chip's column names only its chip).</summary>
     public string BoardName => BoardChips.FirstOrDefault(c => c.HasBoard)?.Board ?? "";
-    /// <summary>A column a chip, two at the most: a lone chip takes the card's width.</summary>
-    public int BoardColumns => Math.Clamp(BoardChips.Count, 1, 2);
 
     /// <summary>Either card has something; with neither (no admin rights) one card across the row says why.</summary>
     public bool HasPartTemps => HasDriveTemps || HasBoardTemps;
@@ -285,6 +283,7 @@ public sealed partial class LiveData : ObservableObject
         OnPropertyChanged(nameof(ChartDayLabel));
         OnPropertyChanged(nameof(CanChartNextDay));
         OnPropertyChanged(nameof(CanChartPreviousDay));
+        ColumnsRangeChanged();
         UpdatePeaks();
         ChartRangeChanged?.Invoke();
     }
@@ -378,6 +377,7 @@ public sealed partial class LiveData : ObservableObject
             OnPropertyChanged(nameof(ChartDayLabel));
             OnPropertyChanged(nameof(CanChartNextDay));
             OnPropertyChanged(nameof(CanChartPreviousDay));
+            ColumnsRangeChanged();
             UpdatePeaks();
             ChartRangeChanged?.Invoke();
         }
@@ -845,8 +845,6 @@ public sealed partial class LiveData : ObservableObject
         if (_flat.Count > 0) UpdateDerived();
         // What comes with the list of apps rather than the sensors: gone with the agent too.
         Compressed.Push(now, null);
-        MemAppsText = "—";
-        (MemAppsWidth, MemCompressedWidth, MemFreeWidth) = (new(0, System.Windows.GridUnitType.Star), new(0, System.Windows.GridUnitType.Star), new(1, System.Windows.GridUnitType.Star));
         Disk = null;
         PowerNote = "";
         // And what comes with a tick beside the sensors: the taskbar's and widgets' pictures and the GPU page kept the last.
@@ -930,20 +928,6 @@ public sealed partial class LiveData : ObservableObject
     private List<DriveHealthInfo> _driveHealth = [];
 
     /// <summary>
-    /// The last day of minute history, for the temperature chart's longer windows; or, with
-    /// <paramref name="stepSeconds"/> 3600, the hours of its week or month.
-    /// </summary>
-    private IReadOnlyList<Core.Stability.PowerEvent>? _power;
-
-    /// <summary>
-    /// Why a stretch of the temperature graph has nothing recorded (its ends in Unix milliseconds), from what Windows
-    /// logged about the PC starting, going down and sleeping. Unknown until that has been read, and where it doesn't say.
-    /// </summary>
-    public Func<long, long, Core.Stability.GapReason> ChartGapReason => (from, to) => Core.Stability.PowerLog.Reason(
-        DateTimeOffset.FromUnixTimeMilliseconds(from).LocalDateTime, DateTimeOffset.FromUnixTimeMilliseconds(to).LocalDateTime, _power,
-        TimeSpan.FromSeconds(Math.Max(120, _minuteStep)));
-
-    /// <summary>
     /// What was in front over a stretch of the temperature graph (its ends in Unix milliseconds), for its hover: from
     /// the minutes the graph has already read, so it's there with the box (read on the first hover, it came a moment
     /// later and the box jumped, 2026-11-06). None on the week, month and year graphs, whose points are hours and days.
@@ -975,13 +959,6 @@ public sealed partial class LiveData : ObservableObject
     /// <summary>Why the period the graph shows has nothing recorded, when it has nothing (null otherwise): see <see cref="Core.Reports.WhyEmpty"/>.</summary>
     [ObservableProperty] private string? _chartEmptyText;
 
-    /// <summary>What Windows logged about the PC's power over the time the graph shows (null: couldn't be read).</summary>
-    public void LoadPowerEvents(IReadOnlyList<Core.Stability.PowerEvent>? events)
-    {
-        _power = events;
-        Tick++;
-    }
-
     /// <summary>
     /// A zoom into the temperature graph that wants finer points than its range has (2 days of the last 7 from minutes):
     /// the stretch and how far apart, set by the graph. Null for none.
@@ -1004,6 +981,7 @@ public sealed partial class LiveData : ObservableObject
     public void LoadZoomHistory(List<Rigsight.Core.Data.SystemMinute> minutes, (DateTime From, DateTime To, int Step) stretch)
     {
         foreach (var series in TempSeries) series.LoadZoomed(minutes, stretch);
+        ZoomLane(minutes, stretch.Step);
         Tick++;
     }
 
@@ -1134,11 +1112,6 @@ public sealed partial class LiveData : ObservableObject
     /// <summary>Virtual memory in use (Windows' commit charge against its limit), if the PC reports it.</summary>
     [ObservableProperty] private SensorItem? _virtualLoad;
 
-    /// <summary>How the memory is split, as star widths for the bar under the memory card.</summary>
-    [ObservableProperty] private System.Windows.GridLength _memAppsWidth = new(0, System.Windows.GridUnitType.Star);
-    [ObservableProperty] private System.Windows.GridLength _memCompressedWidth = new(0, System.Windows.GridUnitType.Star);
-    [ObservableProperty] private System.Windows.GridLength _memFreeWidth = new(1, System.Windows.GridUnitType.Star);
-    [ObservableProperty] private string _memAppsText = "—";
 
     public void ApplyProcs(List<ProcInfo> procs, double? disk = null)
     {
@@ -1155,7 +1128,6 @@ public sealed partial class LiveData : ObservableObject
         // (Its process is "Memory Compression"; Task Manager's Details tab calls it MemCompression.)
         var compressed = procs.FirstOrDefault(p => p.Exe is "Memory Compression" or "MemCompression");
         Compressed.Push(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), compressed is null ? null : (float)(compressed.MemMB / 1024));
-        UpdateMemorySplit();
         AppsPending = false;
         procs = [.. procs.Where(p => p.Exe.Contains('.'))];
         // In this order: the apps that have gone leave, the new ones come in, and only then do the ones that stay take
@@ -1230,32 +1202,18 @@ public sealed partial class LiveData : ObservableObject
             OnlyAboveUsual = false;
             return; // its change refreshed the list and came back here
         }
-        // The top of a usual's spread counts too, so its band fits on the bar.
-        double biggest = Procs.Where(Listed).Select(p => Math.Max(p.MemMB, p.UsualSpread?.High ?? p.UsualMB ?? 0)).DefaultIfEmpty(0).Max();
+        double biggest = Procs.Where(Listed).Select(p => Math.Max(p.MemMB, p.UsualMB ?? 0)).DefaultIfEmpty(0).Max();
         double Share(double mb) => biggest > 0 ? Math.Min(mb / biggest * 100, 100) : 0;
         foreach (var p in Procs)
         {
             p.Bar = Share(p.MemMB);
             p.Mark = p.UsualMB is { } usual ? Share(usual) : 0;
-            p.MarkLow = p.UsualSpread is { } low ? Share(low.Low) : p.Mark;
-            p.MarkHigh = p.UsualSpread is { } high ? Share(high.High) : p.Mark;
         }
         // The filter follows the apps as they come above their usual or go back down.
         if (OnlyAboveUsual) ShowProcs();
     }
 
     private int _ticksSinceBuild;
-
-    /// <summary>Apps (in use, less what's compressed), compressed, available.</summary>
-    private void UpdateMemorySplit()
-    {
-        if (RamUsed?.Value is not double used || RamAvailable?.Value is not double available) return;
-        double compressed = Math.Min(Compressed.Value ?? 0, used);
-        MemAppsWidth = new(used - compressed, System.Windows.GridUnitType.Star);
-        MemCompressedWidth = new(compressed, System.Windows.GridUnitType.Star);
-        MemFreeWidth = new(available, System.Windows.GridUnitType.Star);
-        MemAppsText = $"{used - compressed:0.0} GB";
-    }
 
     private void UpdateDerived()
     {
@@ -1275,7 +1233,6 @@ public sealed partial class LiveData : ObservableObject
             RamText = Lang.T($"{used:0.0} GB of {total:0.0} GB");
             RamTotalText = $"{total:0} GB";
         }
-        UpdateMemorySplit();
 
         foreach (var gpu in Gpus) gpu.Refresh();
     }

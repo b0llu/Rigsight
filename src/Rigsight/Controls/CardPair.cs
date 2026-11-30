@@ -4,7 +4,7 @@ using System.Windows.Controls;
 namespace Rigsight.Controls;
 
 /// <summary>
-/// Two cards side by side in equal halves and of one height, one above the other when the panel is narrower than
+/// Two cards side by side in equal halves (or <see cref="FirstShare"/>) and of one height, one above the other when the panel is narrower than
 /// <see cref="Threshold"/> (each half would be too narrow for its rows). A card that is collapsed leaves the other
 /// the whole row: a lone card never stands in half of it beside an empty space.
 /// </summary>
@@ -18,6 +18,11 @@ public sealed class CardPair : Panel
     public static readonly DependencyProperty GapProperty = DependencyProperty.Register(nameof(Gap), typeof(double), typeof(CardPair),
         new FrameworkPropertyMetadata(18.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
+    /// <summary>The first card's share of the width, side by side.</summary>
+    public static readonly DependencyProperty FirstShareProperty = DependencyProperty.Register(nameof(FirstShare), typeof(double), typeof(CardPair),
+        new FrameworkPropertyMetadata(0.5, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+    public double FirstShare { get => (double)GetValue(FirstShareProperty); set => SetValue(FirstShareProperty, value); }
     public double Threshold { get => (double)GetValue(ThresholdProperty); set => SetValue(ThresholdProperty, value); }
     public double Gap { get => (double)GetValue(GapProperty); set => SetValue(GapProperty, value); }
 
@@ -43,9 +48,10 @@ public sealed class CardPair : Panel
             }
             return new Size(width, height + Gap * (shown.Count - 1));
         }
-        double half = double.IsInfinity(available.Width) ? double.PositiveInfinity : Math.Max(0, (available.Width - Gap) / 2);
-        shown[0].Measure(new Size(half, double.PositiveInfinity));
-        shown[1].Measure(new Size(half, double.PositiveInfinity));
+        bool any = double.IsInfinity(available.Width);
+        double both = Math.Max(0, available.Width - Gap), first = both * FirstShare;
+        shown[0].Measure(new Size(any ? double.PositiveInfinity : first, double.PositiveInfinity));
+        shown[1].Measure(new Size(any ? double.PositiveInfinity : both - first, double.PositiveInfinity));
         return new Size(shown[0].DesiredSize.Width + Gap + shown[1].DesiredSize.Width, Math.Max(shown[0].DesiredSize.Height, shown[1].DesiredSize.Height));
     }
 
@@ -64,9 +70,9 @@ public sealed class CardPair : Panel
         }
         if (shown.Count == 2)
         {
-            double half = Math.Max(0, (final.Width - Gap) / 2);
-            shown[0].Arrange(new Rect(0, 0, half, final.Height));
-            shown[1].Arrange(new Rect(half + Gap, 0, half, final.Height));
+            double both = Math.Max(0, final.Width - Gap), first = both * FirstShare;
+            shown[0].Arrange(new Rect(0, 0, first, final.Height));
+            shown[1].Arrange(new Rect(first + Gap, 0, both - first, final.Height));
         }
         return final;
     }

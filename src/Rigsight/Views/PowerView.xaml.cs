@@ -12,17 +12,12 @@ public partial class PowerView : UserControl
     public const double CurrencyWidth = 132;
 
     /// <summary>The box opened: what's typed goes straight in.</summary>
-    private void PriceBox_Shown(object sender, System.Windows.DependencyPropertyChangedEventArgs e)
+    private void PricePopup_Opened(object? sender, System.EventArgs e) => Dispatcher.BeginInvoke(() =>
     {
-        if (e.NewValue is not true) return;
-        Dispatcher.BeginInvoke(() =>
-        {
-            // A page just made shows the box for a moment, before it knows whether it is open: no focus then.
-            if (!PriceBox.IsVisible) return;
-            PriceInput.Focus();
-            PriceInput.SelectAll();
-        }, System.Windows.Threading.DispatcherPriority.Input);
-    }
+        if (!PricePopup.IsOpen) return;
+        PriceInput.Focus();
+        PriceInput.SelectAll();
+    }, System.Windows.Threading.DispatcherPriority.Input);
 
     /// <summary>Enter saves the price (when it reads as one), Escape closes the box.</summary>
     private void Price_KeyDown(object sender, KeyEventArgs e)

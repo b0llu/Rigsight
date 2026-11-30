@@ -81,7 +81,7 @@
             <!-- Figures count and bars slide only to another period's (see Motion). -->
             <StackPanel Visibility="{Binding ShowData, Converter={StaticResource Vis}}" ctl:Motion.Moves="{Binding FiguresMove}">
                 <!-- The period's figures, each against something: its usual, the period before, what it is made of. -->
-                <ctl:TileWrap Margin="0,18,0,0" MinTileWidth="190" Gap="10">
+                <ctl:TileWrap Margin="0,18,0,0" MinTileWidth="160" Gap="10">
                     <Border Style="{StaticResource Tile}">
                         <StackPanel>
                             <TextBlock Text="{ctl:T 'ACTIVE'}" Style="{StaticResource Caption}" />
@@ -201,16 +201,11 @@
                         <!-- The dashed line's name at the right, as the Temperatures card's key (2026-11-06, the user's pick: on
                              the line it found no free spot when every day was near the average, and sat on a bar). -->
                         <DockPanel Margin="0,0,0,12">
-                            <!-- An hour on with nothing in use, and one not recorded, named only where one is drawn (1.24.0). -->
+                            <!-- An hour on with nothing in use, named only where one is drawn (1.24.0). -->
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"
                                         Visibility="{Binding Key, ElementName=ActiveBars, Converter={StaticResource Vis}}">
                                 <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="5 4" VerticalAlignment="Center" Margin="0,1,7,0" />
                                 <TextBlock Text="{Binding Key, ElementName=ActiveBars}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"
-                                        Visibility="{Binding HasGaps, ElementName=ActiveBars, Converter={StaticResource Vis}}">
-                                <Rectangle Width="11" Height="11" RadiusX="2" RadiusY="2" Stroke="{DynamicResource FaintBrush}" StrokeThickness="1" StrokeDashArray="3 2" VerticalAlignment="Center" Margin="0,0,7,0" />
-                                <TextBlock Text="{ctl:T 'Not recorded'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
                             </StackPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                                         Visibility="{Binding HasIdle, ElementName=ActiveBars, Converter={StaticResource Vis}}">
@@ -243,11 +238,6 @@
                                     <Border Width="10" Height="2.4" CornerRadius="{x:Static ctl:Corner.Hairline}" Background="{DynamicResource MutedBrush}" />
                                 </Grid>
                                 <TextBlock Text="{ctl:T 'Lowest to highest, line at the average'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0"
-                                        Visibility="{Binding HasGaps, ElementName=ActiveBars, Converter={StaticResource Vis}}">
-                                <Rectangle Width="11" Height="11" RadiusX="2" RadiusY="2" Stroke="{DynamicResource FaintBrush}" StrokeThickness="1" StrokeDashArray="3 2" VerticalAlignment="Center" Margin="0,0,7,0" />
-                                <TextBlock Text="{ctl:T 'Not recorded'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
                             </StackPanel>
                             <TextBlock Text="{Binding TempsTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
                         </DockPanel>

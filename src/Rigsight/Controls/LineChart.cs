@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using Rigsight.Core;
+using Rigsight.Core.Reports;
 using Rigsight.Models;
 
 namespace Rigsight.Controls;
@@ -18,7 +19,7 @@ namespace Rigsight.Controls;
 /// From an hour up, dragging across it shows only that stretch on a scale of its own, as finely as its length allows
 /// (2 days of the last 7 from minutes, read for it when asked: see <see cref="DetailWanted"/> and <see cref="ChartZoom"/>).
 /// </summary>
-public sealed class LineChart : FrameworkElement
+public sealed class LineChart : FrameworkElement, IFrontChart
 {
     private const double AxisWidth = 42;
     private const double AxisHeight = 22;
@@ -63,6 +64,24 @@ public sealed class LineChart : FrameworkElement
         nameof(GapReason), typeof(Func<long, long, Core.Stability.GapReason>), typeof(LineChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public Func<long, long, Core.Stability.GapReason>? GapReason { get => (Func<long, long, Core.Stability.GapReason>?)GetValue(GapReasonProperty); set => SetValue(GapReasonProperty, value); }
+
+    /// <summary>The gap most of a stretch is in, its ends to the minute (the hours' and days' own are up to one out). Unset: the stretch's own.</summary>
+    public static readonly DependencyProperty GapOfProperty = DependencyProperty.Register(
+        nameof(GapOf), typeof(Func<long, long, Core.Stability.RecordGap?>), typeof(LineChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public Func<long, long, Core.Stability.RecordGap?>? GapOf { get => (Func<long, long, Core.Stability.RecordGap?>?)GetValue(GapOfProperty); set => SetValue(GapOfProperty, value); }
+
+    /// <summary>The moments in a stretch where the PC went down on its own, each marked where it was, also where no gap is drawn (a few minutes on a graph of hours).</summary>
+    public static readonly DependencyProperty StopsProperty = DependencyProperty.Register(
+        nameof(Stops), typeof(Func<long, long, IReadOnlyList<Core.Stability.RecordGap>>), typeof(LineChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public Func<long, long, IReadOnlyList<Core.Stability.RecordGap>>? Stops { get => (Func<long, long, IReadOnlyList<Core.Stability.RecordGap>>?)GetValue(StopsProperty); set => SetValue(StopsProperty, value); }
+
+    /// <summary>The shade under each line (off where four of them mixed into one another: the Temperatures page, 2026-11-30).</summary>
+    public static readonly DependencyProperty ShadeProperty = DependencyProperty.Register(
+        nameof(Shade), typeof(bool), typeof(LineChart), new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public bool Shade { get => (bool)GetValue(ShadeProperty); set => SetValue(ShadeProperty, value); }
 
     /// <summary>
     /// What was working the PC over a stretch (its ends in Unix milliseconds): the hover says it under the temperatures
@@ -110,8 +129,10 @@ public sealed class LineChart : FrameworkElement
     /// drawn on their own. Moving over the graph redraws only the box, and scrolling the page moves the picture
     /// instead of drawing every line again (2026-11-06: on Last 24 hours both lagged, "the performance of that page
     /// just plummets").
+    /// The lane of what was in front and its bands are a layer of their own under the lines: lighting an app draws only
+    /// them again (2026-11-30: the pointer going along the names drew every line again for each, and the page stuttered).
     /// </summary>
-    private readonly ChartLayer _lines, _over;
+    private readonly ChartLayer _lane, _lines, _over;
     private readonly BitmapCache _cache = new() { SnapsToDevicePixels = true };
 
     private void OnZoom()
@@ -119,17 +140,22 @@ public sealed class LineChart : FrameworkElement
         if (_cache.RenderAtScale != PageZoom.Current) _cache.RenderAtScale = PageZoom.Current;
     }
 
+    /// <summary>How many times the lines and the lane were drawn (for tests).</summary>
+    internal int LinesDrawn { get; private set; }
+    internal int LaneDrawn { get; private set; }
+
     /// <summary>The scale the lines' picture is drawn at (for tests).</summary>
     internal double CacheScale => _cache.RenderAtScale;
 
     /// <summary>What the last drawing of the lines left for the hover to be drawn against (null: nothing drawn).</summary>
     private (Rect Plot, List<ChartSeries> Series, long From, long To, double Lo, double Hi, List<(double X, (long From, long To) Gap)> Marks, List<(long From, long To)> Gaps, double Dpi)? _drawn;
 
-    protected override int VisualChildrenCount => 2;
-    protected override Visual GetVisualChild(int index) => index == 0 ? _lines : _over;
+    protected override int VisualChildrenCount => 3;
+    protected override Visual GetVisualChild(int index) => index == 0 ? _lane : index == 1 ? _lines : _over;
 
     protected override Size MeasureOverride(Size available)
     {
+        _lane.Measure(available);
         _lines.Measure(available);
         _over.Measure(available);
         return new Size();
@@ -137,6 +163,7 @@ public sealed class LineChart : FrameworkElement
 
     protected override Size ArrangeOverride(Size final)
     {
+        _lane.Arrange(new Rect(final));
         _lines.Arrange(new Rect(final));
         _over.Arrange(new Rect(final));
         return final;
@@ -155,11 +182,16 @@ public sealed class LineChart : FrameworkElement
     public LineChart()
     {
         // The picture is drawn at the pages' zoom: drawn at 100%, a zoom stretched it and the lines blurred.
-        _lines = new ChartLayer(DrawChart) { CacheMode = _cache };
+        _lane = new ChartLayer(DrawLane);
+        // (Where the lines are is known once they're drawn: the lane after them.)
+        _lines = new ChartLayer(dc => { LinesDrawn++; DrawChart(dc); _lane.InvalidateVisual(); }) { CacheMode = _cache };
         _cache.RenderAtScale = PageZoom.Current;
         Loaded += (_, _) => { PageZoom.Changed += OnZoom; OnZoom(); };
         Unloaded += (_, _) => PageZoom.Changed -= OnZoom;
+        // Icons are drawn small in the lane.
+        RenderOptions.SetBitmapScalingMode(_lane, BitmapScalingMode.HighQuality);
         _over = new ChartLayer(DrawOver);
+        AddVisualChild(_lane);
         AddVisualChild(_lines);
         AddVisualChild(_over);
         // Theme colors unless a page sets its own.
@@ -218,25 +250,58 @@ public sealed class LineChart : FrameworkElement
 
     public HeatMark? Marked { get => (HeatMark?)GetValue(MarkedProperty); set => SetValue(MarkedProperty, value); }
 
-    /// <summary>The stretch drawn (Unix milliseconds) and where its plot starts and ends, for a lane drawn in line with it; null with nothing drawn.</summary>
-    internal (long From, long To, double Left, double Right)? ShownSpan { get; private set; }
+    /// <summary>
+    /// What was in front (2026-11-30): its stretches for points this many seconds apart, drawn as a lane at the foot of the
+    /// plot, a game's also as a faint band behind the lines. Unset: no lane, as on a dashboard.
+    /// </summary>
+    public static readonly DependencyProperty FrontsProperty = DependencyProperty.Register(
+        nameof(Fronts), typeof(Func<int, IReadOnlyList<LaneStretch>>), typeof(LineChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public Func<int, IReadOnlyList<LaneStretch>>? Fronts { get => (Func<int, IReadOnlyList<LaneStretch>>?)GetValue(FrontsProperty); set => SetValue(FrontsProperty, value); }
+
+    /// <summary>The hover of a stretch of the lane.</summary>
+    public static readonly DependencyProperty FrontTipProperty = DependencyProperty.Register(
+        nameof(FrontTip), typeof(Func<LaneStretch, RichTip>), typeof(LineChart), new PropertyMetadata(null));
+
+    public Func<LaneStretch, RichTip>? FrontTip { get => (Func<LaneStretch, RichTip>?)GetValue(FrontTipProperty); set => SetValue(FrontTipProperty, value); }
+
+    /// <summary>The app whose stretches are lit and the others' dimmed (its name under the chart has the pointer); null: none.</summary>
+    public long? LitApp
+    {
+        get => _litApp;
+        set
+        {
+            if (_litApp == value) return;
+            _litApp = value;
+            _lane.InvalidateVisual();
+        }
+    }
+    private long? _litApp;
+
+    /// <summary>The app of the stretch the pointer is in, over the lines or the lane (null: none), for its name to light.</summary>
+    internal long? HoveredApp { get; private set; }
+
+    public bool IsHovered(long app) => HoveredApp == app;
+
+    public event Action? HoveredAppChanged;
+
+    /// <summary>How far apart the points drawn are.</summary>
+    public int DrawnStep => Step;
+
+    /// <summary>The lane's height with the gap above it.</summary>
+    private const double LaneGap = 4, LaneHeight = 28;
+    // (The last minutes are shorter than a stretch: no lane.)
+    private bool HasLane => Fronts is not null && WindowSeconds is not (> 0 and < 3600);
+    private double LaneRoom => !HasLane ? 0 : LaneGap + LaneHeight + 2;
+
+    private RichPopup? _frontTip;
+    private LaneStretch? _tipOf;
+
+    /// <summary>The stretch drawn (Unix milliseconds) and where its plot starts and ends; null with nothing drawn.</summary>
+    public (long From, long To, double Left, double Right)? ShownSpan { get; private set; }
 
     /// <summary><see cref="ShownSpan"/> moved by enough to see (half a pixel).</summary>
-    internal event Action? ShownSpanChanged;
-
-    /// <summary>Where the pointer is over the chart or its lane (null: over neither).</summary>
-    internal double? PointerX => _hoverX;
-
-    internal event Action? PointerMoved;
-
-    /// <summary>The pointer is over the lane under the chart: the same minute is lit here.</summary>
-    internal void PointerFromLane(double? x)
-    {
-        if (_hoverX == x) return;
-        _hoverX = x;
-        RedrawOver();
-        PointerMoved?.Invoke();
-    }
+    public event Action? ShownSpanChanged;
 
     private void SayShown((long From, long To, double Left, double Right)? span)
     {
@@ -244,7 +309,7 @@ public sealed class LineChart : FrameworkElement
             && Math.Abs(a.To - b.To) + Math.Abs(a.From - b.From) < (a.To - a.From) / Math.Max(1, a.Right - a.Left) / 2) return;
         if (span is null && ShownSpan is null) return;
         ShownSpan = span;
-        // Not while drawing: the lane would be drawn again in the middle of it.
+        // Not while drawing: what follows it would be laid out in the middle of it.
         if (ShownSpanChanged is not null) Dispatcher.BeginInvoke(() => ShownSpanChanged?.Invoke());
     }
 
@@ -407,18 +472,55 @@ public sealed class LineChart : FrameworkElement
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        _hoverX = e.GetPosition(this).X;
-        _zoom.Move(_hoverX.Value, _plotRect.Left, _plotRect.Right);
+        var at = e.GetPosition(this);
+        PointTo(at);
+        _zoom.Move(at.X, _plotRect.Left, _plotRect.Right);
         RedrawOver();
-        PointerMoved?.Invoke();
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
     {
-        _hoverX = null;
+        PointTo(null);
         RedrawOver();
-        PointerMoved?.Invoke();
     }
+
+    /// <summary>The pointer at a place (null: gone): the stretch there lights, and on the lane its hover opens.</summary>
+    internal void PointTo(Point? at)
+    {
+        (_hoverX, _hoverY) = (at?.X, at?.Y);
+        var front = _zoom.Dragging ? null : FrontAt(at?.X);
+        if (HoveredApp != front?.App)
+        {
+            HoveredApp = front?.App;
+            HoveredAppChanged?.Invoke();
+        }
+        if (front is null || !OnLane || FrontTip is not { } make)
+        {
+            _tipOf = null;
+            _frontTip?.Hide();
+            return;
+        }
+        if (_tipOf != front || _tip is null) (_tipOf, _tip) = (front, make(front));
+        // Beside the pointer, its foot level with the lane's.
+        _frontTip ??= new RichPopup(this);
+        _frontTip.Show(_tip, new Rect(at!.Value.X, _plotRect.Bottom + LaneRoom - RichHover.Height(this, _tip), 0, 0));
+    }
+
+    private RichTip? _tip;
+    private double? _hoverY;
+
+    private bool OnLane => HasLane && _hoverY is double y && y > _plotRect.Bottom + LaneGap && y <= _plotRect.Bottom + LaneRoom;
+
+    /// <summary>The lane's stretch at this place across the chart.</summary>
+    private LaneStretch? FrontAt(double? x)
+    {
+        if (x is not double hx || Fronts is null || _drawn is not var (plot, _, from, to, _, _, _, _, _) || hx < plot.Left || hx > plot.Right) return null;
+        long t = from + (long)((hx - plot.Left) / plot.Width * (to - from));
+        return _fronts.FirstOrDefault(f => t >= f.From && t < f.To);
+    }
+
+    /// <summary>The lane's stretches as drawn last.</summary>
+    private IReadOnlyList<LaneStretch> _fronts = [];
 
     // Transparent background so the whole plot receives mouse moves, not just the lines.
     protected override HitTestResult HitTestCore(PointHitTestParameters p) => new PointHitTestResult(this, p.HitPoint);
@@ -470,9 +572,11 @@ public sealed class LineChart : FrameworkElement
         // Nothing to drag across until there's a plot with lines (set below), nor any hover.
         _plotRect = default;
         _drawn = null;
-        if (ActualWidth < AxisWidth + 20 || ActualHeight < AxisHeight + 20) { SayShown(null); return; }
+        _fronts = [];
+        double laneRoom = LaneRoom;
+        if (ActualWidth < AxisWidth + 20 || ActualHeight < AxisHeight + laneRoom + 20) { SayShown(null); return; }
 
-        var plot = new Rect(AxisWidth, 6, ActualWidth - AxisWidth - 6, ActualHeight - AxisHeight - 6);
+        var plot = new Rect(AxisWidth, 6, ActualWidth - AxisWidth - 6, ActualHeight - AxisHeight - laneRoom - 6);
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var series = Series?.ToList() ?? [];
         _drawStep = 0;
@@ -556,11 +660,17 @@ public sealed class LineChart : FrameworkElement
         }
         _plotRect = plot;
 
+        int rows = Rows;
         if (IsTemp)
         {
             lo = Math.Floor((lo - 2) / 10) * 10;
             hi = Math.Ceiling((hi + 2) / 10) * 10;
             if (hi - lo < 20) hi = lo + 20;
+            // A line every 10 (20, 50 where they'd be too close): quarters of the scale were 43° and 68°.
+            double step = new[] { 10.0, 20, 50 }.First(s => s == 50 || (hi - lo) / s <= Math.Max(2, Math.Min(7, plot.Height / 30)));
+            lo = Math.Floor(lo / step) * step;
+            hi = Math.Ceiling(hi / step) * step;
+            rows = (int)Math.Round((hi - lo) / step);
         }
         else
         {
@@ -589,7 +699,6 @@ public sealed class LineChart : FrameworkElement
             _gridPen.Freeze();
         }
         var gridPen = _gridPen;
-        const int rows = Rows;
         for (int i = 0; i <= rows; i++)
         {
             double v = lo + (hi - lo) * i / rows;
@@ -597,6 +706,8 @@ public sealed class LineChart : FrameworkElement
             dc.DrawLine(gridPen, new Point(plot.Left, y), new Point(plot.Right, y));
             DrawText(dc, IsTemp ? $"{v:0}°" : v.ToString("N0", CultureInfo.CurrentCulture), new Point(plot.Left - 8, y), dpi, alignRight: true);
         }
+
+        _fronts = HasLane ? Fronts!(Step) : [];
 
         // X labels at "nice" steps: seconds/minutes ago for short windows, clock times for long ones.
         if (_zoom.IsZoomed || custom)
@@ -608,7 +719,7 @@ public sealed class LineChart : FrameworkElement
             {
                 double x = plot.Left + plot.Width * (Ms(t) - from) / (to - from);
                 if (x - plot.Left < 24 || plot.Right - x < 24) continue;
-                DrawText(dc, ChartZoom.TickLabel(t, every), new Point(x, plot.Bottom + 12), dpi, center: true);
+                DrawText(dc, ChartZoom.TickLabel(t, every), new Point(x, plot.Bottom + laneRoom + 12), dpi, center: true);
             }
         }
         else if (dayMode)
@@ -616,13 +727,13 @@ public sealed class LineChart : FrameworkElement
             // Whole hours from midnight ("12 AM", "3 AM"…), as many as fit; today ends at "now".
             double hours = window / 3600.0;
             int hourStep = new[] { 1, 2, 3, 4, 6 }.FirstOrDefault(s => plot.Width * s / Math.Max(hours, 0.1) >= 64, 6);
-            if (!_pastDay) DrawText(dc, Lang.T("now"), new Point(plot.Right, plot.Bottom + 12), dpi, center: true);
+            if (!_pastDay) DrawText(dc, Lang.T("now"), new Point(plot.Right, plot.Bottom + laneRoom + 12), dpi, center: true);
             for (int hr = 0; hr <= hours; hr += hourStep)
             {
                 double x = plot.Left + plot.Width * hr / hours;
                 if (!_pastDay && plot.Right - x < 48) break; // leave room for "now"
                 // The first label starts at the chart's left edge: centred on the corner, it runs under the lowest temperature.
-                DrawText(dc, day.AddHours(hr).ToString(TimeText.Fit("h tt"), CultureInfo.CurrentCulture), new Point(x, plot.Bottom + 12), dpi, center: hr > 0);
+                DrawText(dc, day.AddHours(hr).ToString(TimeText.Fit("h tt"), CultureInfo.CurrentCulture), new Point(x, plot.Bottom + laneRoom + 12), dpi, center: hr > 0);
             }
         }
         else if (Fixed && Step == 86400)
@@ -637,7 +748,7 @@ public sealed class LineChart : FrameworkElement
             {
                 double x = plot.Left + plot.Width * (Ms(month) - from) / (to - from);
                 if (n % every != 0 || plot.Right - x < 16) continue;
-                DrawText(dc, month.ToString(month.Month == 1 ? "yyyy" : "MMM", CultureInfo.CurrentCulture), new Point(x, plot.Bottom + 12), dpi, center: x - plot.Left > 16);
+                DrawText(dc, month.ToString(month.Month == 1 ? "yyyy" : "MMM", CultureInfo.CurrentCulture), new Point(x, plot.Bottom + laneRoom + 12), dpi, center: x - plot.Left > 16);
             }
         }
         else if (Fixed)
@@ -653,21 +764,31 @@ public sealed class LineChart : FrameworkElement
                 if (plot.Right - x < 28) break; // a label there would run past the edge
                 // The first starts at the chart's left edge (see the day's hours above).
                 if (n % every == 0)
-                    DrawText(dc, midnight.ToString(every == 1 ? "ddd d" : "d MMM", CultureInfo.CurrentCulture), new Point(x, plot.Bottom + 12), dpi, center: n > 0);
+                    DrawText(dc, midnight.ToString(every == 1 ? "ddd d" : "d MMM", CultureInfo.CurrentCulture), new Point(x, plot.Bottom + laneRoom + 12), dpi, center: n > 0);
+            }
+        }
+        else if (window >= 3600)
+        {
+            // Round clock times (every 15 minutes, every 3 hours…) and now: counted back from now they were 4:28 and 8:28.
+            DrawText(dc, Lang.T("now"), new Point(plot.Right, plot.Bottom + laneRoom + 12), dpi, center: true);
+            var (ticks, every) = ChartZoom.Ticks(_shown.From, _shown.To, plot.Width, 72);
+            foreach (var t in ticks)
+            {
+                double x = plot.Left + plot.Width * (Ms(t) - from) / (to - from);
+                if (x - plot.Left < 24 || plot.Right - x < 52) continue;
+                DrawText(dc, ChartZoom.Clock(t), new Point(x, plot.Bottom + laneRoom + 12), dpi, center: true);
             }
         }
         else
         {
-            int step = window switch { <= 60 => 15, <= 300 => 60, <= 900 => 180, <= 3600 => 900, <= 21600 => 3600, _ => 4 * 3600 };
-            // On a narrow chart (a small dashboard tile), skip labels until each has room ("12:04 PM" ≈ 50 px).
+            int step = window switch { <= 60 => 15, <= 300 => 60, <= 900 => 180, _ => 900 };
+            // On a narrow chart (a small dashboard tile), skip labels until each has room.
             while (step < window && plot.Width * step / window < 56) step *= 2;
             for (int t = 0; t <= window; t += step)
             {
                 double x = plot.Right - plot.Width * t / window;
-                string label = t == 0 ? Lang.T("now")
-                    : window > 3600 ? DateTimeOffset.FromUnixTimeMilliseconds(to - t * 1000L).LocalDateTime.ToString(TimeText.Fit("h:mm tt")) // as times are written everywhere else in the app
-                    : t < 60 ? $"-{t}s" : $"-{t / 60}m";
-                DrawText(dc, label, new Point(x, plot.Bottom + 12), dpi, center: x - plot.Left > 1);
+                string label = t == 0 ? Lang.T("now") : t < 60 ? $"-{t}s" : $"-{t / 60}m";
+                DrawText(dc, label, new Point(x, plot.Bottom + laneRoom + 12), dpi, center: x - plot.Left > 1);
             }
         }
 
@@ -675,20 +796,24 @@ public sealed class LineChart : FrameworkElement
         // not as a PC that stayed cool. (Shaded from top to bottom, the empty stretches were what the eye went to, not the lines.)
         var gaps = GapsShown(series, from, to);
         var marks = new List<(double X, (long From, long To) Gap)>();
+        void Mark(double at, (long From, long To) gap)
+        {
+            double x = Math.Round(at) + 0.5;
+            marks.Add((x, gap));
+            dc.DrawGeometry(ChartPaint.Hot, null, Frozen(new PathGeometry([new PathFigure(new Point(x - 5, plot.Bottom),
+                [new LineSegment(new Point(x + 5, plot.Bottom), false), new LineSegment(new Point(x, plot.Bottom - 8), false)], true)])));
+        }
         foreach (var (gapFrom, gapTo) in gaps)
         {
             double left = plot.Left + plot.Width * (Math.Max(gapFrom, from) - from) / (to - from), right = plot.Left + plot.Width * (Math.Min(gapTo, to) - from) / (to - from);
             if (right - left >= 1) dc.DrawRectangle(GapFill, null, new Rect(left, plot.Bottom - 3, right - left, 3));
             // Where the PC went down without shutting down (power lost, a blue screen): a small red mark on the strip at
             // that moment, the last one with readings.
-            if (gapFrom >= from && GapReason?.Invoke(gapFrom, gapTo) is Core.Stability.GapReason.ShutOff or Core.Stability.GapReason.Crashed)
-            {
-                double x = Math.Round(left) + 0.5;
-                marks.Add((x, (gapFrom, gapTo)));
-                dc.DrawGeometry(ChartPaint.Hot, null, Frozen(new PathGeometry([new PathFigure(new Point(x - 5, plot.Bottom),
-                    [new LineSegment(new Point(x + 5, plot.Bottom), false), new LineSegment(new Point(x, plot.Bottom - 8), false)], true)])));
-            }
+            if (Stops is null && gapFrom >= from && GapReason?.Invoke(gapFrom, gapTo) is Core.Stability.GapReason.ShutOff or Core.Stability.GapReason.Crashed) Mark(left, (gapFrom, gapTo));
         }
+        // Only the moment is marked, at its own minute; the time off after it is a strip like any other.
+        if (Stops is { } stops)
+            foreach (var stop in stops(from, to)) Mark(plot.Left + plot.Width * (Ms(stop.From) - from) / (to - from), (Ms(stop.From), Ms(stop.To)));
 
         dc.PushClip(new RectangleGeometry(new Rect(plot.Left, plot.Top - 2, plot.Width, plot.Height + 4)));
         foreach (var s in series)
@@ -714,9 +839,53 @@ public sealed class LineChart : FrameworkElement
         void Draw(ChartSeries s, HistoryBuffer buffer, long until = long.MaxValue, (long, double)? joinTo = null, double groupMs = 0)
         {
             if (ChartGeometry.Build(buffer, from, to, plot, lo, hi, Shown, until, joinTo, groupMs, Pick) is not { } g) return;
-            dc.DrawGeometry(s.Fill, null, g.Fill);
-            dc.DrawGeometry(null, s.LinePen, g.Line);
+            if (Shade) dc.DrawGeometry(s.Fill, null, g.Fill);
+            // Unshaded, the GPU's other two readings are the quieter lines.
+            dc.DrawGeometry(null, Shade || series.IndexOf(s) < 2 ? s.LinePen : Frozen(new Pen(Faded(s.Brush), 1.3) { LineJoin = PenLineJoin.Round }), g.Line);
         }
+    }
+
+    internal const double GameOpacity = 0.5, AppOpacity = 0.16, BandOpacity = 0.1, NameFrom = 96;
+
+    /// <summary>The lane, and each game's band behind the lines.</summary>
+    private void DrawLane(DrawingContext dc)
+    {
+        LaneDrawn++;
+        if (!HasLane || _drawn is not var (plot, _, from, to, _, _, _, _, _)) return;
+        var fronts = _fronts;
+        var lane = new Rect(plot.Left, plot.Bottom + LaneGap, plot.Width, LaneHeight);
+        dc.PushOpacity(0.6);
+        dc.DrawRoundedRectangle(ChartPaint.Track, null, lane, 6, 6);
+        dc.Pop();
+        var indigo = ChartPaint.Res("IndigoColor", 0x80);
+        var game = ChartPaint.Brush(indigo);
+        dc.PushClip(Frozen(new RectangleGeometry(new Rect(plot.Left, plot.Top, plot.Width, lane.Bottom - plot.Top))));
+        foreach (var f in fronts)
+        {
+            if (f.To <= from || f.From >= to) continue;
+            double a = plot.Left + plot.Width * (Math.Max(f.From, from) - from) / (to - from), b = plot.Left + plot.Width * (Math.Min(f.To, to) - from) / (to - from);
+            bool lit = LitApp == f.App, dim = LitApp is not null && !lit;
+            if (f.IsGame) dc.DrawRectangle(ChartPaint.Brush(indigo, dim ? 0.03 : lit ? 0.2 : BandOpacity), null, new Rect(a, plot.Top, Math.Max(2, b - a), plot.Height));
+            double w = Math.Max(3, b - a - 1), icon = w < 24 ? 14 : 18, x = a + 6;
+            var block = new Rect(a, lane.Top, w, lane.Height);
+            dc.PushOpacity(dim ? 0.06 : lit ? 0.85 : f.IsGame ? GameOpacity : AppOpacity);
+            dc.DrawRoundedRectangle(f.IsGame ? game : ChartPaint.Muted, null, block, Math.Min(5, w / 2), 5);
+            dc.Pop();
+            if (w < 19) continue;
+            dc.PushOpacity(dim ? 0.25 : 1);
+            // In the block's middle where there's no room for the name beside it.
+            HeatHover.DrawIcon(dc, this, f.Path, f.Name, w < NameFrom ? a + (w - icon) / 2 : x, lane.Top + (lane.Height - icon) / 2, icon);
+            if (w >= NameFrom)
+            {
+                var name = ChartPaint.Format(this, f.Name, 12, f.IsGame || lit ? ChartPaint.TextBrush : ChartPaint.Muted);
+                name.MaxTextWidth = w - 24 - 14;
+                name.MaxLineCount = 1;
+                name.Trimming = TextTrimming.CharacterEllipsis;
+                dc.DrawText(name, new Point(x + 24, lane.Top + (lane.Height - name.Height) / 2));
+            }
+            dc.Pop();
+        }
+        dc.Pop();
     }
 
     /// <summary>The layer over the lines: a drag's band, or the guide line, dots and box where the pointer is.</summary>
@@ -730,9 +899,16 @@ public sealed class LineChart : FrameworkElement
         if (_hoverX is double hx && hx >= plot.Left && hx <= plot.Right)
         {
             long at = from + (long)((hx - plot.Left) / plot.Width * (to - from));
+            // The stretch of the lane the pointer is in, lit through the chart; on the lane itself its own hover is open.
+            if (FrontAt(hx) is { } front)
+            {
+                double left = Math.Max(plot.Left, plot.Left + plot.Width * (front.From - from) / (to - from)), right = Math.Min(plot.Right, plot.Left + plot.Width * (front.To - from) / (to - from));
+                dc.DrawRoundedRectangle(ChartPaint.Brush(ChartPaint.Res("TextColor", 0xFF), 0.06), null, new Rect(left, plot.Top, Math.Max(3, right - left - 1), plot.Height + LaneGap + LaneHeight), 5, 5);
+                if (OnLane) return;
+            }
             // On a red mark (the pointer on any part of it, also its half before the stretch begins): why it is there.
             if (marks.Where(m => Math.Abs(m.X - hx) <= MarkReach).OrderBy(m => Math.Abs(m.X - hx)).Select(m => ((long From, long To)?)m.Gap).FirstOrDefault() is { } marked)
-                DrawGapHover(dc, plot, marked, hx, dpi);
+                DrawGapHover(dc, plot, marked, hx, dpi, stop: Stops is not null);
             else if (gaps.FirstOrDefault(g => at >= g.From && at < g.To) is { To: > 0 } gap) DrawGapHover(dc, plot, gap, hx, dpi);
             else DrawHover(dc, plot, series, from, to, lo, hi, hx, dpi);
         }
@@ -740,6 +916,13 @@ public sealed class LineChart : FrameworkElement
 
     /// <summary>How far to either side of a red mark's tip the pointer still counts as on it (the mark is 10 px wide).</summary>
     private const double MarkReach = 7;
+
+    private static Brush Faded(Brush brush)
+    {
+        var faded = brush.Clone();
+        faded.Opacity = 0.8;
+        return Frozen(faded);
+    }
 
     private static Brush GapFill => _gapFill?.Color == ChartPaint.Res("TextColor", 0x80) ? _gapFill
         : _gapFill = Frozen(new SolidColorBrush(ChartPaint.Res("TextColor", 0x80)) { Opacity = 0.28 });
@@ -758,20 +941,25 @@ public sealed class LineChart : FrameworkElement
     }
 
     /// <summary>Over a stretch with nothing recorded: from when to when, and that nothing was (no row of dashes for each line).</summary>
-    private void DrawGapHover(DrawingContext dc, Rect plot, (long From, long To) gap, double hx, double dpi)
+    private void DrawGapHover(DrawingContext dc, Rect plot, (long From, long To) gap, double hx, double dpi, bool stop = false)
     {
         dc.DrawLine(HoverLine, new Point(Math.Round(hx) + 0.5, plot.Top), new Point(Math.Round(hx) + 0.5, plot.Bottom));
-        DateTime start = DateTimeOffset.FromUnixTimeMilliseconds(gap.From).LocalDateTime, end = DateTimeOffset.FromUnixTimeMilliseconds(gap.To).LocalDateTime;
-        string Moment(DateTime t) => Long ? t.ToString(Step == 86400 ? "d MMM" : TimeText.Fit("ddd d MMM, h tt"), CultureInfo.CurrentCulture)
+        var known = GapOf?.Invoke(gap.From, gap.To);
+        DateTime start = known?.From ?? DateTimeOffset.FromUnixTimeMilliseconds(gap.From).LocalDateTime, end = known?.To ?? DateTimeOffset.FromUnixTimeMilliseconds(gap.To).LocalDateTime;
+        string Moment(DateTime t) => known is null && Long ? t.ToString(Step == 86400 ? "d MMM" : TimeText.Fit("ddd d MMM, h tt"), CultureInfo.CurrentCulture)
+            : Long ? t.ToString(TimeText.Fit("ddd d MMM, h:mm tt"), CultureInfo.CurrentCulture)
             : (t.Date == DateTime.Today ? "" : t.ToString("ddd ", CultureInfo.CurrentCulture)) + t.ToString(TimeText.Fit("h:mm tt"), CultureInfo.CurrentCulture);
         // Why, where Windows' log says; otherwise only that nothing was.
-        var reason = GapReason?.Invoke(gap.From, gap.To) ?? Core.Stability.GapReason.Unknown;
+        var reason = known?.Reason ?? GapReason?.Invoke(gap.From, gap.To) ?? Core.Stability.GapReason.Unknown;
+        bool down = reason is Core.Stability.GapReason.ShutOff or Core.Stability.GapReason.Crashed;
+        // How it went down is its moment's, marked; the time after it is the PC off.
+        if (down && Stops is not null && !stop) (reason, down) = (Core.Stability.GapReason.Off, false);
         // Not running is "Not recorded" itself: the title already says it, so the line under it is only the times.
         string? why = reason == Core.Stability.GapReason.NotRunning ? null : Core.Stability.PowerLog.Words(reason);
-        bool down = reason is Core.Stability.GapReason.ShutOff or Core.Stability.GapReason.Crashed;
         var title = Text(why ?? Core.Wording.NotRecorded, HoverFont, 12, down ? ChartPaint.Hot : HoverText, dpi);
-        string from = Moment(start), until = Moment(end);
-        var when = Text(why is null ? Lang.T($"{from} to {until}") : Lang.T($"Not recorded  ·  {from} to {until}"), LabelFont, 12, HoverMuted, dpi);
+        string from = Moment(start), until = Moment(end), back = end.Date == start.Date ? end.ToString(TimeText.Fit("h:mm tt"), CultureInfo.CurrentCulture) : until;
+        var when = Text(stop ? Lang.T($"{from}, back on {back}") : why is null ? Lang.T($"{from} to {until}")
+            : known is not null ? Lang.T($"{from} to {until}") + "  ·  " + Units.Duration((end - start).TotalSeconds) : Lang.T($"Not recorded  ·  {from} to {until}"), LabelFont, 12, HoverMuted, dpi);
         const double pad = 10;
         double w = Math.Max(title.Width, when.Width) + pad * 2, h = pad * 2 + title.Height + 4 + when.Height;
         double x = hx + 14 + w > plot.Right ? hx - 14 - w : hx + 14;
@@ -937,7 +1125,12 @@ public sealed class LineChart : FrameworkElement
         dc.DrawRoundedRectangle(HoverBack, HoverBorder, box, 8, 8);
         dc.DrawText(title, new Point(box.Left + pad, box.Top + pad));
         double ly = box.Top + pad + title.Height + 4;
-        if (frontRow) ly += HeatHover.DrawFront(dc, this, who, box.Left + pad, ly, w - pad * 2) + 4;
+        // How long it was in front, at the row's right (the stretch's own hover, on the lane, says the rest).
+        if (frontRow)
+        {
+            string? time = who is not null && FrontAt(hx) is { Seconds: > 0 } f && f.Name == who.Front[0].Name ? Units.Duration(f.Seconds) : null;
+            ly += HeatHover.DrawFront(dc, this, who, box.Left + pad, ly, w - pad * 2, right: time) + 4;
+        }
         // Columns from the right edge, each as wide as its widest text and right-aligned.
         var rights = new double[columns];
         for (int c = columns - 1; c >= 0; c--) rights[c] = c == columns - 1 ? box.Right - pad : rights[c + 1] - widths[c + 1] - gap;

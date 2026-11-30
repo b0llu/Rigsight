@@ -491,7 +491,7 @@ public sealed partial class PowerViewModel : ObservableObject
         if (_page.Report.Buckets.Count > 0) Slots = SlotsOf(_page.Report, id => _page.Names.TryGetValue(id, out var n) ? n : "");
     }
 
-    /// <summary>The price is being edited, in place where its line is (from "Add your electricity price" or Change).</summary>
+    /// <summary>The price's box is open, floating under its line (from "Add your electricity price" or Change).</summary>
     [ObservableProperty] private bool _priceOpen;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanSavePrice), nameof(PriceNote))] private string _priceInput = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(PriceNote))] private CurrencyChoice? _currency;

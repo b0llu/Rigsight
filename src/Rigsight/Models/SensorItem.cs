@@ -103,16 +103,6 @@ public sealed partial class SensorItem : ObservableObject
     /// <summary>The colour of its part (a theme brush's name), for its bar in "Right now".</summary>
     public string PartBrush => HardwareNode.PartBrushOf(HardwareType);
 
-    /// <summary>How far it has to move for its figure to light (in its own unit, °C): the clocks, voltages and counters move every second and never do.</summary>
-    public double LitStep => Kind switch
-    {
-        SensorKind.Temperature => 2,
-        SensorKind.Load => 12,
-        SensorKind.Fan => 150,
-        SensorKind.Control => 8,
-        SensorKind.Power => 20,
-        _ => double.NaN,
-    };
 
     /// <summary>Its row's hover: now, today's lowest and highest, the average, and the last minute; null with no reading.</summary>
     public Controls.RichTip? RichTip()
@@ -217,11 +207,6 @@ public sealed partial class SensorItem : ObservableObject
     /// <summary>Today's range in words under a tile ("36° to 58° today"); empty before there is one.</summary>
     public string RangeText => Min is double lo && Max is double hi ? Lang.T($"{Units.Compact(Kind, lo)} to {Units.Compact(Kind, hi)} today") : "";
 
-    /// <summary>Where the reading sits in today's range, 0 (its lowest) to 100 (its highest); the middle when the range has no width yet.</summary>
-    public double RangeShare => Value is double v && Min is double lo && Max is double hi
-        ? hi - lo < 0.5 ? 50 : Math.Clamp((v - lo) / (hi - lo) * 100, 0, 100)
-        : 0;
-
     public void ToggleHidden()
     {
         IsHidden = !IsHidden;
@@ -279,11 +264,6 @@ public sealed partial class SensorItem : ObservableObject
         Said(ref _saidAverage, FormattedAverage, nameof(FormattedAverage));
         if (Said(ref _saidRange, RangeText, nameof(RangeText))) OnPropertyChanged(nameof(MinMaxText));
         if (Kind == SensorKind.Battery) OnPropertyChanged(nameof(BatteryStats));
-        if (RangeShare is var share && share != _saidShare)
-        {
-            _saidShare = share;
-            OnPropertyChanged(nameof(RangeShare));
-        }
         if (Kind == SensorKind.Battery) OnPropertyChanged(nameof(BatteryTrend));
         Version++;
         // Its first word may be that there is none: "No reading" shows from then on.
@@ -296,7 +276,6 @@ public sealed partial class SensorItem : ObservableObject
 
     // The words last said for each figure (null: not said yet, or to be said again after RefreshFormatting).
     private string? _saidValue, _saidShort, _saidMin, _saidMax, _saidAverage, _saidRange;
-    private double _saidShare = double.NaN;
 
     /// <summary>Says <paramref name="name"/> changed when it now reads differently from <paramref name="said"/>; true if it did.</summary>
     private bool Said(ref string? said, string now, string name)
@@ -311,7 +290,6 @@ public sealed partial class SensorItem : ObservableObject
     private void Unsaid()
     {
         _saidValue = _saidShort = _saidMin = _saidMax = _saidAverage = _saidRange = null;
-        _saidShare = double.NaN;
     }
 
     /// <summary>For a wireless device's battery: what it did in the last 10 minutes ("Steady"), see <see cref="DeviceCharge.Trend"/>.</summary>
@@ -334,7 +312,6 @@ public sealed partial class SensorItem : ObservableObject
         OnPropertyChanged(nameof(MinMaxText));
         if (Kind == SensorKind.Battery) OnPropertyChanged(nameof(BatteryStats));
         OnPropertyChanged(nameof(RangeText));
-        OnPropertyChanged(nameof(RangeShare));
     }
 
     /// <summary>A charging device's mark follows its number too (a bolt under 100%, "Full" at it).</summary>

@@ -108,8 +108,8 @@ public sealed class WearBars : FrameworkElement
 }
 
 /// <summary>
-/// The cooling chart on Temperatures (approved mock-up 2026-11-14): a part's weekly figure as a line over its usual band
-/// (shaded), its first and last weeks marked and labelled, the last in amber when it left the band. Charts that sit
+/// The cooling chart on Temperatures (approved mock-up 2026-11-14): a part's weekly figure as a line over its usual,
+/// a dashed line, its first and last weeks marked and labelled, the last in amber when it left its usual. Charts that sit
 /// together are given one scale (<see cref="ScaleLow"/>, <see cref="ScaleSpan"/>) so a flat line is truly flat. The
 /// pointer picks a week: a guide line, the point lit, and that week's text.
 /// </summary>
@@ -215,14 +215,10 @@ public sealed class WearLine : FrameworkElement
 
         if (BandLow is double bl && BandHigh is double bh)
         {
-            double top = YOf(bh), bottom = YOf(bl);
-            var shade = Stroke.CloneCurrentValue();
-            shade.Opacity = 0.13;
-            dc.DrawRectangle(shade, null, new Rect(0, top, ActualWidth, Math.Max(1, bottom - top)));
-            var dash = new Pen(Stroke, 1) { DashStyle = new DashStyle([3, 4], 0) };
-            dc.PushOpacity(0.35);
-            dc.DrawLine(dash, new Point(0, Math.Round(top) + 0.5), new Point(ActualWidth, Math.Round(top) + 0.5));
-            dc.DrawLine(dash, new Point(0, Math.Round(bottom) + 0.5), new Point(ActualWidth, Math.Round(bottom) + 0.5));
+            double y = Math.Round(YOf((bl + bh) / 2)) + 0.5;
+            var dash = new Pen(Stroke, 1.2) { DashStyle = new DashStyle([3, 3], 0) };
+            dc.PushOpacity(0.6);
+            dc.DrawLine(dash, new Point(0, y), new Point(ActualWidth, y));
             dc.Pop();
         }
 
@@ -264,7 +260,7 @@ public sealed class WearLine : FrameworkElement
         }
 
         // The first and last weeks, marked and labelled on the line's outside (under a low point, over a high one, as the
-        // mock-up has them), clear of the line and the band: the change reads without an axis.
+        // mock-up has them), clear of the line: the change reads without an axis.
         double Outside(double y) => y > ActualHeight / 2 ? Math.Min(y + Label + 2, ActualHeight - Label / 2) : Math.Max(y - Label - 2, Label / 2);
         var first = new Point(XOf(0, weeks.Count), YOf(values[0]));
         var last = new Point(XOf(weeks.Count - 1, weeks.Count), YOf(values[^1]));

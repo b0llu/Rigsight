@@ -36,22 +36,4 @@ public sealed partial class RigsightDb
             list.Add(new BatteryMinute(r.GetInt64(0), r.GetInt32(1), D(r, 2) is double mw ? mw / 1000 : null, r.IsDBNull(3) ? null : r.GetInt64(3)));
         return list;
     }
-
-    /// <summary>
-    /// For each hour (or with <paramref name="byDay"/> each local day) of [from, to): the app in front and in use for the
-    /// most of its minutes, and how many. The temperature chart's lane on a week, a month and a year (1.24).
-    /// </summary>
-    public Dictionary<long, (long App, int Minutes)> GetLaneFronts(long from, long to, bool byDay = false)
-    {
-        long offset = (long)TimeZoneInfo.Local.GetUtcOffset(DateTimeOffset.FromUnixTimeSeconds(to)).TotalSeconds;
-        using var cmd = Cmd($"""
-            SELECT {(byDay ? DayOf("ts") : "(ts + $off) / 3600 * 3600 - $off")} AS b, fg_app, count(*) FROM system_minute
-            WHERE ts >= $from AND ts < $to AND fg_app IS NOT NULL AND active_sec > 0 GROUP BY b, fg_app
-            """, ("$from", from), ("$to", to), ("$off", offset));
-        using var r = cmd.ExecuteReader();
-        var map = new Dictionary<long, (long App, int Minutes)>();
-        while (r.Read())
-            if (!map.TryGetValue(r.GetInt64(0), out var top) || r.GetInt32(2) > top.Minutes) map[r.GetInt64(0)] = (r.GetInt64(1), r.GetInt32(2));
-        return map;
-    }
 }

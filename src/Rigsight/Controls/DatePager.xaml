@@ -42,11 +42,8 @@
 
         <Popup x:Name="Picker" PlacementTarget="{Binding ElementName=LabelButton}" Placement="Custom"
                StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-            <ctl:SmoothBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+            <ctl:ShadowBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                     CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10" Margin="0,0,8,8">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-                </Border.Effect>
                 <StackPanel>
                     <Calendar x:Name="Cal" SelectionMode="SingleDate" FirstDayOfWeek="Monday" SelectedDatesChanged="Cal_SelectedDatesChanged" />
                     <!-- Month ranges pick a month from a simple year grid (the calendar's own year view hides unavailable months). -->
@@ -74,7 +71,7 @@
                         <TextBlock x:Name="SinceText" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Label}" VerticalAlignment="Center" />
                     </DockPanel>
                 </StackPanel>
-            </ctl:SmoothBorder>
+            </ctl:ShadowBorder>
         </Popup>
     </StackPanel>
 </UserControl>

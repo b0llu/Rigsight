@@ -236,12 +236,9 @@
                                 <TextBlock Text="{ctl:T 'Getting ready after sign-in'}" Style="{StaticResource LegendText}" />
                             </StackPanel>
                             <Border Width="1" Height="14" Background="{DynamicResource StrokeBrush}" Margin="0,0,18,0" VerticalAlignment="Center" />
-                            <!-- The usual's band only where there's a usual to draw. -->
+                            <!-- The usual's line only where there's a usual to draw. -->
                             <StackPanel Orientation="Horizontal" Visibility="{Binding HasBands, Converter={StaticResource Vis}}">
-                                <Grid Width="10" Height="10" Margin="0,0,6,0" VerticalAlignment="Center">
-                                    <Border Background="{DynamicResource TextBrush}" Opacity="0.09" CornerRadius="2" />
-                                    <Rectangle Stroke="{DynamicResource FaintBrush}" StrokeDashArray="2 2" StrokeThickness="1" RadiusX="2" RadiusY="2" />
-                                </Grid>
+                                <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="3 3" VerticalAlignment="Center" Margin="0,1,7,0" />
                                 <TextBlock Text="{ctl:T 'Your usual full start'}" Style="{StaticResource LegendText}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Visibility="{Binding ShowLongerMark, Converter={StaticResource Vis}}">

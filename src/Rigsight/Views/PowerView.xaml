@@ -90,10 +90,10 @@
                                 <TextBlock Text="&#xE946;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
                                 <TextBlock Text="{Binding NotWhole}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" MaxWidth="330" />
                             </StackPanel>
-                            <!-- The price: a quiet link until one is given, then the estimated cost with Change. Edited in place (1.24), where
-                                 its line is, so nothing covers the chart. -->
+                            <!-- The price: a quiet link until one is given, then the estimated cost with Change. Its box floats under the
+                                 line, so the card keeps its height (the user, 2026-11-30). -->
                             <Grid Margin="0,12,0,0">
-                                <Grid Visibility="{Binding PriceOpen, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                <Grid x:Name="PriceLine">
                                     <Button x:Name="AddPrice" Style="{StaticResource QuietLink}" Content="{ctl:T 'Add your electricity price'}" Command="{Binding OpenPriceCommand}" HorizontalAlignment="Left"
                                             Visibility="{Binding HasPrice, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                                     <WrapPanel Visibility="{Binding HasPrice, Converter={StaticResource Vis}}">
@@ -104,63 +104,66 @@
                                         <Button x:Name="ChangePrice" Style="{StaticResource QuietLink}" Content="{ctl:T Change}" Command="{Binding OpenPriceCommand}" VerticalAlignment="Center" />
                                     </WrapPanel>
                                 </Grid>
-                                <Border x:Name="PriceBox" MaxWidth="430" HorizontalAlignment="Left" Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="16,14"
-                                        AutomationProperties.Name="{ctl:T 'Electricity price'}" Visibility="{Binding PriceOpen, Converter={StaticResource Vis}}" IsVisibleChanged="PriceBox_Shown">
-                                    <StackPanel>
-                                        <TextBlock Text="{ctl:T 'Electricity price'}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                            <!-- Closed it says "₹ INR", short enough for every currency to fit; its list gives the full name
-                                                 ("₹ INR, Indian Rupee"), each line as wide as it needs (the user, 2026-11-23: "₹ INR, India" was cut). -->
-                                            <ComboBox x:Name="CurrencyBox" Width="{x:Static views:PowerView.CurrencyWidth}" ItemsSource="{Binding Currencies}" SelectedItem="{Binding Currency}"
-                                                      MaxDropDownHeight="320" AutomationProperties.Name="{ctl:T 'Currency'}" VerticalAlignment="Center">
-                                                <ComboBox.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <TextBlock x:Name="Words" Text="{Binding Text}" TextTrimming="None" />
-                                                        <DataTemplate.Triggers>
-                                                            <!-- Not in the list (no ComboBoxItem around it): the closed box. -->
-                                                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="{x:Null}">
-                                                                <Setter TargetName="Words" Property="Text" Value="{Binding Short}" />
-                                                            </DataTrigger>
-                                                        </DataTemplate.Triggers>
-                                                    </DataTemplate>
-                                                </ComboBox.ItemTemplate>
-                                            </ComboBox>
-                                            <TextBox x:Name="PriceInput" Style="{StaticResource FieldBox}" Width="110" Margin="8,0,8,0" Text="{Binding PriceInput, UpdateSourceTrigger=PropertyChanged}"
-                                                     AutomationProperties.Name="{ctl:T 'Price per kWh'}" VerticalAlignment="Center" KeyDown="Price_KeyDown" />
-                                            <TextBlock Text="{ctl:T 'per kWh'}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                        <!-- How it was read, and what the period comes to, before Save. -->
-                                        <DockPanel Margin="0,9,0,0">
-                                            <TextBlock DockPanel.Dock="Left" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,3,8,0" VerticalAlignment="Top">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
-                                                        <Setter Property="Text" Value="&#xE946;" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding CanSavePrice}" Value="True">
-                                                                <Setter Property="Text" Value="&#xE73E;" />
-                                                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                            <TextBlock Text="{Binding PriceNote}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MinHeight="34" />
-                                        </DockPanel>
-                                        <TextBlock Text="{ctl:T 'From your electricity bill. Include taxes to estimate your full cost.'}" FontSize="{x:Static ctl:TextSize.Small}"
-                                                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                                        <TextBlock Text="{ctl:T 'One price for every hour, used for every day shown.'}" FontSize="{x:Static ctl:TextSize.Small}"
-                                                   Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                        <DockPanel Margin="0,14,0,0">
-                                            <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="{ctl:T 'Remove price'}" Command="{Binding RemovePriceCommand}"
-                                                    Visibility="{Binding HasPrice, Converter={StaticResource Vis}}" />
-                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                                <Button Style="{StaticResource GhostButton}" Content="{ctl:T Cancel}" Command="{Binding CancelPriceCommand}" Margin="0,0,8,0" />
-                                                <Button Style="{StaticResource AccentButton}" Content="{ctl:T Save}" Command="{Binding SavePriceCommand}" IsEnabled="{Binding CanSavePrice}" />
+                                <Popup x:Name="PricePopup" IsOpen="{Binding PriceOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=PriceLine}" Placement="Bottom" VerticalOffset="6"
+                                       StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" Opened="PricePopup_Opened">
+                                    <ctl:ShadowBorder x:Name="PriceBox" Width="390" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource HoverBrush}" BorderThickness="1"
+                                                      CornerRadius="{x:Static ctl:Corner.Tile}" Padding="18,16" Margin="0,0,8,8" AutomationProperties.Name="{ctl:T 'Electricity price'}">
+                                        <StackPanel>
+                                            <TextBlock Text="{ctl:T 'Electricity price'}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                                <!-- Closed it says "₹ INR", short enough for every currency to fit; its list gives the full name
+                                                     ("₹ INR, Indian Rupee"), each line as wide as it needs (the user, 2026-11-23: "₹ INR, India" was cut). -->
+                                                <ComboBox x:Name="CurrencyBox" Width="{x:Static views:PowerView.CurrencyWidth}" ItemsSource="{Binding Currencies}" SelectedItem="{Binding Currency}"
+                                                          MaxDropDownHeight="320" AutomationProperties.Name="{ctl:T 'Currency'}" VerticalAlignment="Center">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock x:Name="Words" Text="{Binding Text}" TextTrimming="None" />
+                                                            <DataTemplate.Triggers>
+                                                                <!-- Not in the list (no ComboBoxItem around it): the closed box. -->
+                                                                <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="{x:Null}">
+                                                                    <Setter TargetName="Words" Property="Text" Value="{Binding Short}" />
+                                                                </DataTrigger>
+                                                            </DataTemplate.Triggers>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <TextBox x:Name="PriceInput" Style="{StaticResource FieldBox}" Width="110" Margin="8,0,8,0" Text="{Binding PriceInput, UpdateSourceTrigger=PropertyChanged}"
+                                                         AutomationProperties.Name="{ctl:T 'Price per kWh'}" VerticalAlignment="Center" KeyDown="Price_KeyDown" />
+                                                <TextBlock Text="{ctl:T 'per kWh'}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                                             </StackPanel>
-                                        </DockPanel>
-                                    </StackPanel>
-                                </Border>
+                                            <!-- How it was read, and what the period comes to, before Save. -->
+                                            <DockPanel Margin="0,9,0,0">
+                                                <TextBlock DockPanel.Dock="Left" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,3,8,0" VerticalAlignment="Top">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                                            <Setter Property="Text" Value="&#xE946;" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding CanSavePrice}" Value="True">
+                                                                    <Setter Property="Text" Value="&#xE73E;" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding PriceNote}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MinHeight="34" />
+                                            </DockPanel>
+                                            <TextBlock Text="{ctl:T 'From your electricity bill. Include taxes to estimate your full cost.'}" FontSize="{x:Static ctl:TextSize.Small}"
+                                                       Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                            <TextBlock Text="{ctl:T 'One price for every hour, used for every day shown.'}" FontSize="{x:Static ctl:TextSize.Small}"
+                                                       Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                            <DockPanel Margin="0,14,0,0">
+                                                <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="{ctl:T 'Remove price'}" Command="{Binding RemovePriceCommand}"
+                                                        Visibility="{Binding HasPrice, Converter={StaticResource Vis}}" />
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                    <Button Style="{StaticResource GhostButton}" Content="{ctl:T Cancel}" Command="{Binding CancelPriceCommand}" Margin="0,0,8,0" />
+                                                    <Button Style="{StaticResource AccentButton}" Content="{ctl:T Save}" Command="{Binding SavePriceCommand}" IsEnabled="{Binding CanSavePrice}" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </ctl:ShadowBorder>
+                                </Popup>
                             </Grid>
                         </StackPanel>
 

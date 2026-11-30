@@ -187,11 +187,6 @@ public sealed class PeriodTemps : FrameworkElement
                     dc.DrawRoundedRectangle(mark, tickEdge, new Rect(x - 2.5, Y(Units.Temp(avg)) - 2, bw + 5, 4), 2, 2);
             }
         }
-        // An hour not recorded: the dashed box, as on the graph above.
-        if (hourly)
-            for (int i = 0; i < days.Count; i++)
-                if (DailyBars.StateOf(days[i], DateTime.Now) == DailyBars.HourState.NotRecorded)
-                    DailyBars.DrawNotRecorded(dc, plot.Left + slot * (i + 0.5), Math.Max(3, Math.Min(42, slot * 0.62)), plot.Bottom);
         dc.Pop();
 
         // The bars' own labels, as on the graph above.

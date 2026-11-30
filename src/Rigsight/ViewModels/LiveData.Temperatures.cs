@@ -33,11 +33,9 @@ public sealed partial class TempTile(string ink, bool context) : ObservableObjec
     [ObservableProperty] private SensorKind _kind = SensorKind.Temperature;
     [ObservableProperty] private double? _minimum;
     [ObservableProperty] private double? _maximum;
-    /// <summary>How far it has to move to be lit (a step that matters, in the unit shown).</summary>
-    [ObservableProperty] private double _step = double.NaN;
 }
 
-// The Temperatures page's own parts (1.24, approved mock-up): the CPU and GPU cards' tiles, the lane under the history, a
+// The Temperatures page's own parts (1.24, approved mock-up): the CPU and GPU cards' tiles, the lane in the history, a
 // chip that sat hot while doing little, and when the last reading came. Worked out only while the page is on screen.
 public sealed partial class LiveData
 {
@@ -84,6 +82,16 @@ public sealed partial class LiveData
     public bool HasCpuHeat => CpuMissing.Length == 0;
     public bool HasGpuHeat => GpuMissing.Length == 0;
 
+    /// <summary>The person's alert limit for the part, on its bar; none with the alerts off.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CpuLimitText))]
+    private double? _cpuLimit;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GpuLimitText))]
+    private double? _gpuLimit;
+    public string CpuLimitText => CpuLimit is double l ? Lang.T($"limit {Units.TempShort(l)}") : "";
+    public string GpuLimitText => GpuLimit is double l ? Lang.T($"limit {Units.TempShort(l)}") : "";
+
     /// <summary>"1 of 2" between the arrows of several GPUs.</summary>
     public string GpuPlaceText => SelectedGpu is null ? "" : Lang.T($"{Gpus.IndexOf(SelectedGpu) + 1} of {Gpus.Count}");
 
@@ -125,9 +133,11 @@ public sealed partial class LiveData
     {
         try
         {
-            double step = Units.Fahrenheit ? 5 : 3;
-            FillCpu(step);
-            FillGpu(step);
+            var alerts = _settings.Current.Alerts;
+            CpuLimit = alerts.Enabled ? alerts.CpuLimit : null;
+            GpuLimit = alerts.Enabled ? alerts.GpuLimit : null;
+            FillCpu();
+            FillGpu();
             FillParts();
             OnPropertyChanged(nameof(GpuPlaceText));
         }
@@ -160,7 +170,7 @@ public sealed partial class LiveData
 
     private string _saidDrives = "";
 
-    private void FillCpu(double step)
+    private void FillCpu()
     {
         // Without admin rights the card is one line; before the first readings it keeps its tiles.
         CpuMissing = NeedsAdmin && !EverRead(CpuTemp) && (StandardAccount || !ReadingsPending)
@@ -179,24 +189,24 @@ public sealed partial class LiveData
             var hottest = cores[warm];
             long at = hottest.History.LastTime;
             if (_warmestOwn.Count == 0 || at > _warmestOwn.LastTime) _warmestOwn.Add(at, hottest.Value!.Value);
-            Heat(first, Lang.T("WARMEST CORE"), hottest.Value, hottest.TempScale, cores.Count > 1 ? Lang.T($"Core {warm + 1} of {cores.Count}") : "", _warmestOwn, _warmestOwn.LastTime, step);
+            Heat(first, Lang.T("WARMEST CORE"), hottest.Value, hottest.TempScale, cores.Count > 1 ? Lang.T($"Core {warm + 1} of {cores.Count}") : "", _warmestOwn, _warmestOwn.LastTime);
         }
         else if (EverRead(CpuDieTemp))
-            Heat(first, DieCaption(CpuDieTemp!.Name), CpuDieTemp.Value, CpuDieTemp.TempScale, CpuDieTemp.RangeText, CpuDieTemp.History, CpuDieTemp.Version, step);
+            Heat(first, DieCaption(CpuDieTemp!.Name), CpuDieTemp.Value, CpuDieTemp.TempScale, CpuDieTemp.RangeText, CpuDieTemp.History, CpuDieTemp.Version);
         else None(first, Lang.T("EACH CORE"), none);
 
         // The day's highest, and when it was.
         var peak = CpuTiles[1];
         if (Today.CpuPeak is double high)
-            Heat(peak, Lang.T("TODAY'S CPU PEAK"), high, CpuTemp?.TempScale, Today.CpuPeakTime is long t ? Lang.T($"At {TimeText.At(TimeUtil.FromUnix(t), "h:mm tt")}") : "",
-                CpuTemp?.History, CpuTemp?.Version ?? 0, step);
-        else None(peak, Lang.T("TODAY'S CPU PEAK"), Lang.T("No reading yet today"));
+            Heat(peak, Lang.T("PEAK TODAY"), high, CpuTemp?.TempScale, Today.CpuPeakTime is long t ? Lang.T($"At {TimeText.At(TimeUtil.FromUnix(t), "h:mm tt")}") : "",
+                CpuTemp?.History, CpuTemp?.Version ?? 0);
+        else None(peak, Lang.T("PEAK TODAY"), Lang.T("No reading yet today"));
 
         Context(CpuTiles[2], Lang.T("LOAD"), CpuLoad, none);
         Context(CpuTiles[3], Lang.T("POWER"), CpuPower, none);
     }
 
-    private void FillGpu(double step)
+    private void FillGpu()
     {
         var g = SelectedGpu;
         GpuMissing = g is not null && !EverRead(g.Temp) && !EverRead(g.HotSpot) && !ReadingsPending
@@ -210,7 +220,7 @@ public sealed partial class LiveData
 
         void Warm(TempTile tile, string caption, SensorItem? s)
         {
-            if (EverRead(s)) Heat(tile, caption, s!.Value, s.TempScale, s.RangeText, s.History, s.Version, step);
+            if (EverRead(s)) Heat(tile, caption, s!.Value, s.TempScale, s.RangeText, s.History, s.Version);
             else None(tile, caption, g is null ? "" : none);
         }
     }
@@ -219,10 +229,10 @@ public sealed partial class LiveData
     private static string DieCaption(string sensor) =>
         sensor.StartsWith("CCD1", StringComparison.Ordinal) ? "CCD1" : sensor.StartsWith("CCDs", StringComparison.Ordinal) ? Lang.T("HOTTEST CCD") : Lang.T("WARMEST CORE");
 
-    private static void Heat(TempTile t, string caption, double? value, string? scale, string sub, HistoryBuffer? source, long version, double step)
+    private static void Heat(TempTile t, string caption, double? value, string? scale, string sub, HistoryBuffer? source, long version)
     {
-        (t.Caption, t.Value, t.Sub, t.Reading, t.Scale, t.Kind, t.Minimum, t.Maximum, t.Step) =
-            (caption, Units.TempShort(value), sub, value, scale, SensorKind.Temperature, null, null, step);
+        (t.Caption, t.Value, t.Sub, t.Reading, t.Scale, t.Kind, t.Minimum, t.Maximum) =
+            (caption, Units.TempShort(value), sub, value, scale, SensorKind.Temperature, null, null);
         (t.Source, t.Version) = (source, version);
     }
 
@@ -240,16 +250,66 @@ public sealed partial class LiveData
         (t.Caption, t.Value, t.Sub, t.Reading, t.Scale, t.Source) = (caption, "—", why, null, null, null);
     }
 
-    // ── The lane under the history ──
+    // ── What was in front, in the history ──
 
-    /// <summary>The lane shows the loads ("Load") or what was in front ("Front", as it opens), for as long as the app runs.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LaneIsLoad))]
-    private string _lane = "Front";
-    public bool LaneIsLoad => Lane == "Load";
+    private IReadOnlyList<LaneStretch> _laneFronts = [], _zoomFronts = [];
+    private List<SystemMinute> _zoomMinutes = [], _laneMinutes = [];
+    private int _zoomMinuteStep;
 
-    [ObservableProperty] private IReadOnlyList<LaneStretch> _laneFronts = [];
-    [ObservableProperty] private IReadOnlyList<LaneLoad> _laneLoads = [];
+    /// <summary>The lane's stretches for points this many seconds apart: the period's, or a zoom's finer ones; none on the last 5 minutes (nothing is in front for ten of them).</summary>
+    public Func<int, IReadOnlyList<LaneStretch>> ChartFronts => step => ChartWindowSeconds is > 0 and < 3600 ? [] : step == _minuteStep ? _laneFronts : step == _zoomMinuteStep ? _zoomFronts : [];
+
+    /// <summary>The apps in a stretch of the chart, for the line under it: only games on a week's lane and under the columns.</summary>
+    public Func<long, long, int, IReadOnlyList<LaneApp>> ChartApps => (from, to, step) => step >= 86400 ? ColumnGames()
+        : step == 3600 ? [.. HeatLane.Apps(ChartFronts(step), _laneMinutes, from, to).Where(a => a.IsGame)]
+        : HeatLane.Apps(ChartFronts(step), step == _minuteStep ? _minutes : _zoomMinutes, from, to);
+
+    /// <summary>The minutes of the days drawn by the hour (the lane is made of minutes), read with them.</summary>
+    public void LoadLane(List<SystemMinute> minutes)
+    {
+        _laneMinutes = minutes;
+        LaneChanged();
+    }
+
+    /// <summary>The hover of a stretch of the lane.</summary>
+    public Func<LaneStretch, RichTip> ChartFrontTip => FrontTipOf;
+
+    /// <summary>What the lane shows was read again.</summary>
+    [ObservableProperty] private long _laneVersion;
+
+    internal RichTip FrontTipOf(LaneStretch f)
+    {
+        DateTime from = DateTimeOffset.FromUnixTimeMilliseconds(f.From).LocalDateTime, to = DateTimeOffset.FromUnixTimeMilliseconds(f.To).LocalDateTime;
+        string fmt = TimeText.Fit("h:mm tt");
+        string start = (from.Date == DateTime.Today ? "" : from.ToString("ddd d MMM, ", CultureInfo.CurrentCulture)) + from.ToString(fmt, CultureInfo.CurrentCulture);
+        string end = (to.Date == from.Date ? "" : to.ToString("ddd d MMM, ", CultureInfo.CurrentCulture)) + to.ToString(fmt, CultureInfo.CurrentCulture);
+        string when = Lang.T($"{start} to {end}");
+        var icon = Services.IconCache.Get(f.Path) is { } image ? new RichIcon(Image: image) : new RichIcon(Letter: f.Name.Length > 0 ? f.Name[..1].ToUpperInvariant() : "?");
+        string Temps(double? avg, double? high) => avg is double a && high is double h ? Lang.T($"{Units.TempShort(a)} average, {Units.TempShort(h)} highest") : "—";
+        static string Load(double? l) => l is double d ? $"{Math.Round(d):0}%" : "—";
+        static string Watts(double? w) => w is double d ? $"{Math.Round(d):0} W" : "—";
+        var heat = f.Heat;
+        var rows = new List<RichRow>();
+        if (heat?.CpuAvg is not null) rows.Add(new RichRow(Converters.ResourceBrushConverter.Of("CpuBrush") ?? System.Windows.Media.Brushes.Gray, "CPU", Temps(heat.CpuAvg, heat.CpuMax)));
+        if (heat?.GpuAvg is not null) rows.Add(new RichRow(Converters.ResourceBrushConverter.Of("GpuBrush") ?? System.Windows.Media.Brushes.Gray, "GPU", Temps(heat.GpuAvg, heat.GpuMax)));
+        var facts = new List<RichFact>();
+        if (heat?.CpuLoad is not null || heat?.GpuLoad is not null) facts.AddRange([new(Lang.T("CPU LOAD"), Load(heat.CpuLoad)), new(Lang.T("GPU LOAD"), Load(heat.GpuLoad))]);
+        if (heat?.CpuPower is not null || heat?.GpuPower is not null) facts.AddRange([new(Lang.T("CPU POWER"), Watts(heat.CpuPower)), new(Lang.T("GPU POWER"), Watts(heat.GpuPower))]);
+        return new RichTip(f.Name)
+        {
+            SubIcon = icon, Sub = when,
+            Big = f.Seconds > 0 ? Units.Duration(f.Seconds) : "", BigWord = f.Seconds > 0 ? Lang.T("in front") : "",
+            Rows = rows, Facts = facts,
+            Aside = f.IsGame ? GameUsual() : null,
+        };
+    }
+
+    /// <summary>"Usual with a game in front, GPU 60° to 70°", for comparing a game's stretch with.</summary>
+    private string? GameUsual() => HeatUsual is not { } u ? null
+        : u.Gpu is { GameLow: double gl, GameHigh: double gh } ? Lang.T($"Usual with a game in front, GPU {UsualRange(gl, gh)}")
+        : u.Cpu is { GameLow: double cl, GameHigh: double ch } ? Lang.T($"Usual with a game in front, CPU {UsualRange(cl, ch)}") : null;
+
+    private static string UsualRange(double low, double high) => Lang.T($"{Units.TempShort(low)} to {Units.TempShort(high)}");
 
     /// <summary>What's usual for this PC at rest and with a game in front (read with the chart's history).</summary>
     public HeatUsual? HeatUsual { get; private set; }
@@ -262,14 +322,29 @@ public sealed partial class LiveData
 
     private void LaneChanged()
     {
-        var fronts = AppsById is { } apps ? HeatLane.Fronts(_minutes, _minuteStep, apps) : [];
+        _laneFronts = _minuteStep == 3600 ? FrontsOf(_laneMinutes, LaneRule.Week) : _minuteStep == 60 ? FrontsOf(_minutes, LaneRule.Day) : [];
+        if (ChartDetail is null && _zoomMinutes.Count > 0) (_zoomMinutes, _zoomFronts) = ([], []);
+        LaneVersion++;
+        FindHot();
+    }
+
+    private void ZoomLane(List<SystemMinute> minutes, int step)
+    {
+        (_zoomMinutes, _zoomMinuteStep) = (minutes, step);
+        _zoomFronts = step == 60 ? FrontsOf(minutes, LaneRule.Day) : [];
+        LaneVersion++;
+    }
+
+    private List<LaneStretch> FrontsOf(List<SystemMinute> minutes, LaneRule rule)
+    {
+        var fronts = AppsById is { } apps ? HeatLane.Fronts(minutes, apps, rule) : [];
+        // Their icons, before the chart draws them.
+        if (_tempsShown) foreach (var path in fronts.Select(f => f.Path).Distinct()) if (!Services.IconCache.Has(path)) _ = Task.Run(() => Services.IconCache.Get(path));
         // The minute going on isn't on record yet: the app still in front goes on to the chart's end.
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (_minuteStep == 60 && fronts.Count > 0 && now - fronts[^1].To is > 0 and < 150_000 && Activity is { Present: true, Name: var front } && front == fronts[^1].Name)
+        if (fronts.Count > 0 && now - fronts[^1].To is > 0 and < 150_000 && Activity is { Present: true, Name: var front } && front == fronts[^1].Name)
             fronts[^1] = fronts[^1] with { To = now + 90_000 };
-        LaneFronts = fronts;
-        LaneLoads = HeatLane.Loads(_minutes, _minuteStep);
-        FindHot();
+        return fronts;
     }
 
     /// <summary>The load, the power and the usual over a stretch of the chart, for its hover.</summary>
@@ -295,12 +370,10 @@ public sealed partial class LiveData
     {
         if (HeatUsual is not { } u || _minuteStep != 60) return null;
         bool game = rows.Count(m => m.FgApp is long id && m.ActiveSec > 0 && AppsById is { } apps && apps.TryGetValue(id, out var a) && a.IsGame) * 2 > rows.Count;
-        string Range(double low, double high) => Lang.T($"{Units.TempShort(low)} to {Units.TempShort(high)}");
-        if (game) return u.Gpu is { GameLow: double gl, GameHigh: double gh } ? Lang.T($"Usual with a game in front, GPU {Range(gl, gh)}")
-            : u.Cpu is { GameLow: double cl, GameHigh: double ch } ? Lang.T($"Usual with a game in front, CPU {Range(cl, ch)}") : null;
+        if (game) return GameUsual();
         if ((cpu ?? 0) >= LoadBands.IdleMaxLoad || (gpu ?? 0) >= LoadBands.IdleMaxLoad) return null;
-        return u.Cpu is { RestLow: double rl, RestHigh: double rh } ? Lang.T($"Usual at rest, CPU {Range(rl, rh)}")
-            : u.Gpu is { RestLow: double grl, RestHigh: double grh } ? Lang.T($"Usual at rest, GPU {Range(grl, grh)}") : null;
+        return u.Cpu is { RestLow: double rl, RestHigh: double rh } ? Lang.T($"Usual at rest, CPU {UsualRange(rl, rh)}")
+            : u.Gpu is { RestLow: double grl, RestHigh: double grh } ? Lang.T($"Usual at rest, GPU {UsualRange(grl, grh)}") : null;
     }
 
     // ── Hot while doing little ──

@@ -26,43 +26,88 @@ public sealed class CrashDay
     public bool HasAny => Total > 0 || HasUpdate;
 }
 
+/// <summary>How much time one column of the crash chart is.</summary>
+public enum CrashSpan { Day, Week, Month }
+
+/// <summary>One column of the crash chart: the days it stands for (one, a week's, a month's), and all that happened on them.</summary>
+public sealed class CrashColumn(CrashSpan span, IReadOnlyList<CrashDay> days)
+{
+    public CrashSpan Span { get; } = span;
+    public IReadOnlyList<CrashDay> Days { get; } = days;
+    public DateTime From => Days[0].Day;
+    public DateTime Last => Days[^1].Day;
+    /// <summary>Its problems, oldest first.</summary>
+    public IReadOnlyList<CrashMark> Marks { get; } = days.Count == 1 ? days[0].Marks : [.. days.SelectMany(d => d.Marks)];
+    public IReadOnlyList<SystemChange> Changes { get; } = days.Count == 1 ? days[0].Changes : [.. days.SelectMany(d => d.Changes)];
+    public int Total => Marks.Count;
+    /// <summary>The latest day of it a driver or Windows update came on: its blue mark opens that day.</summary>
+    public DateTime? UpdateDay { get; } = days.LastOrDefault(d => d.HasUpdate)?.Day;
+    public bool HasUpdate => UpdateDay is not null;
+    public bool HasAny => Total > 0 || HasUpdate;
+}
+
+/// <summary>A row of the chart by problem: one that came up, or all the rarer ones together.</summary>
+public sealed record CrashLine(string Name, int Total, IReadOnlySet<string> Titles);
+
+/// <summary>What was clicked on the crash chart: its column, and the problems of it that were under the pointer.</summary>
+public sealed record CrashPick(CrashColumn Column, IReadOnlyList<CrashMark> Marks);
+
 /// <summary>
-/// When the problems happened (1.24.0, approved mock-up): a bar each, stacked on their day with a gap between (blue screens
-/// red, serious orange, app crashes amber, a cause outside the PC grey), with a blue mark under the days a driver or
-/// Windows update was installed. Tied to the list under it: hovering a day says what happened and lights its rows, and a
-/// row under the pointer keeps its own bars bright. A click opens the day's latest problem, and a blue mark that day on Changes.
+/// When the problems happened (approved mock-up 2026-11-30): a column a day, a week past two months or a month past two
+/// years. While there are few, each problem is a block of its own (blue screens red, serious orange, app crashes amber, a
+/// cause outside the PC grey, the worst at the bottom). Where there are too many to count it's one bar with its number, and
+/// a column far above the usual ones is cut near its top, so one bad day never flattens the rest. Or a row for each problem,
+/// to see what keeps coming back and what stopped. A blue mark under the columns a driver or Windows update was installed in.
+/// Tied to the list under it: the problems pointed at light their rows, and a row under the pointer keeps its own bright. A
+/// click opens the day's latest problem, the week or the month, and a blue mark its day on Changes.
 /// </summary>
 public sealed class CrashStrip : FrameworkElement
 {
-    private const double Left = 8, Right = 8, Top = 4, MarkHeight = 16, AxisHeight = 20, Bar = 16, Gap = 5;
+    private const double Edge = 8, Axis = 46, PlotHeight = 140, ShortPlotHeight = 124, NumberRoom = 22, NumberFrom = 30;
+    private const double BlockFrom = 11, TallestUnit = 20, RowHeight = 26, NameMost = 260, TotalWidth = 46;
+    private const int RowsMost = 6;
+    /// <summary>The longest range with a column a day, and with one a week.</summary>
+    internal const int DaysMost = 62, WeeksMost = 760;
 
-    public static readonly DependencyProperty DaysProperty = DependencyProperty.Register(
-        nameof(Days), typeof(IReadOnlyList<CrashDay>), typeof(CrashStrip), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender,
-            (d, _) => ((CrashStrip)d).PointAt(-1)));
+    private static DependencyProperty Of<T>(string name, T value, FrameworkPropertyMetadataOptions options, PropertyChangedCallback? changed = null) =>
+        DependencyProperty.Register(name, typeof(T), typeof(CrashStrip), new FrameworkPropertyMetadata(value, options, changed));
+
+    private const FrameworkPropertyMetadataOptions Both = FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender;
+
+    public static readonly DependencyProperty DaysProperty = Of<IReadOnlyList<CrashDay>?>(nameof(Days), null, Both, (d, _) => ((CrashStrip)d).Told());
 
     public IReadOnlyList<CrashDay>? Days { get => (IReadOnlyList<CrashDay>?)GetValue(DaysProperty); set => SetValue(DaysProperty, value); }
 
-    /// <summary>Run with the day (a DateTime) when a day with a problem is clicked.</summary>
-    public static readonly DependencyProperty DayCommandProperty = DependencyProperty.Register(
-        nameof(DayCommand), typeof(ICommand), typeof(CrashStrip));
+    /// <summary>The first day with anything on record: weeks and months before it are left out (empty ones would read as a calm time).</summary>
+    public static readonly DependencyProperty SinceProperty = Of<DateTime?>(nameof(Since), null, Both, (d, _) => ((CrashStrip)d).Told());
 
-    public ICommand? DayCommand { get => (ICommand?)GetValue(DayCommandProperty); set => SetValue(DayCommandProperty, value); }
+    public DateTime? Since { get => (DateTime?)GetValue(SinceProperty); set => SetValue(SinceProperty, value); }
 
-    /// <summary>Run with the day when a blue mark (or a day with only changes) is clicked.</summary>
+    /// <summary>A row for each problem in place of the columns.</summary>
+    public static readonly DependencyProperty ByProblemProperty = Of(nameof(ByProblem), false, Both, (d, _) => ((CrashStrip)d).PointAt(-1));
+
+    public bool ByProblem { get => (bool)GetValue(ByProblemProperty); set => SetValue(ByProblemProperty, value); }
+
+    /// <summary>Run with what was clicked (a <see cref="CrashPick"/>).</summary>
+    public static readonly DependencyProperty OpenCommandProperty = DependencyProperty.Register(
+        nameof(OpenCommand), typeof(ICommand), typeof(CrashStrip));
+
+    public ICommand? OpenCommand { get => (ICommand?)GetValue(OpenCommandProperty); set => SetValue(OpenCommandProperty, value); }
+
+    /// <summary>Run with the day (a DateTime) of a blue mark, or of a column with only changes, when it's clicked.</summary>
     public static readonly DependencyProperty ChangesCommandProperty = DependencyProperty.Register(
         nameof(ChangesCommand), typeof(ICommand), typeof(CrashStrip));
 
     public ICommand? ChangesCommand { get => (ICommand?)GetValue(ChangesCommandProperty); set => SetValue(ChangesCommandProperty, value); }
 
-    /// <summary>The day under the pointer (null: none): the list lights its rows.</summary>
-    public static readonly DependencyProperty HoverDayProperty = DependencyProperty.Register(
-        nameof(HoverDay), typeof(DateTime?), typeof(CrashStrip), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
+    /// <summary>The problems under the pointer (null: none): the list lights their rows.</summary>
+    public static readonly DependencyProperty HoverMarksProperty = DependencyProperty.Register(
+        nameof(HoverMarks), typeof(IReadOnlyList<CrashMark>), typeof(CrashStrip), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
 
-    public DateTime? HoverDay { get => (DateTime?)GetValue(HoverDayProperty); set => SetValue(HoverDayProperty, value); }
+    public IReadOnlyList<CrashMark>? HoverMarks { get => (IReadOnlyList<CrashMark>?)GetValue(HoverMarksProperty); set => SetValue(HoverMarksProperty, value); }
 
-    /// <summary>The list's row under the pointer (null: none): its day is lit and its bars stay bright.</summary>
-    public static readonly DependencyProperty LitProperty = DependencyProperty.Register(
-        nameof(Lit), typeof(CrashGroup), typeof(CrashStrip), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    /// <summary>The list's row under the pointer (null: none): its columns are lit and its problems stay bright.</summary>
+    public static readonly DependencyProperty LitProperty = Of<CrashGroup?>(nameof(Lit), null, FrameworkPropertyMetadataOptions.AffectsRender);
 
     public CrashGroup? Lit { get => (CrashGroup?)GetValue(LitProperty); set => SetValue(LitProperty, value); }
 
@@ -80,41 +125,160 @@ public sealed class CrashStrip : FrameworkElement
         _ => InfoBrush,
     };
 
-    private int _hover = -1;
+    private readonly ChartLayer _bars, _over;
+    private readonly RichPopup _tip;
+    private List<CrashColumn> _columns = [];
+    private List<CrashLine> _lines = [];
+    // The column pointed at (-1: none), and by problem its row (-1: the column's blue mark).
+    private int _hover = -1, _hoverLine = -1;
 
-    private double SlotWidth(int days) => (ActualWidth - Left - Right) / Math.Max(1, days);
-    private double PlotBottom => ActualHeight - AxisHeight - MarkHeight;
-
-    /// <summary>The day at a place: the nearest one with anything on it, within its own column or a few pixels (a year's days are 3 px wide).</summary>
-    private int At(Point p)
+    public CrashStrip()
     {
-        if (Days is not { Count: > 0 } days || p.Y > ActualHeight - AxisHeight + 2) return -1;
-        double slot = SlotWidth(days.Count), reach = Math.Max(slot / 2, 6);
-        int mid = (int)Math.Floor((p.X - Left) / slot), span = (int)Math.Ceiling(reach / slot) + 1;
-        int best = -1;
+        _bars = new ChartLayer(Draw);
+        _over = new ChartLayer(DrawOver);
+        AddVisualChild(_over);
+        AddVisualChild(_bars);
+        _tip = new RichPopup(this);
+        IsVisibleChanged += (_, _) => { if (!IsVisible) PointAt(-1); };
+    }
+
+    internal IReadOnlyList<CrashColumn> Columns => _columns;
+    internal IReadOnlyList<CrashLine> Lines => _lines;
+
+    private void Told()
+    {
+        PointAt(-1);
+        _columns = Days is { Count: > 0 } days ? ColumnsOf(days, Since) : [];
+        _lines = LinesOf(_columns);
+    }
+
+    // ── What is drawn ──
+
+    internal static CrashSpan SpanOf(int days) => days <= DaysMost ? CrashSpan.Day : days <= WeeksMost ? CrashSpan.Week : CrashSpan.Month;
+
+    /// <summary>The days as columns. Weeks and months start at the first with anything on record, never fewer than seven of them.</summary>
+    internal static List<CrashColumn> ColumnsOf(IReadOnlyList<CrashDay> days, DateTime? since)
+    {
+        var span = SpanOf(days.Count);
+        if (span == CrashSpan.Day) return [.. days.Select(d => new CrashColumn(span, [d]))];
+        DateTime Start(DateTime d) => span == CrashSpan.Week ? Core.Reports.Wear.WeekOf(d) : new DateTime(d.Year, d.Month, 1);
+        var all = days.GroupBy(d => Start(d.Day)).Select(g => new CrashColumn(span, [.. g])).ToList();
+        var first = since?.Date ?? days.FirstOrDefault(d => d.HasAny)?.Day ?? days[0].Day;
+        int skip = Math.Clamp(all.FindIndex(c => c.Last >= first || c.Total > 0), 0, Math.Max(0, all.Count - 7));
+        return all.GetRange(skip, all.Count - skip);
+    }
+
+    /// <summary>The problems by name, the most frequent first (the six at the top, then the rest as one).</summary>
+    internal static List<CrashLine> LinesOf(IReadOnlyList<CrashColumn> columns)
+    {
+        var all = columns.SelectMany(c => c.Marks).GroupBy(m => m.Row.Title)
+            .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(m => m.Row.Time)).ToList();
+        var lines = all.Take(RowsMost).Select(g => new CrashLine(g.Key, g.Count(), new HashSet<string> { g.Key })).ToList();
+        var rest = all.Skip(RowsMost).ToList();
+        if (rest.Count > 0)
+            lines.Add(new CrashLine(rest.Count == 1 ? Lang.T("1 other") : Lang.T($"{rest.Count} others"), rest.Sum(g => g.Count()), rest.Select(g => g.Key).ToHashSet()));
+        return lines;
+    }
+
+    /// <summary>
+    /// How tall a problem is, and how many a column may show: the scale fits the usual columns (nine in ten are at or under
+    /// it), and one more than half as tall again is cut.
+    /// </summary>
+    internal static (double Unit, double Cap) ScaleOf(IEnumerable<int> counts, double room)
+    {
+        var some = counts.Where(n => n > 0).Order().ToList();
+        double max = some.Count > 0 ? some[^1] : 0, usual = Math.Max(4, some.Count > 0 ? some[(int)((some.Count - 1) * 0.9)] : 4);
+        double cap = Math.Max(4, max <= usual * 1.5 ? max : usual * 1.5);
+        return (Math.Min(TallestUnit, room / cap * (max > cap ? 0.9 : 1)), cap);
+    }
+
+    // ── Where things are ──
+
+    private CrashSpan Span => _columns.Count > 0 ? _columns[0].Span : CrashSpan.Day;
+    // The names' room: as much as the longest takes, to a quarter of the chart.
+    private double PlotLeft => !ByProblem ? Edge
+        : Math.Min(Math.Min(NameMost, ActualWidth * 0.26), _lines.Count == 0 ? 0 : _lines.Max(l => ChartPaint.Width(this, l.Name, 12.5, ChartPaint.TextBrush)) + 20);
+    private double PlotRight => ActualWidth - (ByProblem ? TotalWidth : Edge);
+    private double Cell => (PlotRight - PlotLeft) / Math.Max(1, _columns.Count);
+    private double PlotBottom => ByProblem ? _lines.Count * RowHeight : ActualHeight - Axis;
+    private double Centre(int i) => PlotLeft + Cell * (i + 0.5);
+    private bool HasRoom => _columns.Count > 0 && ActualWidth >= 80 && ActualHeight >= 60;
+
+    protected override Size MeasureOverride(Size available)
+    {
+        double height = _columns.Count == 0 ? 0 : ByProblem ? Math.Max(90, _lines.Count * RowHeight + 44)
+            : Axis + (Span == CrashSpan.Day && _columns.Count <= 14 ? ShortPlotHeight : PlotHeight);
+        height = Math.Min(height, available.Height);
+        var size = new Size(double.IsInfinity(available.Width) ? 0 : available.Width, height);
+        _bars.Measure(size);
+        _over.Measure(size);
+        return new Size(0, height);
+    }
+
+    protected override Size ArrangeOverride(Size final)
+    {
+        _bars.Arrange(new Rect(final));
+        _over.Arrange(new Rect(final));
+        return final;
+    }
+
+    protected override int VisualChildrenCount => 2;
+    protected override Visual GetVisualChild(int index) => index == 0 ? _over : _bars;
+
+    /// <summary>The column at a place: the nearest one with something, within its own width or a few pixels.</summary>
+    private int ColumnAt(double x, Func<CrashColumn, bool> has)
+    {
+        double cell = Cell, reach = Math.Max(cell / 2, 6);
+        if (cell <= 0) return -1;
+        int mid = (int)Math.Floor((x - PlotLeft) / cell), span = (int)Math.Ceiling(reach / cell) + 1, best = -1;
         double bestGap = double.MaxValue;
-        for (int i = Math.Max(0, mid - span); i <= Math.Min(days.Count - 1, mid + span); i++)
+        for (int i = Math.Max(0, mid - span); i <= Math.Min(_columns.Count - 1, mid + span); i++)
         {
-            double gap = Math.Abs(p.X - (Left + slot * (i + 0.5)));
-            if (days[i].HasAny && gap <= reach && gap < bestGap) (best, bestGap) = (i, gap);
+            double gap = Math.Abs(x - Centre(i));
+            if (gap <= reach && gap < bestGap && has(_columns[i])) (best, bestGap) = (i, gap);
         }
         return best;
     }
 
-    /// <summary>Points at a day (-1: none), as the mouse does.</summary>
-    internal void PointAt(int i)
+    private (int Column, int Line) At(Point p)
     {
-        if (i == _hover) return;
-        _hover = i;
-        SetCurrentValue(HoverDayProperty, i >= 0 && Days is { } days && i < days.Count ? days[i].Day : (DateTime?)null);
-        InvalidateVisual();
+        if (!HasRoom || p.Y > ActualHeight - 18) return (-1, -1);
+        if (!ByProblem) return (ColumnAt(p.X, c => c.HasAny), -1);
+        int line = (int)Math.Floor(p.Y / RowHeight);
+        if (line < 0 || line >= _lines.Count) return (ColumnAt(p.X, c => c.HasUpdate), -1);
+        int column = ColumnAt(p.X, c => MarksOf(c, _lines[line]).Any());
+        return column < 0 ? (-1, -1) : (column, line);
+    }
+
+    private static IEnumerable<CrashMark> MarksOf(CrashColumn c, CrashLine line) => c.Marks.Where(m => line.Titles.Contains(m.Row.Title));
+
+    // ── The pointer ──
+
+    /// <summary>Points at a column (-1: none), as the mouse does; by problem at its mark on a row.</summary>
+    internal void PointAt(int column, int line = -1)
+    {
+        if (column < 0 || column >= _columns.Count || line >= _lines.Count) (column, line) = (-1, -1);
+        if (column == _hover && line == _hoverLine) return;
+        (_hover, _hoverLine) = (column, line);
+        _over.InvalidateVisual();
+        if (column < 0)
+        {
+            SetCurrentValue(HoverMarksProperty, null);
+            _tip.Hide();
+            return;
+        }
+        var c = _columns[column];
+        // A blue mark under the rows is only its column's changes.
+        SetCurrentValue(HoverMarksProperty, line >= 0 ? MarksOf(c, _lines[line]).ToList() : ByProblem ? null : c.Marks);
+        _tip.Show(line >= 0 ? LineTipOf(_columns, column, _lines[line], OpenCommand is not null) : TipOf(_columns, column, OpenCommand is not null),
+            new Rect(Centre(column) - Cell / 2, line >= 0 ? line * RowHeight : 0, Cell, RowHeight));
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        int i = At(e.GetPosition(this));
-        Cursor = i >= 0 && (DayCommand ?? ChangesCommand) is not null ? Cursors.Hand : null;
-        PointAt(i);
+        var (column, line) = At(e.GetPosition(this));
+        Cursor = column >= 0 && (OpenCommand ?? ChangesCommand) is not null ? Cursors.Hand : null;
+        PointAt(column, line);
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
@@ -126,65 +290,157 @@ public sealed class CrashStrip : FrameworkElement
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         var p = e.GetPosition(this);
-        int i = At(p);
-        if (i < 0 || Days is not { } days) return;
-        var day = days[i];
-        // Under the line it's the blue mark's; above it the problems', or the mark's on a day without one.
-        bool mark = day.HasUpdate && (day.Total == 0 || p.Y > PlotBottom + 1);
-        (mark ? ChangesCommand : DayCommand)?.Execute(day.Day);
+        var (column, line) = At(p);
+        if (column < 0) return;
         e.Handled = true;
+        var c = _columns[column];
+        List<CrashMark> marks = line >= 0 ? [.. MarksOf(c, _lines[line])] : [.. c.Marks];
+        PointAt(-1); // what it opens may have nothing under the pointer
+        // Under the line it's the blue mark's; above it the problems', or the mark's on a column without one.
+        if (c.UpdateDay is { } day && (c.Total == 0 || p.Y > PlotBottom + 1)) ChangesCommand?.Execute(day);
+        else if (marks.Count > 0) OpenCommand?.Execute(new CrashPick(c, marks));
     }
 
     protected override HitTestResult HitTestCore(PointHitTestParameters p) => new PointHitTestResult(this, p.HitPoint);
 
+    // ── Drawing ──
+
     protected override void OnRender(DrawingContext dc)
     {
-        double w = ActualWidth, h = ActualHeight;
-        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
-        var days = Days;
-        if (days is null || days.Count == 0 || w < 80 || h < 50) return;
+        _bars.InvalidateVisual();
+        _over.InvalidateVisual();
+    }
 
-        var plot = new Rect(Left, Top, w - Left - Right, PlotBottom - Top);
-        double slot = SlotWidth(days.Count);
-        double barW = Math.Max(3, Math.Min(12, slot * 0.7));
-        // Each bar 16 px with 5 between; a day with more than fit makes them all thinner, so a bar is the same on every day.
-        int max = Math.Max(1, days.Max(d => d.Total));
-        double scale = Math.Min(1, plot.Height / (max * (Bar + Gap)));
-        double bar = Math.Max(2, Bar * scale), gap = scale < 1 ? Math.Max(1, Gap * scale) : Gap;
-
-        Rect Column(int i)
+    /// <summary>What's pointed at (or the list's row's columns), lit behind the bars.</summary>
+    private void DrawOver(DrawingContext dc)
+    {
+        if (!HasRoom) return;
+        double cell = Math.Max(Cell - 2, 6);
+        void Column(int i) => RichHover.Lit(dc, new Rect(Centre(i) - cell / 2, 0, cell, PlotBottom + 22));
+        if (_hover >= 0 && _hover < _columns.Count)
         {
-            double cw = Math.Max(slot, 8);
-            return new Rect(plot.Left + slot * (i + 0.5) - cw / 2, plot.Top - 2, cw, plot.Height + MarkHeight);
+            if (_hoverLine < 0) Column(_hover);
+            else RichHover.Lit(dc, new Rect(Centre(_hover) - Math.Max(cell, 22) / 2, _hoverLine * RowHeight + 1, Math.Max(cell, 22), RowHeight - 2));
         }
-        if (_hover >= 0 && _hover < days.Count) RichHover.Lit(dc, Column(_hover));
-        else if (Lit is { } row)
-            foreach (int i in row.Rows.Select(r => (int)(r.Time.Date - days[0].Day).TotalDays).Where(i => i >= 0 && i < days.Count).Distinct())
-                RichHover.Lit(dc, Column(i));
+        else if (Lit is { } row && !ByProblem)
+            for (int i = 0; i < _columns.Count; i++)
+                if (_columns[i].Marks.Any(m => ReferenceEquals(m.Group, row))) Column(i);
+    }
 
-        // Baseline.
-        dc.DrawRectangle(ChartPaint.Grid, null, new Rect(plot.Left, plot.Bottom, plot.Width, 1));
+    private void Draw(DrawingContext dc)
+    {
+        if (!HasRoom) return;
+        if (ByProblem) DrawLines(dc);
+        else DrawColumns(dc);
+        DrawFoot(dc);
+    }
 
-        for (int i = 0; i < days.Count; i++)
+    private bool IsFaded(CrashMark m) => Lit is { } lit && !ReferenceEquals(m.Group, lit);
+
+    private void DrawColumns(DrawingContext dc)
+    {
+        double bottom = PlotBottom, room = bottom - NumberRoom, cell = Cell;
+        double width = Math.Max(5, Math.Min(Span != CrashSpan.Day ? 26 : _columns.Count <= 14 ? 30 : 18, cell * 0.5));
+        var (unit, cap) = ScaleOf(_columns.Select(c => c.Total), room);
+        if (unit >= BlockFrom) unit = Math.Min(unit, Math.Max(BlockFrom, width * 1.3 + 4)); // a narrow column's blocks aren't tall slivers
+        dc.DrawRectangle(ChartPaint.Grid, null, new Rect(PlotLeft, bottom, PlotRight - PlotLeft, 1));
+        for (int i = 0; i < _columns.Count; i++)
         {
-            var d = days[i];
-            if (!d.HasAny) continue;
-            double cx = plot.Left + slot * (i + 0.5);
+            var marks = _columns[i].Marks;
+            int n = marks.Count;
+            if (n == 0) continue;
+            double x = Centre(i) - width / 2, y = bottom - 2;
+            bool cut = n > cap, blocks = !cut && unit >= BlockFrom;
             // Worst at the bottom, so the colour you notice first is the one that matters.
-            double y = plot.Bottom - 2;
-            foreach (var m in d.Marks.OrderByDescending(m => m.Severity))
+            var kinds = marks.GroupBy(m => m.Severity).OrderByDescending(g => g.Key).ToList();
+            if (blocks)
             {
-                bool faded = Lit is { } lit && !ReferenceEquals(m.Group, lit);
-                if (faded) dc.PushOpacity(0.3);
-                dc.DrawRoundedRectangle(BrushOf(m.Severity), null, new Rect(cx - barW / 2, y - bar, barW, bar), Math.Min(2.5, bar / 2), Math.Min(2.5, bar / 2));
-                if (faded) dc.Pop();
-                y -= bar + gap;
+                foreach (var m in kinds.SelectMany(k => k))
+                {
+                    Block(BrushOf(m.Severity), new Rect(x, y - unit + 4, width, unit - 4), IsFaded(m));
+                    y -= unit;
+                }
+                continue;
             }
-
-            if (d.HasUpdate)
+            // Each kind keeps a slice you can see, however few it is among the others.
+            double total = Math.Max(cut ? room : n * unit, kinds.Count * 4);
+            var heights = kinds.Select(k => Math.Max(4, k.Count() / (double)n * total)).ToList();
+            double sum = heights.Sum();
+            for (int k = 0; k < kinds.Count; k++)
             {
-                // A small diamond: a driver or Windows update was installed that day.
-                double my = plot.Bottom + MarkHeight / 2 + 1, r = 4.5;
+                double h = heights[k] * total / sum, gap = k < kinds.Count - 1 ? 1.5 : 0;
+                int of = kinds[k].Count(), bright = Lit is null ? of : kinds[k].Count(m => !IsFaded(m));
+                var brush = BrushOf(kinds[k].Key);
+                var part = new Rect(x, y - h + gap, width, Math.Max(2, h - gap));
+                Block(brush, part, faded: bright < of);
+                if (bright > 0 && bright < of)
+                {
+                    double lit = Math.Max(2, part.Height * bright / of);
+                    Block(brush, new Rect(part.X, part.Bottom - lit, part.Width, lit), faded: false);
+                }
+                y -= h;
+            }
+            if (cut)
+            {
+                var pen = new Pen(ChartPaint.Brush(ChartPaint.Res("SurfaceColor", 0x0A)), 2.5);
+                pen.Freeze();
+                foreach (double at in (double[])[9, 15]) dc.DrawLine(pen, new Point(x - 2, y + at + 3), new Point(x + width + 2, y + at - 3));
+            }
+            if (cut || cell >= NumberFrom)
+                ChartPaint.Text(dc, this, n.ToString("N0"), new Point(Centre(i), y - 10), 10.5, cut ? ChartPaint.TextBrush : ChartPaint.Muted, ChartPaint.Align.Center, bold: cut);
+        }
+
+        void Block(Brush brush, Rect at, bool faded)
+        {
+            if (faded) dc.PushOpacity(0.3);
+            double r = Math.Min(2.5, at.Height / 2);
+            dc.DrawRoundedRectangle(brush, null, at, r, r);
+            if (faded) dc.Pop();
+        }
+    }
+
+    private void DrawLines(DrawingContext dc)
+    {
+        double cell = Cell, left = PlotLeft, right = PlotRight;
+        var ink = ChartPaint.Brush(ChartPaint.Res("SurfaceColor", 0x0A));
+        var counts = _lines.Select(l => _columns.Select(c => MarksOf(c, l).ToList()).ToList()).ToList();
+        int most = Math.Max(4, counts.Count == 0 ? 0 : counts.Max(l => l.Max(m => m.Count)));
+        for (int j = 0; j < _lines.Count; j++)
+        {
+            var line = _lines[j];
+            double y = j * RowHeight + RowHeight / 2;
+            var name = ChartPaint.Format(this, line.Name, 12.5, ChartPaint.TextBrush);
+            name.MaxTextWidth = Math.Max(1, left - 12);
+            name.MaxLineCount = 1;
+            name.Trimming = TextTrimming.CharacterEllipsis;
+            dc.DrawText(name, new Point(0, y - name.Height / 2));
+            ChartPaint.Text(dc, this, line.Total.ToString("N0"), new Point(ActualWidth, y), 12.5, ChartPaint.Muted, ChartPaint.Align.Right);
+            dc.DrawRectangle(ChartPaint.Track, null, new Rect(left, Math.Round(y + RowHeight / 2) - 0.5, right - left, 1));
+            for (int i = 0; i < _columns.Count; i++)
+            {
+                var marks = counts[j][i];
+                if (marks.Count == 0) continue;
+                double size = Math.Max(3, Math.Min(cell * 0.9, 6 + 14 * Math.Sqrt(marks.Count / (double)most))), r = Math.Min(3, size / 4);
+                bool faded = marks.All(IsFaded);
+                if (faded) dc.PushOpacity(0.3);
+                dc.DrawRoundedRectangle(BrushOf(marks.Max(m => m.Severity)), null, new Rect(Centre(i) - size / 2, y - size / 2, size, size), r, r);
+                if (marks.Count > 1 && size >= 13) ChartPaint.Text(dc, this, marks.Count.ToString(), new Point(Centre(i), y), 10, ink, ChartPaint.Align.Center, bold: true);
+                if (faded) dc.Pop();
+            }
+        }
+    }
+
+    /// <summary>The blue marks under the line, and the dates.</summary>
+    private void DrawFoot(DrawingContext dc)
+    {
+        double cell = Cell, my = PlotBottom + 11, lastRight = double.MinValue;
+        const double r = 4.5;
+        int every = (int)Math.Ceiling(54 / Math.Max(0.1, cell));
+        for (int i = 0; i < _columns.Count; i++)
+        {
+            double cx = Centre(i);
+            if (_columns[i].HasUpdate)
+            {
                 var diamond = new StreamGeometry();
                 using (var g = diamond.Open())
                 {
@@ -196,88 +452,122 @@ public sealed class CrashStrip : FrameworkElement
                 diamond.Freeze();
                 dc.DrawGeometry(ChangeBrush, null, diamond);
             }
+            if (Label(i, cell, every) is not { } label) continue;
+            double w = ChartPaint.Width(this, label, 11, ChartPaint.Label), x = Math.Clamp(cx - w / 2, 0, Math.Max(0, ActualWidth - w));
+            if (x < lastRight + 6) continue;
+            ChartPaint.Text(dc, this, label, new Point(x, ActualHeight - 8), 11, ChartPaint.Label);
+            lastRight = x + w;
         }
-
-        // Date labels: every day for short ranges, Mondays for about a month, the 1st of each month up to a year,
-        // and each new year beyond that (the first label carries its year too); "Today" always.
-        var todayText = ChartPaint.Format(this, Lang.T("Today"), 11, ChartPaint.TextBrush);
-        double todayX = Math.Clamp(plot.Left + slot * (days.Count - 0.5) - todayText.Width / 2, 0, w - todayText.Width);
-        if (days[^1].Day == DateTime.Today) dc.DrawText(todayText, new Point(todayX, h - AxisHeight + 3));
-        else todayX = double.MaxValue;
-        double lastRight = double.MinValue;
-        for (int i = 0; i < days.Count - 1; i++)
-        {
-            var day = days[i].Day;
-            bool years = days.Count > 400;
-            // A new year soon after the start would collide with the first label: label that year instead.
-            if (i == 0 && years && days.Take(150).Any(d => d.Day.DayOfYear == 1)) continue;
-            if (!(i == 0 || days.Count <= 14 || (days.Count <= 45 ? day.DayOfWeek == DayOfWeek.Monday
-                : years ? day.DayOfYear == 1 : day.Day == 1))) continue;
-            string text = days.Count <= 14 ? day.ToString("ddd d")
-                : years ? (i == 0 ? day.ToString("MMM yyyy") : day.ToString("yyyy"))
-                : day.ToString("d MMM");
-            var ft = ChartPaint.Format(this, text, 11, ChartPaint.Label);
-            double x = Math.Clamp(plot.Left + slot * (i + 0.5) - ft.Width / 2, 0, w - ft.Width);
-            if (x < lastRight + 8 || x + ft.Width > todayX - 8) continue;
-            dc.DrawText(ft, new Point(x, h - AxisHeight + 3));
-            lastRight = x + ft.Width;
-        }
-
-        // The chart is short, so the box may rise above it (over the cards above).
-        if (_hover >= 0 && _hover < days.Count)
-            RichHover.Draw(dc, this, Tip(_hover), Column(_hover), new Rect(0, -RiseAbove, w, h + RiseAbove));
     }
 
-    /// <summary>How far a day's hover may rise above the chart.</summary>
-    private const double RiseAbove = 320;
-
-    // The hover of the day under the pointer, made once while it stays there.
-    private (IReadOnlyList<CrashDay>? Days, int Index, RichTip? Tip) _tip;
-
-    private RichTip Tip(int i)
+    /// <summary>A day's number (its month at the first and where one begins), every few days' date where they're narrow; a week's first day, or only its month.</summary>
+    private string? Label(int i, double cell, int every)
     {
-        if (ReferenceEquals(_tip.Days, Days) && _tip.Index == i && _tip.Tip is { } made) return made;
-        var tip = TipOf(Days!, i, DayCommand is not null);
-        _tip = (Days, i, tip);
-        return tip;
+        var d = _columns[i].From;
+        return Span switch
+        {
+            CrashSpan.Day when _columns.Count <= 14 => d.ToString("ddd d"),
+            CrashSpan.Day when cell >= 46 => i == 0 || d.Day == 1 ? d.ToString("d MMM") : d.Day.ToString(),
+            CrashSpan.Day => i % every == 0 ? d.ToString("d MMM") : null,
+            CrashSpan.Week when cell >= 56 => d.ToString("d MMM"),
+            CrashSpan.Week => d.Day <= 7 ? d.ToString(d.Month == 1 ? "yyyy" : "MMM") : null,
+            _ => d.Month == 1 ? d.ToString("yyyy") : cell >= 34 ? d.ToString("MMM") : null,
+        };
     }
+
+    // ── The hover ──
 
     private const int TipRows = 6, TipChanges = 3;
 
-    /// <summary>
-    /// What a day says on hover: its problems with their times, and what changed that day, or where nothing did, the
-    /// drivers, Windows updates and hardware of the 7 days before.
-    /// </summary>
-    internal static RichTip TipOf(IReadOnlyList<CrashDay> days, int i, bool opens)
+    private static string Date(DateTime d) => d.ToString(d.Year == DateTime.Today.Year ? "ddd d MMM" : "ddd d MMM yyyy");
+
+    private static string TitleOf(CrashColumn c)
     {
-        var d = days[i];
-        int ago = (int)(DateTime.Today - d.Day).TotalDays, all = days.Sum(x => x.Total);
-        string date = d.Day.ToString(d.Day.Year == DateTime.Today.Year ? "ddd d MMM" : "ddd d MMM yyyy");
-        string title = ago == 0 ? Lang.T($"Today, {date}") : ago == 1 ? Lang.T($"Yesterday, {date}") : date;
-        RichItem Line(SystemChange c, string right)
+        if (c.Days.Count == 1)
         {
-            var ink = ViewModels.TimelineKinds.Ink(c.Kind);
-            return new(new RichIcon(Glyph: ViewModels.TimelineKinds.IconOf(c.Kind), Ink: ink, Back: ChartPaint.Brush(ink.Color, 0.14)), c.Shown, right);
+            int ago = (int)(DateTime.Today - c.From).TotalDays;
+            string date = Date(c.From);
+            return ago == 0 ? Lang.T($"Today, {date}") : ago == 1 ? Lang.T($"Yesterday, {date}") : date;
         }
-        var notes = new List<RichNote>();
-        if (d.Changes.Count > 0)
-            notes.Add(new(Lang.T("Changed this day"), [.. d.Changes.OrderByDescending(c => c.Time).Take(TipChanges).Select(c => Line(c, TimeText.Time(c.Time)))]));
-        else if (d.Total > 0)
+        if (c.Span == CrashSpan.Month) return c.From.ToString("MMMM yyyy");
+        string first = c.From.ToString("d MMM"), last = c.Last.ToString(c.Last.Year == DateTime.Today.Year ? "d MMM" : "d MMM yyyy");
+        return Lang.T($"{first} to {last}");
+    }
+
+    private static string OpensWhat(CrashColumn c, int marks) => c.Days.Count == 1
+        ? marks == 1 ? Lang.T("Click to open it") : Lang.T("Click to open the latest one")
+        : c.Span == CrashSpan.Month ? Lang.T("Click to open this month") : Lang.T("Click to open this week");
+
+    /// <summary>A day's few problems: each with its time. More, or of several days: each kind once, with how often.</summary>
+    private static List<RichRow> RowsOf(CrashColumn c, IReadOnlyList<CrashMark> marks)
+    {
+        if (c.Days.Count == 1 && marks.Count <= TipRows)
+            return [.. marks.OrderByDescending(m => m.Row.Time).Select(m => new RichRow(BrushOf(m.Severity), m.Row.Title, TimeText.Time(m.Row.Time), m.Row.Line))];
+        var kinds = marks.GroupBy(m => m.Row.Title).OrderByDescending(g => g.Max(m => m.Severity)).ThenByDescending(g => g.Count()).ToList();
+        return Cut(kinds.Select(g => new RichRow(BrushOf(g.Max(m => m.Severity)), g.Key,
+            g.Count() > 1 ? Lang.T($"{g.Count()} times") : c.Days.Count == 1 ? TimeText.Time(g.First().Row.Time) : g.First().Row.Time.ToString("ddd d MMM"))), kinds.Skip(TipRows).Sum(g => g.Count()));
+    }
+
+    private static List<RichRow> Cut(IEnumerable<RichRow> rows, int more)
+    {
+        List<RichRow> some = [.. rows.Take(TipRows)];
+        if (more > 0) some.Add(new(Brushes.Transparent, Lang.T($"and {more} more"), ""));
+        return some;
+    }
+
+    private static RichItem Line(SystemChange c, string right)
+    {
+        var ink = ViewModels.TimelineKinds.Ink(c.Kind);
+        return new(new RichIcon(Glyph: ViewModels.TimelineKinds.IconOf(c.Kind), Ink: ink, Back: ChartPaint.Brush(ink.Color, 0.14)), c.Shown, right);
+    }
+
+    /// <summary>What changed in a column, or where nothing did, the drivers, Windows updates and hardware of the 7 days before its problems.</summary>
+    private static List<RichNote> NotesOf(IReadOnlyList<CrashColumn> columns, int i)
+    {
+        var c = columns[i];
+        bool day = c.Days.Count == 1;
+        var (label, changes) = c.Changes.Count > 0
+            ? (day ? Lang.T("Changed this day") : c.Span == CrashSpan.Month ? Lang.T("Changed this month") : Lang.T("Changed this week"), c.Changes)
+            : c.Total > 0 && c.Span != CrashSpan.Month
+                ? (Lang.T("Changed in the 7 days before"), columns.Take(i).SelectMany(x => x.Days).TakeLast(7).SelectMany(d => d.Changes).ToList())
+                : ("", []);
+        if (changes.Count == 0) return [];
+        List<RichItem> items = [.. changes.OrderByDescending(x => x.Time).Take(TipChanges)
+            .Select(x => Line(x, day && c.Changes.Count > 0 ? TimeText.Time(x.Time) : x.Time.ToString("ddd d MMM")))];
+        if (changes.Count > TipChanges) items.Add(new(null, Lang.T($"and {changes.Count - TipChanges} more")));
+        return [new(label, items)];
+    }
+
+    /// <summary>What a column says on hover: its problems, and what changed then or before.</summary>
+    internal static RichTip TipOf(IReadOnlyList<CrashColumn> columns, int i, bool opens)
+    {
+        var c = columns[i];
+        int all = columns.Sum(x => x.Total);
+        string click = OpensWhat(c, c.Total);
+        return new RichTip(TitleOf(c))
         {
-            var before = days.Skip(Math.Max(0, i - 7)).Take(Math.Min(7, i)).SelectMany(x => x.Changes).OrderByDescending(c => c.Time).Take(TipChanges).ToList();
-            if (before.Count > 0)
-                notes.Add(new(Lang.T("Changed in the 7 days before"), [.. before.Select(c => Line(c, c.Time.ToString("ddd d MMM")))]));
-        }
-        int more = d.Marks.Count - TipRows;
-        string click = d.Total == 1 ? Lang.T("Click to open it") : Lang.T("Click to open the latest one");
-        return new RichTip(title)
+            Sub = c.Total == 0 ? Wording.NoProblems : c.Total == 1 ? Lang.T($"1 problem, of {all} in this period") : Lang.T($"{c.Total} problems, of {all} in this period"),
+            Rows = RowsOf(c, c.Marks),
+            Notes = NotesOf(columns, i),
+            Foot = !opens ? null : c.Total == 0 ? c.Days.Count == 1 ? Lang.T("Click to see this day on Changes") : Lang.T("Click to see the latest on Changes")
+                : c.HasUpdate ? Lang.T($"{click}. The blue mark opens Changes.") : click,
+        };
+    }
+
+    /// <summary>What a mark of a row says on hover: when, how many of the row's, each time, and what changed then or before.</summary>
+    internal static RichTip LineTipOf(IReadOnlyList<CrashColumn> columns, int i, CrashLine line, bool opens)
+    {
+        var c = columns[i];
+        List<CrashMark> marks = [.. MarksOf(c, line)];
+        bool day = c.Days.Count == 1;
+        return new RichTip(line.Name)
         {
-            Sub = d.Total == 0 ? Wording.NoProblems : d.Total == 1 ? Lang.T($"1 problem, of {all} in this period") : Lang.T($"{d.Total} problems, of {all} in this period"),
-            Rows = [.. d.Marks.OrderByDescending(m => m.Row.Time).Take(TipRows).Select(m => new RichRow(BrushOf(m.Severity), m.Row.Title, TimeText.Time(m.Row.Time), m.Row.Line))],
-            Aside = more > 0 ? Lang.T($"and {more} more") : null,
-            Notes = notes,
-            Foot = !opens ? null : d.Total == 0 ? Lang.T("Click to see this day on Changes")
-                : d.HasUpdate ? Lang.T($"{click}. The blue mark opens Changes.") : click,
+            Sub = Lang.T($"{TitleOf(c)}, {marks.Count} of {line.Total} in this period"),
+            Rows = line.Titles.Count > 1 ? RowsOf(c, marks)
+                : Cut(marks.OrderByDescending(m => m.Row.Time).Select(m => new RichRow(BrushOf(m.Severity), day ? TimeText.Time(m.Row.Time) : m.Row.Time.ToString("ddd d MMM"),
+                    day ? "" : TimeText.Time(m.Row.Time), m.Row.Line)), marks.Count - TipRows),
+            Notes = NotesOf(columns, i),
+            Foot = opens ? OpensWhat(c, marks.Count) : null,
         };
     }
 

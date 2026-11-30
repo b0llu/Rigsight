@@ -971,12 +971,18 @@ public sealed partial class ShellViewModel : ObservableObject
             emptyWhy = await Reports.EmptyWhyAsync(ef, et, when);
         }
         if (id == _historyLoad) Live.ChartEmptyText = emptyWhy;
-        // Why its empty stretches are empty, from Windows' own log (a year would mean reading all of it: those just say "Not recorded").
-        if (id == _historyLoad && Live.ChartStepSeconds < 86400)
+        // Its gaps to the minute, and why each is one, from Windows' own log; then a long range's columns, which say them too.
+        if (id == _historyLoad)
         {
-            var since = (Live.IsChartFixed ? periodFrom : Core.Data.TimeUtil.FromUnix(from)).AddDays(-2);
-            var power = await Task.Run(() => Core.Stability.CrashLogReader.ReadPower(since));
-            if (id == _historyLoad) Live.LoadPowerEvents(power);
+            var (gapsFrom, gapsTo) = Live.IsChartFixed ? (Core.Data.TimeUtil.ToUnix(periodFrom), periodEnd) : (from, to);
+            var power = await Task.Run(() => Core.Stability.CrashLogReader.ReadPower(Core.Data.TimeUtil.FromUnix(gapsFrom).AddDays(-2)));
+            var gaps = Core.Stability.PowerLog.Gaps(await Reports.RecordGapsAsync(gapsFrom, gapsTo) ?? [], power);
+            if (id == _historyLoad) Live.LoadGaps(gaps);
+            int days = Live.ChartColumnDays;
+            if (id == _historyLoad && days > 0 && await Reports.HeatColumnsAsync(periodFrom, Core.Data.TimeUtil.FromUnix(periodEnd), days, gaps, Live.AppsById ?? new Dictionary<long, (string, string?, bool)>()) is { } columns
+                && id == _historyLoad) Live.LoadColumns(columns, days, periodFrom, periodTo);
+            // A week or two of hours: its lane is made of the minutes.
+            else if (id == _historyLoad && days == 0 && Live.IsChartLong && await Reports.MinutesAsync(gapsFrom, gapsTo) is { } lane && id == _historyLoad) Live.LoadLane(lane);
         }
         // A zoom up to now gains its newest points too.
         if (id == _historyLoad && Live.ChartDetail is { } detail && detail.To > DateTime.Now.AddMinutes(-2)) await LoadZoomHistoryAsync();

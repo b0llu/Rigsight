@@ -350,11 +350,8 @@
                                 </Button>
                                 <Popup x:Name="NotGamesMenu" PlacementTarget="{Binding ElementName=NotGamesButton}" Placement="Bottom" VerticalOffset="6" StaysOpen="False"
                                        AllowsTransparency="True" PopupAnimation="Fade">
-                                    <Border Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+                                    <ctl:ShadowBorder Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                                             CornerRadius="{x:Static ctl:Corner.Tile}" Padding="6" Width="340" Margin="0,0,8,8">
-                                        <Border.Effect>
-                                            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-                                        </Border.Effect>
                                         <ScrollViewer Style="{StaticResource CardScroll}" MaxHeight="260">
                                             <ItemsControl ItemsSource="{Binding NotGames}" Focusable="False">
                                                 <ItemsControl.ItemTemplate>
@@ -379,7 +376,7 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </ScrollViewer>
-                                    </Border>
+                                    </ctl:ShadowBorder>
                                 </Popup>
                             </StackPanel>
 
@@ -572,11 +569,8 @@
                                         <ctl:RangeEditor x:Name="RunsRangeEditor" />
                                         <Popup x:Name="RunsMenu" PlacementTarget="{Binding ElementName=RunsPager}" Placement="Custom" StaysOpen="False"
                                                AllowsTransparency="True" PopupAnimation="Fade" Closed="RunsMenu_Closed">
-                                            <Border Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+                                            <ctl:ShadowBorder Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                                                     CornerRadius="{x:Static ctl:Corner.Tile}" Padding="6" MinWidth="210" Margin="0,0,8,8">
-                                                <Border.Effect>
-                                                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-                                                </Border.Effect>
                                                 <StackPanel Button.Click="RunsMenu_Click">
                                                     <StackPanel.Resources>
                                                         <!-- A line of the menu: a tick on the range shown, then its words (as Temperatures' menu). -->
@@ -621,7 +615,7 @@
                                                     <Button Content="{ctl:T 'Custom range…'}" CommandParameter="-1"
                                                             Tag="{Binding RunsPick, Converter={StaticResource Equals}, ConverterParameter=-1}" />
                                                 </StackPanel>
-                                            </Border>
+                                            </ctl:ShadowBorder>
                                         </Popup>
                                     </StackPanel>
                                 </DockPanel>

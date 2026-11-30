@@ -259,9 +259,8 @@
                 <Popup IsOpen="{Binding IsOpen}" PlacementTarget="{Binding ElementName=Pill}" Placement="Custom" CustomPopupPlacementCallback="{x:Static v:AskWindow.RefsPlacement}"
                        VerticalOffset="6" HorizontalOffset="-12" AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
                     <Grid Background="#01000000" MouseEnter="RefList_Enter" MouseLeave="RefList_Leave">
-                    <Border Width="300" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}"
-                            Padding="4" Margin="0,0,10,12" Tag="{Binding}">
-                        <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.5" Color="Black" /></Border.Effect>
+                    <ctl:ShadowBorder Width="300" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}"
+                            Padding="4" Margin="0,0,10,12" Tag="{Binding}" Blur="24" Depth="6" Strength="0.5">
                         <ItemsControl ItemsSource="{Binding List}" Focusable="False">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -303,7 +302,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </Border>
+                    </ctl:ShadowBorder>
                     </Grid>
                 </Popup>
             </Grid>
@@ -1278,8 +1277,9 @@
                 <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource WarmBrush}" Margin="0,2,10,0" VerticalAlignment="Top" />
                 <StackPanel>
                     <ctl:ProblemText Text="{Binding Text}" HeadSize="{x:Static ctl:TextSize.BodyPlus}" HeadBrush="{DynamicResource TextBrush}" />
-                    <WrapPanel Margin="0,12,0,0" Visibility="{Binding HasActions, Converter={StaticResource Vis}}">
-                        <Button Style="{StaticResource SecondAction}" Margin="0,0,8,0" AutomationProperties.Name="{ctl:T 'Try again'}"
+                    <!-- A button that wraps keeps its distance from the one above it. -->
+                    <WrapPanel Margin="0,12,0,-8" Visibility="{Binding HasActions, Converter={StaticResource Vis}}">
+                        <Button Style="{StaticResource SecondAction}" Margin="0,0,8,8" AutomationProperties.Name="{ctl:T 'Try again'}"
                                 Visibility="{Binding CanRetry, Converter={StaticResource Vis}}"
                                 Command="{Binding DataContext.TryAgainCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                             <StackPanel Orientation="Horizontal">
@@ -1288,13 +1288,22 @@
                                 <TextBlock Text="{ctl:T 'Try again'}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource SecondAction}" AutomationProperties.Name="{ctl:T 'Open Settings'}"
+                        <Button Style="{StaticResource SecondAction}" AutomationProperties.Name="{ctl:T 'Open Settings'}" Margin="0,0,8,8"
                                 Visibility="{Binding CanOpenSettings, Converter={StaticResource Vis}}"
                                 Command="{Binding DataContext.SettingsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE713;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource MutedBrush}"
                                            LineStackingStrategy="BlockLineHeight" LineHeight="14" Height="14" VerticalAlignment="Center" Margin="0,0,7,0" />
                                 <TextBlock Text="{ctl:T 'Open Settings'}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <!-- The account's own privacy settings, on OpenRouter's page. -->
+                        <Button Style="{StaticResource SecondAction}" AutomationProperties.Name="{ctl:T 'OpenRouter privacy'}" Margin="0,0,0,8"
+                                Visibility="{Binding CanOpenPrivacy, Converter={StaticResource Vis}}"
+                                Command="{Binding DataContext.OpenRouterPrivacyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{ctl:T 'OpenRouter privacy'}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
+                                <TextBlock Text="&#xE8A7;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
                             </StackPanel>
                         </Button>
                     </WrapPanel>
@@ -2084,9 +2093,8 @@
                 <Grid Grid.RowSpan="3" Grid.ColumnSpan="2" Visibility="{Binding ShowHistoryOver, Converter={StaticResource Vis}}">
                     <Border Background="#73000000" CornerRadius="{x:Static ctl:Corner.Panel}" MouseLeftButtonDown="Dim_MouseDown" />
                     <!-- Its shadow on a box of its own, for the same reason as the panel's. -->
-                    <Border Width="290" HorizontalAlignment="Left" Background="{DynamicResource SurfaceBrush}" CornerRadius="14,0,0,14" IsHitTestVisible="False">
-                        <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="0" Opacity="0.45" Color="Black" /></Border.Effect>
-                    </Border>
+                    <ctl:ShadowBorder Width="290" HorizontalAlignment="Left" Background="{DynamicResource SurfaceBrush}" CornerRadius="14,0,0,14" IsHitTestVisible="False" Blur="24" Depth="6" Direction="0">
+                    </ctl:ShadowBorder>
                     <Border x:Name="OverHost" Width="290" HorizontalAlignment="Left" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,1,0" CornerRadius="14,0,0,14" />
                 </Grid>
                 <!-- The edges it resizes from: top and left while stuck (it grows up and to the left), bottom and right popped out. -->

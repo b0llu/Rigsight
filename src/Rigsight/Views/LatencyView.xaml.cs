@@ -20,30 +20,15 @@ public partial class LatencyView : UserControl
             _vm = DataContext as LatencyViewModel;
             if (_vm is null) return;
             _vm.DriverOpened += OnDriverOpened;
-            _vm.LongReading += OnLongReading;
         };
         Unloaded += (_, _) =>
         {
-            if (_vm is not null)
-            {
-                _vm.DriverOpened -= OnDriverOpened;
-                _vm.LongReading -= OnLongReading;
-            }
+            if (_vm is not null) _vm.DriverOpened -= OnDriverOpened;
             _vm = null;
         };
     }
 
     private void OnDriverOpened() => _driverScroller?.ScrollToTop();
-
-    // 1 ms or more in the newest 2 seconds: the big figure lights amber for a moment, not again while it keeps coming (1.24).
-    private DateTime _litAt;
-
-    private void OnLongReading()
-    {
-        if (DateTime.UtcNow - _litAt < LiveText.LitApart) return;
-        _litAt = DateTime.UtcNow;
-        LiveText.Light(DriverFigure, "WarmBrush");
-    }
 
     // A row of Drivers right now under the pointer: its driver's bars light up.
     private void LiveRow_Enter(object sender, MouseEventArgs e) => _vm?.HoverLiveDriver((sender as FrameworkElement)?.DataContext as LiveDriverRow);

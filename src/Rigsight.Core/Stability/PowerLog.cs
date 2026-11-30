@@ -31,8 +31,22 @@ public enum GapReason
     NotRunning,
 }
 
+/// <summary>A stretch with nothing recorded, its ends to the minute, and why.</summary>
+public sealed record RecordGap(DateTime From, DateTime To, GapReason Reason)
+{
+    /// <summary>The PC went down on its own: its power was lost, or Windows crashed.</summary>
+    public bool IsSudden => Reason is GapReason.ShutOff or GapReason.Crashed;
+}
+
 public static class PowerLog
 {
+    /// <summary>How far outside a gap known to the minute an event still belongs to it.</summary>
+    public static readonly TimeSpan Margin = TimeSpan.FromMinutes(2);
+
+    /// <summary>Each of the record's gaps (Unix seconds) with why.</summary>
+    public static List<RecordGap> Gaps(IEnumerable<(long From, long To)> gaps, IReadOnlyList<PowerEvent>? events) =>
+        [.. gaps.Select(g => (From: Data.TimeUtil.FromUnix(g.From), To: Data.TimeUtil.FromUnix(g.To))).Select(g => new RecordGap(g.From, g.To, Reason(g.From, g.To, events, Margin)))];
+
     /// <summary>
     /// Why nothing was recorded from <paramref name="from"/> to <paramref name="to"/>, from what Windows logged in and
     /// around that time (<paramref name="events"/>, oldest first). A start with "it had gone down without shutting
@@ -45,9 +59,13 @@ public static class PowerLog
     {
         if (events is null || events.Count == 0) return GapReason.Unknown;
         var inside = events.Where(e => e.Time >= from - margin && e.Time <= to + margin).ToList();
-        if (inside.Any(e => e.Kind == PowerEventKind.Crashed)) return GapReason.Crashed;
-        if (inside.Any(e => e.Kind == PowerEventKind.ShutOff)) return GapReason.ShutOff;
-        if (inside.Any(e => e.Kind == PowerEventKind.Started)) return GapReason.Off;
+        // How it went down is logged beside the start after it. A later start's is another time it went down: a normal
+        // shutdown of three days was called sudden for one that came hours after it was on again (the user, 2026-11-30).
+        var started = inside.FirstOrDefault(e => e.Kind == PowerEventKind.Started);
+        bool Down(PowerEventKind kind) => inside.Any(e => e.Kind == kind && (started is null || (e.Time - started.Time).Duration() <= TimeSpan.FromMinutes(5)));
+        if (Down(PowerEventKind.Crashed)) return GapReason.Crashed;
+        if (Down(PowerEventKind.ShutOff)) return GapReason.ShutOff;
+        if (started is not null) return GapReason.Off;
         if (inside.Any(e => e.Kind is PowerEventKind.Sleep or PowerEventKind.Wake)) return GapReason.Asleep;
         // Nothing about power in it. That means "on throughout" only if the log goes back past it.
         return events[0].Time < from - margin ? GapReason.NotRunning : GapReason.Unknown;

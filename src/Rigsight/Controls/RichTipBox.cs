@@ -29,6 +29,8 @@ internal sealed class RichPopup
     private readonly FrameworkElement _of;
     private readonly RichTipBox _box = new() { IsHitTestVisible = false };
     private readonly Popup _popup;
+    private System.Windows.Threading.DispatcherTimer? _wait;
+    private Rect _at;
 
     public RichPopup(FrameworkElement of)
     {
@@ -43,6 +45,25 @@ internal sealed class RichPopup
     {
         if (!_of.IsLoaded || !_of.IsVisible) return;
         _box.Tip = tip;
+        _at = column;
+        // While a page is scrolled nothing opens over it: a box of its own opened for every chart that passed under the
+        // pointer, and the page stuttered (the user, 2026-11-30). Once it has stopped, the one still pointed at does.
+        if (Scrolling.IsGoing)
+        {
+            _popup.IsOpen = false;
+            if (_wait is null)
+            {
+                _wait = new() { Interval = TimeSpan.FromMilliseconds(Scrolling.SettleMs) };
+                _wait.Tick += (_, _) =>
+                {
+                    if (Scrolling.IsGoing) return;
+                    _wait.Stop();
+                    if (_box.Tip is { } waiting && _of.IsMouseOver) Show(waiting, _at);
+                };
+            }
+            _wait.Start();
+            return;
+        }
         double x = column.Right + 12;
         if (Window.GetWindow(_of) is { } window && _of.TransformToAncestor(window).Transform(new Point(x, 0)).X + RichHover.Width > window.ActualWidth - 12)
             x = column.Left - 12 - RichHover.Width;
@@ -51,5 +72,9 @@ internal sealed class RichPopup
         _popup.IsOpen = true;
     }
 
-    public void Hide() => _popup.IsOpen = false;
+    public void Hide()
+    {
+        _wait?.Stop();
+        _popup.IsOpen = false;
+    }
 }

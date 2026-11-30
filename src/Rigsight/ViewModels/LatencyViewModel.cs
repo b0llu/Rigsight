@@ -268,9 +268,6 @@ public sealed partial class LatencyViewModel : ObservableObject
     public bool ShowLiveRestart => LiveNeedsAdmin && ShowRestartAdmin;
     private bool _liveAdmin = true;
 
-    /// <summary>Raised when the newest 2 seconds held a call of 1 ms or longer (the big figure lights amber for a moment).</summary>
-    public event Action? LongReading;
-
     [ObservableProperty] private bool _liveDrivers = true;
     [ObservableProperty] private string _liveMissingTitle = "";
     [ObservableProperty] private string _liveMissingText = "";
@@ -353,7 +350,6 @@ public sealed partial class LatencyViewModel : ObservableObject
             int top = pick.MaxBy(i => live.DriverUs[i]);
             LiveDriverNote = live.DriverUs[top] == 0 ? ""
                 : Lang.T($"Longest in the last 2 minutes {LatencyWords.Ms(live.DriverUs[top])}, {LatencyWords.Mid(LatencyWords.Who(live.Driver[top], parts.GetValueOrDefault(live.Driver[top])))}.");
-            if (!first && live.DriverUs[k] >= DriverRules.LongUs) LongReading?.Invoke();
         }
 
         if (live.WakeOn)

@@ -141,7 +141,7 @@ public sealed class Sparkline : FrameworkElement
     /// <summary>The reading under the pointer in a tip beside it; kept up as new readings arrive.</summary>
     private void ShowTip()
     {
-        if (!IsMouseOver || !IsLoaded || HoverIndex() is not (>= 0 and var i) || _hoverX is not double x)
+        if (!IsMouseOver || !IsLoaded || Scrolling.IsGoing || HoverIndex() is not (>= 0 and var i) || _hoverX is not double x)
         {
             _tip.IsOpen = false;
             return;

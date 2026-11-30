@@ -100,13 +100,13 @@ public sealed class DailyBars : FrameworkElement
     internal enum HourState { Used, Idle, NotRecorded, ToCome }
 
     /// <summary>An hour's bar: used, on with nothing in use, not recorded, or still going on or to come.</summary>
-    /// <remarks>An hour the clock skipped has no box: "not recorded" would blame the agent for an hour there never was.</remarks>
+    /// <remarks>An hour the clock skipped isn't one not recorded: that would blame the agent for an hour there never was.</remarks>
     internal static HourState StateOf(DayBucket d, DateTime now, TimeZoneInfo? zone = null) => d.ActiveSec >= 60 ? HourState.Used : d.OnSec >= 60 ? HourState.Idle
         : d.Day.AddHours(1) <= now && !Core.Data.TimeUtil.IsSkipped(d.Day, zone) ? HourState.NotRecorded : HourState.ToCome;
 
     public static readonly DependencyProperty ShowIdleProperty = DependencyProperty.Register(
         nameof(ShowIdle), typeof(bool), typeof(DailyBars), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender, KeyInputChanged));
-    /// <summary>The whole PC's hours (Reports): one on with nothing in use has a thin line on the axis, one not recorded a dashed box.</summary>
+    /// <summary>The whole PC's hours (Reports): one on with nothing in use has a thin line on the axis; one not recorded has nothing, its hover says so (the user, 2026-11-30).</summary>
     public bool ShowIdle { get => (bool)GetValue(ShowIdleProperty); set => SetValue(ShowIdleProperty, value); }
 
     public static readonly DependencyProperty GapsProperty = DependencyProperty.Register(
@@ -139,24 +139,10 @@ public sealed class DailyBars : FrameworkElement
     /// <summary>Any hour on with nothing in use is drawn: the heading's key names the line.</summary>
     public bool HasIdle => (bool)GetValue(HasIdleProperty);
 
-    private static readonly DependencyPropertyKey HasGapsKey = DependencyProperty.RegisterReadOnly(nameof(HasGaps), typeof(bool), typeof(DailyBars), new PropertyMetadata(false));
-    public static readonly DependencyProperty HasGapsProperty = HasGapsKey.DependencyProperty;
-    /// <summary>Any hour not recorded is drawn: the heading's key names the box.</summary>
-    public bool HasGaps => (bool)GetValue(HasGapsProperty);
-
     private void UpdateStates()
     {
         var states = ShowIdle && Days is { Count: > 0 } days && IsHourly(days) ? days.Select(d => StateOf(d, DateTime.Now)).ToHashSet() : [];
         SetValue(HasIdleKey, states.Contains(HourState.Idle));
-        SetValue(HasGapsKey, states.Contains(HourState.NotRecorded));
-    }
-
-    /// <summary>The dashed box of an hour not recorded, on the axis (the same in both graphs).</summary>
-    internal static void DrawNotRecorded(DrawingContext dc, double cx, double width, double bottom)
-    {
-        var pen = new Pen(ChartPaint.Faint, 1) { DashStyle = new DashStyle([3, 3], 0) };
-        pen.Freeze();
-        dc.DrawRoundedRectangle(null, pen, new Rect(Math.Round(cx - width / 2) + 0.5, Math.Round(bottom - 24) + 0.5, Math.Round(width), 23), 2, 2);
     }
 
     /// <summary>The small tag a lit column has in the graph that isn't under the pointer: its own figure for the same hour.</summary>
@@ -361,12 +347,9 @@ public sealed class DailyBars : FrameworkElement
             if (back) dc.PushOpacity(0.2);
             StackedBar.Draw(dc, cx - barW / 2, barW, plot.Bottom, pieces);
             if (back) dc.Pop();
-            // An hour with nothing in it: on with nothing in use, or not recorded at all.
-            if (ShowIdle && hourly && only is null && StateOf(d, now) is var state)
-            {
-                if (state == HourState.Idle) dc.DrawRoundedRectangle(ChartPaint.Faint, null, new Rect(cx - barW / 2, plot.Bottom - 3, barW, 3), 1, 1);
-                else if (state == HourState.NotRecorded) DrawNotRecorded(dc, cx, barW, plot.Bottom);
-            }
+            // On with nothing in use.
+            if (ShowIdle && hourly && only is null && StateOf(d, now) == HourState.Idle)
+                dc.DrawRoundedRectangle(ChartPaint.Faint, null, new Rect(cx - barW / 2, plot.Bottom - 3, barW, 3), 1, 1);
             // Its total over it (the picked kind's alone, when one is).
             double shownSec = only is null ? (_tween.Moving is null ? d.ActiveSec : shown.Sum(kv => kv.Value)) : shown.Where(kv => only.Contains(kv.Key)).Sum(kv => kv.Value);
             if (totalText is not null && shownSec >= (hourly ? 600 : 60))

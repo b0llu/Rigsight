@@ -97,7 +97,7 @@ public sealed record CoolingPart
             BigWord = Lang.T("above rest under the same load"),
             Facts = facts,
             Aside = old ? (IsGpu ? Lang.T($"On your GPU before, the {oldName}. The {NewShort} is compared only with itself.") : Lang.T($"On your CPU before, the {oldName}. The {NewShort} is compared only with itself."))
-                : Row.SwappedAt is not null && Row.State == WearState.TooSoon ? Lang.T("Its usual band comes after 4 weeks of games or other heavy use.") : null,
+                : Row.SwappedAt is not null && Row.State == WearState.TooSoon ? Lang.T("Its usual comes after 4 weeks of games or other heavy use.") : null,
             Foot = !old && Row.State != WearState.TooSoon && Row is { BandLow: double bl, BandHigh: double bh }
                 ? Lang.T($"Usual {Units.TempGap(bl)} to {Units.TempGap(bh)} above rest, from its first weeks") : null,
         };

@@ -77,7 +77,8 @@ public sealed partial record ProviderError(int Status, string? Message, string? 
             "organization_spend_limit_exceeded", "project_spend_limit_exceeded", "organization_usage_limit_exceeded");
 
     /// <summary>RigSight's line, the service's own words, and its number and code, each on a line of its own.</summary>
-    public string Say(string service, string? model = null, bool inSettings = false) => Reason(service, model, inSettings) + "\n" + Reply(service);
+    public string Say(string service, string? model = null, bool inSettings = false, bool mayCollect = false) =>
+        Reason(service, model, inSettings, mayCollect) + "\n" + Reply(service);
 
     /// <summary>The service's own words, then its number and code ("OpenAI replied “…”" and "Error 429, credit_balance_exhausted").</summary>
     public string Reply(string service)
@@ -89,7 +90,7 @@ public sealed partial record ProviderError(int Status, string? Message, string? 
     }
 
     /// <summary>The key, the account or the question, where the code makes it certain; else only that it didn't answer.</summary>
-    private string Reason(string service, string? model, bool inSettings)
+    private string Reason(string service, string? model, bool inSettings, bool mayCollect)
     {
         bool own = service == OwnKey.CustomService;
         string name = NameOf(service);
@@ -104,6 +105,14 @@ public sealed partial record ProviderError(int Status, string? Message, string? 
             return Lang.T($"Your {service} account has reached its spending limit.");
         // The broader word covers both, so both are said.
         if (!own && Has("insufficient_quota")) return Lang.T($"Your {service} account has no credit left, or has reached its spending limit.");
+        // OpenRouter found the model but no provider the request or the account lets it use. Its reply points at its own
+        // page, which can't help while RigSight asks for providers that don't collect data (issue #19).
+        if (service == "OpenRouter" && model is not null && Message?.Contains("data policy", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            string called = model switch { "openrouter/free" => "Free Models Router", "openrouter/auto" => "Auto Router", _ => model };
+            return mayCollect ? Lang.T($"OpenRouter found no provider for {called} within your account's privacy settings.") + " " + AccountPolicyLine
+                : Lang.T($"OpenRouter found no provider for {called}. RigSight asks for ones that don't collect your data.") + " " + Lang.T("Pick another model or change that in Settings › Ask RigSight.");
+        }
         if (model is not null && (Status == 413 || Has("context_length_exceeded", "request_too_large")))
             return Lang.T($"This question and the records it needs are too big for {model} with this key. Pick another model in Settings › Ask RigSight.");
         if (model is not null && Has("model_not_found", "not_found_error", "NOT_FOUND"))
@@ -111,6 +120,12 @@ public sealed partial record ProviderError(int Status, string? Message, string? 
         if (!own && Has("rate_limit_exceeded", "rate_limit_error", "slow_down")) return Lang.T($"You've reached {service}'s rate limit.");
         return Lang.T($"{name} couldn't answer.");
     }
+
+    /// <summary>Only the account's own privacy settings stand in the way: the line that sends them there.</summary>
+    private static string AccountPolicyLine => Lang.T("Pick another model in Settings › Ask RigSight, or change them at OpenRouter.");
+
+    /// <summary>A problem that OpenRouter's own privacy page can fix.</summary>
+    public static bool IsAccountPolicy(string problem) => problem.Contains(AccountPolicyLine, StringComparison.Ordinal);
 
     private static string NameOf(string service) => service == OwnKey.CustomService ? Lang.T("Your server") : service;
 

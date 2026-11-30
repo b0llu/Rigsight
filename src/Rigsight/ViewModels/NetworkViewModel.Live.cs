@@ -178,14 +178,7 @@ public sealed partial class NetworkViewModel
     [ObservableProperty] private bool _routerChecking;
     [ObservableProperty] private bool _providerChecking;
 
-    /// <summary>The first answers came in: the state's words light up for a moment (see the view).</summary>
-    public event Action? Answered;
-
-    partial void OnLineStateChanged(LineState oldValue, LineState newValue)
-    {
-        OnPropertyChanged(nameof(IsChecking));
-        if (oldValue == LineState.Checking && newValue == LineState.Good) Answered?.Invoke();
-    }
+    partial void OnLineStateChanged(LineState value) => OnPropertyChanged(nameof(IsChecking));
 
     /// <summary>The line's state, with checking that never ends said as not checked; and who is still being waited for.</summary>
     private void SetLine(LineLive? line)

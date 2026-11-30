@@ -77,6 +77,9 @@ public sealed class MemoryUse
 /// </summary>
 public sealed record MemoryUsualInUse(double LowGB, double HighGB, int Days)
 {
+    /// <summary>The median day, where its line is drawn.</summary>
+    public double MiddleGB { get; init; } = (LowGB + HighGB) / 2;
+
     /// <summary>There are the days for one.</summary>
     public bool Known => Days >= AppPast.MinUsualDays;
 
@@ -90,6 +93,6 @@ public sealed record MemoryUsualInUse(double LowGB, double HighGB, int Days)
             .GroupBy(h => TimeUtil.FromUnix(h.Ts).Date)
             .Select(g => (Minutes: g.Sum(h => h.Minutes), Sum: g.Sum(h => h.SumGB)))
             .Where(d => d.Minutes >= MinMinutes).Select(d => d.Sum / d.Minutes).ToList();
-        return MemoryUsual.Of(days) is { } usual ? new(usual.Low, usual.High, usual.Days) : new(0, 0, days.Count);
+        return MemoryUsual.Of(days) is { } usual ? new(usual.Low, usual.High, usual.Days) { MiddleGB = usual.Middle } : new(0, 0, days.Count);
     }
 }

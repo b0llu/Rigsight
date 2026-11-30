@@ -19,6 +19,12 @@ public sealed class TileWrap : Panel
     public double MinTileWidth { get => (double)GetValue(MinTileWidthProperty); set => SetValue(MinTileWidthProperty, value); }
     public double Gap { get => (double)GetValue(GapProperty); set => SetValue(GapProperty, value); }
 
+    /// <summary>At most this many columns, the same for every group of a card however many tiles it has (0: as many as fit).</summary>
+    public static readonly DependencyProperty MostProperty = DependencyProperty.Register(nameof(Most), typeof(int), typeof(TileWrap),
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+    public int Most { get => (int)GetValue(MostProperty); set => SetValue(MostProperty, value); }
+
     /// <summary>The most columns: a row of a few tiles keeps their size instead of each growing to a third of the card.</summary>
     public const int MaxColumns = 8;
 
@@ -26,7 +32,8 @@ public sealed class TileWrap : Panel
     internal (int Columns, double Width) Fit(double width, int count)
     {
         if (count == 0 || double.IsInfinity(width)) return (Math.Max(1, count), MinTileWidth);
-        int fit = Math.Clamp((int)((width + Gap) / (MinTileWidth + Gap)), 1, MaxColumns);
+        int fit = Math.Clamp((int)((width + Gap) / (MinTileWidth + Gap)), 1, Most > 0 ? Most : MaxColumns);
+        if (Most > 0) return (fit, Math.Max(1, (width - Gap * (fit - 1)) / fit));
         // Fewer tiles than fit: they keep the width a full row's would have (at least four across), not the whole card.
         int columns = Math.Max(Math.Min(fit, count), Math.Min(fit, 4));
         return (columns, Math.Max(1, (width - Gap * (columns - 1)) / columns));

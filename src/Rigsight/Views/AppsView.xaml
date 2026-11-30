@@ -360,9 +360,9 @@
                                             </Border.Style>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="1.6*" />
                                                     <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="SessionLength" />
-                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="SessionHeat" />
+                                                    <ColumnDefinition Width="Auto" MinWidth="150" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Style="{StaticResource Body}" TextTrimming="CharacterEllipsis">
                                                     <Run Text="{Binding Info.Start, Converter={StaticResource TimeFormat}, ConverterParameter='ddd d MMM, h:mm tt', Mode=OneWay}" /><Run Text=" – " Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding Info.End, Converter={StaticResource TimeFormat}, ConverterParameter='h:mm tt', Mode=OneWay}" />

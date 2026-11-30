@@ -101,6 +101,10 @@ public sealed partial class AiSettingsViewModel : ObservableObject
         ? Ollama.IsOnThisPc(Ai.OllamaAddress)
             ? Lang.T("With Ollama on your PC, all of it stays on this PC.")
             : Lang.T($"With Ollama at {Ollama.Host(Ai.OllamaAddress)}, it goes to that computer, not to RigSight.")
+        // Their own key: straight to the service, as the privacy page says. It said RigSight's server (found 2026-11-30).
+        : IsOwnKey ? SavedKeys.Active() is not { } key ? Lang.T("They go straight to the service your key is for, under its own terms.")
+            : key.Address.Length > 0 && !Services.Contains(key.Service) ? Lang.T($"They go straight to {Ollama.Host(key.Address)}, not to RigSight.")
+            : Lang.T($"They go straight to {key.Service} with your key, under its own terms.")
         // True since OpenRouter's logging went on (2026-10-23): "keeps none of them" no longer was.
         : Lang.T("They go through RigSight's server to OpenRouter, the AI service, which keeps them for at least 3 months.");
     [RelayCommand] private void CloseSendingNote() { _settings.Update(s => s.Ai.SendingNoteClosed = true); OnPropertyChanged(nameof(ShowSendingNote)); }

@@ -150,11 +150,8 @@
         <!-- Picking a reading (the tile's, or one to add to a line or graph): a search box and every reading under its part,
              as on the Taskbar page (the user, 2026-11-11). The one in use is ticked. -->
         <DataTemplate x:Key="ReadingPickerList">
-            <ctl:SmoothBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+            <ctl:ShadowBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                               CornerRadius="{x:Static ctl:Corner.Tile}" Padding="8" Margin="0,0,8,8" Width="400">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-                </Border.Effect>
                 <StackPanel>
                     <TextBox x:Name="PickerSearch" Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search readings…'}" Text="{Binding ReadingQuery, UpdateSourceTrigger=PropertyChanged}"
                              AutomationProperties.Name="{ctl:T 'Search readings…'}" Margin="0,0,0,6" />
@@ -199,7 +196,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
-            </ctl:SmoothBorder>
+            </ctl:ShadowBorder>
         </DataTemplate>
 
         <!-- The editor panel's tabs (Look, Shape, On the desktop): Settings' tabs, a size smaller. -->
@@ -399,11 +396,8 @@
                                              (the user, 2026-11-11); Windows moves it above only where the screen has no room below. A click adds one. -->
                                         <Popup IsOpen="{Binding AddListOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=AddWidgetButton}" Placement="Bottom" VerticalOffset="6"
                                                StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" Opened="AddPopup_Opened">
-                                            <ctl:SmoothBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+                                            <ctl:ShadowBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                                                               CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10" Margin="0,0,8,8" Width="430">
-                                                <Border.Effect>
-                                                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-                                                </Border.Effect>
                                                 <DockPanel Height="480">
                                                     <TextBox x:Name="AddSearch" DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search widgets and tiles'}" Height="34"
                                                              Text="{Binding ChoiceQuery, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{ctl:T 'Search widgets and tiles'}" />
@@ -424,7 +418,7 @@
                                                         </ItemsControl>
                                                     </ScrollViewer>
                                                 </DockPanel>
-                                            </ctl:SmoothBorder>
+                                            </ctl:ShadowBorder>
                                         </Popup>
                                     </Grid>
                                     <Grid>
@@ -706,11 +700,8 @@
                                 </DockPanel>
                                 <Popup IsOpen="{Binding AddListOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=AddTileButton}" Placement="Bottom" HorizontalOffset="-330"
                                        VerticalOffset="6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                                    <ctl:SmoothBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+                                    <ctl:ShadowBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                                                       CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10" Margin="0,0,8,8" Width="400">
-                                        <Border.Effect>
-                                            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-                                        </Border.Effect>
                                         <DockPanel Height="420">
                         <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search'}" Height="34" Text="{Binding TileQuery, UpdateSourceTrigger=PropertyChanged}"
                                  AutomationProperties.Name="{ctl:T 'Search the tiles'}" />
@@ -737,7 +728,7 @@
                             </ItemsControl>
                         </ScrollViewer>
                                         </DockPanel>
-                                    </ctl:SmoothBorder>
+                                    </ctl:ShadowBorder>
                                 </Popup>
                                 <ItemsControl ItemsSource="{Binding TileBoxes}" Focusable="False">
                                     <ItemsControl.ItemTemplate>

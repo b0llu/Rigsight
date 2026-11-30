@@ -13,7 +13,7 @@ public sealed record MemoryBar(double? Average, double? Highest, string Axis, Ri
 
 /// <summary>
 /// The whole PC's memory in use, a bar an hour, a day or a month (1.24): the average over the highest behind it, the
-/// usual as a dashed band, a stub with stripes where nothing was recorded. Always 0 to 100%. The bar under the pointer
+/// usual as a dotted line, nothing where nothing was recorded (its hover says so). Always 0 to 100%. The bar under the pointer
 /// lights its column and says the rest in a rich hover.
 /// </summary>
 public sealed class MemoryUseChart : FrameworkElement
@@ -22,13 +22,10 @@ public sealed class MemoryUseChart : FrameworkElement
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((MemoryUseChart)d).Leave()));
     public IReadOnlyList<MemoryBar>? Bars { get => (IReadOnlyList<MemoryBar>?)GetValue(BarsProperty); set => SetValue(BarsProperty, value); }
 
-    public static readonly DependencyProperty UsualLowProperty = DependencyProperty.Register(nameof(UsualLow), typeof(double?), typeof(MemoryUseChart),
+    public static readonly DependencyProperty UsualProperty = DependencyProperty.Register(nameof(Usual), typeof(double?), typeof(MemoryUseChart),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
-    public double? UsualLow { get => (double?)GetValue(UsualLowProperty); set => SetValue(UsualLowProperty, value); }
-
-    public static readonly DependencyProperty UsualHighProperty = DependencyProperty.Register(nameof(UsualHigh), typeof(double?), typeof(MemoryUseChart),
-        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
-    public double? UsualHigh { get => (double?)GetValue(UsualHighProperty); set => SetValue(UsualHighProperty, value); }
+    /// <summary>How full it usually is (%), as a line across; null: none.</summary>
+    public double? Usual { get => (double?)GetValue(UsualProperty); set => SetValue(UsualProperty, value); }
 
     public static readonly DependencyProperty BrushProperty = DependencyProperty.Register(nameof(Brush), typeof(Brush), typeof(MemoryUseChart),
         new FrameworkPropertyMetadata(Brushes.MediumPurple, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -118,19 +115,9 @@ public sealed class MemoryUseChart : FrameworkElement
 
         if (_hover >= 0 && _hover < bars.Count) RichHover.Lit(dc, Column(_hover, bars.Count));
 
-        if (UsualLow is double low && UsualHigh is double high && high > low)
-        {
-            var edge = new Pen(ChartPaint.Brush(ChartPaint.Res("FaintColor", 0x8C), 0.7), 1) { DashStyle = new DashStyle([3, 3], 0) };
-            edge.Freeze();
-            var band = new Rect(new Point(plot.Left + 0.5, Math.Round(Y(high)) + 0.5), new Point(plot.Right - 0.5, Math.Round(Y(low)) + 0.5));
-            dc.DrawRectangle(ChartPaint.Brush(ChartPaint.Res("TextColor", 0xFF), 0.05), edge, band);
-        }
-
         var soft = Brush.CloneCurrentValue();
         soft.Opacity = 0.28;
         soft.Freeze();
-        var stripe = new Pen(ChartPaint.Brush(ChartPaint.Res("FaintColor", 0x8C), 0.6), 1.3);
-        stripe.Freeze();
         double slot = plot.Width / bars.Count, width = Math.Max(1, slot * 0.64);
         for (int i = 0; i < bars.Count; i++)
         {
@@ -142,24 +129,11 @@ public sealed class MemoryUseChart : FrameworkElement
                 double wx = Math.Clamp(x + width / 2 - word.Width / 2, plot.Left, Math.Max(plot.Left, plot.Right - word.Width));
                 dc.DrawText(word, new Point(wx, plot.Bottom + 5));
             }
-            if (bar.ToCome) continue;
-            if (bar.Average is not double average)
-            {
-                Stub(dc, new Rect(x, plot.Bottom - 7, width, 6), stripe);
-                continue;
-            }
+            if (bar.ToCome || bar.Average is not double average) continue;
             double ya = Math.Min(Y(average), plot.Bottom - 1);
             if (bar.Highest is double most && Y(most) < ya) dc.DrawRoundedRectangle(soft, null, new Rect(x, Y(most), width, plot.Bottom - Y(most)), r, r);
             dc.DrawRoundedRectangle(Brush, null, new Rect(x, ya, width, plot.Bottom - ya), r, r);
         }
-    }
-
-    /// <summary>A low stub of diagonal stripes in the faint grey, for an hour or a day with nothing recorded.</summary>
-    private static void Stub(DrawingContext dc, Rect at, Pen pen)
-    {
-        dc.PushClip(new RectangleGeometry(at));
-        for (double x = at.Left - at.Height; x < at.Right; x += 4.5)
-            dc.DrawLine(pen, new Point(x, at.Bottom), new Point(x + at.Height, at.Top));
-        dc.Pop();
+        if (Usual is double usual) ChartPaint.UsualLine(dc, plot.Left, plot.Right, Y(usual));
     }
 }

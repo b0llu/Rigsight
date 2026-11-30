@@ -144,7 +144,8 @@ public static partial class OwnKey
         _ => custom.Trim().TrimEnd('/'),
     };
 
-    private static bool IsOpenRouter(string root) => root.StartsWith("https://openrouter.ai/", StringComparison.OrdinalIgnoreCase);
+    private static bool IsOpenRouter(string root) => root.StartsWith("https://openrouter.ai/", StringComparison.OrdinalIgnoreCase)
+        || TestOpenRouter.Value is { } test && root == test;
 
     /// <summary>
     /// Checks the key and lists the models it can use (on OpenRouter only those that can call tools, since a model that
@@ -460,7 +461,7 @@ public static partial class OwnKey
             }),
         };
         // A service's newer models refuse "max_tokens", and spend 60 on thinking alone. OpenRouter needs a cap, and is asked
-        // as a question is, so a privacy setting that would refuse a question refuses this too.
+        // as a new key's question is, so a privacy setting that would refuse a question refuses this too.
         if (service == CustomService) body["max_tokens"] = 60;
         else if (IsOpenRouter(root))
         {
@@ -560,7 +561,7 @@ public static partial class OwnKey
     /// <see cref="AiReply.Problem"/> in words for the person. Always own key's own instructions, with no web search.
     /// </summary>
     public static async Task<AiReply> AskAsync(string service, string root, string key, string model, IReadOnlyList<AiTurn> earlier,
-        string question, AiTools tools, Action<AiStep>? step = null, Action<string?, IReadOnlyList<AiLookUp>>? writing = null, CancellationToken ct = default)
+        string question, AiTools tools, Action<AiStep>? step = null, Action<string?, IReadOnlyList<AiLookUp>>? writing = null, CancellationToken ct = default, bool mayCollect = false)
     {
         var started = DateTime.Now;
         // Offline: said at once, rather than after waiting for the service to time out.
@@ -578,7 +579,8 @@ public static partial class OwnKey
         var lookUps = new List<AiLookUp>();
         var definitions = tools.Definitions();
         long tokensIn = 0, tokensOut = 0;
-        Log.Write("own-key", $"Asking {model} on {service} ({definitions.Count} look-ups allowed, {AiTurns.Recent(earlier).Count} of {earlier.Count} earlier messages)");
+        Log.Write("own-key", $"Asking {model} on {service} ({definitions.Count} look-ups allowed, {AiTurns.Recent(earlier).Count} of {earlier.Count} earlier messages"
+            + (!IsOpenRouter(root) ? ")" : mayCollect ? ", any provider the account allows)" : ", only providers that don't collect data)"));
         step?.Invoke(new AiStep(""));
         for (int round = 0; round < MaxRounds; round++)
         {
@@ -593,11 +595,12 @@ public static partial class OwnKey
                 ["stream"] = true,
             };
             if (last) body["tool_choice"] = "none";
-            // OpenRouter: room for thinking first, and only providers that don't keep what is sent.
+            // OpenRouter: room for thinking first, and only providers that don't collect data, unless the key's switch is
+            // off (then the account's own privacy settings decide).
             if (IsOpenRouter(root))
             {
                 body["max_tokens"] = MaxAnswerTokens;
-                body["provider"] = new JsonObject { ["data_collection"] = "deny" };
+                if (!mayCollect) body["provider"] = new JsonObject { ["data_collection"] = "deny" };
                 body["stream_options"] = new JsonObject { ["include_usage"] = true };
             }
             Streamed got;
@@ -611,7 +614,7 @@ public static partial class OwnKey
                 replied = true;
                 if (!res.IsSuccessStatusCode)
                 {
-                    var problem = (await ErrorAsync(service, res, key, ct)).Say(service, model);
+                    var problem = (await ErrorAsync(service, res, key, ct)).Say(service, model, mayCollect: mayCollect);
                     Log.Write("own-key", $"{model} round {round}: expected an answer, got HTTP {(int)res.StatusCode}");
                     return new AiReply(null, problem, lookUps);
                 }
@@ -629,7 +632,7 @@ public static partial class OwnKey
             if (got.ErrorBody is { } said)
             {
                 Log.Write("own-key", $"{model} round {round}: expected an answer, got: {ProviderError.ForLog(said, key)}");
-                return new AiReply(null, ProviderError.Read(0, said, key).Say(service, model), lookUps);
+                return new AiReply(null, ProviderError.Read(0, said, key).Say(service, model, mayCollect: mayCollect), lookUps);
             }
             if (got.Error is { } error)
             {

@@ -1435,6 +1435,11 @@
                                                         <TextBlock Text="{Binding RemoveQuestion}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                                     </DockPanel>
                                                     <DockPanel Visibility="{Binding NotAsking, Converter={StaticResource Vis}}">
+                                                        <!-- OpenRouter passes a question on to other providers: whether only to ones that don't collect data. -->
+                                                        <CheckBox DockPanel.Dock="Bottom" Style="{StaticResource Switch}" IsChecked="{Binding NoCollect}" Margin="0,14,0,4"
+                                                                  Visibility="{Binding ShowNoCollect, Converter={StaticResource Vis}}">
+                                                            <TextBlock Text="{ctl:T 'Only use providers that don\'t collect your data'}" Style="{StaticResource Title}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                        </CheckBox>
                                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                                                             <Button Style="{StaticResource KeyBoxButton}" Content="{ctl:T 'Use'}" Margin="0,0,6,0" Visibility="{Binding CanUse, Converter={StaticResource Vis}}"
                                                                     Command="{Binding DataContext.UseKeyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />

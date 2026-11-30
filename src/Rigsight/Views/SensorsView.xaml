@@ -243,7 +243,7 @@
                                         <ColumnDefinition Width="30" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{ctl:T SENSOR}" Style="{StaticResource Caption}" Margin="10,0,0,0" />
-                                    <Grid Grid.Column="1" Width="92" Style="{StaticResource WithSpark}">
+                                    <Grid Grid.Column="1" Width="{Binding Data.SparkWidth, Source={StaticResource View}}" Style="{StaticResource WithSpark}">
                                         <TextBlock Text="{ctl:T 'LAST MINUTE'}" Style="{StaticResource Caption}" Margin="12,0,0,0" />
                                     </Grid>
                                     <TextBlock Grid.Column="2" Text="{ctl:T VALUE}" Style="{StaticResource ColHeader}" />
@@ -402,13 +402,13 @@
                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     </Border>
                                     <!-- The line's own reading under the pointer takes the place of the row's hover there. -->
-                                    <Grid Grid.Column="1" Width="92" Style="{StaticResource WithSpark}" ToolTip=" " ToolTipOpening="Spark_TipOpening">
+                                    <Grid Grid.Column="1" Width="{Binding Data.SparkWidth, Source={StaticResource View}}" Style="{StaticResource WithSpark}" ToolTip=" " ToolTipOpening="Spark_TipOpening">
                                         <ctl:Sparkline x:Name="Line" Height="22" Margin="12,0" Quiet="True" Opacity="0.55"
                                                        Source="{Binding History}" Version="{Binding Version}" Kind="{Binding Kind}"
                                                        Stroke="{Binding Kind, Converter={StaticResource KindBrush}}" />
                                     </Grid>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <TextBlock x:Name="RowValue" ctl:LiveText.Text="{Binding Reading}" ctl:LitCell.AtOnce="3" ctl:LitCell.Step="{Binding LitStep}" ctl:LitCell.Value="{Binding Value}"
+                                    <TextBlock x:Name="RowValue" ctl:LiveText.Text="{Binding Reading}"
                                                VerticalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">

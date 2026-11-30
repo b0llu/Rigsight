@@ -5,7 +5,11 @@ using Rigsight.Core.Stability;
 namespace Rigsight.Core.Startup;
 
 /// <summary>A usual as a spread, in seconds: the middle half of the last starts of one kind.</summary>
-public sealed record Usual(double Lo, double Hi, int Count);
+public sealed record Usual(double Lo, double Hi, int Count)
+{
+    /// <summary>The median, where its line is drawn; between the two where it wasn't worked out.</summary>
+    public double Middle { get; init; } = (Lo + Hi) / 2;
+}
 
 /// <summary>
 /// How a start compares with its usual. <see cref="Partial"/>: only some of its parts are on record; <see cref="Pending"/>:
@@ -268,7 +272,7 @@ public sealed class StartupReport
     {
         var v = values.Order().ToList();
         if (v.Count < UsualNeeds) return null;
-        return new Usual(Quantile(v, 0.25), Quantile(v, 0.75), v.Count);
+        return new Usual(Quantile(v, 0.25), Quantile(v, 0.75), v.Count) { Middle = Quantile(v, 0.5) };
     }
 
     private static double Quantile(List<double> sorted, double p)
