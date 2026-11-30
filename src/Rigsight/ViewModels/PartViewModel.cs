@@ -40,6 +40,8 @@ public sealed partial class PartTile(string caption, string glyph, string ink, s
     [ObservableProperty] private string _sub = "";
     [ObservableProperty] private HistoryBuffer? _source;
     [ObservableProperty] private long _version;
+    /// <summary>How far the figure has to move to be lit: a step that matters for it, in the unit shown (1.24).</summary>
+    public double Step { get; init; } = double.NaN;
 }
 
 /// <summary>A thread's bar in a core's tile (0 to 100).</summary>
@@ -60,7 +62,10 @@ public sealed partial class CoreTileView : ObservableObject
     public string Caption { get; }
     public ObservableCollection<ThreadBar> Threads { get; } = [];
     [ObservableProperty] private string _load = "";
+    [ObservableProperty] private string _unit = "%";
     [ObservableProperty] private string _foot = "";
+    /// <summary>" · 84°" after its clock, where the core reports its own temperature (1.24); empty elsewhere.</summary>
+    [ObservableProperty] private string _temp = "";
     [ObservableProperty] private Brush? _shade;
     [ObservableProperty] private bool _isTop;
 }
@@ -94,6 +99,23 @@ public sealed partial class PartViewModel : ObservableObject
     public bool IsGpu => Part == Part.Gpu;
     public bool IsCpu => Part == Part.Cpu;
 
+    /// <summary>
+    /// Which GPU (0: the main one, the only one whose history is kept; 1: the second, its live tiles only), 1.24. The second
+    /// GPU's page is <see cref="Views.SecondGpuView"/>.
+    /// </summary>
+    public int GpuIndex { get; init; }
+    public bool IsSecond => IsGpu && GpuIndex > 0;
+
+    /// <summary>The second GPU's page: opens the main one's ("See the RTX 4060 Laptop GPU's history").</summary>
+    public Action? OpenMainGpu { get; init; }
+
+    private GpuView? Gpu => Live.Gpus.ElementAtOrDefault(GpuIndex);
+    private string PartName => IsCpu ? Live.CpuName : GpuIndex == 0 ? Live.GpuName : Gpu?.Name ?? "";
+
+    public string MainHistoryText => Lang.T($"See the {PartMarks.Short(Part.Gpu, Live.GpuName)}'s history");
+
+    [RelayCommand] private void OpenMain() => OpenMainGpu?.Invoke();
+
     /// <summary>Opens the graphics card's driver inside Timeline (its key), the GPU page's "Every version".</summary>
     public Action<string>? OpenDriver { get; init; }
 
@@ -105,7 +127,7 @@ public sealed partial class PartViewModel : ObservableObject
         Live = live;
     }
 
-    public string Title => IsGpu ? Lang.T("GPU") : Lang.T("CPU");
+    public string Title => IsSecond ? Lang.T("GPU 2") : IsGpu ? Lang.T("GPU") : Lang.T("CPU");
 
     // ── The subtitle: the part's name, and the GPU's driver or the CPU's cores ──
 
@@ -115,9 +137,10 @@ public sealed partial class PartViewModel : ObservableObject
     {
         get
         {
-            string name = IsGpu ? Live.GpuName : Live.CpuName;
-            string more = IsGpu ? _driver?.Short ?? "" : CpuCores.Count(CpuTopology.Cores);
-            return more.Length > 0 ? $"{name} · {more}" : name;
+            // Two GPUs: which of them this is (1.24). And once the agent has gone, when the last reading came.
+            string which = !IsGpu || Live.Gpus.Count < 2 ? "" : !IsSecond ? Lang.T("the main GPU") : Gpu?.Integrated == true ? Lang.T("built into the CPU") : "";
+            string more = IsSecond ? "" : IsGpu ? _driver?.Short ?? "" : CpuCores.Count(CpuTopology.Cores);
+            return string.Join(" · ", new[] { PartName, which, more, Live.StaleNote }.Where(s => s.Length > 0));
         }
     }
 
@@ -159,8 +182,17 @@ public sealed partial class PartViewModel : ObservableObject
     public bool HasTiles => Tiles.Count > 0;
     public int TileColumns => Math.Max(1, Tiles.Count);
 
+    /// <summary>Why the CPU's other tiles aren't there (no admin rights), in their place; empty otherwise.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasTilesMissing), nameof(MissingWidth))] private string _tilesMissing = "";
+    public bool HasTilesMissing => TilesMissing.Length > 0;
+    public System.Windows.GridLength TilesWidth => new(TileColumns, System.Windows.GridUnitType.Star);
+    public System.Windows.GridLength MissingWidth => new(HasTilesMissing ? Math.Max(1, 5 - TileColumns) : 0, System.Windows.GridUnitType.Star);
+
     public ObservableCollection<CoreGroupView> CoreGroups { get; } = [];
     [ObservableProperty] private string _coreSentence = "";
+    /// <summary>Under the cores: that this CPU reports no core's own temperature and what the chip is at, or that it needs admin rights.</summary>
+    [ObservableProperty] private string _coreNote = "";
+    [ObservableProperty] private bool _coresNeedAdmin;
     public bool HasCores => IsCpu && CoreGroups.Count > 0;
 
     private bool _live;
@@ -185,6 +217,7 @@ public sealed partial class PartViewModel : ObservableObject
         {
             Live.PropertyChanged += OnLive;
             Live.SensorsRebuilt += OnSensorsRebuilt;
+            Live.StaleChanged += OnStale;
             _tilesShape = null;
             _coresShape = "";
             _coreSensors = null;
@@ -195,8 +228,11 @@ public sealed partial class PartViewModel : ObservableObject
         {
             Live.PropertyChanged -= OnLive;
             Live.SensorsRebuilt -= OnSensorsRebuilt;
+            Live.StaleChanged -= OnStale;
         }
     }
+
+    private void OnStale() => OnPropertyChanged(nameof(Subtitle));
 
     private void OnLive(object? sender, PropertyChangedEventArgs e)
     {
@@ -226,7 +262,15 @@ public sealed partial class PartViewModel : ObservableObject
 
     private static bool Read(SensorItem? s) => s is not null && (s.Value is not null || s.Max is not null);
 
-    private HardwareNode? GpuNode => Live.Hardware.FirstOrDefault(h => h.Type is "GpuNvidia" or "GpuAmd" or "GpuIntel" && h.Name == Live.GpuName);
+    private HardwareNode? GpuNode => NodeOf(Gpu);
+
+    /// <summary>A GPU's group of sensors, by a sensor of its own: two of one model have one name.</summary>
+    private HardwareNode? NodeOf(GpuView? gpu) =>
+        (gpu?.Load ?? gpu?.Temp ?? gpu?.Clock ?? gpu?.VramUsed) is { } own ? Live.Hardware.FirstOrDefault(h => h.Sensors.Contains(own)) : null;
+
+    /// <summary>The sensor id prefixes of the PC's other GPUs ("/gpu-intel-integrated/0"), so their fans aren't taken for this one's.</summary>
+    private List<string> OtherGpus => [.. Live.Hardware.Where(h => h.Type is "GpuNvidia" or "GpuAmd" or "GpuIntel" && (NodeOf(Live.Gpus.FirstOrDefault()) is { } main ? h != main : h.Name != Live.GpuName))
+        .Select(h => h.Sensors.FirstOrDefault()?.Id).OfType<string>().Select(id => string.Join('/', id.Split('/').Take(3)) + "/").Distinct()];
     private HardwareNode? CpuNode => Live.Hardware.FirstOrDefault(h => h.Type == "Cpu");
 
     private static string N0(double v) => v.ToString("N0", CultureInfo.CurrentCulture);
@@ -245,8 +289,12 @@ public sealed partial class PartViewModel : ObservableObject
             foreach (var s in specs) Tiles.Add(s.Tile);
             OnPropertyChanged(nameof(HasTiles));
             OnPropertyChanged(nameof(TileColumns));
+            OnPropertyChanged(nameof(TilesWidth));
             Log.Write(IsGpu ? "gpu" : "cpu", $"Live tiles: {(shape.Length == 0 ? "none (no readings)" : shape)}");
         }
+        // Without admin rights the CPU's other readings are one block beside its load, with why (1.24).
+        TilesMissing = IsCpu && Live.NeedsAdmin && !Read(Live.CpuTemp) && (Live.StandardAccount || !Live.ReadingsPending)
+            ? Lang.T("Temperature, power and clock speed need admin rights on this PC.") : "";
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         foreach (var (tile, read, sub, sensor, own, shown) in _tileSpecs)
         {
@@ -269,10 +317,10 @@ public sealed partial class PartViewModel : ObservableObject
 
     private TileSpec Spec(
         string caption, string glyph, string ink, string back, SensorKind kind, SensorItem? sensor, Func<string> sub,
-        Func<double, (string, string)> shown, Func<double?>? read = null, HistoryBuffer? own = null)
+        Func<double, (string, string)> shown, Func<double?>? read = null, HistoryBuffer? own = null, double step = double.NaN)
     {
         var existing = _tileSpecs.FirstOrDefault(s => s.Tile.Caption == caption)?.Tile;
-        var tile = existing is not null && existing.Ink == ink ? existing : new PartTile(caption, glyph, ink, back, kind);
+        var tile = existing is not null && existing.Ink == ink ? existing : new PartTile(caption, glyph, ink, back, kind) { Step = step };
         return new TileSpec(tile, read ?? (() => sensor?.Value), sub, sensor, own, shown);
     }
 
@@ -280,38 +328,51 @@ public sealed partial class PartViewModel : ObservableObject
     private static (string, string) Degrees(double v) => ($"{Math.Round(Units.Temp(v)):0}", "°");
     private static (string, string) Mhz(double v) => (N0(Math.Round(v)), "MHz");
     private static (string, string) Watts(double v) => ($"{Math.Round(v):0}", "W");
-    private static (string, string) Rpm(double v) => (N0(Math.Round(v)), "RPM");
+    private static (string, string) Rpm(double v) => (N0(Math.Max(0, Math.Round(v))), "RPM");
 
     private List<TileSpec> GpuSpecs()
     {
         var list = new List<TileSpec>();
         var node = GpuNode;
-        if (Read(Live.GpuLoad))
-            list.Add(Spec(Lang.T("LOAD"), "", "GpuBrush", "GpuSoftBrush", SensorKind.Load, Live.GpuLoad,
-                () => Live.Activity is { Category: AppCategory.Game, Name: { Length: > 0 } game } ? Lang.T($"In {game}") : "", Percent));
-        if (Read(Live.GpuTemp))
-            list.Add(Spec(Lang.T("TEMPERATURE"), "", "GpuBrush", "GpuSoftBrush", SensorKind.Temperature, Live.GpuTemp,
-                () => Live.GpuHotSpot?.Value is double hot ? Lang.T($"Hot spot {Units.TempShort(hot)}") : "", Degrees));
-        if (Read(Live.GpuClock))
+        if (Gpu is not { } gpu) return list;
+        // The app in front is named on the main GPU only: it's the one its figures are read from.
+        bool main = !IsSecond;
+        if (Read(gpu.Load))
+            list.Add(Spec(Lang.T("LOAD"), "", "GpuBrush", "GpuSoftBrush", SensorKind.Load, gpu.Load,
+                () => main && Live.Activity is { Category: AppCategory.Game, Name: { Length: > 0 } game } ? Lang.T($"In {game}") : "", Percent, step: 20));
+        if (Read(gpu.Temp))
+            list.Add(Spec(Lang.T("TEMPERATURE"), "", "GpuBrush", "GpuSoftBrush", SensorKind.Temperature, gpu.Temp,
+                () => (gpu.HotSpot?.Value, gpu.MemJunction?.Value) switch
+                {
+                    (double hot, double mem) => Lang.T($"Hot spot {Units.TempShort(hot)}, memory {Units.TempShort(mem)}"),
+                    (double hot, null) => Lang.T($"Hot spot {Units.TempShort(hot)}"),
+                    (null, double mem) => Lang.T($"Memory {Units.TempShort(mem)}"),
+                    _ => "",
+                }, Degrees, step: Units.Fahrenheit ? 5 : 3));
+        if (Read(gpu.Clock))
         {
             var memory = node?.Sensors.FirstOrDefault(s => s.Kind == SensorKind.Clock && s.Name == "GPU Memory");
-            list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, Live.GpuClock,
-                () => memory?.Value is double m ? Lang.T($"Memory {N0(Math.Round(m))} MHz") : "", Mhz));
+            list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, gpu.Clock,
+                () => memory?.Value is double m ? Lang.T($"Memory {N0(Math.Round(m))} MHz") : "", Mhz, step: 400));
         }
         // The power limit isn't read on any card yet, so the grey line stays empty (the mock-up's "Of 220 W allowed").
-        if (Read(Live.GpuPower))
-            list.Add(Spec(Lang.T("POWER"), "", "IndigoBrush", "IndigoSoftBrush", SensorKind.Power, Live.GpuPower, () => "", Watts));
-        if (Read(Live.GpuVramUsed))
-            list.Add(Spec(Lang.T("GPU MEMORY"), "", "PinkBrush", "PinkSoftBrush", SensorKind.SmallData, Live.GpuVramUsed,
-                () => Live.Activity is { VramMb: double vram and >= 1, Name: { Length: > 0 } app } ? $"{app} {Units.Megabytes(vram)}" : "",
-                v => Live.GpuVramTotal?.Value is double total and > 0
+        if (Read(gpu.Power))
+            list.Add(Spec(Lang.T("POWER"), "", "IndigoBrush", "IndigoSoftBrush", SensorKind.Power, gpu.Power, () => "", Watts, step: 60));
+        if (Read(gpu.VramUsed))
+            list.Add(Spec(Lang.T("GPU MEMORY"), "", "PinkBrush", "PinkSoftBrush", SensorKind.SmallData, gpu.VramUsed,
+                () => main && Live.Activity is { VramMb: double vram and >= 1, Name: { Length: > 0 } app } ? $"{app} {Units.Megabytes(vram)}" : "",
+                v => gpu.VramTotal?.Value is double total and > 0
                     ? ((v / 1024).ToString("0.0", CultureInfo.CurrentCulture), Lang.T($"of {(total / 1024).ToString("0.#", CultureInfo.CurrentCulture)} GB"))
-                    : ((v / 1024).ToString("0.0", CultureInfo.CurrentCulture), "GB")));
-        if (Read(Live.GpuFan))
+                    : ((v / 1024).ToString("0.0", CultureInfo.CurrentCulture), "GB"), step: 1));
+        // A CPU's own graphics has no memory of its own: what it takes of the system's (1.24).
+        else if (node?.Sensors.FirstOrDefault(s => s.Kind == SensorKind.SmallData && s.Name == "D3D Shared Memory Used") is { } shared && Read(shared))
+            list.Add(Spec(Lang.T("GPU MEMORY"), "", "PinkBrush", "PinkSoftBrush", SensorKind.SmallData, shared, () => Lang.T("Shared with the system"),
+                v => ((v / 1024).ToString("0.0", CultureInfo.CurrentCulture), "GB"), step: 1));
+        if (Read(gpu.Fan))
         {
             var control = node?.Sensors.FirstOrDefault(s => s.Kind == SensorKind.Control && s.Name.StartsWith("GPU Fan", StringComparison.Ordinal));
-            list.Add(Spec(Lang.T("FAN"), "", "MutedBrush", "Surface2Brush", SensorKind.Fan, Live.GpuFan,
-                () => control?.Value is double c ? $"{Math.Round(c):0}%" : "", Rpm));
+            list.Add(Spec(Lang.T("FAN"), "", "MutedBrush", "Surface2Brush", SensorKind.Fan, gpu.Fan,
+                () => control?.Value is double c ? $"{Math.Round(c):0}%" : "", Rpm, step: 300));
         }
         return list;
     }
@@ -322,38 +383,38 @@ public sealed partial class PartViewModel : ObservableObject
         var cpu = CpuNode;
         var sensors = cpu?.Sensors.ToList() ?? [];
         if (Read(Live.CpuLoad))
-            list.Add(Spec(Lang.T("LOAD"), "", "CpuBrush", "CpuSoftBrush", SensorKind.Load, Live.CpuLoad, () => Lang.T("All cores together"), Percent));
+            list.Add(Spec(Lang.T("LOAD"), "", "CpuBrush", "CpuSoftBrush", SensorKind.Load, Live.CpuLoad, () => Lang.T("All cores together"), Percent, step: 20));
         if (Read(Live.CpuTemp))
         {
             string where = Live.CpuTemp!.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) ? Lang.T("Package") : SensorWords.Show(Live.CpuTemp.Name);
-            list.Add(Spec(Lang.T("TEMPERATURE"), "", "CpuBrush", "CpuSoftBrush", SensorKind.Temperature, Live.CpuTemp, () => where, Degrees));
+            list.Add(Spec(Lang.T("TEMPERATURE"), "", "CpuBrush", "CpuSoftBrush", SensorKind.Temperature, Live.CpuTemp, () => where, Degrees, step: Units.Fahrenheit ? 5 : 3));
         }
         // The clock: the library's own average of the cores, else one worked out from each core's.
         var coreClocks = sensors.Where(s => s.Kind == SensorKind.Clock && CpuCores.ClockName(s.Name) is not null).ToList();
         if (Read(Live.CpuClock) && Live.CpuClock!.Name == "Cores (Average)")
-            list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, Live.CpuClock, () => Lang.T("Average of the cores"), Mhz));
+            list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, Live.CpuClock, () => Lang.T("Average of the cores"), Mhz, step: 500));
         else if (coreClocks.Any(Read))
             list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, null, () => Lang.T("Average of the cores"), Mhz,
-                () => coreClocks.Select(s => s.Value).OfType<double>().Where(v => v > 0).DefaultIfEmpty(double.NaN).Average() is var a && double.IsFinite(a) ? a : null, _clockOwn));
+                () => coreClocks.Select(s => s.Value).OfType<double>().Where(v => v > 0).DefaultIfEmpty(double.NaN).Average() is var a && double.IsFinite(a) ? a : null, _clockOwn, step: 500));
         else if (Read(Live.CpuClock))
-            list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, Live.CpuClock, () => "", Mhz));
+            list.Add(Spec(Lang.T("CLOCK"), "", "PurpleBrush", "PurpleSoftBrush", SensorKind.Clock, Live.CpuClock, () => "", Mhz, step: 500));
         if (Read(Live.CpuPower))
         {
             string where = Live.CpuPower!.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) ? Lang.T("Package") : "";
-            list.Add(Spec(Lang.T("POWER"), "", "IndigoBrush", "IndigoSoftBrush", SensorKind.Power, Live.CpuPower, () => where, Watts));
+            list.Add(Spec(Lang.T("POWER"), "", "IndigoBrush", "IndigoSoftBrush", SensorKind.Power, Live.CpuPower, () => where, Watts, step: 15));
         }
         // The voltage: the highest of each core's, else the one the CPU gives.
         var vids = sensors.Where(s => s.Kind == SensorKind.Voltage && CpuCores.VidName(s.Name) is not null).ToList();
         static (string, string) Volts(double v) => (v.ToString("0.00", CultureInfo.CurrentCulture), "V");
         if (vids.Any(Read))
             list.Add(Spec(Lang.T("VOLTAGE"), "", "PinkBrush", "PinkSoftBrush", SensorKind.Voltage, null, () => Lang.T("Highest core"), Volts,
-                () => vids.Select(s => s.Value).OfType<double>().Where(v => v > 0).DefaultIfEmpty(double.NaN).Max() is var m && double.IsFinite(m) ? m : null, _voltOwn));
+                () => vids.Select(s => s.Value).OfType<double>().Where(v => v > 0).DefaultIfEmpty(double.NaN).Max() is var m && double.IsFinite(m) ? m : null, _voltOwn, step: 0.15));
         else if (Read(Live.CpuVoltage))
-            list.Add(Spec(Lang.T("VOLTAGE"), "", "PinkBrush", "PinkSoftBrush", SensorKind.Voltage, Live.CpuVoltage, () => "", Volts));
+            list.Add(Spec(Lang.T("VOLTAGE"), "", "PinkBrush", "PinkSoftBrush", SensorKind.Voltage, Live.CpuVoltage, () => "", Volts, step: 0.15));
         // The CPU's fan where the board or the person names one so ("CPU Fan", "CPU_FAN", a label with CPU in it).
         var fan = Live.Fans.FirstOrDefault(f => Read(f) && (f.Name.Contains("CPU", StringComparison.OrdinalIgnoreCase) || f.DisplayName.Contains("CPU", StringComparison.OrdinalIgnoreCase)));
         if (fan is not null)
-            list.Add(Spec(Lang.T("FAN"), "", "MutedBrush", "Surface2Brush", SensorKind.Fan, fan, () => fan.DisplayName, Rpm));
+            list.Add(Spec(Lang.T("FAN"), "", "MutedBrush", "Surface2Brush", SensorKind.Fan, fan, () => fan.DisplayName, Rpm, step: 300));
         return list;
     }
 
@@ -364,13 +425,15 @@ public sealed partial class PartViewModel : ObservableObject
         {
             var cpu = CpuNode;
             _coreSensors = cpu is null ? [] : [.. cpu.Sensors
-                .Select(s => (Sensor: s, Name: s.Kind == SensorKind.Load ? CpuCores.LoadName(s.Name) : s.Kind == SensorKind.Clock ? CpuCores.ClockName(s.Name) : null))
+                .Select(s => (Sensor: s, Name: s.Kind == SensorKind.Load ? CpuCores.LoadName(s.Name) : s.Kind == SensorKind.Clock ? CpuCores.ClockName(s.Name)
+                    : s.Kind == SensorKind.Temperature ? CpuCores.TempName(s.Name) : null))
                 .Where(x => x.Name is not null).Select(x => (x.Sensor, x.Name!.Value))];
         }
         if (_coreSensors.Count == 0) { if (CoreGroups.Count > 0) { CoreGroups.Clear(); OnPropertyChanged(nameof(HasCores)); } return; }
         // Each core's load (its own, or its threads') and clock, by its kind and number as the sensor library names them.
         var loads = new Dictionary<(CoreKind?, int), (double? Core, SortedDictionary<int, double> Threads)>();
         var clocks = new Dictionary<(CoreKind?, int), double?>();
+        var temps = new Dictionary<(CoreKind?, int), double?>();
         foreach (var (s, n) in _coreSensors)
         {
             var key = (n.Kind, n.Core);
@@ -380,9 +443,10 @@ public sealed partial class PartViewModel : ObservableObject
                 if (n.Thread is int t) { if (s.Value is double v) e.Threads[t] = v; }
                 else loads[key] = (s.Value, e.Threads);
             }
+            else if (s.Kind == SensorKind.Temperature) temps[key] = s.Value;
             else clocks[key] = s.Value;
         }
-        var now = loads.Select(kv => new CoreNow(kv.Key.Item1, kv.Key.Item2, kv.Value.Core, [.. kv.Value.Threads.Values], clocks.GetValueOrDefault(kv.Key))).ToList();
+        var now = loads.Select(kv => new CoreNow(kv.Key.Item1, kv.Key.Item2, kv.Value.Core, [.. kv.Value.Threads.Values], clocks.GetValueOrDefault(kv.Key), temps.GetValueOrDefault(kv.Key))).ToList();
         var groups = CpuCores.Group(now, CpuTopology.Cores);
         var all = groups.SelectMany(g => g.Cores).ToList();
         string shape = string.Join("|", groups.Select(g => $"{g.Kind}:{string.Join(",", g.Cores.Select(c => c.ThreadCount))}"));
@@ -401,20 +465,29 @@ public sealed partial class PartViewModel : ObservableObject
             OnPropertyChanged(nameof(HasCores));
             Log.Write("cpu", $"Each core: {all.Count} cores in {groups.Count} group(s) ({shape}); Windows lists {CpuTopology.Cores.Count} cores");
         }
-        var top = CpuCores.Busiest(all);
+        // The agent has gone: no reading of any core, so none is the busiest at 0%.
+        bool read = now.Any(c => c.Load is not null || c.Threads.Count > 0);
+        var top = read ? CpuCores.Busiest(all) : null;
         for (int i = 0; i < all.Count && i < _coreTiles.Count; i++)
         {
             var c = all[i];
             var tile = _coreTiles[i];
-            tile.Load = $"{Math.Round(c.Load):0}";
+            tile.Unit = read ? "%" : "";
+            tile.Load = read ? $"{Math.Round(c.Load):0}" : "—";
             tile.Foot = CpuCores.Foot(c);
+            tile.Temp = c.Temp is double deg ? $" · {Units.TempShort(deg)}" : "";
             tile.IsTop = ReferenceEquals(c, top);
             // The shade deepens as the core gets busier (the mock-up's 0.04 to 0.24 of the CPU's blue).
             tile.Shade = ChartPaint.Brush(ChartPaint.Cpu, 0.04 + c.Load / 100 * 0.2);
             for (int t = 0; t < tile.Threads.Count; t++)
                 tile.Threads[t].Value = t < c.Threads.Count ? c.Threads[t] : c.Load;
         }
-        CoreSentence = CpuCores.Sentence(all);
+        CoreSentence = read ? CpuCores.Sentence(all) : "";
+        // Each core's own temperature, or why there's none (1.24).
+        CoresNeedAdmin = Live.NeedsAdmin && !Read(Live.CpuTemp);
+        CoreNote = CoresNeedAdmin ? Lang.T("Each core's clock and temperature need admin rights on this PC.")
+            : temps.Values.All(t => t is null) && Live.CpuTemp?.Value is double chip
+                ? Lang.T($"This CPU doesn't report each core's temperature. The chip as a whole is at {Units.TempShort(chip)}.") : "";
     }
 
     // ── The period ──
@@ -468,6 +541,8 @@ public sealed partial class PartViewModel : ObservableObject
 
     public async Task RefreshAsync()
     {
+        // The second GPU's history isn't kept.
+        if (IsSecond) return;
         int id = ++_load;
         IsLoading = true;
         try
@@ -484,8 +559,8 @@ public sealed partial class PartViewModel : ObservableObject
                 OnPropertyChanged(nameof(HasDriver));
             }
             // The part's name now: the last new part on record must have put it in (none known yet: every change counts).
-            string name = IsGpu ? Live.GpuName : Live.CpuName;
-            var page = await _reports.PartAsync(Part, Unit, from, to, name is "GPU" or "CPU" ? null : name);
+            string name = PartName;
+            var page = await _reports.PartAsync(Part, Unit, from, to, name is "GPU" or "CPU" ? null : name, IsGpu ? OtherGpus : null);
             if (id != _load) return;
             _page = page;
             Fill();
@@ -518,6 +593,11 @@ public sealed partial class PartViewModel : ObservableObject
     [ObservableProperty] private bool _hasLoad;
     [ObservableProperty] private bool _hasPower;
     [ObservableProperty] private bool _hasClock;
+    [ObservableProperty] private bool _hasHotSpot;
+    [ObservableProperty] private bool _hasMemoryJunction;
+    [ObservableProperty] private bool _hasFan;
+    /// <summary>Only the load is on record, for want of admin rights (1.24); empty otherwise.</summary>
+    [ObservableProperty] private string _historyNote = "";
 
     /// <summary>The soft bars' name: an hour has one bar (no game in front), a day or a week a pair (everything else).</summary>
     public string RestLegend => IsHourly ? Lang.T("No game in front") : Lang.T("Everything else");
@@ -540,13 +620,35 @@ public sealed partial class PartViewModel : ObservableObject
         HasLoad = r.Has(PartMetric.Load);
         HasPower = r.Has(PartMetric.Power);
         HasClock = r.Has(PartMetric.Clock);
+        HasHotSpot = r.Has(PartMetric.HotSpot);
+        HasMemoryJunction = r.Has(PartMetric.MemoryJunction);
+        HasFan = r.Has(PartMetric.Fan);
+        HistoryNote = IsCpu && Live.NeedsAdmin && HasLoad && !HasTemperature && !HasPower
+            ? Lang.T("Temperature, power and clock speed aren't recorded without admin rights, so only load is shown.") : "";
         // The metric picked stays when the period has it; else the first one it has.
-        bool Has(PartMetric m) => m switch { PartMetric.Temperature => HasTemperature, PartMetric.Load => HasLoad, PartMetric.Power => HasPower, _ => HasClock };
-        if (!Has(Metric) && new[] { PartMetric.Temperature, PartMetric.Load, PartMetric.Power, PartMetric.Clock }.FirstOrDefault(Has) is var first && Has(first))
+        bool Has(PartMetric m) => m switch
+        {
+            PartMetric.Temperature => HasTemperature, PartMetric.Load => HasLoad, PartMetric.Power => HasPower,
+            PartMetric.HotSpot => HasHotSpot, PartMetric.MemoryJunction => HasMemoryJunction, PartMetric.Fan => HasFan, _ => HasClock,
+        };
+        if (!Has(Metric) && AllMetrics.FirstOrDefault(Has) is var first && Has(first))
             Metric = first;
         else FillChart();
         Apps = AppsOf(_page!);
+        HasAppPower = r.Apps.Any(a => a.Power is not null);
+        HasAppTemp = r.Apps.Any(a => a.Temp is not null);
+        // Two GPUs: which one the figures are of.
+        AppsCaption = IsGpu && Live.Gpus.Count > 1 ? Lang.T($"Average while in front, on the {PartMarks.Short(Part.Gpu, Live.GpuName)}") : Lang.T("Average while in front");
     }
+
+    /// <summary>The chart's metrics in the order their buttons have.</summary>
+    private static readonly PartMetric[] AllMetrics =
+        [PartMetric.Temperature, PartMetric.HotSpot, PartMetric.MemoryJunction, PartMetric.Load, PartMetric.Power, PartMetric.Clock, PartMetric.Fan];
+
+    [ObservableProperty] private bool _hasAppPower;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(FiguresHeading))] private bool _hasAppTemp;
+    [ObservableProperty] private string _appsCaption = "";
+    public string FiguresHeading => HasAppTemp ? Lang.T("AVERAGE LOAD · TEMPERATURE") : Lang.T("AVERAGE LOAD");
 
     private void FillChart()
     {
@@ -556,7 +658,7 @@ public sealed partial class PartViewModel : ObservableObject
         ChartTitle = PartReport.Title(Metric, r.Step);
         var metric = Metric;
         // Temperatures in the unit picked (°F too), the rest as read.
-        double Shown(double v) => metric == PartMetric.Temperature ? Units.Temp(v) : v;
+        double Shown(double v) => PartReport.IsTemperature(metric) ? Units.Temp(v) : v;
         PartBar? Bar(PartSide? side, bool game) =>
             side?.Of(metric) is { Average: double avg } s ? new PartBar(Shown(avg), s.Max is double h ? Shown(h) : null, game) : null;
         var list = new List<PartChartSlot>(r.Slots.Count);
@@ -604,8 +706,8 @@ public sealed partial class PartViewModel : ObservableObject
             }
             else
             {
-                var (before, label, shortLabel) = PartMarks.PartLabels(Part, m, r.Step);
-                list.Add(new PartChartMark(m.Slot, true, label, shortLabel, before, () => NewPartTip(mark, page), null));
+                var (pill, shortPill) = PartMarks.PillLabels(Part, m);
+                list.Add(new PartChartMark(m.Slot, true, pill, shortPill, null, () => NewPartTip(mark, page), null));
             }
         }
         return list;
@@ -726,7 +828,7 @@ public sealed partial class PartViewModel : ObservableObject
             Notes = notes,
             Mark = driver is null ? null : PartMarks.DayLine(driver, step),
             Aside = s.Old ? PartMarks.OldLine(Part, s.OldName) : null,
-            Foot = Metric == PartMetric.Temperature ? page.Report.Usual.Words(page.Report.UsualPart) : null,
+            Foot = !s.Old ? page.Report.UsualFor(Metric)?.Words(page.Report.UsualPart) : null,
         };
     }
 
@@ -766,10 +868,11 @@ public sealed partial class PartViewModel : ObservableObject
         PartSide? Total(Func<PartSlot, PartSide?> pick) => r.Slots.Where(r.Counts).Select(pick).OfType<PartSide>().Aggregate((PartSide?)null, (a, s) => a is null ? s : a + s);
         var games = Total(s => s.Games);
         var rest = Total(s => s.Rest);
-        foreach (var m in new[] { PartMetric.Temperature, PartMetric.Load, PartMetric.Power, PartMetric.Clock })
+        foreach (var m in AllMetrics)
         {
             if (!r.Has(m)) continue;
-            string label = m switch { PartMetric.Temperature => Lang.T("Temperature"), PartMetric.Load => Lang.T("Load"), PartMetric.Power => Lang.T("Power"), _ => Lang.T("Clock") };
+            string label = m switch { PartMetric.Temperature => Lang.T("Temperature"), PartMetric.Load => Lang.T("Load"), PartMetric.Power => Lang.T("Power"),
+                PartMetric.HotSpot => Lang.T("Hot spot"), PartMetric.MemoryJunction => Lang.T("Memory junction"), PartMetric.Fan => Lang.T("Fan"), _ => Lang.T("Clock") };
             if (PartReport.SideWords(games, m) is var (ga, gh)) facts.Add(new(label, ga, Lang.T($"With a game in front, {gh}")));
             if (PartReport.SideWords(rest, m) is var (ra, rh)) facts.Add(new(label, ra, Lang.T($"Everything else, {rh}")));
         }

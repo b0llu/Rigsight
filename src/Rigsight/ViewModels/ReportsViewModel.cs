@@ -41,12 +41,12 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     partial void OnReportChanged(Report? value)
     {
         SyncApps();
-        // Another period: no kind picked (its kinds and days are another's).
-        if (PickedKind is { } picked && !SplitOf(value).Contains(picked)) PickedKind = null;
+        // The minute's new figures: the same kind stays picked, with its new time (another period picks none, see LoadAsync).
+        if (PickedKind is { } picked) PickedKind = SplitOf(value).FirstOrDefault(p => p.Name == picked.Name);
         foreach (var name in new[]
                  {
                      nameof(ActiveLine), nameof(GamesText), nameof(GamesLine), nameof(InternetText), nameof(InternetLine), nameof(HasEnergy), nameof(EnergyText), nameof(EnergyParts),
-                     nameof(TimeSplit), nameof(HasTimeSplit), nameof(TimeSplitNote), nameof(TimeRows), nameof(ShownInsights), nameof(UsualRows), nameof(HasUsual), nameof(UsualNow), nameof(ProblemsLine), nameof(ProblemsTone),
+                     nameof(TimeSplit), nameof(HasTimeSplit), nameof(TimeSplitNote), nameof(TimeRows), nameof(ShownInsights), nameof(TopInsights), nameof(HasMoreInsights), nameof(MoreInsightsText), nameof(UsualRows), nameof(HasUsual), nameof(UsualNow), nameof(ProblemsLine), nameof(ProblemsTone),
                      nameof(ProblemsText), nameof(UsualHoursName), nameof(HasPeriodTemps), nameof(BarsTitle), nameof(BarsTitleShown), nameof(TempsTitle),
                  })
             OnPropertyChanged(name);
@@ -84,6 +84,8 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
             // Not read at all is "Not recorded"; read, and nothing came down, is what didn't happen.
             if (Report?.Net is not { } read) return Core.Wording.NotRecorded;
             if (read is not { Down: > 0 } net) return Lang.T("No internet use");
+            // Windows stopped passing it on for part of the period: the total leaves that out (1.24).
+            if (net.StalledSeconds >= Core.GapWords.LeastSeconds) return Lang.T($"{Units.Duration(net.StalledSeconds)} not recorded");
             if (net.PreviousDown is not > 0)
             {
                 string up = Units.Data(net.Up);
@@ -173,7 +175,7 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
             // ("As usual" only for some: none is said as none, and app crashes after it aren't "usual").
             string? first = pc.Count > 0 && PcUsual.CardRows(Report).FirstOrDefault(r => r.Key == "problems") is { } row ? row.Means
                 : pc.Count > 0 ? string.Join(", ", pc.GroupBy(c => c.Event.Kind).Select(g => Core.Wording.Count(g.Key, g.Count()))) : null;
-            var parts = new[] { first, apps > 0 ? Core.Wording.Count(Core.Stability.CrashKind.AppCrash, apps) : null, PowerCount > 0 ? Core.Wording.PowerOffs(PowerLikelyCount, PowerCount) : null }
+            var parts = new[] { first, apps > 0 ? Core.Wording.Count(Core.Stability.CrashKind.AppCrash, apps) : null, PowerCount > 0 ? Core.Wording.PowerCutsApart(PowerLikelyCount, PowerCount) : null }
                 .Where(t => t is not null).ToList();
             return parts.Count == 0 ? Lang.T("No PC problems") : string.Join(" · ", parts);
         }
@@ -211,15 +213,20 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
         var kinds = used.GroupBy(a => a.Category).Select(g => (Kind: g.Key, Sec: g.Sum(a => a.ActiveSec))).OrderByDescending(k => k.Sec).ToList();
         double total = kinds.Sum(k => k.Sec);
         if (total < 60) return [];
+        // The time in use with no app in front (the desktop, the lock screen) is in Everything else, so the rows add up to the time in use.
+        double noApp = Math.Max(0, report.ActiveSec - total);
+        total += noApp;
         var parts = new List<(string Name, double Sec, string Brush, List<Core.Settings.AppCategory> Kinds)>();
         var rest = new List<Core.Settings.AppCategory>();
-        double restSec = 0;
+        double restSec = noApp;
         foreach (var (kind, sec) in kinds)
         {
             // System apps, anything unsorted and slivers too small to see are one grey part at the end.
             if (kind is Core.Settings.AppCategory.Other or Core.Settings.AppCategory.System || sec < total / 50) { restSec += sec; rest.Add(kind); }
             else parts.Add((Core.Apps.AppCatalog.Label(kind), sec, ThemeManager.CategoryHex(kind), [kind]));
         }
+        // On the bars that time is with Windows' own apps (see ReportBuilder): picked, this part lights it there too.
+        if (noApp >= 1 && !rest.Contains(Core.Settings.AppCategory.System)) rest.Add(Core.Settings.AppCategory.System);
         if (restSec >= 60) parts.Add((Lang.T("Everything else"), restSec, ThemeManager.CategoryHex(Core.Settings.AppCategory.System), rest));
         double largest = parts.Count > 0 ? parts.Max(p => p.Sec) : 1;
         return [.. parts.Select(p =>
@@ -285,6 +292,87 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     private List<Insight> _shownInsights = [];
     public List<Insight> ShownInsights => _shownInsights = Kept.Or(_shownInsights, [.. Insights.Where(i => !SaidOnThePage(i))]);
 
+    /// <summary>How many of them the card lists (1.24.0): the strongest, the rest in the hover of "+5 more".</summary>
+    internal const int InsightsShown = 3;
+
+    /// <summary>The strongest few, as they're ordered; all of them where only one would be left out.</summary>
+    public List<Insight> TopInsights => ShownInsights.Count <= InsightsShown + 1 ? ShownInsights : _topInsights = Kept.Or(_topInsights, [.. ShownInsights.Take(InsightsShown)]);
+    private List<Insight> _topInsights = [];
+    public bool HasMoreInsights => ShownInsights.Count > TopInsights.Count;
+    public string MoreInsightsText => Lang.T($"+{ShownInsights.Count - TopInsights.Count} more");
+
+    /// <summary>What "+5 more" holds: the rest, each with its icon.</summary>
+    public Func<Controls.RichTip> MoreInsightsTip => () =>
+    {
+        static Brush? Ink(Insight i) => new ResourceBrushConverter().Convert(InsightBrushConverter.KeyOf(i), typeof(Brush), null, System.Globalization.CultureInfo.CurrentCulture) as Brush;
+        return new Controls.RichTip(InsightsTitle)
+        {
+            Notes = [new Controls.RichNote(Lang.T("Also"), [.. ShownInsights.Skip(TopInsights.Count).Select(i =>
+                new Controls.RichItem(new Controls.RichIcon(Glyph: i.Icon, Ink: Ink(i), Back: Controls.ChartPaint.Track), i.Text, Wrap: true))])],
+        };
+    };
+
+    // ── The hours nothing was recorded in ──
+
+    /// <summary>Why, by each stretch of hours with nothing recorded, for the graphs' hovers (a day's report); read after the figures show.</summary>
+    [ObservableProperty] private IReadOnlyList<Controls.GapWhy> _gaps = [];
+
+    // The reasons found so far, by stretch: Windows' log is read once for each.
+    private readonly Dictionary<(DateTime, DateTime), WhyEmpty.Kind> _gapKinds = [];
+
+    /// <summary>The stretches of whole hours with nothing recorded, with when the recording stopped and started again (null: past the report's edge).</summary>
+    internal static List<(DateTime From, DateTime To, DateTime? Stopped, DateTime? Began)> GapsOf(Report r, DateTime now)
+    {
+        var gaps = new List<(DateTime, DateTime, DateTime?, DateTime?)>();
+        var days = r.Days;
+        if (days.Count < 2 || days[1].Day != days[0].Day.AddHours(1)) return gaps;
+        for (int i = 0; i < days.Count;)
+        {
+            if (Controls.DailyBars.StateOf(days[i], now) != Controls.DailyBars.HourState.NotRecorded) { i++; continue; }
+            int j = i;
+            while (j + 1 < days.Count && Controls.DailyBars.StateOf(days[j + 1], now) == Controls.DailyBars.HourState.NotRecorded) j++;
+            DateTime from = days[i].Day, to = days[j].Day.AddHours(1);
+            gaps.Add((from, to, r.Timeline.Where(s => s.End <= from.AddMinutes(1)).Select(s => (DateTime?)s.End).Max(), r.Timeline.Where(s => s.Start >= to.AddMinutes(-1)).Select(s => (DateTime?)s.Start).Min()));
+            i = j + 1;
+        }
+        return gaps;
+    }
+
+    /// <summary>"The PC was off from 2:41 AM to 9:25 AM.", as far as the report knows its ends; null before history.</summary>
+    internal static string? GapText(WhyEmpty.Kind kind, DateTime? stopped, DateTime? began)
+    {
+        string? span = (stopped, began) switch
+        {
+            ({ } a, { } b) => Lang.T($"from {TimeText.At(a, "h:mm tt")} to {TimeText.At(b, "h:mm tt")}"),
+            ({ } a, null) => Lang.C("clock", $"from {TimeText.At(a, "h:mm tt")}"),
+            (null, { } b) => Lang.C("clock", $"until {TimeText.At(b, "h:mm tt")}"),
+            _ => null,
+        };
+        return kind switch
+        {
+            WhyEmpty.Kind.Off => span is null ? Lang.T("The PC was off.") : Lang.T($"The PC was off {span}."),
+            WhyEmpty.Kind.Asleep => span is null ? Lang.T("The PC was asleep.") : Lang.T($"The PC was asleep {span}."),
+            WhyEmpty.Kind.NotRunning => Lang.T("The PC was on, but RigSight's background agent wasn't running."),
+            WhyEmpty.Kind.Unknown => Lang.T("The PC was off, or RigSight's background agent wasn't running."),
+            WhyEmpty.Kind.BeforeHistory => Lang.T("This PC's history hadn't started yet."),
+            _ => null,
+        };
+    }
+
+    private async Task LoadGapsAsync(Report report, int id)
+    {
+        var gaps = GapsOf(report, DateTime.Now);
+        var unread = gaps.Where(g => !_gapKinds.ContainsKey((g.From, g.To))).ToList();
+        if (unread.Count > 0)
+        {
+            var kinds = await reports.QueryAsync((db, _) => unread.Select(g => WhyEmpty.Of(db, g.From, g.To, DateTime.Now).Kind).ToList());
+            if (kinds is not null) for (int i = 0; i < unread.Count; i++) _gapKinds[(unread[i].From, unread[i].To)] = kinds[i];
+        }
+        if (id != _loadId) return;
+        Gaps = Kept.Or([.. Gaps], [.. gaps.Select(g => new Controls.GapWhy(g.From, g.To,
+            _gapKinds.TryGetValue((g.From, g.To), out var kind) ? GapText(kind, g.Stopped, g.Began) : null))]);
+    }
+
     /// <summary>
     /// Said by another card or tile, or, for a day's span, under its date (Subtitle): left out of the list. The span
     /// stays when the night before ran late, since that's news.
@@ -332,8 +420,8 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     private int _appChanges;
     public bool HasAppChanges => AppChanges > 0;
     public bool HasChangeCard => HasChanges || HasAppChanges;
-    public string AppChangesText => AppChanges == 1 ? Lang.T("1 app or game updated, installed or removed, on the Timeline")
-        : Lang.T($"{AppChanges} apps and games updated, installed or removed, on the Timeline");
+    public string AppChangesText => AppChanges == 1 ? Lang.T("1 app or game updated, installed or removed, on Changes")
+        : Lang.T($"{AppChanges} apps and games updated, installed or removed, on Changes");
 
     /// <summary>Opens a change's before and after on the Timeline (set by the window).</summary>
     public Action<DateTime>? OpenChange { get; set; }
@@ -506,6 +594,9 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     /// </summary>
     [ObservableProperty] private bool _figuresMove = true;
 
+    /// <summary>The same period with the minute's new figures, on screen: the graph's bars glide to them.</summary>
+    [ObservableProperty] private bool _liveRefresh;
+
     private async Task SwitchingAfterAsync(int id)
     {
         await Task.Delay(SwitchDelay);
@@ -523,9 +614,14 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     // A period is named by its last day since 1.4.0 (the 7 days ending on it): its first day named the 7 days before
     // ("24 Oct – 30 Oct 2026" under "30 Oct – 5 Nov", 2026-11-06).
     // A day says when its use began, there under its date (InsightEngine.DayStartLine).
+    // A custom range says what it was widened to (T16): whole hours, or over three months whole days.
     public string Subtitle => Report is null ? "" : Report.Range == ReportRange.Custom
-        ? $"{Controls.PeriodPicker.Duration(Report.To - Report.From)}"
+        ? Counted(Controls.PeriodPicker.Duration(Report.To - Report.From), Report)
         : Controls.PeriodPicker.Span(Report.Range, Report.To.AddTicks(-1).Date) + (Core.Reports.InsightEngine.DayStartLine(Report) is { } started ? "  ·  " + started : "");
+
+    private static string Counted(string length, Report r) =>
+        ReportBuilder.IsLong(r.Range, r.From, r.To) ? Lang.T($"{length}, counted in whole days")
+        : r.From.TimeOfDay != TimeSpan.Zero || r.To.TimeOfDay != TimeSpan.Zero ? Lang.T($"{length}, counted in whole hours") : length;
 
     /// <summary>Explains short weeks/months while Rigsight is new.</summary>
     public string? CoverageNote
@@ -646,7 +742,9 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
 
     private int _loadId;
 
-    public async Task LoadAsync()
+    /// <param name="live">The page is on screen and the minute brought new figures (the window's own refresh): today's hour
+    /// grows and the figures glide to them. Coming back to the page moves nothing (the user, 2026-11-06).</param>
+    public async Task LoadAsync(bool live = false)
     {
         // Range and date can change together (e.g. "open yesterday"): only the latest load's results are shown.
         int id = ++_loadId;
@@ -687,10 +785,14 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
         if (report?.From != Report?.From || report?.To != Report?.To) _crashLimit = CrashesPage;
         FirstDay = first;
         // Only another period moves (2026-11-06, the user: coming back to the page "should not animate").
-        FiguresMove = _shown != period;
+        FiguresMove = _shown != period || live;
+        LiveRefresh = live && _shown == period;
+        // Another period: no kind picked (its kinds and days are another's).
+        if (_shown != period) PickedKind = null;
         Report = report;
         Crashes = crashes;
         Changes = Kept.Or(Changes, ChangeLines(changed, changed.Any(ChangeEffects.IsMajor) ? await reports.ChangeResultsAsync() : new Dictionary<DateTime, ChangeResult>()));
+        if (report is not null) _ = LoadGapsAsync(report, id);
         _shown = period;
         IsLoading = false;
         Switching = false;

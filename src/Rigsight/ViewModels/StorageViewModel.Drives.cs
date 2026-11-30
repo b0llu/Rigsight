@@ -10,10 +10,10 @@ using Rigsight.Services;
 namespace Rigsight.ViewModels;
 
 // The drives as a table of physical drives, their letters under each, and a drive opened in full (wear and drive
-// details, approved mock-up 2026-11-14): Needs a look as cards on top, then Inside the PC, then USB and network.
+// details, approved mock-up 2026-11-14): Needs a look on top, then Inside the PC, then USB and network.
 public sealed partial class StorageViewModel : Views.IDayRange
 {
-    /// <summary>Drives that need a look (failing first), as cards above the table.</summary>
+    /// <summary>Drives that need a look (failing first), as a table of their own above the others (1.24).</summary>
     public ObservableCollection<DriveGroup> Looks { get; } = [];
     /// <summary>Every other drive inside the PC, the Windows drive first, then the fullest.</summary>
     public ObservableCollection<DriveGroup> Inside { get; } = [];
@@ -21,12 +21,18 @@ public sealed partial class StorageViewModel : Views.IDayRange
     public ObservableCollection<DriveGroup> Others { get; } = [];
 
     public bool HasLooks => Looks.Count > 0;
+    /// <summary>The table inside the PC: not an empty one under the only drive there is, which needs a look.</summary>
+    public bool HasInside => Inside.Count > 0 || Looks.Count == 0;
     public bool HasOthers => Others.Count > 0;
     /// <summary>Over six drives the table scrolls in its own box, the seventh cut in half (see the view).</summary>
     public bool InsideScrolls => Inside.Count > MaxInsideRows;
     public const int MaxInsideRows = 6;
     public string LooksSummary => Looks.Count == 1 ? Lang.T("1 drive") : Lang.T($"{Looks.Count} drives");
-    public string InsideSummary => Inside.Count == 0 ? "" : Lang.T($"{Inside.Count} drives · {Units.Bytes(Inside.SelectMany(g => g.Letters).Sum(v => v.Used))} of {Units.Bytes(Inside.SelectMany(g => g.Letters).Sum(v => v.Total))} used");
+    // In the drives' own unit (1 TB = 1000 GB, as each drive row and its box say), so 480 GB + 1 TB + 2 TB never adds up to
+    // "3.17 TB" beside them; and one drive is "1 drive" (the user check, 2026-11-28).
+    public string InsideSummary => Inside.Count == 0 ? ""
+        : Inside.Count == 1 ? Lang.T($"1 drive · {Units.DiskBytes(Inside.SelectMany(g => g.Letters).Sum(v => v.Used))} of {Units.DiskBytes(Inside.SelectMany(g => g.Letters).Sum(v => v.Total))} used")
+        : Lang.T($"{Inside.Count} drives · {Units.DiskBytes(Inside.SelectMany(g => g.Letters).Sum(v => v.Used))} of {Units.DiskBytes(Inside.SelectMany(g => g.Letters).Sum(v => v.Total))} used");
     public bool StandardAccountHealth => Live.StandardAccount && Live.DriveHealth.Count == 0;
 
     private bool _groupsHooked;
@@ -47,28 +53,56 @@ public sealed partial class StorageViewModel : Views.IDayRange
         {
             var mine = letters.Where(l => l.Disk is int d && d == h.DiskNumber).OrderBy(l => l.Root, StringComparer.OrdinalIgnoreCase).ToList();
             foreach (var l in mine) used.Add(l);
-            var summary = Live.Drives.FirstOrDefault(d => d.Name == h.Name);
+            // The one given this very reading: two drives of one model have one name.
+            var summary = Live.Drives.FirstOrDefault(d => ReferenceEquals(d.Health, h)) ?? Live.Drives.FirstOrDefault(d => d.Name == h.Name && d.Health is null);
             string id = h.Key ?? $"name:{h.Name}";
+            // Two alike without a serial share a key: each still is a row of its own.
+            if (groups.Any(g => g.Id == id)) id += $"#{h.DiskNumber}";
             bool usb = DriveGroup.UsesUsb(h, mine);
             groups.Add(Keep(new DriveGroup(id, h.Name, h, summary, mine, usb ? "other" : "inside")));
         }
         // A letter whose drive gave no reading (a network drive, a USB stick behind an adapter, no admin rights): a row of its own.
-        foreach (var l in letters.Where(l => !used.Contains(l)))
-            groups.Add(Keep(new DriveGroup($"letter:{l.Letter}", l.Kind == "network" && l.HasSub ? l.Sub : l.Title, null, null, [l], l.Kind == "fixed" ? "inside" : "other")));
+        // Letters on one physical drive are one row (1.24), under the name and sort Windows itself gives the drive.
+        bool reads = TryActions.AgentIsAdmin(), others = health.Count > 0;
+        foreach (var same in letters.Where(l => !used.Contains(l)).GroupBy(l => l.Kind != "network" && l.Disk is int d ? $"disk:{d}" : $"letter:{l.Letter}"))
+        {
+            var mine = same.OrderBy(l => l.Root, StringComparer.OrdinalIgnoreCase).ToList();
+            var first = mine[0];
+            var facts = first.Kind != "network" && first.Disk is int disk ? FactsOf(disk, mine) : DriveFacts.None;
+            groups.Add(Keep(new DriveGroup(same.Key, facts.Model ?? (first.Kind == "network" && first.HasSub ? first.Sub : first.Title), null, null, mine,
+                first.Kind == "fixed" && facts.Bus != "USB" ? "inside" : "other") { Facts = facts, AgentReads = reads, OthersRead = others }));
+        }
 
+        GiveNow(groups);
         Sync(Looks, [.. groups.Where(g => g.NeedsLook).OrderByDescending(g => g.Level).ThenBy(g => g.Name)]);
         Sync(Inside, [.. groups.Where(g => !g.NeedsLook && g.Section == "inside").OrderByDescending(g => g.IsWindows).ThenByDescending(g => g.MainLetter?.UsedPercent ?? -1)]);
         Sync(Others, [.. groups.Where(g => !g.NeedsLook && g.Section == "other").OrderBy(g => g.MainLetter?.Root ?? g.Name, StringComparer.OrdinalIgnoreCase)]);
-        foreach (var name in new[] { nameof(HasLooks), nameof(LooksColumns), nameof(HasOthers), nameof(InsideScrolls), nameof(LooksSummary), nameof(InsideSummary), nameof(StandardAccountHealth) })
+        foreach (var name in new[] { nameof(HasLooks), nameof(HasInside), nameof(HasOthers), nameof(InsideScrolls), nameof(LooksSummary), nameof(InsideSummary), nameof(StandardAccountHealth) })
             OnPropertyChanged(name);
-        if (Opened is { } open && groups.FirstOrDefault(g => g.Id == open.Id) is { } again && !ReferenceEquals(again, open))
+        if (Opened is { } open && Looks.Concat(Inside).Concat(Others).FirstOrDefault(g => g.Id == open.Id) is { } again)
         {
-            Opened = again;
+            if (!ReferenceEquals(again, open)) Opened = again;
+            else foreach (var n in new[] { nameof(OpenedLetters), nameof(OpenedTile), nameof(OpenedAgainst), nameof(HasOpenedTile), nameof(OpenedTabs), nameof(UseFullWidth), nameof(UseBesideMonths) }) OnPropertyChanged(n);
             ShowReadings();
         }
+        else if (Opened is { } gone)
+        {
+            // Its readings came (or went) while it was open, which changes its id: the same drive by its number. Else it's gone.
+            if (gone.DiskNumber is int n && Looks.Concat(Inside).Concat(Others).FirstOrDefault(g => g.DiskNumber == n && (g.Health is null || gone.Health is null)) is { } same) _ = OpenDrive(same);
+            else Back();
+        }
+        LiveAgain(onlyIfChanged: true);
         NameDiskDrivesAgain();
         _ = LoadGroupFiguresAsync(groups);
         if (_openKey is { } key) OpenKey(key);
+    }
+
+    // By the drive's number and what's on it: a USB stick put in after another gets the same number.
+    private readonly Dictionary<(int Disk, string On), DriveFacts> _facts = [];
+    private DriveFacts FactsOf(int disk, IEnumerable<VolumeRow> letters)
+    {
+        var key = (disk, string.Join('|', letters.Select(l => $"{l.Root}{l.Label}{l.Total}")));
+        return _facts.TryGetValue(key, out var known) ? known : _facts[key] = Live.ProbeDrive(disk);
     }
 
     // Each drive's figures read from its daily rows, kept across rebuilds (the drives are sent again every 10 seconds).
@@ -92,15 +126,22 @@ public sealed partial class StorageViewModel : Views.IDayRange
         {
             var wear = await reports.DriveWearAsync(g.Health!.Key!, g.Name);
             var mine = days.Where(d => d.Drive == g.Health.Key && d.WrittenGb is not null).OrderBy(d => d.Day).ToList();
-            double? week = mine.Count >= 2 && (mine[^1].Day - mine[0].Day) >= 6 * 86400 ? Math.Max(0, mine[^1].WrittenGb!.Value - mine[0].WrittenGb!.Value) : null;
+            double? week = mine.Count >= 2 && (TimeUtil.FromUnix(mine[^1].Day).Date - TimeUtil.FromUnix(mine[0].Day).Date).Days >= 6 ? Math.Max(0, mine[^1].WrittenGb!.Value - mine[0].WrittenGb!.Value) : null;
             _figures[g.Id] = (wear, week);
             foreach (var shown in Looks.Concat(Inside).Concat(Others).Where(x => x.Id == g.Id)) { shown.Wear = wear; shown.WrittenWeek = week; }
             if (Opened?.Id == g.Id) { Opened.Wear = wear; Opened.WrittenWeek = week; foreach (var n in new[] { nameof(OpenedWear), nameof(OpenedTile), nameof(OpenedAgainst), nameof(HasOpenedTile), nameof(UseFullWidth), nameof(UseBesideMonths) }) OnPropertyChanged(n); }
         }
     }
 
+    // The same drives in the same order keep their rows and are given the new readings (1.24); otherwise the list is made anew.
     private static void Sync(ObservableCollection<DriveGroup> list, List<DriveGroup> rows)
     {
+        if (list.Count == rows.Count && list.Zip(rows).All(p => p.First.Id == p.Second.Id && p.First.Section == p.Second.Section && p.First.Name == p.Second.Name
+            && p.First.AgentReads == p.Second.AgentReads && p.First.OthersRead == p.Second.OthersRead))
+        {
+            foreach (var (was, now) in list.Zip(rows)) was.Take(now);
+            return;
+        }
         list.Clear();
         foreach (var r in rows) list.Add(r);
     }
@@ -249,8 +290,6 @@ public sealed partial class StorageViewModel : Views.IDayRange
     public bool UseWeek => UsePeriod == "Week";
     public bool UseMonth => UsePeriod == "Month";
     public bool UseCustom => UsePeriod == "Custom";
-    /// <summary>The Needs a look cards a row: as many as there are, up to three, so one card never leaves a half row empty.</summary>
-    public int LooksColumns => Math.Clamp(Looks.Count, 1, 3);
     partial void OnUsePeriodChanged(string value) => _ = LoadDiskUseAsync();
     [RelayCommand] private void PickUsePeriod(string? period) { if (period is "Day" or "Week" or "Month") UsePeriod = period; }
 
@@ -278,7 +317,7 @@ public sealed partial class StorageViewModel : Views.IDayRange
     /// page switch when the history came in late (seen at the 1.23.0 gate, Storage to Home 167 ms).
     /// </summary>
     [ObservableProperty] private IReadOnlyList<DiskUseRow> _diskUse = [];
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(DiskUseLoading))] private bool _diskUseRead;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(DiskUseLoading), nameof(DiskUseEmpty), nameof(DiskUseNoneMatch), nameof(DiskNeedsAdmin), nameof(DiskNotRecorded))] private bool _diskUseRead;
     public bool DiskUseEmpty => DiskUseRead && _diskRows.Count == 0;
     /// <summary>Something is searched for and no app in the period matches.</summary>
     public bool DiskUseNoneMatch => DiskUseRead && _diskRows.Count > 0 && DiskUse.Count == 0;
@@ -343,7 +382,9 @@ public sealed partial class StorageViewModel : Views.IDayRange
         if (!again && DiskUseRead && key == _diskKey && DateTime.UtcNow - _diskReadAt < TimeSpan.FromMinutes(2)) return;
         int read = ++_diskReads;
         var result = await reports.DiskUseAsync(span, disk);
+        var gaps = await reports.TraceGapsAsync(TraceGap.Disk, span.From, span.To);
         if (read != _diskReads) return; // a newer period or drive was asked for meanwhile
+        DiskGap = GapWords.Line(gaps, DateTime.Now);
         _diskPeriod = UseCustom ? $"{CustomFrom:yyyy-MM-dd} to {CustomTo:yyyy-MM-dd}" : $"{days} days";
         if (result is null) Log.Write("Storage", $"what reads and writes ({_diskPeriod}, drive {disk ?? "all"}) couldn't be read; the list shows nothing");
         if (result?.FirstDay is { } first) FirstDay = first;
@@ -405,49 +446,9 @@ public sealed partial class StorageViewModel : Views.IDayRange
             .Where(r => _diskWords.Length == 0 || TextMatch.Has(_diskWords, r.Name))];
         OnPropertyChanged(nameof(DiskUseCount));
         OnPropertyChanged(nameof(DiskUseEmpty));
+        OnPropertyChanged(nameof(DiskNeedsAdmin));
+        OnPropertyChanged(nameof(DiskNotRecorded));
         OnPropertyChanged(nameof(DiskUseNoneMatch));
-    }
-
-    // ── Space you could free, one line a letter (the overview) ──────────
-
-    public ObservableCollection<CleanupLine> CleanupLines { get; } = [];
-
-    /// <summary>Each fixed letter's space to free in a line: what it is and how much, or that it isn't scanned yet.</summary>
-    private void BuildCleanupLines()
-    {
-        CleanupLines.Clear();
-        foreach (var v in Volumes.OrderBy(v => v.Root, StringComparer.OrdinalIgnoreCase))
-        {
-            // Every drive's Recycle Bin has its own line above these (StorageViewModel.Bin.cs), so it isn't counted again here.
-            var items = ItemsFor(v.Root).Where(i => !(i.IsRecycleBin && i.BinRoot is null)).ToList();
-            if (items.Count > 0)
-            {
-                var names = items.Select(i => i.Title).ToList();
-                string what = names.Count switch
-                {
-                    1 => names[0],
-                    2 => Lang.T($"{names[0]} and {names[1]}"),
-                    _ => Lang.T($"{names[0]}, {names[1]} and {names.Count - 2} more"),
-                };
-                CleanupLines.Add(new CleanupLine(v.Root, v.Letter, what, Units.Bytes(items.Sum(i => i.Size)), false));
-            }
-            else if (DriveScans.Letter(v.Root) is { } l && !DriveScans.Has(l))
-                CleanupLines.Add(new CleanupLine(v.Root, v.Letter, Lang.T("Not scanned yet"), "", true));
-        }
-        OnPropertyChanged(nameof(HasCleanupLines));
-    }
-
-    public bool HasCleanupLines => CleanupLines.Count > 0;
-
-    /// <summary>A line of the overview's list: the drive opens on its space to free (or its scan starts).</summary>
-    [RelayCommand]
-    private async Task OpenCleanupLine(CleanupLine? line)
-    {
-        if (line is null) return;
-        var group = Looks.Concat(Inside).Concat(Others).FirstOrDefault(g => g.Letters.Any(l => string.Equals(l.Root, line.Root, StringComparison.OrdinalIgnoreCase)));
-        if (group is not null) await OpenDrive(group);
-        CleanupRoot = line.Root;
-        if (line.NeedsScan) await Scan(line.Root);
     }
 
     /// <summary>

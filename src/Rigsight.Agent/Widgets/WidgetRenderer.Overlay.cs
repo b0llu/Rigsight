@@ -7,7 +7,12 @@ using Rigsight.Core;
 using Rigsight.Core.Protocol;
 using Rigsight.Core.Settings;
 
+#if RIGSIGHT_APP
+// Linked into the app for the Overlay page's preview (as StripComposer is for the Taskbar's).
+namespace Rigsight.TaskbarDrawing;
+#else
 namespace Rigsight.Agent.Widgets;
+#endif
 
 internal static partial class WidgetRenderer
 {
@@ -376,6 +381,7 @@ internal static partial class WidgetRenderer
         }
     }
 
+#if !RIGSIGHT_APP
     /// <summary>
     /// A notice in RivaTuner's hypertext, made to look like the notification card: the card's dark rounded panel, the
     /// kind in small coloured capitals, the title in white and the text in grey (wrapped here, since RivaTuner doesn't
@@ -428,6 +434,8 @@ internal static partial class WidgetRenderer
         if (line.Length > 0) yield return line.ToString();
     }
 
+#endif
+
     /// <summary>RTSS draws at this zoom ratio (set by our &lt;FNT&gt; tag): one margin unit is this many screen pixels.</summary>
     private const int RtssZoom = 2;
 
@@ -475,6 +483,29 @@ internal static partial class WidgetRenderer
     /// <summary>A unit that starts with a number ("1% low") needs a space after the value; others sit close ("6.9ms" reads as "6.9 ms").</summary>
     private static string UnitText(Cell c) => char.IsDigit(c.Unit[0]) ? " " + c.Unit : c.Unit;
 
+
+#if RIGSIGHT_APP
+    /// <summary>The overlay's size at size M as <see cref="RenderOverlay"/> draws it, in pixels; empty when it would show nothing.</summary>
+    public static SizeF OverlaySize(OverlaySettings o, WidgetData data)
+    {
+        var rows = OverlayRows(o, data);
+        if (rows.Count == 0) return SizeF.Empty;
+        using var probe = new Bitmap(1, 1);
+        using var mg = Graphics.FromImage(probe);
+        float LabelWidth(OverlayRow r) => r.Label.Length == 0 ? 0 : Math.Max(OverlayLabelWidth, Measure(mg, r.Label, OverlayLabelPx, FontStyle.Bold) + 8);
+        float CellWidth(Cell c) =>
+            Math.Max(Measure(mg, c.Template, c.Px, FontStyle.Bold, semibold: true), Measure(mg, c.Value, c.Px, FontStyle.Bold, semibold: true))
+            + (c.Unit.Length > 0 ? 2 + Measure(mg, UnitText(c), OverlayUnitPx, FontStyle.Regular) : 0);
+        var (cellGap, groupGap) = OverlayGaps(o.Gap, o.GapPx);
+        float RowWidth(OverlayRow r) => LabelWidth(r) + r.Cells.Sum(CellWidth) + cellGap * (r.Cells.Count - 1);
+        float labelColumn = rows.Max(LabelWidth);
+        bool line = o.Layout == OverlayLayout.Line;
+        var lines = OverlayLines(rows, line);
+        return new SizeF(OverlayPad * 2 + (line ? lines.Max(l => l.Sum(RowWidth) + groupGap * (l.Count - 1))
+                : rows.Max(r => (r.Label.Length == 0 ? 0 : labelColumn) + RowWidth(r) - LabelWidth(r))),
+            OverlayPad * 2 + OverlayRowHeight * lines.Count);
+    }
+#endif
 
     /// <summary>Draws the overlay readout. Returns a tiny transparent bitmap when nothing is chosen.</summary>
     public static Bitmap RenderOverlay(OverlaySettings o, WidgetData? data, float scale)

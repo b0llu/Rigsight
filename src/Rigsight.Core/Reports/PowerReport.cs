@@ -35,6 +35,19 @@ public sealed class PowerReport
     public string Change { get; init; } = "";
     public string Reason { get; init; } = "";
 
+    /// <summary>
+    /// The same two as facts of their own, neither read as the other's cause (1.24, the Power page): "66% more energy than
+    /// the 7 days before." and "5h 57m more time in games than the 7 days before."; each empty with nothing to set against.
+    /// </summary>
+    public string EnergyChange { get; init; } = "";
+    public string GamesChange { get; init; } = "";
+
+    /// <summary>The time on the battery, stretch by stretch (1.24); none on a PC without one, or never off its charger.</summary>
+    public BatteryUse Battery { get; init; } = new([]);
+
+    /// <summary>The period's average energy a recorded day (Wh), what a day's hover is set against; null for a period of hours or with under two days.</summary>
+    public double? AverageDayWh { get; init; }
+
     /// <summary>The share of the energy that went with a game in front (0 to 100).</summary>
     public int GamesPercent => Wh > 0 ? (int)Math.Round(Math.Clamp(Parts.GameWh / Wh, 0, 1) * 100) : 0;
 
@@ -87,6 +100,8 @@ public sealed class PowerReport
 
         var (change, reason) = cpu is null && gpu is null ? ("", "") : Compare(db, period, from, to, wh, parts.GameMinutes, apps, nameOf, games);
         var (gameLine, warm) = GamePower(db, from, to, apps, nameOf);
+        var (energyChange, gamesChange) = cpu is null && gpu is null ? ("", "") : Facts(db, period, from, to, wh, parts.GameMinutes, games);
+        var days = step == PowerStep.Day ? buckets.Where(b => b.Wh > 0).ToList() : [];
         // Each day's usual for its hover: the 4 weeks before the period read once, with the period's own days.
         var usual = new Dictionary<DateTime, double>();
         if (step == PowerStep.Day && buckets.Count > 0)
@@ -99,7 +114,9 @@ public sealed class PowerReport
         return new PowerReport
         {
             Period = period, Step = step, From = from, To = to, CpuWh = cpu, GpuWh = gpu, Buckets = buckets, Apps = apps, Parts = parts,
-            Change = change, Reason = reason, GameLine = gameLine, GameLineWarm = warm, DayUsualWh = usual,
+            Change = change, Reason = reason, EnergyChange = energyChange, GamesChange = gamesChange,
+            Battery = parts.BatteryMinutes > 0 ? BatteryUse.Of(db.GetBatteryMinutes(f, t)) : new BatteryUse([]),
+            AverageDayWh = days.Count >= 2 ? days.Average(b => b.Wh) : null, GameLine = gameLine, GameLineWarm = warm, DayUsualWh = usual,
             Days = step == PowerStep.Hour ? 0 : Math.Max(1, (int)Math.Round((Min(to, now.Date.AddDays(1)) - from).TotalDays)),
         };
     }
@@ -157,6 +174,35 @@ public sealed class PowerReport
             ? (played > 0 ? Lang.T($"You played {Units.Duration(played * 60)} more.") : Lang.T($"You played {Units.Duration(-played * 60)} less."))
             : "";
         return (changeText, why);
+    }
+
+    /// <summary>What the period is set against, in a sentence ("the 7 days before").</summary>
+    private static string Before(PowerPeriod period) => period switch
+    {
+        PowerPeriod.Week => Lang.T("the 7 days before"),
+        PowerPeriod.Month => Lang.T("the 30 days before"),
+        PowerPeriod.Custom => Lang.T("the same length of time before"),
+        _ => Lang.T("the 12 months before"),
+    };
+
+    /// <summary>
+    /// The energy and the time in games against the period before, each said on its own (1.24): what the minutes show,
+    /// without one read as the other's cause. A day keeps its usual weekday. The time in games from an hour's difference.
+    /// </summary>
+    internal static (string Energy, string Games) Facts(RigsightDb db, PowerPeriod period, DateTime from, DateTime to, double wh, int gameMinutes, IReadOnlyCollection<long> games)
+    {
+        if (period == PowerPeriod.Day) return ("", "");
+        var span = to - from;
+        var (previous, previousGames) = db.GetPowerTotal(Unix(from - span), Unix(from), games);
+        if (previous is not double pw || pw < wh * 0.1) return ("", "");
+        string label = Before(period);
+        double pct = (wh - pw) / pw * 100;
+        string energy = Math.Abs(pct) < 5 ? Lang.T($"About the same energy as {label}.")
+            : pct > 0 ? Lang.T($"{Math.Round(pct):0}% more energy than {label}.") : Lang.T($"{Math.Round(-pct):0}% less energy than {label}.");
+        int played = gameMinutes - previousGames;
+        string time = Math.Abs(played) < 60 ? ""
+            : played > 0 ? Lang.T($"{Units.Duration(played * 60.0)} more time in games than {label}.") : Lang.T($"{Units.Duration(-played * 60.0)} less time in games than {label}.");
+        return (energy, time);
     }
 
     /// <summary>

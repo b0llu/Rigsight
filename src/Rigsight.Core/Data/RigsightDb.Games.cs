@@ -217,6 +217,14 @@ public sealed partial class RigsightDb
         return (all, minutes, stutters);
     }
 
+    /// <summary>When frames were first kept (Unix seconds), or null with none: older plays have only their averages.</summary>
+    public long? FirstFrameMinute()
+    {
+        if (!HasFrames) return null;
+        using var cmd = Cmd("SELECT min(ts) FROM frame_minute");
+        return cmd.ExecuteScalar() is long v ? v : null;
+    }
+
     /// <summary>A game's frames minute by minute: each minute's true average, 1% low and stutters (a play's chart).</summary>
     public List<(long Ts, double? Fps, double? Low, int Stutters)> GetFrameMinutes(long appId, long from, long to)
     {

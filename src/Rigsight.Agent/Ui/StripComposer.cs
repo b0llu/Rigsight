@@ -20,6 +20,16 @@ namespace Rigsight.Agent.Ui;
 /// </summary>
 internal sealed class StripComposer
 {
+    /// <summary>Each reading's word on the whole taskbar from the last <see cref="Build"/>: the Taskbar page draws a spot or a
+    /// row on its own with these, so its picture says what the taskbar says ("GPU Load", not "Load" alone).</summary>
+    public IReadOnlyDictionary<string, string> LastWords { get; private set; } = new Dictionary<string, string>();
+
+    /// <summary>The word RigSight works out for a reading in the last <see cref="Build"/>, whatever its own label (the Taskbar page's
+    /// label box shows it while empty). Worked out when asked: the taskbar itself never needs it.</summary>
+    public string LastAutomatic(string id) => _automatic().GetValueOrDefault(id, "");
+
+    private Func<Dictionary<string, string>> _automatic = () => [];
+
     /// <summary>How the readings are drawn: on a light taskbar, in grayscale, on tiles, how roomy, two rows' names as one letter, speeds in bits, how far apart.</summary>
     public readonly record struct Options(bool Light, bool Gray, bool Tiles, TrayWidth Width, bool Letters, bool SpeedBits, TrayGap Room = TrayGap.Normal);
 
@@ -121,9 +131,16 @@ internal sealed class StripComposer
         var groups = readings.Where(r => r.Id != TrayParts.Fps).Select(r => r.Group).Distinct().ToList();
         var partNames = TrayParts.Names([.. groups.Select(g => readings.First(r => r.Group == g).Part)]);
         var nameOf = groups.Select((g, i) => (g, partNames[i])).ToDictionary(x => x.g, x => x.Item2);
-        // Each reading's word across the whole taskbar: a part's name once, never one word twice (see TrayParts.Words).
-        var words = TrayParts.Words([.. runs.SelectMany(run => run.Cells).Select(c => (IReadOnlyList<TrayReading>)c)],
-            r => (r.Id, r.Group, nameOf.GetValueOrDefault(r.Group, TrayParts.Label(r.Part)), r.Part is TrayPart.Network or TrayPart.Device || r.Id == TrayParts.Fps, r.OwnShort, r.Short, r.Name));
+        // Each reading's word across the whole taskbar: a part's name once, never one word twice (see TrayParts.Words), then
+        // the labels people gave on the Taskbar page, which change no word but their own (one from before 1.24 counts as it did).
+        var spots = runs.SelectMany(run => run.Cells).Select(c => (IReadOnlyList<TrayReading>)c).ToList();
+        Dictionary<string, string> WordsOf(bool before) => TrayParts.Words(spots,
+            r => (r.Id, r.Group, nameOf.GetValueOrDefault(r.Group, TrayParts.Label(r.Part)), r.Part is TrayPart.Network or TrayPart.Device || r.Id == TrayParts.Fps,
+                r.OwnShort || before && r.LabelBefore, before && r.LabelBefore ? r.Label ?? r.Short : r.Short, r.OwnName ?? r.Name));
+        var automatic = WordsOf(before: true);
+        var words = TrayParts.Labelled(automatic, readings.Select(r => (r.Id, r.Label)));
+        LastWords = words;
+        _automatic = () => readings.Any(r => r.LabelBefore) ? WordsOf(before: false) : automatic;
 
         var segments = runs.Select((run, k) =>
         {

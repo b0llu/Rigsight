@@ -117,7 +117,8 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
 
     private void CustomChanged()
     {
-        if (Unit != Core.Reports.ReportRange.Custom || _customPending) return;
+        Picked();
+        if (Unit != Core.Reports.ReportRange.Custom || _customPending || _setting) return;
         _customPending = true;
         System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(() =>
         {
@@ -149,6 +150,7 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
 
     partial void OnAnchorChanged(DateTime value)
     {
+        Picked();
         _limit = PageSize;
         if (Unit != Core.Reports.ReportRange.Custom) _ = LoadAsync();
     }
@@ -157,14 +159,56 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
     public void NewDay(DateTime was)
     {
         var anchor = PeriodPicker.AfterMidnight(Unit, Anchor, was, DateTime.Today);
-        if (anchor != Anchor) { Anchor = anchor; return; }
+        if (anchor != Anchor)
+        {
+            // The clock's move, not a period someone picked: a fresh install still opens on all its records after it.
+            _setting = true;
+            try { Anchor = anchor; }
+            finally { _setting = false; }
+            return;
+        }
         OnPropertyChanged(nameof(RangeNote));
         OnPropertyChanged(nameof(IncludesToday));
         _ = LoadAsync(); // "Today, 3:10 PM" on a row and "stable for N days" are read against the new day
     }
 
+    /// <summary>A day clicked on the chart: its latest problem opens as its own case.</summary>
     [RelayCommand]
-    private void OpenDay(DateTime day) => ShowDay(day);
+    private Task OpenDay(DateTime day) =>
+        _groups.Where(g => !g.IsMuted && g.Rows.Any(r => r.Time.Date == day.Date)).MaxBy(g => g.Rows.Where(r => r.Time.Date == day.Date).Max(r => r.Time)) is { } group
+            ? OpenAtAsync(group, day) : Task.CompletedTask;
+
+    /// <summary>Opens a row's case at the latest of its times on a day (a grouped row stands for several days).</summary>
+    private async Task OpenAtAsync(CrashGroup group, DateTime day)
+    {
+        await OpenCase(group);
+        if (CaseTabs.FirstOrDefault(t => t.Row.Time.Date == day.Date) is { IsSelected: false } tab) await PickTab(tab);
+    }
+
+    /// <summary>Opens a day on Changes (set by the window): a blue mark on the chart, a line of what changed before a crash.</summary>
+    public Action<DateTime>? OpenChangesAt { get; set; }
+
+    [RelayCommand]
+    private void OpenChangesDay(DateTime day) => OpenChangesAt?.Invoke(day);
+
+    /// <summary>A line of an opened crash: a change opens its day on Changes, another time of the problem its own case.</summary>
+    [RelayCommand]
+    private async Task OpenLine(CaseLine line)
+    {
+        if (line.OpenDay is { } day) OpenChangesAt?.Invoke(day);
+        else if (line.OpenCrash is { } time) await ShowCrashAsync(time, _cameFrom);
+    }
+
+    /// <summary>The chart's day under the pointer: its rows in the list are lit.</summary>
+    [ObservableProperty] private DateTime? _hoverDay;
+
+    partial void OnHoverDayChanged(DateTime? value)
+    {
+        foreach (var g in GroupsShown) g.IsLit = value is { } day && g.Rows.Any(r => r.Time.Date == day);
+    }
+
+    /// <summary>The list's row under the pointer: the chart keeps its bars bright.</summary>
+    [ObservableProperty] private CrashGroup? _hoverGroup;
 
     /// <summary>Shows one day's crashes (clicking a day on the timeline).</summary>
     public void ShowDay(DateTime day)
@@ -297,7 +341,12 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
     public CrashRow? Latest => Crashes.FirstOrDefault();
 
     [ObservableProperty] private List<CrashDay> _days = [];
-    [ObservableProperty] private List<CrashPattern> _patterns = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPatterns))]
+    private List<CrashPattern> _patterns = [];
+
+    /// <summary>What they have in common: nothing until Windows' records are read.</summary>
+    public bool ShowPatterns => Patterns.Count > 0 && !ReadingRecords;
 
     // ── A crash opened ──────────────────────────────────────────────────
 
@@ -420,6 +469,7 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
 
     /// <summary>The page an opened crash came from (Timeline, Reports, Home), to go back to; null when it was opened here.</summary>
     private string? _returnTo;
+    private (string Page, string Name)? _cameFrom;
 
     /// <summary>What the back button says: the page it goes back to.</summary>
     [ObservableProperty]
@@ -443,6 +493,7 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
 
     private void ComeFrom((string Page, string Name)? from)
     {
+        _cameFrom = from;
         _returnTo = from?.Page;
         // "Back to Timeline": a page name alone, beside the crash's headline, read as this page's title.
         BackText = from is { Name: var name } ? Lang.T($"Back to {name}") : Lang.T("Crashes");
@@ -524,7 +575,12 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
             // The kind's chip and the saved detail as shown (in another language, people type the words they see).
             r.KindLabel, r.Event.Detail is { } detail ? Core.SavedText.Show(detail) : null);
     partial void OnShowMutedChanged(bool value) { _limit = PageSize; ApplyView(); }
-    partial void OnUnitChanged(Core.Reports.ReportRange value) { _limit = PageSize; _ = LoadAsync(); }
+    partial void OnUnitChanged(Core.Reports.ReportRange value)
+    {
+        Picked();
+        _limit = PageSize;
+        if (!_setting) _ = LoadAsync();
+    }
 
     private int _loadId;
 
@@ -548,7 +604,7 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
 
     /// <summary>The agent hasn't read Windows' crash records yet on this version: the list waits with a loader.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowListLoader), nameof(ShowEmpty))]
+    [NotifyPropertyChangedFor(nameof(ShowListLoader), nameof(ShowEmpty), nameof(ShowPatterns))]
     private bool _readingRecords;
 
     /// <summary>The list's loader: the first read, or the wait for Windows' records.</summary>
@@ -574,6 +630,8 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
 
     private async Task ReadAsync(int id, bool onlyIfChanged)
     {
+        await SetFreshPeriodAsync();
+        if (id != _loadId) return;
         // Just after an update, until the agent has read Windows' records once, the stored crashes lack what their
         // findings rest on: judged now, a power cut read as a serious shut-off for half a minute, then turned grey.
         // The page waits for the records instead, says so, and reloads by itself once they are in.
@@ -582,7 +640,9 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
             if (id != _loadId) return;
             ReadingRecords = true;
             (StatusTitle, StatusDetail, StatusIcon, StatusBrush) = (Lang.T("Reading Windows' records"),
-                Lang.T("Reading what Windows recorded about these crashes. This takes a few seconds after an update."), "\uE895", "MutedBrush");
+                IsFresh ? Lang.T("Crashes from the last 90 days show here in a moment.")
+                    : Lang.T("Reading what Windows recorded about these crashes. This takes a few seconds after an update."), "\uE895", "TextBrush");
+            (CompareText, RecordsText) = ("", "");
             _recordsWait ??= Task.Run(WaitForRecordsAsync);
             return;
         }
@@ -602,7 +662,11 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
         await Task.Run(() => { foreach (var path in rows.Select(r => r.Event.AppPath).Distinct()) Services.IconCache.Get(path); });
         if (id != _loadId) return;
 
-        Since = since;
+        var compare = await CompareAsync(rows);
+        if (id != _loadId) return;
+        Since = Reach is { } reach && IsFresh && (since is null || reach.From < since) ? reach.From : since;
+        CompareText = compare;
+        RecordsText = _fresh ? RecordsLine(Reach, DateTime.Now) : "";
         _all = rows;
         _changes = changes;
         Regroup();
@@ -793,7 +857,7 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
             int before = earlier.Count(p => p.Ts < ts && p.Ts >= ts - 30L * 86400) + (running[0].Event.Ts < ts ? 1 : 0), since = running.Count(c => c.Time >= driver.Time);
             string name = Core.SavedText.Show(driver.Title.EndsWith(" installed", StringComparison.Ordinal) ? driver.Title[..^" installed".Length] : driver.Title);
             if (before >= 2)
-                list.Add(new("\uE73E", "GoodBrush", Lang.T($"Not caused by the {name} installed on {driver.Time:d MMM}. The PC shut off {CrashFindings.Times(before)} in the 30 days before it, and {CrashFindings.Times(since)} since.")));
+                list.Add(new("\uE73E", "GoodBrush", Lang.T($"The PC shut off {CrashFindings.Times(before)} in the 30 days before the {name} came on {driver.Time:d MMM}, and {CrashFindings.Times(since)} since.")));
         }
         int asleep = shutdowns.Count(c => c.Event.DuringSleep);
         if (asleep >= 2)
@@ -821,7 +885,7 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
                                          c.Event.Kind == CrashKind.GpuDriverReset ||
                                          c.Event.Code is "0x116" or "0x119" or "0x117"));
         if (gpuRelated >= 2)
-            list.Add(new("\uE945", "WarmBrush", Lang.T($"{gpuRelated} problems involved the graphics driver. A clean driver reinstall (and stock GPU clocks) is the first thing to try.")));
+            list.Add(new("\uE945", "WarmBrush", Lang.T($"{gpuRelated} problems involved the graphics driver, so it's possibly behind them. A clean reinstall of the driver is one thing to try.")));
 
         // Heat by the user's own alert limits, as each case judges it.
         int hot = rows.Count(c => c.Finding?.Points.Any(p => p.Title == CrashFindings.HotTitle) == true);

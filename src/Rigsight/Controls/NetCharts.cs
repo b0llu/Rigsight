@@ -43,6 +43,23 @@ public abstract class NetChartBase : FanChartBase
 
     private static readonly double[] Steps = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 
+    /// <summary>A bar this many times the next one is cut, so the others can be read (1.24); at most this many are.</summary>
+    internal const double GiantTimes = 5;
+    internal const int MostGiants = 3;
+
+    /// <summary>
+    /// The axis's top where one bar (or up to three) is a giant beside the rest: a 25 GB download in an hour left every
+    /// other hour of the day a hair's breadth high. The axis then fits the rest, and the giants are cut at it with their
+    /// total on top. Null where nothing is cut: no giant, or too few other bars for there to be a rest.
+    /// </summary>
+    internal static double? CutTop(IEnumerable<double> bars)
+    {
+        var big = bars.Where(v => v > 0).OrderDescending().ToList();
+        for (int k = 1; k <= MostGiants && k + 2 < big.Count; k++)
+            if (big[k - 1] >= big[k] * GiantTimes && NiceTop(big[k]) is var top && big[k - 1] > top) return top;
+        return null;
+    }
+
     /// <summary>The plot area, with a dashed grid and labels made by <paramref name="label"/>.</summary>
     protected Rect Grid(DrawingContext dc, double top, Func<double, string> label)
     {
@@ -138,6 +155,12 @@ public sealed class NetBarsChart : NetChartBase
     public static readonly DependencyProperty DropBrushProperty = DependencyProperty.Register(
         nameof(DropBrush), typeof(Brush), typeof(NetBarsChart), new FrameworkPropertyMetadata(Brushes.Orange, FrameworkPropertyMetadataOptions.AffectsRender));
     public Brush PingBrush { get => (Brush)GetValue(PingBrushProperty); set => SetValue(PingBrushProperty, value); }
+
+    public static readonly DependencyProperty LitAppProperty = DependencyProperty.Register(
+        nameof(LitApp), typeof(long), typeof(NetBarsChart), new FrameworkPropertyMetadata(0L, FrameworkPropertyMetadataOptions.AffectsRender));
+    /// <summary>The app under the pointer in the page's list (its id; 0: none): its part of each bar is lit.</summary>
+    public long LitApp { get => (long)GetValue(LitAppProperty); set => SetValue(LitAppProperty, value); }
+
     /// <summary>A drop's band: the one thing on the graph in a warning colour (the internet gone is a problem; using it never is).</summary>
     public Brush DropBrush { get => (Brush)GetValue(DropBrushProperty); set => SetValue(DropBrushProperty, value); }
 
@@ -194,7 +217,7 @@ public sealed class NetBarsChart : NetChartBase
     private Rect PlotArea => new(AxisWidth + 12, Top + MarkRoom, Math.Max(1, ActualWidth - AxisWidth - 12 - 2), Math.Max(1, ActualHeight - AxisHeight - Top - MarkRoom - StripRoom));
 
     /// <summary>Room over the plot for the high-ping marks (the page's graph only).</summary>
-    private double MarkRoom => CanZoom ? 10 : 0;
+    private double MarkRoom => CanZoom ? 14 : 0;
 
     // ── Zoom (the bars' times; a year's months don't zoom) ──
 
@@ -331,23 +354,32 @@ public sealed class NetBarsChart : NetChartBase
     }
 
     /// <summary>A bar's pieces, bottom first, each with its colour: what <see cref="OnRender"/> stacks.</summary>
-    internal IReadOnlyList<(Brush Brush, long Bytes)> Pieces(NetBin b)
+    internal IReadOnlyList<(Brush Brush, long Bytes)> Pieces(NetBin b) => [.. AppPieces(b).Select(p => (p.Brush, p.Bytes))];
+
+    /// <summary>The same with the app each is (0: every other app together, or in front and background). A lit app with no colour of its own has its own piece.</summary>
+    private List<(long App, Brush Brush, long Bytes)> AppPieces(NetBin b)
     {
         if (Mode == NetBarsMode.Background)
         {
             long behind = Math.Min(b.Background, b.Total);
-            return [(DownBrush, b.Total - behind), (Faded(DownBrush, 0.45), behind)];
+            return [(0, DownBrush, b.Total - behind), (0, Faded(DownBrush, 0.45), behind)];
         }
-        var pieces = new List<(Brush, long)>();
+        var pieces = new List<(long, Brush, long)>();
         long named = 0;
         var colored = ColorApps ?? [];
         for (int i = 0; i < colored.Count && i < AppBrushKeys.Length; i++)
         {
             long bytes = Math.Min(b.Apps.FirstOrDefault(a => a.App == colored[i])?.Total ?? 0, b.Total - named);
             named += bytes;
-            pieces.Add((Res(AppBrushKeys[i]), bytes));
+            pieces.Add((colored[i], Res(AppBrushKeys[i]), bytes));
         }
-        pieces.Add((Res(OtherBrushKey), Math.Max(0, b.Total - named)));
+        if (LitApp != 0 && !colored.Take(AppBrushKeys.Length).Contains(LitApp))
+        {
+            long bytes = Math.Min(b.Apps.FirstOrDefault(a => a.App == LitApp)?.Total ?? 0, b.Total - named);
+            named += bytes;
+            pieces.Add((LitApp, MutedBrush, bytes));
+        }
+        pieces.Add((0, Res(OtherBrushKey), Math.Max(0, b.Total - named)));
         return pieces;
     }
 
@@ -366,8 +398,9 @@ public sealed class NetBarsChart : NetChartBase
         var (first, last) = Shown();
         var bins = all.Count == 0 ? [] : all.Skip(first).Take(last - first + 1).ToList();
         bool ping = View == NetChartView.Ping;
+        double? cut = ping ? null : CutTop(bins.Select(b => (double)b.Total));
         double top = ping ? PingTop(bins.Select(b => (double)Math.Max(b.Ping?.Highest ?? 0, b.ServerMs ?? 0)).DefaultIfEmpty(0).Max())
-            : NiceTop(bins.Select(b => (double)b.Total).DefaultIfEmpty(0).Max());
+            : cut ?? NiceTop(bins.Select(b => (double)b.Total).DefaultIfEmpty(0).Max());
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         var plot = PlotArea;
         DrawGrid(dc, plot, top, ping ? v => $"{v:0.#} ms" : v => Units.Data(v));
@@ -415,13 +448,16 @@ public sealed class NetBarsChart : NetChartBase
                     if (back) dc.PushOpacity(0.3);
                     double from = 0;
                     var heights = new List<(Brush, double)>();
-                    foreach (var (brush, bytes) in Pieces(b))
+                    foreach (var (app, brush, bytes) in AppPieces(b))
                     {
                         if (bytes <= 0) continue;
-                        heights.Add((brush, Y(from) - Y(from + bytes)));
+                        // An app of the list under the pointer: its part of each bar is lit, the others step back (1.24).
+                        bool lit = LitApp == 0 || app == LitApp;
+                        if (Y(from) - Y(from + bytes) is > 0 and var piece) heights.Add((lit ? brush : Faded(brush, 0.15), piece));
                         from += bytes;
                     }
                     StackedBar.Draw(dc, x, bar, plot.Bottom, heights, Res("SurfaceBrush"));
+                    if (cut is double limit && b.Total > limit) DrawCut(dc, plot, b, x, bar);
                     if (back) dc.Pop();
                 }
                 // What Steam started downloading: a dot over the bar.
@@ -444,6 +480,18 @@ public sealed class NetBarsChart : NetChartBase
         // The plain hover box, where no page shows its own (a dashboard's tile).
         bool pageBox = BindingOperations.IsDataBound(this, HoverIndexProperty);
         if (hover is int k && !pageBox) Hover(dc, plot, plot.Left + k * slot + slot / 2, Title(bins[k].Start), HoverLines(bins[k]));
+    }
+
+    /// <summary>A bar taller than the axis: two slanted cuts near its top, its total over it.</summary>
+    private void DrawCut(DrawingContext dc, Rect plot, NetBin b, double x, double bar)
+    {
+        var pen = new Pen(Res("SurfaceBrush"), 3);
+        pen.Freeze();
+        dc.DrawLine(pen, new Point(x - 2, plot.Top + 26), new Point(x + bar + 2, plot.Top + 18));
+        dc.DrawLine(pen, new Point(x - 2, plot.Top + 33), new Point(x + bar + 2, plot.Top + 25));
+        var ft = Text(Units.Data(b.Total), Res("TextBrush"), 11);
+        double left = Math.Clamp(x + bar / 2 - ft.Width / 2, plot.Left, Math.Max(plot.Left, plot.Right - ft.Width));
+        dc.DrawText(ft, new Point(left, plot.Top - ft.Height - 2));
     }
 
     private void DrawMark(DrawingContext dc, Point tip)
@@ -581,6 +629,12 @@ public sealed class NetBarsChart : NetChartBase
             // A gap of a pixel between cells where there's room, none when they're thin (a week's 168 hours).
             double gap = w >= 4 ? 1 : 0;
             dc.DrawRectangle(brush, null, new Rect(x1, top, Math.Max(c.State == NetLinkState.Dropped ? 2 : 0.5, w - gap), h));
+            // A gap too short to be a cell: hatched, its hour's hover says when and why (1.24).
+            if (c.ShortGap)
+            {
+                dc.DrawRectangle(Res("SurfaceBrush"), null, new Rect(x1, top, Math.Max(1, w - gap), h));
+                dc.DrawRectangle(StripHatch(), null, new Rect(x1, top, Math.Max(1, w - gap), h));
+            }
         }
         var ft = Text(Lang.T("INTERNET"), LabelBrush, 9);
         dc.DrawText(ft, new Point(Math.Max(0, plot.Left - 8 - ft.Width), top + (h - ft.Height) / 2));
@@ -598,6 +652,16 @@ public sealed class NetBarsChart : NetChartBase
             while (i < bins.Count && bins[i].PingOff) i++;
             dc.DrawRectangle(hatch, null, new Rect(plot.Left + start * slot, plot.Top, (i - start) * slot, plot.Height));
         }
+    }
+
+    private Brush StripHatch()
+    {
+        var pen = new Pen(Faded(MutedBrush, 0.8), 1.5);
+        pen.Freeze();
+        var drawing = new GeometryDrawing(null, pen, new LineGeometry(new Point(0, 4), new Point(4, 0)));
+        var brush = new DrawingBrush(drawing) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 4, 4), ViewportUnits = BrushMappingMode.Absolute, Stretch = System.Windows.Media.Stretch.None };
+        brush.Freeze();
+        return brush;
     }
 
     private Brush Hatch()
@@ -734,6 +798,49 @@ public sealed class NetLiveChart : NetChartBase
     /// <summary>Bumped each second (the live tick) to redraw.</summary>
     public long Version { get => (long)GetValue(VersionProperty); set => SetValue(VersionProperty, value); }
 
+    public static readonly DependencyProperty LitLineProperty = DependencyProperty.Register(
+        nameof(LitLine), typeof(IReadOnlyList<(long Time, double Down)>), typeof(NetLiveChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    /// <summary>One app's download through the minute (the row under the pointer): drawn over the whole, which steps back (1.24). Null: none.</summary>
+    public IReadOnlyList<(long Time, double Down)>? LitLine { get => (IReadOnlyList<(long Time, double Down)>?)GetValue(LitLineProperty); set => SetValue(LitLineProperty, value); }
+
+    public static readonly DependencyProperty LitBrushProperty = DependencyProperty.Register(
+        nameof(LitBrush), typeof(Brush), typeof(NetLiveChart), new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
+    public Brush LitBrush { get => (Brush)GetValue(LitBrushProperty); set => SetValue(LitBrushProperty, value); }
+
+    /// <summary>The rich hover for a second (the Network page's: its speeds and the apps in it); null: the plain box of a dashboard's tile.</summary>
+    public Func<NetLive, RichTip?>? TipFor { get; set; }
+
+    private System.Windows.Controls.Primitives.Popup? _popup;
+    private NetLive? _near;
+
+    // The rich box is taller than the chart: it floats in a popup of its own beside the pointer, never in the pointer's way.
+    private void ShowTip(NetLive? near, double x)
+    {
+        _near = near;
+        var tip = near is null ? null : TipFor?.Invoke(near);
+        if (tip is null)
+        {
+            if (_popup is not null) _popup.IsOpen = false;
+            return;
+        }
+        if (_popup is null) IsVisibleChanged += (_, _) => { if (!IsVisible) ShowTip(null, 0); };
+        _popup ??= new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.Relative, AllowsTransparency = true,
+            IsHitTestVisible = false, Focusable = false, Child = new RichTipBox(),
+        };
+        ((RichTipBox)_popup.Child).Tip = tip;
+        _popup.HorizontalOffset = x + 14 + RichHover.Width > ActualWidth + 120 ? x - 14 - RichHover.Width : x + 14;
+        _popup.VerticalOffset = 0;
+        _popup.IsOpen = true;
+    }
+
+    protected override void OnMouseLeave(System.Windows.Input.MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        ShowTip(null, 0);
+    }
+
     /// <summary>Room over the top line for its label.</summary>
     private const double LabelRoom = 14;
 
@@ -772,9 +879,27 @@ public sealed class NetLiveChart : NetChartBase
             g.Freeze();
             return g;
         }
+        if (LitLine is not null) dc.PushOpacity(0.25);
         dc.DrawGeometry(Faded(DownBrush, 0.14), null, Line(p => p.Down, fill: true));
         dc.DrawGeometry(null, new Pen(DownBrush, 1.6), Line(p => p.Down, fill: false));
         dc.DrawGeometry(null, new Pen(UpBrush, 1.4), Line(p => p.Up, fill: false));
+        if (LitLine is { } lit)
+        {
+            dc.Pop();
+            var shown = lit.Where(p => p.Time > last - 60 && p.Time <= last).ToList();
+            if (shown.Count >= 2)
+            {
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    Point On((long Time, double Down) p) => new(plot.Right - plot.Width * Math.Clamp(last - p.Time, 0, 59) / 59.0, plot.Bottom - plot.Height * Math.Min(p.Down, top) / top);
+                    ctx.BeginFigure(On(shown[0]), false, false);
+                    foreach (var p in shown.Skip(1)) ctx.LineTo(On(p), true, true);
+                }
+                g.Freeze();
+                dc.DrawGeometry(null, new Pen(LitBrush, 2.4), g);
+            }
+        }
 
         // Hover: the second nearest the pointer, its speeds marked on both lines.
         if (HoverX is double hx && hx >= plot.Left - 6 && hx <= plot.Right + 6)
@@ -784,7 +909,12 @@ public sealed class NetLiveChart : NetChartBase
             dc.DrawEllipse(UpBrush, null, up, 3.5, 3.5);
             dc.DrawEllipse(DownBrush, null, down, 3.5, 3.5);
             long ago = last - near.Time;
-            Hover(dc, plot, down.X, ago <= 0 ? Lang.T("Now") : ago == 1 ? Lang.T("1 second ago") : Lang.T($"{ago} seconds ago"),
+            if (TipFor is not null)
+            {
+                dc.DrawLine(new Pen(MutedBrush, 1), new Point(Math.Round(down.X) + 0.5, plot.Top), new Point(Math.Round(down.X) + 0.5, plot.Bottom));
+                if (!ReferenceEquals(near, _near) || _popup is not { IsOpen: true }) Dispatcher.BeginInvoke(() => ShowTip(HoverX is null ? null : near, down.X));
+            }
+            else Hover(dc, plot, down.X, ago <= 0 ? Lang.T("Now") : ago == 1 ? Lang.T("1 second ago") : Lang.T($"{ago} seconds ago"),
                 [Lang.T($"Download {Units.Speed(near.Down)}"), Lang.T($"Upload {Units.Speed(near.Up)}")]);
         }
     }

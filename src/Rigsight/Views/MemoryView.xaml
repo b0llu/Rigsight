@@ -156,7 +156,7 @@
             <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Is my memory enough?'}" CommandParameter="{x:Static svc:PageAsks.Memory}" AutomationProperties.Name="{ctl:T 'Is my memory enough?'}" />
             <StackPanel>
                 <TextBlock Text="{ctl:T Memory}" Style="{StaticResource H1}" />
-                <TextBlock Text="{ctl:T 'What\'s using your RAM right now, and which apps used the most today.'}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                <TextBlock Text="{ctl:T 'What\'s using your RAM right now, and which apps used the most.'}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
             </StackPanel>
         </DockPanel>
 
@@ -180,7 +180,7 @@
                     <!-- How it's split: apps, compressed, free. -->
                     <StackPanel DockPanel.Dock="Bottom" Margin="5,14,5,0">
                         <DockPanel Margin="0,0,0,8">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding Live.RamText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding UsableText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
                             <TextBlock Text="{ctl:T BREAKDOWN}" Style="{StaticResource Caption}" />
                         </DockPanel>
                         <Border Height="8" CornerRadius="4" Background="{DynamicResource Surface2Brush}">
@@ -214,19 +214,41 @@
                     </StackPanel>
 
                     <!-- The gauge beside its tiles; above them where the card is too narrow for both (see SideOrStack). -->
-                    <ctl:SideOrStack>
-                        <Grid Width="190" Height="190" VerticalAlignment="Center" HorizontalAlignment="Center">
-                            <!-- Coloured by how full the memory is, on the steps the sidebar's figure uses: amber from 75%, red from 90%. -->
-                            <ctl:ArcGauge Value="{Binding Live.RamLoad.Value}" Maximum="100" Thickness="13"
+                    <ctl:SideOrStack VerticalAlignment="Top">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Grid Width="200" Height="196" HorizontalAlignment="Center">
+                            <!-- Coloured by how full the memory is, on the steps the sidebar's figure uses: amber from 75%, red from 90%.
+                                 Outside the ring, how full it usually is. -->
+                            <ctl:ArcGauge Width="184" Height="184" VerticalAlignment="Bottom" Value="{Binding Live.RamLoad.Value}" Maximum="100" Thickness="13"
+                                          UsualFrom="{Binding UsualLow}" UsualTo="{Binding UsualHigh}"
                                           Brush="{Binding Live.RamLoad.Value, Converter={StaticResource TempBrush}, ConverterParameter='0,75,90'}" />
-                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <TextBlock Text="{Binding Live.RamLoad.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Gauge}" FontWeight="SemiBold" HorizontalAlignment="Center"
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,12,0,0">
+                                <TextBlock ctl:LiveText.Text="{Binding Live.RamLoad.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Gauge}" FontWeight="SemiBold" HorizontalAlignment="Center"
                                            Foreground="{Binding Live.RamLoad.Value, Converter={StaticResource TempBrush}, ConverterParameter='0,75,90'}" />
                                 <TextBlock Text="{ctl:T 'IN USE'}" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
-                                <TextBlock Text="{Binding Live.RamLoad.MinMaxText}" ToolTip="{ctl:T 'Lowest and highest today'}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}"
+                                <TextBlock Text="{Binding GaugeRange}" ToolTip="{ctl:T 'Lowest and highest today'}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}"
                                            HorizontalAlignment="Center" Margin="0,4,0,0" />
                             </StackPanel>
                         </Grid>
+                        <!-- How full it usually is, in words (its line keeps its place until it has been read). -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Height="20" Background="Transparent" ToolTip="{Binding UsualTip}">
+                            <TextBlock Text="{ctl:T USUALLY}" FontSize="{x:Static ctl:TextSize.MiniPlus}" FontWeight="Bold" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"
+                                       Visibility="{Binding UsualText, Converter={StaticResource Vis}}" />
+                            <TextBlock Text="{Binding UsualText}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" Margin="8,0,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding UsualKnown}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                        </StackPanel>
                         <UniformGrid Columns="2">
                             <ctl:MetricTile Label="{ctl:T 'IN USE'}" Sensor="{Binding Live.RamUsed}" Accent="{DynamicResource RamBrush}" />
                             <ctl:MetricTile Label="{ctl:T FREE}" Sensor="{Binding Live.RamAvailable}" Accent="{DynamicResource RamBrush}" />
@@ -242,8 +264,52 @@
                  and today's fullest moment comes right under them, so the card has no empty space above or within it. -->
             <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="{ctl:T 'Today\'s biggest memory users'}" Style="{StaticResource H2}" Margin="0,0,0,10" />
-                    <TextBlock DockPanel.Dock="Top" Text="{ctl:T 'Nothing measured yet today. The list fills in within a few minutes.'}" Style="{StaticResource Muted}"
+                    <!-- The card's own period (1.24): it changes this chart and this list, and nothing else on the page. -->
+                    <ctl:TextAndSide DockPanel.Dock="Top" Margin="0,-4,0,0" MinText="180" Gap="10">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{ctl:T 'Biggest memory users'}" Style="{StaticResource H2}" />
+                            <ctl:Spinner Late="True" Margin="12,1,0,0" VerticalAlignment="Center" Visibility="{Binding ShowReading, Converter={StaticResource Vis}}" />
+                        </StackPanel>
+                        <Border x:Name="PeriodHost" HorizontalAlignment="Left" Style="{StaticResource SegmentHost}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource Segment}" GroupName="MemoryPeriod" Content="{ctl:T 'Today'}"
+                                             IsChecked="{Binding Period, Converter={StaticResource Equals}, ConverterParameter=Today}" />
+                                <RadioButton Style="{StaticResource Segment}" GroupName="MemoryPeriod" Content="{ctl:T 'Last 7 days'}"
+                                             IsChecked="{Binding Period, Converter={StaticResource Equals}, ConverterParameter=Week}" />
+                                <RadioButton Style="{StaticResource Segment}" GroupName="MemoryPeriod" Content="{ctl:T 'Last 30 days'}"
+                                             IsChecked="{Binding Period, Converter={StaticResource Equals}, ConverterParameter=Month}" />
+                                <RadioButton Style="{StaticResource Segment}" GroupName="MemoryCustom" Content="{ctl:T Custom}" Click="Custom_Click"
+                                             IsChecked="{Binding Period, Converter={StaticResource Equals}, ConverterParameter=Custom, Mode=OneWay}" />
+                                <Popup x:Name="RangePopup" PlacementTarget="{Binding ElementName=PeriodHost}" Placement="Custom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                    <ctl:SmoothBorder Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+                                                      CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10" Margin="0,0,8,8">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
+                                        </Border.Effect>
+                                        <StackPanel>
+                                            <Calendar x:Name="Cal" SelectionMode="SingleRange" FirstDayOfWeek="Monday" AutomationProperties.Name="{ctl:T 'Days to show'}" />
+                                            <TextBlock x:Name="RangeHint" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="8,2,8,4" />
+                                        </StackPanel>
+                                    </ctl:SmoothBorder>
+                                </Popup>
+                            </StackPanel>
+                        </Border>
+                    </ctl:TextAndSide>
+                    <StackPanel DockPanel.Dock="Top" Margin="0,14,0,12" Visibility="{Binding HasUse, Converter={StaticResource Vis}}">
+                        <TextBlock Text="{ctl:T 'MEMORY IN USE'}" Style="{StaticResource Caption}" Margin="0,0,0,2" />
+                        <ctl:MemoryUseChart x:Name="UseChart" Height="140" Bars="{Binding Bars}" UsualLow="{Binding UsualLow}" UsualHigh="{Binding UsualHigh}" Brush="{DynamicResource PurpleBrush}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <Rectangle Width="9" Height="9" RadiusX="2" RadiusY="2" VerticalAlignment="Center" Fill="{DynamicResource PurpleBrush}" />
+                            <TextBlock Text="{ctl:T Average}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,14,0" />
+                            <Rectangle Width="9" Height="9" RadiusX="2" RadiusY="2" VerticalAlignment="Center" Fill="{DynamicResource PurpleBrush}" Opacity="0.28" />
+                            <TextBlock Text="{ctl:T Highest}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,14,0" />
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding UsualKnown, Converter={StaticResource Vis}}">
+                                <Rectangle Width="10" Height="10" VerticalAlignment="Center" Stroke="{DynamicResource FaintBrush}" StrokeDashArray="2 2" />
+                                <TextBlock Text="{ctl:T 'Your usual'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding EmptyText}" Style="{StaticResource Muted}"
                                Visibility="{Binding ShowCollecting, Converter={StaticResource Vis}}" />
                     <ctl:Spinner DockPanel.Dock="Top" Late="True" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" Margin="0,110,0,0"
                                  Visibility="{Binding Ready, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
@@ -337,21 +403,28 @@
             </ctl:SmoothBorder>
             <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Padding="20,16,12,12" x:Name="LiveCard" MinHeight="440" Height="440">
                 <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,8,10">
-                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" Content="{ctl:T 'Only apps with a window open'}" FontSize="{x:Static ctl:TextSize.Detail}"
-                                  IsChecked="{Binding Live.OnlyWindowedApps}" />
-                        <TextBox DockPanel.Dock="Right" Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search apps…'}" Width="220" Margin="0,-4,18,-4" VerticalAlignment="Center"
-                                 AutomationProperties.Name="{ctl:T 'Search the apps using memory'}" ctl:Debounce.Text="{Binding Live.ProcSearch}" />
-                        <!-- Only the apps above their usual, in this same box; greyed while there are none. -->
-                        <CheckBox x:Name="OverFilter" DockPanel.Dock="Right" Style="{StaticResource OverFilter}" Content="{ctl:T 'Above their usual'}" Margin="0,0,18,0"
-                                  Tag="{Binding Live.AboveUsualCount}" IsChecked="{Binding Live.OnlyAboveUsual}" IsEnabled="{Binding Live.HasAboveUsual}"
-                                  AutomationProperties.Name="{ctl:T 'Above their usual'}" />
+                    <!-- The title, with the filters beside it; under it where beside them it would be cut (see TextAndSide). -->
+                    <ctl:TextAndSide DockPanel.Dock="Top" MinText="360" Margin="0,0,8,10">
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{ctl:T 'Using memory right now'}" Style="{StaticResource H2}" />
-                            <TextBlock Text="{ctl:T 'Usual is the middle half of the 30 days before today'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}"
-                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{ctl:T 'Using memory right now'}" Style="{StaticResource H2}" />
+                                <TextBlock Text="{Binding Live.StoppedText}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="14,1,0,0"
+                                           ToolTip="{ctl:T 'RigSight\'s background agent isn\'t running.'}" Visibility="{Binding Live.StoppedText, Converter={StaticResource Vis}}" />
+                            </StackPanel>
+                            <TextBlock Text="{ctl:T 'Usual is the middle half of its readings in the 30 days before today'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}"
+                                       TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" Margin="0,2,0,0" />
                         </StackPanel>
-                    </DockPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Only the apps above their usual, in this same box; greyed while there are none. -->
+                            <CheckBox x:Name="OverFilter" Style="{StaticResource OverFilter}" VerticalAlignment="Center" Content="{ctl:T 'Above their usual'}" Margin="0,0,18,0"
+                                      Tag="{Binding Live.AboveUsualCount}" IsChecked="{Binding Live.OnlyAboveUsual}" IsEnabled="{Binding Live.HasAboveUsual}"
+                                      AutomationProperties.Name="{ctl:T 'Above their usual'}" />
+                            <TextBox Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search apps…'}" Width="220" Margin="0,-4,18,-4" VerticalAlignment="Center"
+                                     AutomationProperties.Name="{ctl:T 'Search the apps using memory'}" ctl:Debounce.Text="{Binding Live.ProcSearch}" />
+                            <CheckBox Style="{StaticResource Switch}" VerticalAlignment="Center" Content="{ctl:T 'Only apps with a window open'}" FontSize="{x:Static ctl:TextSize.Detail}"
+                                      IsChecked="{Binding Live.OnlyWindowedApps}" />
+                        </StackPanel>
+                    </ctl:TextAndSide>
                     <!-- The first days: no app has a usual yet, so no row is marked; this says why. -->
                     <HeaderedContentControl DockPanel.Dock="Top" Style="{StaticResource IconRow}" Padding="12,0,0,0" Margin="0,2,8,10"
                                             Visibility="{Binding TooSoonText, Converter={StaticResource Vis}}">
@@ -371,10 +444,11 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="2*" />
                             <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="{Binding UsualWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{ctl:T APP}" Style="{StaticResource Caption}" Margin="62,0,0,0" />
                         <TextBlock Grid.Column="2" Text="{ctl:T NOW}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
+                        <!-- Left out while it's too soon to say what any app's usual is: a column of dashes. -->
                         <TextBlock Grid.Column="3" Text="{ctl:T USUAL}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
                     </Grid>
                     <TextBlock DockPanel.Dock="Top" Text="{ctl:T 'Nothing running matches'}" Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,28,0,0"
@@ -397,20 +471,14 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="2*" />
                                             <ColumnDefinition Width="90" />
-                                            <ColumnDefinition Width="120" />
+                                            <ColumnDefinition Width="{Binding UsualWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                                         </Grid.ColumnDefinitions>
                                         <DockPanel>
                                             <Grid Width="20" VerticalAlignment="Center">
                                                 <TextBlock x:Name="Chevron" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
                                                            HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Hidden" />
                                                 <!-- Turns while the processes are on their way -->
-                                                <Path x:Name="Spinner" Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed"
-                                                      Data="M 5,0.75 A 4.25,4.25 0 1 1 0.75,5" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5">
-                                                    <Path.RenderTransform>
-                                                        <RotateTransform />
-                                                    </Path.RenderTransform>
-                                                </Path>
+                                                <ctl:Spinner x:Name="Spinner" Width="10" Height="10" StrokeThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" />
                                             </Grid>
                                             <Image Source="{Binding Icon}" Style="{StaticResource AppIcon}" Width="22" Height="22" />
                                             <StackPanel Margin="12,0,8,0" VerticalAlignment="Center">
@@ -424,12 +492,12 @@
                                                 <ToolTip Style="{StaticResource BarTip}" />
                                             </Grid.ToolTip>
                                             <ProgressBar Style="{StaticResource Bar}" VerticalAlignment="Center" Maximum="100"
-                                                         Value="{Binding Bar, Mode=OneWay}" Foreground="{DynamicResource RamBrush}" />
+                                                         ctl:GlideBar.Value="{Binding Bar, Mode=OneWay}" Foreground="{DynamicResource RamBrush}" />
                                             <!-- Its usual: the middle half of its days as a dashed band over the bar (1.23.0 mock-up, Memory). -->
                                             <ctl:UsualBand Height="14" VerticalAlignment="Center" From="{Binding MarkLow, Mode=OneWay}" To="{Binding MarkHigh, Mode=OneWay}"
                                                            Stroke="{DynamicResource MutedBrush}" Visibility="{Binding HasUsual, Converter={StaticResource Vis}}" />
                                         </Grid>
-                                        <TextBlock x:Name="Now" Grid.Column="2" Text="{Binding MemText}" Style="{StaticResource Body}" FontWeight="SemiBold"
+                                        <TextBlock x:Name="Now" Grid.Column="2" ctl:LiveText.Text="{Binding MemText}" ctl:LitCell.Step="200" ctl:LitCell.Value="{Binding MemMB}" Style="{StaticResource Body}" FontWeight="SemiBold"
                                                    HorizontalAlignment="Right" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="3" Text="{Binding UsualText}" Style="{StaticResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                    ToolTip="{Binding UsualTip}" />
@@ -458,7 +526,7 @@
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="2*" />
                                                         <ColumnDefinition Width="90" />
-                                                        <ColumnDefinition Width="120" />
+                                                        <ColumnDefinition Width="{Binding UsualWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                                                     </Grid.ColumnDefinitions>
                                                     <!-- Spans the bar's column too: window titles can be long. -->
                                                     <TextBlock Grid.ColumnSpan="2" Margin="54,0,16,0" Style="{StaticResource Muted}" VerticalAlignment="Center"
@@ -492,17 +560,6 @@
                                     <DataTrigger Binding="{Binding IsLoading}" Value="True">
                                         <Setter TargetName="Chevron" Property="Visibility" Value="Hidden" />
                                         <Setter TargetName="Spinner" Property="Visibility" Value="Visible" />
-                                        <DataTrigger.EnterActions>
-                                            <BeginStoryboard x:Name="Spin">
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetName="Spinner" Storyboard.TargetProperty="RenderTransform.Angle"
-                                                                     From="0" To="360" Duration="0:0:0.8" RepeatBehavior="Forever" />
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </DataTrigger.EnterActions>
-                                        <DataTrigger.ExitActions>
-                                            <StopStoryboard BeginStoryboardName="Spin" />
-                                        </DataTrigger.ExitActions>
                                     </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>

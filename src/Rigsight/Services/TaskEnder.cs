@@ -44,6 +44,9 @@ public sealed class TaskEnder
     /// <summary>Whether a process is still there, and still the exe it was listed as.</summary>
     public Func<int, string, bool> IsRunning { get; set; } = StillRunning;
 
+    /// <summary>Whether a process is the one that started then (a FILETIME); one Windows won't say it of counts as the same.</summary>
+    public Func<int, long, bool> StartedThen { get; set; } = SameStart;
+
     /// <summary>Starts a program (Windows Explorer, after ending it to restart it).</summary>
     public Action<string> Start { get; set; } = exe => Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true })?.Dispose();
 
@@ -51,7 +54,8 @@ public sealed class TaskEnder
     /// Ends each target: an app (every process of its exe) or one process of it. The outcomes come back in the same
     /// order. Runs off the window's thread: it waits for the processes to go, and for the permission prompt.
     /// </summary>
-    public IReadOnlyList<EndOutcome> End(IReadOnlyList<(string Exe, int? Pid)> targets)
+    /// <param name="created">When each target's process started, as it was listed (a FILETIME; 0 for a whole app, or not known).</param>
+    public IReadOnlyList<EndOutcome> End(IReadOnlyList<(string Exe, int? Pid)> targets, IReadOnlyList<long>? created = null)
     {
         int self = Environment.ProcessId;
         var ended = new bool[targets.Count];
@@ -63,6 +67,9 @@ public sealed class TaskEnder
             foreach (int id in targets[i].Pid is { } one ? [one] : PidsOf(targets[i].Exe)) all.Add((i, id));
         foreach (var (i, id) in all.OrderBy(p => p.Pid == self))
         {
+            // Its ID can have gone to another process of the same exe while the menu or the question was open (a browser starts
+            // them all the time): that one is left alone, and the one listed has closed by itself.
+            if (created?[i] is long then and > 0 && !StartedThen(id, then)) continue;
             switch (Kill(id, targets[i].Exe))
             {
                 case KillResult.Ended: ended[i] = true; break;
@@ -135,13 +142,29 @@ public sealed class TaskEnder
         }
     }
 
-    private const uint PROCESS_TERMINATE = 0x0001, SYNCHRONIZE = 0x00100000;
+    /// <summary>A process that isn't there started at no time; one whose times Windows won't give (a protected one) is told by its exe alone.</summary>
+    private static bool SameStart(int pid, long created)
+    {
+        IntPtr handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (handle == IntPtr.Zero) return Marshal.GetLastWin32Error() != ERROR_INVALID_PARAMETER;
+        try
+        {
+            return !GetProcessTimes(handle, out long started, out _, out _, out _) || started == created;
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    private const uint PROCESS_TERMINATE = 0x0001, PROCESS_QUERY_LIMITED_INFORMATION = 0x1000, SYNCHRONIZE = 0x00100000;
     private const int ERROR_ACCESS_DENIED = 5, ERROR_INVALID_PARAMETER = 87, ERROR_CANCELLED = 1223;
 
     [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool TerminateProcess(IntPtr process, uint exitCode);
     [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll")] private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
 
     /// <summary>
     /// Ends it the way Task Manager's "End task" does (exit code 1), and waits a moment for it to go, so what is said

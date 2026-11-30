@@ -53,6 +53,16 @@ public sealed class SidebarSettings
     /// <summary>New pages whose Home card was put off with Later: the card stays away, the NEW tag stays until the page is opened.</summary>
     public List<string> CardsLater { get; set; } = [];
 
-    /// <summary>The one Home card that tells someone who updated where All pages is: waiting until closed or All pages is opened.</summary>
+    /// <summary>The one Home card that told someone who updated where All pages is (1.20.0 to 1.23; not shown any more, kept as it was).</summary>
     public bool AllPagesCard { get; set; }
+
+    /// <summary>
+    /// The one Home card that tells someone who updated which pages are now tabs (1.24): true while it waits, false once
+    /// it's closed, All pages or one of those pages is opened, or for a new install. Null until this version first reads
+    /// the sidebar.
+    /// </summary>
+    public bool? TabsCard { get; set; }
+
+    /// <summary>The tab each page made of tabs was left on ("on-screen", "taskbar").</summary>
+    public Dictionary<string, string> Tabs { get; set; } = [];
 }

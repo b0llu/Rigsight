@@ -103,7 +103,11 @@ public enum NetDayState { Up, Dropped, NotRecorded, ToCome }
 public enum NetLinkState { Up, Dropped, Off, NotRecorded, ToCome }
 
 /// <summary>One cell of the internet strip under the Each hour graph (a quarter hour, an hour, a day or a month).</summary>
-public sealed record NetLinkCell(DateTime Start, DateTime End, NetLinkState State);
+public sealed record NetLinkCell(DateTime Start, DateTime End, NetLinkState State)
+{
+    /// <summary>A gap too short to be a cell of its own lies in it (see <see cref="NetGap"/>): hatched (1.24).</summary>
+    public bool ShortGap { get; init; }
+}
 
 /// <summary>A day of the connection strip: its state, the minutes of it recorded, and its drops in order.</summary>
 public sealed record NetDayLink(DateTime Day, NetDayState State, int RecordedMinutes, IReadOnlyList<NetDrop> Drops)
@@ -176,6 +180,11 @@ public sealed class NetReport
     /// <summary>The stretches the PC was on with no internet use written and no drop to explain it: not recorded (see
     /// <see cref="RigsightDb.GetNetUnrecorded"/>). They are not zeros.</summary>
     public List<(DateTime Start, DateTime End)> Unrecorded { get; set; } = [];
+    /// <summary>When Windows stopped passing the internet use on in the period (seconds, all of it): the totals leave it out.</summary>
+    public long StalledSeconds { get; set; }
+    public IReadOnlyList<TraceGap> Stalled { get; set; } = [];
+    /// <summary>The Network page, a day or a custom range of hours: every gap with why, however short (1.24).</summary>
+    public IReadOnlyList<NetGap> Gaps { get; set; } = [];
     public List<Insight> Insights { get; set; } = [];
     /// <summary>The line check over the whole period (null: not checked in it), and the page's sentence about it.</summary>
     public NetLinePing? Line { get; set; }
@@ -238,15 +247,37 @@ public static class NetReportBuilder
         long f = TimeUtil.ToUnix(from), t = TimeUtil.ToUnix(to);
 
         var days = db.GetNetDays(f, t);
-        r.Minutes = days.Sum(d => d.Minutes);
-        if (!r.HasData) return r;
-        r.Down = days.Sum(d => d.Down);
-        r.Up = days.Sum(d => d.Up);
-        r.BgDown = days.Sum(d => d.BgDown);
-        r.BgUp = days.Sum(d => d.BgUp);
-        r.AwayDown = days.Sum(d => d.AwayDown);
-        r.AwayUp = days.Sum(d => d.AwayUp);
-        r.Lan = days.Sum(d => d.Lan);
+        // A custom range of hours (6 PM to 2 AM) doesn't start or end at midnight: whole days' totals would count all of the
+        // days it touches, or none of a day it sits inside. Its totals come from its own minutes then.
+        bool partOfDays = custom && (from.TimeOfDay != TimeSpan.Zero || to.TimeOfDay != TimeSpan.Zero);
+        var minutes = partOfDays ? db.GetNetMinutes(f, t) : [];
+        r.Stalled = GapWords.Within(GapWords.Known(db.GetTraceGaps(TraceGap.Net, f, t), TimeUtil.ToUnix(now)), f, Math.Min(t, TimeUtil.ToUnix(now)));
+        r.StalledSeconds = r.Stalled.Sum(g => g.Seconds);
+        if (partOfDays)
+        {
+            // No minute in those hours is nothing recorded then: the days' totals would be other hours' (1.24).
+            r.Minutes = minutes.Count;
+            if (!r.HasData) return r;
+            r.Down = minutes.Sum(m => m.Down);
+            r.Up = minutes.Sum(m => m.Up);
+            r.BgDown = minutes.Sum(m => m.BgDown);
+            r.BgUp = minutes.Sum(m => m.BgUp);
+            r.AwayDown = minutes.Sum(m => m.AwayDown);
+            r.AwayUp = minutes.Sum(m => m.AwayUp);
+            r.Lan = minutes.Sum(m => m.Lan);
+        }
+        else
+        {
+            r.Minutes = days.Sum(d => d.Minutes);
+            if (!r.HasData) return r;
+            r.Down = days.Sum(d => d.Down);
+            r.Up = days.Sum(d => d.Up);
+            r.BgDown = days.Sum(d => d.BgDown);
+            r.BgUp = days.Sum(d => d.BgUp);
+            r.AwayDown = days.Sum(d => d.AwayDown);
+            r.AwayUp = days.Sum(d => d.AwayUp);
+            r.Lan = days.Sum(d => d.Lan);
+        }
 
         // The chart.
         if (hourly)
@@ -307,7 +338,8 @@ public static class NetReportBuilder
 
 
         // The fastest steady download.
-        if (days.Where(d => d.Best is not null).MaxBy(d => d.Best) is { BestTs: long bestTs } fastest)
+        // (A day's fastest may lie outside the hours of a custom range: not its own then.)
+        if (days.Where(d => d.Best is not null && d.BestTs is long at && at >= f && at < t).MaxBy(d => d.Best) is { BestTs: long bestTs } fastest)
         {
             r.TopSpeed = fastest.Best;
             r.TopSpeedAt = TimeUtil.FromUnix(bestTs);
@@ -316,7 +348,8 @@ public static class NetReportBuilder
 
         // Every app, biggest first, with its busiest hour or day and its fastest download.
         var stats = new Dictionary<long, NetAppStat>();
-        foreach (var u in db.GetNetAppTotals(f, t))
+        // A custom range of hours adds up its own hours: the days' totals are other hours' too (or, inside one day, none).
+        foreach (var u in partOfDays ? ByApp(db.GetNetAppHours(TimeUtil.ToUnix(from.Date.AddHours(from.Hour)), t)) : db.GetNetAppTotals(f, t))
         {
             if (u.Total <= 0 || !apps.TryGetValue(u.App, out var row)) continue;
             stats[u.App] = new NetAppStat
@@ -394,6 +427,18 @@ public static class NetReportBuilder
         return r;
     }
 
+    /// <summary>Each app's hours added up.</summary>
+    private static IEnumerable<NetAppUse> ByApp(IEnumerable<NetAppUse> hours) => hours.GroupBy(u => u.App).Select(g =>
+    {
+        var sum = new NetAppUse { App = g.Key };
+        foreach (var u in g)
+        {
+            sum.Down += u.Down; sum.Up += u.Up; sum.BgDown += u.BgDown; sum.BgUp += u.BgUp;
+            sum.AwayDown += u.AwayDown; sum.AwayUp += u.AwayUp; sum.GameDown += u.GameDown; sum.Lan += u.Lan;
+        }
+        return sum;
+    });
+
     /// <summary>
     /// What only the Network page shows: on each bar the line check, the game played (hours) and what Steam started
     /// downloading; the period's line check and its sentence; and "What happened".
@@ -457,10 +502,26 @@ public static class NetReportBuilder
         })];
         r.PingBars = r.Bins.Count(b => b.Ping is not null);
         r.PingBarsNeeded = NetLine.BarsToDraw(r.Hourly, r.Range);
+        r.Gaps = GapsOf(db, r, f, t, readPower);
         if (!r.Monthly) r.Bins = OffReasons(db, r, f, t, readPower);
         r.Link = LinkCells(db, r, f, t);
         r.LineText = NetLine.Sentence(r, r.Apps.ToDictionary(a => a.Id, a => a.Name));
         r.Happenings = NetHappenings.Build(db, r, apps, settings);
+    }
+
+    /// <summary>A day's (or a few custom hours') gaps with why, however short (see <see cref="NetGaps"/>); Windows' log is only read when there is one.</summary>
+    private static List<NetGap> GapsOf(RigsightDb db, NetReport r, long f, long t, Func<DateTime, IReadOnlyList<Stability.PowerEvent>?> readPower)
+    {
+        if (r.Range != ReportRange.Day && !(r.Range == ReportRange.Custom && r.To - r.From <= ReportBuilder.DayLikeLimit)) return [];
+        // From the last minute before the period to the first after it, so a gap over its edge is whole.
+        long end = Math.Min(t, TimeUtil.ToUnix(r.BuiltAt));
+        var minutes = db.GetMinuteTimes(f, end);
+        if (minutes.Count == 0) return [];
+        if (db.LastMinuteBefore(f) is long before) minutes.Insert(0, before);
+        if (end >= t && db.FirstMinuteFrom(end) is long after) minutes.Add(after);
+        bool any = minutes.Zip(minutes.Skip(1)).Any(p => p.Second - p.First > 60);
+        var power = any && (r.BuiltAt - r.From).TotalDays <= WhyEmpty.PowerLogDays ? readPower(r.From.AddDays(-1)) : null;
+        return NetGaps.Between(minutes, r.Stalled, r.From, r.To, power, any ? db.GetAgentRuns() : null);
     }
 
     /// <summary>
@@ -493,7 +554,7 @@ public static class NetReportBuilder
                 : !on.Contains(i) ? NetLinkState.Off
                 : r.Unrecorded.Any(u => u.Start <= from && u.End >= (to < r.BuiltAt ? to : r.BuiltAt)) ? NetLinkState.NotRecorded
                 : NetLinkState.Up;
-            list.Add(new NetLinkCell(from, to, state));
+            list.Add(new NetLinkCell(from, to, state) { ShortGap = state == NetLinkState.Up && r.Gaps.Any(g => g.IsShort && g.Start < to && g.End > from) });
         }
         return list;
     }

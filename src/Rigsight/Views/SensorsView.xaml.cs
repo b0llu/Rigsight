@@ -14,45 +14,94 @@ public partial class SensorsView : UserControl
         InitializeComponent();
         ((Controls.Proxy)Resources["View"]).Data = this;
         DataContextChanged += OnDataContextChanged;
+        _groups = new Controls.RowSlide(SensorList) { FadeNew = true };
+        _panes = [new(WarmList), new(HardList), new(FanList), new(PowerList)];
+        ((Controls.RichToolTip)Resources["RowTip"]).CustomPopupPlacementCallback = PlaceRowTip;
         Unloaded += (_, _) =>
         {
-            if (_live is not null) _live.Revealed -= ScrollTo;
+            if (_live is not null)
+            {
+                _live.Revealed -= ScrollTo;
+                _live.GlanceMoving -= SlidePane;
+            }
             // Left while scrolling: the lines are drawn again when the page is back.
             _scrollRest?.Stop();
             SensorList.ClearValue(Controls.Sparkline.HoldProperty);
         };
-        Loaded += (_, _) => { if (_live is not null) { _live.Revealed -= ScrollTo; _live.Revealed += ScrollTo; } };
+        Loaded += (_, _) =>
+        {
+            if (_live is null) return;
+            _live.Revealed -= ScrollTo;
+            _live.Revealed += ScrollTo;
+            _live.GlanceMoving -= SlidePane;
+            _live.GlanceMoving += SlidePane;
+        };
         SizeChanged += (_, e) => Fit(e.NewSize.Width);
     }
 
-    // ── A narrow window: fewer columns, then no pane, never rows cut off at the right ──
-
-    /// <summary>The rows' lowest, highest and average columns (and each card's count of sensors) have room.</summary>
-    public static readonly DependencyProperty ShowStatsProperty = DependencyProperty.Register(nameof(ShowStats), typeof(bool), typeof(SensorsView), new PropertyMetadata(true));
-    public bool ShowStats { get => (bool)GetValue(ShowStatsProperty); set => SetValue(ShowStatsProperty, value); }
+    // ── A narrow window: no pane, then no last-minute line, never rows cut off at the right ──
 
     /// <summary>The rows' last-minute line has room.</summary>
     public static readonly DependencyProperty ShowSparkProperty = DependencyProperty.Register(nameof(ShowSpark), typeof(bool), typeof(SensorsView), new PropertyMetadata(true));
     public bool ShowSpark { get => (bool)GetValue(ShowSparkProperty); set => SetValue(ShowSparkProperty, value); }
 
-    // The page's side margins; the pane with its gap; a row with every column and the list's scrollbar strip; the same
-    // without the three figures; the least the list is left beside the pane.
-    // The tag and name columns together keep the 188 these were set with (see Controls.KindTag.NameMinWidth).
-    internal const double Sides = 64, PaneWidth = 320, FullRow = 728, RowWithSpark = 500, LeastList = 420;
+    // The page's side margins; the pane with its gap; a row with its line and the list's scrollbar strip; the least the
+    // list is left beside the pane.
+    internal const double Sides = 64, PaneWidth = 320, RowWithSpark = 500, LeastList = 420;
 
-    /// <summary>What a page this wide shows: the pane while the list keeps a readable width beside it, and the columns the list then has room for.</summary>
-    internal static (bool Pane, bool Stats, bool Spark) Fits(double width)
+    /// <summary>What a page this wide shows: the pane while the list keeps a readable width beside it, and the line the rows then have room for.</summary>
+    internal static (bool Pane, bool Spark) Fits(double width)
     {
         bool pane = width - Sides - PaneWidth >= LeastList;
-        double list = width - Sides - (pane ? PaneWidth : 0);
-        return (pane, list >= FullRow, list >= RowWithSpark);
+        return (pane, width - Sides - (pane ? PaneWidth : 0) >= RowWithSpark);
     }
 
     private void Fit(double width)
     {
-        var (pane, stats, spark) = Fits(width);
+        var (pane, spark) = Fits(width);
         Pane.Visibility = pane ? Visibility.Visible : Visibility.Collapsed;
-        (ShowStats, ShowSpark) = (stats, spark);
+        ShowSpark = spark;
+    }
+
+    // ── What moves: a group opening, and the pane's rows when one really passes another ──
+
+    private readonly Controls.RowSlide _groups;
+    private readonly Controls.RowSlide[] _panes;
+
+    private void SlidePane()
+    {
+        foreach (var pane in _panes) pane.Before();
+    }
+
+    // ── A row's hover ──
+
+    /// <summary>The row's stats, read as its hover opens; a row with no reading has none.</summary>
+    private void Row_TipOpening(object sender, ToolTipEventArgs e)
+    {
+        var tip = (sender as FrameworkElement)?.DataContext is Models.SensorItem item ? item.RichTip() : null;
+        if (tip is null) e.Handled = true;
+        else ((Controls.RichToolTip)Resources["RowTip"]).Tip = tip;
+    }
+
+    /// <summary>Over the line its own reading under the pointer shows, so the row's hover doesn't.</summary>
+    private void Spark_TipOpening(object sender, ToolTipEventArgs e) => e.Handled = true;
+
+    /// <summary>The hover stands left of the line and the reading, level with the row: the eye and the menu at the right stay in sight.</summary>
+    private System.Windows.Controls.Primitives.CustomPopupPlacement[] PlaceRowTip(Size popup, Size row, Point offset) =>
+        [new(new Point(Math.Max(-20, row.Width - 66 - 110 - (ShowSpark ? 92 : 0) - 8 - popup.Width), 0), System.Windows.Controls.Primitives.PopupPrimaryAxis.Vertical)];
+
+    // ── What isn't read: the one thing to do about it ──
+
+    private void Unread_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement { Tag: ViewModels.UnreadReason why } || Window.GetWindow(this)?.DataContext is not ViewModels.ShellViewModel shell) return;
+        if (why == ViewModels.UnreadReason.Admin) shell.StartAgentCommand.Execute(null);
+        else
+        {
+            shell.SettingsPage.Tab = "sensors";
+            shell.CurrentPage = "settings";
+        }
     }
 
     // ── A group's header: click to collapse or expand, drag to move the group ──
@@ -66,7 +115,12 @@ public partial class SensorsView : UserControl
         if (_pressedAt is null) return; // the end of a drag, not a click
         _pressedAt = null;
         if (sender is FrameworkElement { DataContext: Models.HardwareNode node } && DataContext is ViewModels.LiveData live)
+        {
+            // Opening takes 180 ms, closing a little less; Expand all and Collapse all just change.
+            _groups.Takes = TimeSpan.FromMilliseconds(node.IsExpanded ? 160 : 180);
+            _groups.Before();
             live.ToggleExpandedCommand.Execute(node);
+        }
     }
 
     /// <summary>A device card has nothing to open: a press and release there is no drag, and nothing more.</summary>
@@ -164,9 +218,15 @@ public partial class SensorsView : UserControl
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (_live is not null) _live.Revealed -= ScrollTo;
+        if (_live is not null)
+        {
+            _live.Revealed -= ScrollTo;
+            _live.GlanceMoving -= SlidePane;
+        }
         _live = DataContext as ViewModels.LiveData;
-        if (_live is not null) _live.Revealed += ScrollTo;
+        if (_live is null) return;
+        _live.Revealed += ScrollTo;
+        _live.GlanceMoving += SlidePane;
     }
 
     private void ScrollTo(Models.SensorItem item)
@@ -215,7 +275,7 @@ public partial class SensorsView : UserControl
     {
         if (sender is not Border { DataContext: Models.SensorItem item, Parent: Grid row } shown) return;
         e.Handled = true;
-        var box = new TextBox { Style = (Style)FindResource("InlineEdit"), Text = item.Label, ToolTip = item.NameTip };
+        var box = new TextBox { Style = (Style)FindResource("InlineEdit"), Text = item.Label, ToolTip = item.NameTip, Margin = shown.Margin };
         Grid.SetColumn(box, Grid.GetColumn(shown));
         bool done = false;
         void Finish(bool keep)

@@ -60,7 +60,7 @@ public sealed partial class ExportViewModel : ObservableObject, Views.IDayRange
             new("memory", Lang.T("Memory"), DataExport.FileName(ExportTable.Memory), ExportTable.Memory),
             new("drives", Lang.T("Drive space"), DataExport.FileName(ExportTable.DriveSpace), ExportTable.DriveSpace),
             new("crashes", Lang.T("Crashes"), DataExport.FileName(ExportTable.Crashes), ExportTable.Crashes),
-            new("timeline", Lang.T("Timeline changes"), DataExport.FileName(ExportTable.Timeline), ExportTable.Timeline),
+            new("timeline", Lang.T("Changes to this PC"), DataExport.FileName(ExportTable.Timeline), ExportTable.Timeline),
             new("internet-hours", Lang.T("Internet each hour"), DataExport.FileName(ExportTable.InternetHours), ExportTable.InternetHours),
         ];
         Everything = [new(FullKey, Lang.T("Full copy with the database"), FullFile)];

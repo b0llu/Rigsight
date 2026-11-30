@@ -33,7 +33,12 @@
         <DataTemplate DataType="{x:Type vm:WidgetCard}">
             <DockPanel>
                 <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center"
-                          AutomationProperties.Name="{Binding Title, StringFormat={ctl:T 'Show {0}'}}" ToolTip="{ctl:T 'Show it on the desktop'}" />
+                          AutomationProperties.Name="{Binding Title, StringFormat={ctl:T 'Show {0}'}}" ToolTip="{ctl:T 'Show it on the desktop'}">
+                    <!-- Off on the picked row: its track has the row's own colour otherwise. -->
+                    <CheckBox.Resources>
+                        <SolidColorBrush x:Key="HoverBrush" Color="{DynamicResource FaintColor}" Opacity="0.4" />
+                    </CheckBox.Resources>
+                </CheckBox>
                 <Border x:Name="Thumb" DockPanel.Dock="Left" Width="56" Height="34" CornerRadius="6" ClipToBounds="True" Background="{StaticResource Backdrop}" Margin="0,0,12,0">
                     <Image Source="{Binding Preview}" Stretch="Uniform" StretchDirection="DownOnly" Margin="4" RenderOptions.BitmapScalingMode="HighQuality" />
                 </Border>
@@ -267,14 +272,21 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- The title, and Desktop widgets on or off (the tray menu has the same switch, by the same name). -->
-                <DockPanel>
-                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource PageSwitch}" IsChecked="{Binding Shown}" AutomationProperties.Name="{ctl:T 'Desktop widgets'}"
-                              ToolTip="{ctl:T 'Off hides them all and keeps which ones are on.'}" />
-                    <Button DockPanel.Dock="Right" Style="{StaticResource PageAiButton}" Content="{ctl:T 'Which widgets suit me?'}" CommandParameter="{x:Static svc:PageAsks.Widgets}"
-                            AutomationProperties.Name="{ctl:T 'Which widgets suit me?'}" VerticalAlignment="Center" Margin="0,0,20,0" />
-                    <TextBlock DockPanel.Dock="Left" Text="{ctl:T 'Desktop widgets'}" Style="{StaticResource H1}" VerticalAlignment="Center" />
-                </DockPanel>
+                <!-- The header, and Desktop widgets on or off as a whole, the first card, as Overlay's and Taskbar's (the tray menu
+                     has the same switch, by the same name). -->
+                <StackPanel>
+                    <ctl:PageHeader Title="{ctl:T 'Widgets'}" Subtitle="{ctl:T 'Readings on your desktop'}" Margin="0,0,0,16">
+                        <DockPanel>
+                            <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Which widgets suit me?'}" CommandParameter="{x:Static svc:PageAsks.Widgets}"
+                                    AutomationProperties.Name="{ctl:T 'Which widgets suit me?'}" />
+                        </DockPanel>
+                    </ctl:PageHeader>
+                    <ctl:SmoothBorder Style="{StaticResource Card}" Padding="0">
+                        <ctl:SettingRow Icon="&#xF246;" Title="{ctl:T 'Desktop widgets'}" Line="{ctl:T 'Off hides them and keeps your widgets below.'}">
+                            <CheckBox Style="{StaticResource PageSwitch}" IsChecked="{Binding Shown}" AutomationProperties.Name="{ctl:T 'Desktop widgets'}" />
+                        </ctl:SettingRow>
+                    </ctl:SmoothBorder>
+                </StackPanel>
 
                 <Grid Grid.Row="1" Margin="0,18,0,0">
                     <Grid.ColumnDefinitions>

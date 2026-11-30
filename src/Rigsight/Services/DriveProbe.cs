@@ -28,21 +28,34 @@ public static class DriveProbe
             }
 
             var buffer = new byte[1024];
-            string? bus = null;
-            if (Query(handle, StorageDeviceProperty, buffer) >= 32)
+            string? bus = null, model = null;
+            if (Query(handle, StorageDeviceProperty, buffer) is >= 32 and int said)
+            {
                 bus = BitConverter.ToInt32(buffer, 28) switch { 17 => "NVMe", 11 or 3 => "SATA", 7 => "USB", _ => null };
+                model = Model(buffer, said);
+            }
             var kind = Query(handle, StorageDeviceSeekPenaltyProperty, buffer) >= 9 ? buffer[8] != 0 ? DriveKind.HardDrive : DriveKind.Ssd : DriveKind.Unknown;
             long? bytes = DeviceIoControl(handle, IoctlDiskGetDriveGeometryEx, null, 0, buffer, buffer.Length, out int got, IntPtr.Zero) && got >= 32
                 ? BitConverter.ToInt64(buffer, 24) : null;
             if (kind == DriveKind.Unknown || bytes is null)
                 Log.Write("drives", $"Drive {disk}: expected its type and size from Windows, found type {kind}, bus {bus ?? "unknown"}, size {bytes?.ToString() ?? "unknown"}");
-            return new DriveFacts(kind, bus, bytes, disk == WindowsDisk.Value);
+            return new DriveFacts(kind, bus, bytes, disk == WindowsDisk.Value) { Model = model };
         }
         catch (Exception ex)
         {
             Log.Error("drives", ex);
             return DriveFacts.None;
         }
+    }
+
+    /// <summary>The model in Windows' description of a drive (its product name's place is at byte 16): null when it gave none.</summary>
+    private static string? Model(byte[] buffer, int length)
+    {
+        int at = BitConverter.ToInt32(buffer, 16);
+        if (at <= 0 || at >= length) return null;
+        int end = Array.IndexOf(buffer, (byte)0, at, length - at);
+        string name = System.Text.Encoding.ASCII.GetString(buffer, at, (end < 0 ? length : end) - at).Trim();
+        return name.Length > 0 ? name : null;
     }
 
     /// <summary>The letter of the drive Windows is on ('C' nearly always).</summary>

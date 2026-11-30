@@ -109,7 +109,8 @@ public static class KeySensors
                 Add(keys, sensors, GpuVramLoad, Any, SensorKind.Load, "GPU Memory");
                 Add(keys, sensors, GpuVramUsed, Any, SensorKind.SmallData, "GPU Memory Used", "D3D Dedicated Memory Used");
                 Add(keys, sensors, GpuVramTotal, Any, SensorKind.SmallData, "GPU Memory Total", "D3D Dedicated Memory Total");
-                if (sensors.FirstOrDefault(c => c.Kind == SensorKind.Fan) is { Name: not null } fan) keys[GpuFan] = fan.Index;
+                // Integrated graphics have no fan of their own, whatever their driver gives.
+                if (!LooksIntegrated(first.HardwareType, first.HardwareName) && sensors.FirstOrDefault(c => c.Kind == SensorKind.Fan) is { Name: not null } fan) keys[GpuFan] = fan.Index;
                 return (Gpu: new Gpu(first.HardwareName, first.HardwareType, LooksIntegrated(first.HardwareType, first.HardwareName), keys), Order: order);
             });
         var gpus = found.ToList();
@@ -149,13 +150,17 @@ public static class KeySensors
 
     /// <summary>
     /// Integrated graphics, by name: Intel's, except Arc cards ("Arc A770", "Arc B580", "Arc Pro"; the "Intel Arc
-    /// Graphics" inside Core Ultra processors is integrated), and AMD's inside Ryzen processors ("AMD Radeon(TM)
-    /// Graphics", "Radeon 780M Graphics", "Radeon 680M", "Radeon Vega 8 Graphics"). Cards are "Radeon RX ...", "Radeon Pro ...".
+    /// Graphics" and the "Arc B390" inside Core Ultra processors are integrated), and AMD's inside its processors
+    /// ("AMD Radeon(TM) Graphics", "Radeon 780M Graphics", "Radeon 680M", "Radeon 8060S Graphics", "Radeon Vega 8 Graphics",
+    /// "Radeon(TM) RX Vega 11 Graphics", "Radeon(TM) PRO Graphics", "Radeon R7 Graphics"). Cards are "Radeon RX ...",
+    /// "Radeon Pro ..." and "Radeon R7 200 Series".
     /// </summary>
     public static bool LooksIntegrated(string type, string name) => type switch
     {
-        "GpuIntel" => !Regex.IsMatch(name, @"\bArc\s*(\(TM\)|\u2122)?\s*(Pro\b|[AB]\d{3})", RegexOptions.IgnoreCase),
-        "GpuAmd" => !Regex.IsMatch(name, @"\b(RX|Pro|FirePro|VII)\b", RegexOptions.IgnoreCase)
+        "GpuIntel" => !Regex.IsMatch(name, @"\bArc\s*(\(TM\)|\u2122)?\s*(Pro\b|[AB]\d{3})", RegexOptions.IgnoreCase)
+            || Regex.IsMatch(name, @"\bArc\s*(\(TM\)|\u2122)?\s*B3[79]0\b", RegexOptions.IgnoreCase),
+        "GpuAmd" => Regex.IsMatch(name, @"\b(RX\s+Vega\s*([3689]|1[01])|PRO|R\d|\d{3,4}S)\s+Graphics\b", RegexOptions.IgnoreCase)
+            || !Regex.IsMatch(name, @"\b(RX|Pro|FirePro|VII)\b", RegexOptions.IgnoreCase)
             && Regex.IsMatch(name, @"Radeon\s*(\(TM\)|\u2122)?\s*(\d{3,4}M\b|(Vega\s*\d*\s+)?Graphics)|Vega\s*\d+", RegexOptions.IgnoreCase),
         _ => false,
     };

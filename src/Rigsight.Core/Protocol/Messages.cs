@@ -161,6 +161,9 @@ public sealed class SensorStatus
 
     /// <summary>The agent installing the driver after "Install": null · "installing" · "failed" · "no-winget".</summary>
     public string? DriverInstall { get; set; }
+
+    /// <summary>The install failed while Windows saw no internet connection (1.24): Settings says that's why.</summary>
+    public bool DriverInstallOffline { get; set; }
 }
 
 /// <summary>One kind of hardware that isn't being read, and the programs it was left to.</summary>
@@ -187,6 +190,10 @@ public sealed class ProcInfo
     /// are at rest at any moment: nothing is sent for those.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double Disk { get; set; }
+    /// <summary>How busy it keeps the main GPU, 0–100 (its busiest engine, see GpuSampler); null where Windows gives no
+    /// per-app figures, and from an older agent.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Gpu { get; set; }
     /// <summary>When the earliest of its processes started (Unix seconds; 0: not known).</summary>
     public long Started { get; set; }
     /// <summary>Windows marks one of its processes as one it can't lose: ending it stops Windows. Not said by an agent
@@ -201,6 +208,9 @@ public sealed class ProcInfo
 public sealed class ProcDetail
 {
     public int Pid { get; set; }
+    /// <summary>When it started (a FILETIME): its ID is given to another process once it has gone. 0 from an agent before 1.24.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long Created { get; set; }
     /// <summary>What it is: its window's title, or its role ("Tab", "Graphics", a service's name…).</summary>
     public string Label { get; set; } = "";
     /// <summary>
@@ -231,6 +241,9 @@ public sealed class NetLive
     /// <summary>Windows has stopped delivering network events though the network is in use, and the agent couldn't get
     /// them back: nothing is being recorded for now (it keeps trying).</summary>
     public bool Stalled { get; set; }
+    /// <summary>While <see cref="Stalled"/>: since when nothing is recorded (unix seconds; null from an agent before 1.24).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? StalledSince { get; set; }
     /// <summary>While <see cref="Stalled"/>: <see cref="Down"/> and <see cref="Up"/> are the whole PC's, from the network
     /// cards' own counters, with no apps (issue #13: the speeds went blank with the apps).</summary>
     public bool FromCards { get; set; }
@@ -395,6 +408,13 @@ public sealed class AgentMessage
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? TrayWaiting { get; set; }
 
+    /// <summary>
+    /// With a readings tick: since when Windows has sent no drive activity though the drives are busy (unix seconds; 1.24).
+    /// Null while it's recorded, without admin rights, and from an older agent.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? DiskStalledSince { get; set; }
+
     // procs
     public List<ProcInfo>? Procs { get; set; }
     /// <summary>What every process together reads and writes, in bytes a second (null from an agent that doesn't measure it).</summary>
@@ -421,6 +441,58 @@ public sealed class AgentMessage
     /// <summary>tick: each wireless device's charging by its battery reading's id ("charging", "full", see DeviceCharge.Wire); null when no device says (1.22.0).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? Charge { get; set; }
+
+    /// <summary>
+    /// tick: the frames of the game in front, as the overlay shows them (1.24, for its preview and the taskbar's); null when
+    /// none is in front or RivaTuner doesn't measure it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FrameLive? Frame { get; set; }
+
+    /// <summary>tick, while the Storage page is open: what each drive reads and writes (1.24).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DisksLive? Disks { get; set; }
+}
+
+/// <summary>A game's frame rate, its last frame's time and its 1% low, as RivaTuner measures them.</summary>
+public sealed class FrameLive
+{
+    public double Fps { get; set; }
+    public double Ms { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Low { get; set; }
+}
+
+/// <summary>
+/// What each drive read and wrote over the last second (1.24), sent with each tick only while the Storage page is open:
+/// Windows' own count for the drive (no admin rights needed), and the apps behind it while the disk trace runs.
+/// </summary>
+public sealed class DisksLive
+{
+    /// <summary>The disk trace runs (admin rights): without it no app is named.</summary>
+    public bool Apps { get; set; }
+    public List<DiskNow> Drives { get; set; } = [];
+}
+
+/// <summary>One drive, by its number in Windows: bytes a second, and the apps moving the most (at most three).</summary>
+public sealed class DiskNow
+{
+    public int Number { get; set; }
+    public double Read { get; set; }
+    public double Write { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<DiskAppNow>? Apps { get; set; }
+}
+
+public sealed class DiskAppNow
+{
+    /// <summary>"System" for what Windows' file cache reads and writes for the apps.</summary>
+    public string Exe { get; set; } = "";
+    public string Name { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Path { get; set; }
+    /// <summary>Read and written together, bytes a second.</summary>
+    public double Bytes { get; set; }
 }
 
 /// <summary>App → agent.</summary>

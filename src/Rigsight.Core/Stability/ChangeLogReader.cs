@@ -98,6 +98,12 @@ public sealed record SystemChange(DateTime Time, ChangeKind Kind, string Title)
             ? Lang.T($"From build {Was[6..]} to {now[6..]}")
         : Lang.T($"Was {Was}");
 
+    /// <summary>
+    /// A Windows update's own title, as Windows recorded it, where it says more than the line above it ("2026-11 Cumulative
+    /// Update for Windows 11 Version 25H2" under "Windows update KB5066835"); null for everything else.
+    /// </summary>
+    public string? UpdateTitle => Kind == ChangeKind.WindowsUpdate ? ChangeLogReader.TitleLine(Title, Subject) : null;
+
     /// <summary>Drivers and updates are things that were installed; the rest say what happened themselves.</summary>
     public string Line => Kind is ChangeKind.Driver or ChangeKind.WindowsUpdate ? (Title.EndsWith(" installed", StringComparison.Ordinal) ? Title : Lang.T($"{Title} installed")) : Title;
 
@@ -233,6 +239,25 @@ public static partial class ChangeLogReader
         return title.Length > 70 ? title[..67] + "…" : title;
     }
 
+    /// <summary>
+    /// Windows' own title of an update without what its line already says (the KB number, a driver's version); null where
+    /// nothing more is left. <paramref name="recorded"/> is the title kept with the change (its subject).
+    /// </summary>
+    internal static string? TitleLine(string shown, string recorded)
+    {
+        string title = Spaces().Replace(recorded, " ").Trim();
+        if (title.Length == 0 || title == shown) return null;
+        var kb = Kb().Match(title);
+        var driver = DriverUpdate().Match(title);
+        bool known = kb.Success && shown.Contains(kb.Value, StringComparison.Ordinal);
+        bool cut = shown.EndsWith('…');
+        if (!known && !driver.Success && !cut) return null;
+        if (known) title = title.Replace($"({kb.Value})", "", StringComparison.Ordinal).Replace($"- {kb.Value}", "", StringComparison.Ordinal);
+        if (driver.Success) title = title.Replace($"({driver.Groups[2].Value})", "", StringComparison.Ordinal);
+        title = Spaces().Replace(title, " ").Trim();
+        return title.Length == 0 || title == shown ? null : title;
+    }
+
     internal static string Shorten(string provider) => provider
         .Replace(" Corporation", "").Replace(" Corp.", "").Replace(", Inc.", "").Replace(" Inc.", "").Replace(" LLC", "")
         .Replace("Advanced Micro Devices", "AMD").Replace("Intel(R)", "Intel").Trim();
@@ -279,6 +304,9 @@ public static partial class ChangeLogReader
 
     [GeneratedRegex(@"\d+(\.\d+){2,}")]
     private static partial Regex Version();
+
+    [GeneratedRegex(@"\s{2,}")]
+    private static partial Regex Spaces();
 
     [GeneratedRegex(@"KB\d{6,8}")]
     private static partial Regex Kb();

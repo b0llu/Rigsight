@@ -33,6 +33,10 @@ public sealed partial class ProcRow(string exe) : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NetCell))]
     private double _net;
+    /// <summary>How busy it keeps the main GPU (0–100, its busiest engine); null where Windows gives no per-app figures.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GpuCell), nameof(GpuRank))]
+    private double? _gpu;
     /// <summary>When the earliest of its processes started (Unix seconds; 0: not known).</summary>
     public long Started { get; private set; }
     /// <summary>Windows marks one of its processes as one it can't lose.</summary>
@@ -72,10 +76,10 @@ public sealed partial class ProcRow(string exe) : ObservableObject
     private MemoryToday? _today;
     /// <summary>Showing each of its processes underneath.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowChildren), nameof(IsLoading))]
+    [NotifyPropertyChangedFor(nameof(ShowChildren), nameof(IsLoading), nameof(ShowProcesses))]
     private bool _isExpanded;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowChildren), nameof(IsLoading))]
+    [NotifyPropertyChangedFor(nameof(ShowChildren), nameof(IsLoading), nameof(ShowProcesses))]
     private List<ProcChild> _children = [];
 
     /// <summary>Where its memory is, by kind of process ("8 tabs", "6 extensions", "Google Chrome itself"); empty unless
@@ -96,6 +100,9 @@ public sealed partial class ProcRow(string exe) : ObservableObject
     [NotifyPropertyChangedFor(nameof(LoadText), nameof(LoadSteps), nameof(LoadRank))]
     private AppLoad? _load;
 
+    /// <summary>What is on record of its day (CPU, GPU and running time, memory), as LOAD TODAY was worked out from; null with nothing.</summary>
+    public AppDayUse? DayUse { get; private set; }
+
     /// <summary>What its word comes from, or how long it still needs; null when there is nothing to say yet.</summary>
     [ObservableProperty] private string? _loadTip;
 
@@ -111,6 +118,7 @@ public sealed partial class ProcRow(string exe) : ObservableObject
     /// </summary>
     public void SetLoad(AppDayUse? use, int threads, double ramMb, string ram)
     {
+        DayUse = use;
         if (use is not { } u)
         {
             // Nothing on record: a part of Windows or an app left out, or one the minutes haven't caught up with yet.
@@ -127,6 +135,8 @@ public sealed partial class ProcRow(string exe) : ObservableObject
     // empty gap before.
     public bool ShowChildren => IsExpanded && Children.Count > 0;
     public bool IsLoading => IsExpanded && Children.Count == 0;
+    /// <summary>The opened app's card lists its processes: with one, its own row says all there is to say.</summary>
+    public bool ShowProcesses => IsExpanded && Children.Count > 1;
 
     // Programs whose icon can't be read (protected ones) get the plain program icon.
     public ImageSource? Icon => IconCache.Get(Path) ?? IconCache.Program;
@@ -211,6 +221,10 @@ public sealed partial class ProcRow(string exe) : ObservableObject
     public const string Nothing = "–";
     public string CpuCell => CpuCellOf(Cpu);
     public string NetCell => RateCell(Net);
+    /// <summary>The GPU column: a share under half a percent isn't followed, and a dash stands for none and for no figures at all.</summary>
+    public string GpuCell => CpuCellOf(Gpu ?? 0);
+    /// <summary>What the list sorts by in GPU.</summary>
+    public double GpuRank => Gpu ?? 0;
     public string DiskCell => RateCell(Disk);
     public static string CpuCellOf(double cpu) => cpu < 0.05 ? Nothing : FormatCpu(cpu);
     public static string RateCell(double bytesPerSec) => bytesPerSec < 1024 ? Nothing : Units.Speed(bytesPerSec);
@@ -232,6 +246,7 @@ public sealed partial class ProcRow(string exe) : ObservableObject
         MemMB = p.MemMB;
         HasWindow = p.HasWindow;
         Disk = p.Disk;
+        Gpu = p.Gpu;
         Started = p.Started;
         if (Critical != p.Critical)
         {
@@ -260,30 +275,36 @@ public sealed partial class ProcRow(string exe) : ObservableObject
         }
     }
 
-    partial void OnChildrenChanged(List<ProcChild> value) => Shares = Kept.Or(Shares, ProcShare.Of(Name, value));
+    partial void OnChildrenChanged(List<ProcChild> value)
+    {
+        Shares = Kept.Or(Shares, ProcShare.Of(Name, value));
+        // Closed: nothing of its processes is held on to.
+        if (value.Count == 0) _childOrder.Set([]);
+    }
+
+    // The processes heaviest first, one moving up only once it really leads (see HeldOrder): a process under the pointer
+    // must not be another one a moment later.
+    private readonly HeldOrder<ProcChild> _childOrder = new(c => c.MemMB, 0.1, 5);
 
     /// <summary>
     /// The processes as they are now, in rows that are kept: the same processes in the same order keep their list (the
     /// page builds nothing anew, and a row under the pointer or with its menu open stays that row), and when one came
-    /// or went the others keep their rows in the new list.
+    /// or went, or really grew past another, the others keep their rows in the new list.
     /// </summary>
-    private static List<ProcChild> KeptRows(List<ProcChild> shown, List<ProcDetail> fresh)
+    private List<ProcChild> KeptRows(List<ProcChild> shown, List<ProcDetail> fresh)
     {
-        bool same = shown.Count == fresh.Count;
-        for (int i = 0; same && i < fresh.Count; i++) same = shown[i].Pid == fresh[i].Pid;
-        var byPid = same ? null : shown.ToDictionary(c => c.Pid);
-        var list = same ? shown : new List<ProcChild>(fresh.Count);
-        for (int i = 0; i < fresh.Count; i++)
+        var byPid = shown.ToDictionary(c => c.Pid);
+        var rows = new List<ProcChild>(fresh.Count);
+        foreach (var p in fresh)
         {
-            if (same) shown[i].Update(fresh[i]);
-            else if (byPid!.TryGetValue(fresh[i].Pid, out var row))
-            {
-                row.Update(fresh[i]);
-                list.Add(row);
-            }
-            else list.Add(new ProcChild(fresh[i]));
+            // The same ID started at another time is another process: a row of its own, not the one that has gone.
+            if (byPid.TryGetValue(p.Pid, out var row) && row.Created == p.Created) row.Update(p);
+            else row = new ProcChild(p);
+            rows.Add(row);
         }
-        return list;
+        // Opened just now: as the agent sends them, heaviest first.
+        var order = shown.Count == 0 ? _childOrder.Set(rows) : _childOrder.Next(rows);
+        return order.SequenceEqual(shown) ? shown : [.. order];
     }
 }
 

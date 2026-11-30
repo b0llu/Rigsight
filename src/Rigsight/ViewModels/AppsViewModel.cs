@@ -8,12 +8,39 @@ using Rigsight.Core.Apps;
 using Rigsight.Core.Data;
 using Rigsight.Core.Reports;
 using Rigsight.Core.Settings;
+using Rigsight.Models;
 using Rigsight.Services;
 
 namespace Rigsight.ViewModels;
 
-/// <summary>An app in the list, with the value used for its bar under the current sort.</summary>
-public sealed record AppListRow(AppStat Stat, double Bar, string Metric);
+/// <summary>
+/// An app in the list, with the value used for its bar under the current sort, and what the figure is under it ("peak",
+/// "in front"). The same app at the same place keeps its row when the minute brings new figures, so they glide (1.24.0).
+/// </summary>
+public sealed partial class AppListRow(AppStat stat, double bar, string metric, string note = "") : ObservableObject
+{
+    [ObservableProperty] private AppStat _stat = stat;
+    [ObservableProperty] private double _bar = bar;
+    [ObservableProperty] private string _metric = metric;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNote))] private string _note = note;
+    public bool HasNote => Note.Length > 0;
+
+    /// <summary>The same app's new figures.</summary>
+    internal void Take(AppListRow fresh)
+    {
+        Stat = fresh.Stat;
+        Bar = fresh.Bar;
+        Metric = fresh.Metric;
+        Note = fresh.Note;
+    }
+}
+
+/// <summary>A row of Recent sessions; lit while the pointer is on an hour of the graph it ran in.</summary>
+public sealed partial class SessionLine(SessionInfo info) : ObservableObject
+{
+    public SessionInfo Info { get; } = info;
+    [ObservableProperty] private bool _isLit;
+}
 
 /// <summary>A choice in the category list above the apps: every app (<see cref="Category"/> null) or one category.</summary>
 public sealed record CategoryFilter(AppCategory? Category, string Label)
@@ -222,12 +249,84 @@ public sealed partial class AppsViewModel(ReportService reports, SettingsModel s
     /// <summary>The selected app's latest sessions in the range (read on their own: a range can hold thousands).</summary>
     [ObservableProperty] private List<SessionInfo> _selectedSessions = [];
 
+    /// <summary>The sessions as the page lists them, newest first, in a box that scrolls.</summary>
+    [ObservableProperty] private List<SessionLine> _sessionLines = [];
+    partial void OnSelectedSessionsChanged(List<SessionInfo> value) => SessionLines = [.. value.Select(s => new SessionLine(s))];
+
+    /// <summary>How many sessions are read: every one of a day, the latest of a longer period.</summary>
+    internal const int DaySessions = 400, LatestSessions = 60;
+
+    // ── Hours and sessions, each lighting the other (1.24.0) ──
+
+    /// <summary>The graph's columns the session pointed at ran in; null with none.</summary>
+    [ObservableProperty] private IReadOnlySet<int>? _litColumns;
+
+    /// <summary>A column of the graph: from its start to the next one's.</summary>
+    internal static (DateTime From, DateTime To)? ColumnOf(IReadOnlyList<DayBucket>? days, int i) =>
+        days is not { Count: > 1 } || i < 0 || i >= days.Count ? null : (days[i].Day, i + 1 < days.Count ? days[i + 1].Day : days[i].Day + (days[1].Day - days[0].Day));
+
+    private static bool Ran(SessionInfo s, (DateTime From, DateTime To) column) => s.Start < column.To && s.End > column.From;
+
+    /// <summary>The pointer is on a column of the graph (-1: none): the sessions that ran in it light up.</summary>
+    public void LightSessions(int column)
+    {
+        var span = ColumnOf(SelectedChart, column);
+        foreach (var line in SessionLines) line.IsLit = span is { } c && Ran(line.Info, c);
+    }
+
+    /// <summary>The pointer is on a session (null: none): its columns of the graph light up, the rest step back.</summary>
+    public void LightColumns(SessionLine? line)
+    {
+        foreach (var l in SessionLines) l.IsLit = ReferenceEquals(l, line);
+        if (line is null || SelectedChart is not { } days) { LitColumns = null; return; }
+        LitColumns = Enumerable.Range(0, days.Count).Where(i => ColumnOf(days, i) is { } c && Ran(line.Info, c)).ToHashSet();
+    }
+
+    /// <summary>A column's hover: how long the app was in front, how warm it got, and the sessions in it.</summary>
+    public Func<int, Controls.RichTip?> ColumnTip => i =>
+    {
+        if (Selected is not { } app || SelectedChart is not { } days || ColumnOf(days, i) is not { } column) return null;
+        var d = days[i];
+        bool hourly = IsDay, monthly = (column.To - column.From).TotalDays > 20;
+        var inIt = SelectedSessions.Where(s => Ran(s, column)).OrderBy(s => s.Start).ToList();
+        var facts = new List<Controls.RichFact>();
+        if ((d.CpuTempMax ?? inIt.Max(s => s.CpuTempMax)) is double c) facts.Add(new(Lang.T("CPU peak"), Core.Units.TempShort(c)));
+        if ((d.GpuTempMax ?? inIt.Max(s => s.GpuTempMax)) is double g) facts.Add(new(Lang.T("GPU peak"), Core.Units.TempShort(g)));
+        var notes = new List<Controls.RichNote>();
+        if (hourly && inIt.Count > 0)
+        {
+            var icon = IconCache.Get(app.Path) is { } img ? new Controls.RichIcon(Image: img) : new Controls.RichIcon(Letter: app.Name.Length > 0 ? app.Name[..1].ToUpperInvariant() : "?");
+            // Its part of the hour where it ran past it.
+            double Part(SessionInfo s) => s.Start >= column.From && s.End <= column.To ? s.ActiveSec
+                : Math.Min(s.ActiveSec, ((s.End < column.To ? s.End : column.To) - (s.Start > column.From ? s.Start : column.From)).TotalSeconds);
+            var items = inIt.Take(5).Select(s => new Controls.RichItem(icon, $"{TimeText.At(s.Start, "h:mm tt")} – {TimeText.At(s.End, "h:mm tt")}", Core.Units.Duration(Part(s)))).ToList();
+            if (inIt.Count > 5) items.Add(new Controls.RichItem(null, Lang.T($"and {inIt.Count - 5} more")));
+            notes.Add(new Controls.RichNote(Lang.T("Sessions in this hour"), items));
+        }
+        var used = days.Where(x => x.ActiveSec >= 60).ToList();
+        string? foot = used.Count < 2 ? null : hourly ? Lang.T($"Its average hour with use {Core.Units.Duration(used.Average(x => x.ActiveSec))}")
+            : monthly ? null : Lang.T($"Its average day with use {Core.Units.Duration(used.Average(x => x.ActiveSec))}");
+        return new Controls.RichTip(hourly ? Lang.T($"{TimeText.At(column.From, "h tt")} to {TimeText.At(column.To, "h tt")}") : column.From.ToString(monthly ? "MMMM yyyy" : "dddd d MMMM"))
+        {
+            Sub = hourly ? $"{app.Name} · {column.From:dddd d MMMM}" : app.Name,
+            Big = d.ActiveSec >= 60 ? Core.Units.Duration(d.ActiveSec) : "0m",
+            BigWord = d.Day > DateTime.Now ? Lang.T("still to come") : Lang.T("in front"),
+            Facts = facts,
+            Notes = notes,
+            Aside = foot,
+        };
+    };
+
+    /// <summary>The minute's new figures with the page on screen: the graph's bars glide to them.</summary>
+    [ObservableProperty] private bool _liveRefresh;
+
     private DateTime _from, _to;
 
     private async Task LoadSessionsAsync(AppStat app)
     {
-        var list = await reports.RecentSessionsAsync(app, _from, _to, 12) ?? [];
-        if (Selected == app) SelectedSessions = list;
+        var list = await reports.RecentSessionsAsync(app, _from, _to, IsDay ? DaySessions : LatestSessions) ?? [];
+        // The same sessions read again keep their rows (and the box its place).
+        if (Selected == app) SelectedSessions = Kept.Or(SelectedSessions, list, Kept.Values);
     }
 
     public string SelectedAlias
@@ -331,7 +430,7 @@ public sealed partial class AppsViewModel(ReportService reports, SettingsModel s
     partial void OnSelectedChanged(AppStat? oldValue, AppStat? newValue)
     {
         // The same app re-read by the minute refresh keeps its chart until the new one is ready (no flicker).
-        if (oldValue?.Id != newValue?.Id) { SelectedChart = null; SelectedSessions = []; Sound = null; }
+        if (oldValue?.Id != newValue?.Id) { SelectedChart = null; SelectedSessions = []; LitColumns = null; Sound = null; }
         if (newValue is not null) { _ = LoadChartAsync(newValue); _ = LoadSessionsAsync(newValue); _ = LoadSoundAsync(newValue); }
     }
 
@@ -378,7 +477,8 @@ public sealed partial class AppsViewModel(ReportService reports, SettingsModel s
     /// <summary>The period is being read (the picker says so when it takes a moment).</summary>
     [ObservableProperty] private bool _isLoading;
 
-    public async Task LoadAsync()
+    /// <param name="live">The window's own minute refresh, with the page on screen.</param>
+    public async Task LoadAsync(bool live = false)
     {
         int id = ++_loadId;
         IsLoading = true;
@@ -389,6 +489,7 @@ public sealed partial class AppsViewModel(ReportService reports, SettingsModel s
         var net = await netTask ?? AppInternet.None;
         if (id != _loadId) return; // a newer range or day was picked meanwhile
         IsLoading = false;
+        LiveRefresh = live && (_from, _to) == (from, to);
         FirstDay = first;
         _report = report;
         (_from, _to) = (from, to);
@@ -428,8 +529,8 @@ public sealed partial class AppsViewModel(ReportService reports, SettingsModel s
 
     private double Key(AppStat a) => Sort switch
     {
-        "GpuTemp" => a.GpuTempAvg ?? -1,
-        "CpuTemp" => a.CpuTempAvg ?? -1,
+        "GpuTemp" => a.GpuTempMax ?? -1,
+        "CpuTemp" => a.CpuTempMax ?? -1,
         "Memory" => a.MemMax ?? -1,
         "Background" => a.BackgroundSec + a.MinimizedSec,
         "Cpu" => a.CpuAvg ?? -1,
@@ -452,15 +553,23 @@ public sealed partial class AppsViewModel(ReportService reports, SettingsModel s
         var selected = Selected;
         double max = Math.Max(1e-6, list.Count > 0 ? Key(list[0]) : 1);
         // Update rows in place rather than clearing the list, so a refresh doesn't scroll it back to the top.
-        var rows = list.Select(a => new AppListRow(a, Math.Max(0, Key(a)) / max * 100, Metric(a))).ToList();
+        // What the figure is, under it, where the order alone doesn't say it.
+        string note = Sort switch { "GpuTemp" or "CpuTemp" => Lang.T("peak"), "Cpu" => Lang.T("in front"), _ => "" };
+        var rows = list.Select(a => new AppListRow(a, Math.Max(0, Key(a)) / max * 100, Metric(a), note)).ToList();
         for (int i = 0; i < rows.Count; i++)
         {
-            if (i < Apps.Count) Apps[i] = rows[i];
+            if (i < Apps.Count && Apps[i].Stat.Id == rows[i].Stat.Id) Apps[i].Take(rows[i]);
+            else if (i < Apps.Count) Apps[i] = rows[i];
             else Apps.Add(rows[i]);
         }
         while (Apps.Count > rows.Count) Apps.RemoveAt(Apps.Count - 1);
         MaxValue = max;
-        if (selected is not null && Apps.FirstOrDefault(r => r.Stat.Id == selected.Id) is { } row) SelectedRow = row;
+        if (selected is not null && Apps.FirstOrDefault(r => r.Stat.Id == selected.Id) is { } row)
+        {
+            SelectedRow = row;
+            // The row kept, its app read again: the page shows the new reading.
+            if (!ReferenceEquals(Selected, row.Stat)) Selected = row.Stat;
+        }
     }
 
     /// <summary>Whether the app belongs in the list under the current sort.</summary>
@@ -499,8 +608,8 @@ public sealed partial class AppsViewModel(ReportService reports, SettingsModel s
 
     private string Metric(AppStat a) => Sort switch
     {
-        "GpuTemp" => Core.Units.TempShort(a.GpuTempAvg),
-        "CpuTemp" => Core.Units.TempShort(a.CpuTempAvg),
+        "GpuTemp" => Core.Units.TempShort(a.GpuTempMax),
+        "CpuTemp" => Core.Units.TempShort(a.CpuTempMax),
         "Memory" => a.MemMax is double m ? Core.Units.Megabytes(m) : "—",
         "Background" => Core.Units.Duration(a.BackgroundSec + a.MinimizedSec),
         "Cpu" => a.CpuAvg is double c ? $"{c:0.0}%" : "—",

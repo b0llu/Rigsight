@@ -22,9 +22,17 @@ public sealed record NoticeCandidate(string Kind, NoticeLevel Level, NoticeText 
 /// </summary>
 public static class NoticeChecks
 {
-    /// <summary>A drive counts as almost full under both: 5% of it, and 20 GB.</summary>
+    /// <summary>A drive counts as almost full under both 5% of it and 20 GB, or under 3% of it whatever its size (see <see cref="AlmostFull"/>).</summary>
     public const double FullShare = 0.05;
     public const long FullBytes = 20L << 30;
+    public const double FullShareAny = 0.03;
+
+    /// <summary>
+    /// Almost full: under 5% and under 20 GB left, or under 3% left on a drive of any size (the user check, P18: a 2 TB drive
+    /// at 98% with 40 GB left was never said). The Storage page's bar and the notification go by this one rule.
+    /// </summary>
+    public static bool AlmostFull(long free, long total) =>
+        total > 0 && (free < FullBytes && free < total * FullShare || free < total * FullShareAny);
 
     /// <summary>An app's memory counts as growing when it rose for this long, to at least <see cref="GrowthMinBytes"/> and <see cref="GrowthFactor"/> times where it started.</summary>
     public static readonly TimeSpan GrowthSpan = TimeSpan.FromHours(3);
@@ -231,7 +239,7 @@ public static class NoticeChecks
         return string.Join(", ", parts);
     }
 
-    /// <summary>A fixed drive almost full (under 5% and under 20 GB left), once a day each.</summary>
+    /// <summary>A fixed drive almost full (<see cref="AlmostFull"/>), once a day each.</summary>
     public static List<NoticeCandidate> Space(IEnumerable<(char Letter, long Free, long Total)> drives, char windowsDrive, AlertSettings s,
         Func<string, (DateTime At, string? Value)?> said, DateTime now)
     {
@@ -239,7 +247,7 @@ public static class NoticeChecks
         if (!s.DriveFull) return list;
         foreach (var (letter, free, total) in drives)
         {
-            if (total <= 0 || free >= FullBytes || free >= total * FullShare) continue;
+            if (!AlmostFull(free, total)) continue;
             string key = $"drive-full|{letter}|{Day(now)}";
             if (said(key) is null)
                 list.Add(new("storage", NoticeLevel.Worth, NoticeWords.DriveFull(letter, free, total, char.ToUpperInvariant(letter) == char.ToUpperInvariant(windowsDrive)),
@@ -292,6 +300,9 @@ public static class NoticeChecks
         return list;
     }
 
+    /// <summary>What a startup change is known by, so it's said once.</summary>
+    public static string StartupKey(SystemChange c) => $"startup|{c.Subject}|{c.Time.Ticks}";
+
     /// <summary>A new app that starts with Windows, as the Timeline recorded it, once each.</summary>
     public static List<NoticeCandidate> Startup(IEnumerable<SystemChange> changes, bool on, Func<string, (DateTime At, string? Value)?> said, DateTime now)
     {
@@ -299,7 +310,7 @@ public static class NoticeChecks
         if (!on) return list;
         foreach (var c in changes.Where(c => c.Kind == ChangeKind.Startup && c.Now == Inventory.On && c.Time > now.AddDays(-2)))
         {
-            string key = $"startup|{c.Subject}|{c.Time.Ticks}";
+            string key = StartupKey(c);
             if (said(key) is null) list.Add(new("startup", NoticeLevel.Recap, NoticeWords.StartsWithWindows(c.Shown, c.Time, now), "timeline", Day(c.Time), key));
         }
         return list;

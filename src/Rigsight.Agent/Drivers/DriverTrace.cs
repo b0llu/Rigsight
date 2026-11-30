@@ -248,6 +248,9 @@ internal sealed unsafe class DriverTrace : IDisposable
     /// <summary>The bursts of <see cref="DriverRules.RingUs"/> or more that ended at or after <paramref name="sinceMs"/> (Unix ms).</summary>
     public IReadOnlyList<DriverBurst> Recent(double sinceMs) => _ledger.Recent(sinceMs);
 
+    /// <summary>The driver with the longest call inside a stutter's frame, however short (see <see cref="DriverLedger.Longest"/>).</summary>
+    public (string Driver, int Us)? Longest(double fromMs, double toMs) => _ledger.Longest(fromMs, toMs);
+
     /// <summary>Each driver's minute since the last call, as the minute starting at <paramref name="minuteTs"/> (Unix seconds).</summary>
     public List<DriverTally> TakeMinute(long minuteTs) => _ledger.TakeMinute(minuteTs);
 

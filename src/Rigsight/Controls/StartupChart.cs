@@ -105,6 +105,9 @@ public sealed class StartupChart : FrameworkElement
     public Brush AfterBrush { get => (Brush)GetValue(AfterBrushProperty); set => SetValue(AfterBrushProperty, value); }
     public Brush WarmBrush { get => (Brush)GetValue(WarmBrushProperty); set => SetValue(WarmBrushProperty, value); }
     public Brush GoodBrush { get => (Brush)GetValue(GoodBrushProperty); set => SetValue(GoodBrushProperty, value); }
+    public static readonly DependencyProperty EmptyTextProperty = Register(nameof(EmptyText), typeof(string), null);
+    /// <summary>With no bars: the line in the middle of the empty chart (nothing on record yet, 1.24).</summary>
+    public string? EmptyText { get => (string?)GetValue(EmptyTextProperty); set => SetValue(EmptyTextProperty, value); }
     /// <summary>Run with a bar's index when it's clicked.</summary>
     public ICommand? PickCommand { get => (ICommand?)GetValue(PickCommandProperty); set => SetValue(PickCommandProperty, value); }
 
@@ -300,6 +303,8 @@ public sealed class StartupChart : FrameworkElement
                 ChartPaint.Text(dc, this, b.Axis, new Point(cx, ActualHeight - 9), 11, ChartPaint.Label, ChartPaint.Align.Center);
         }
 
+        if (bars.Count == 0 && EmptyText is { Length: > 0 } empty)
+            ChartPaint.Text(dc, this, empty, new Point(plot.Left + plot.Width / 2, plot.Top + plot.Height / 2), 14, ChartPaint.Muted, ChartPaint.Align.Center);
         if (_hover >= 0 && _hover < bars.Count) DrawTip(dc, bars[_hover].Tip, X(bars, _hover), slot);
     }
 
@@ -473,6 +478,42 @@ public sealed class StartupChart : FrameworkElement
     {
         text.MaxTextWidth = Math.Max(1, width);
         return text;
+    }
+}
+
+/// <summary>Where an average full start goes (1.24): its three parts side by side across the card, each in its colour.</summary>
+public sealed class StartSplitBar : FrameworkElement
+{
+    public static readonly DependencyProperty StartProperty = DependencyProperty.Register(nameof(Start), typeof(StartupBar), typeof(StartSplitBar),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public StartupBar? Start { get => (StartupBar?)GetValue(StartProperty); set => SetValue(StartProperty, value); }
+
+    // The palette's own colours, drawn again when the theme changes.
+    private static readonly DependencyProperty BiosBrushProperty = DependencyProperty.Register("BiosBrush", typeof(Brush), typeof(StartSplitBar), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    private static readonly DependencyProperty WindowsBrushProperty = DependencyProperty.Register("WindowsBrush", typeof(Brush), typeof(StartSplitBar), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    private static readonly DependencyProperty AfterBrushProperty = DependencyProperty.Register("AfterBrush", typeof(Brush), typeof(StartSplitBar), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public StartSplitBar()
+    {
+        SetResourceReference(BiosBrushProperty, "PinkBrush");
+        SetResourceReference(WindowsBrushProperty, "CpuBrush");
+        SetResourceReference(AfterBrushProperty, "PurpleBrush");
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (Start is not { Height: > 0 } s || ActualWidth < 20) return;
+        dc.PushClip(new RectangleGeometry(new Rect(RenderSize), 4, 4));
+        double x = 0;
+        foreach (var (value, key) in new[] { (s.Bios ?? 0, BiosBrushProperty), (s.Windows ?? 0, WindowsBrushProperty), (s.After ?? 0, AfterBrushProperty) })
+        {
+            if (value <= 0) continue;
+            double w = ActualWidth * value / s.Height;
+            // A gap of 3 between parts, none after the last.
+            dc.DrawRectangle((Brush)GetValue(key), null, new Rect(x, 0, Math.Max(1, x + w >= ActualWidth - 0.5 ? w : w - 3), ActualHeight));
+            x += w;
+        }
+        dc.Pop();
     }
 }
 

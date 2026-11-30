@@ -69,6 +69,15 @@ public static class Money
         return amount.ToString("C", nf);
     }
 
+    /// <summary>A price as it was typed, to a hundredth of a cent: "£0.2875", "$0.25", "₹8" (rounded to £0.29, it read as another price).</summary>
+    public static string Price(double price, string code)
+    {
+        var nf = (NumberFormatInfo)CultureInfo.CurrentCulture.NumberFormat.Clone();
+        nf.CurrencySymbol = Symbol(code);
+        nf.CurrencyDecimalDigits = price == Math.Round(price) ? 0 : Enumerable.Range(2, 2).FirstOrDefault(d => Math.Abs(price - Math.Round(price, d)) < 1e-9, 4);
+        return price.ToString("C", nf);
+    }
+
     private const int GeoClassNation = 16, GeoIso2 = 4, GeoIdNotAvailable = -1;
 
     [DllImport("kernel32.dll")]

@@ -13,7 +13,7 @@ namespace Rigsight.Agent.Ui;
 /// <summary>
 /// A sensor for the taskbar, as read on the sampler thread: its name for the tooltip, its reading, the part it's
 /// about (for its colour mark and grouping) with that hardware's name, and the word under it on the strip
-/// (<see cref="TrayParts.ShortLabel"/>; <paramref name="OwnShort"/>: the short name given on All sensors), the colours picked
+/// (<see cref="TrayParts.ShortLabel"/>; <paramref name="OwnShort"/>: that word as it is, whatever its neighbours), the colours picked
 /// for it on the Taskbar page (see <see cref="TrayColors"/>), and whether it has a box of its own in two rows.
 /// Since 1.3 also its own <paramref name="Style"/> and <paramref name="Size"/>; the reading its look is drawn from
 /// (<paramref name="LookId"/>, its kind and value: another reading's for "Together", else its own); a second value
@@ -25,12 +25,16 @@ namespace Rigsight.Agent.Ui;
 /// Since 2026-11-20 its part's <paramref name="Icon"/> in place of its word (see TrayParts.IconKey; null: its word), under its
 /// number or beside it (<paramref name="IconBeside"/>); <paramref name="PartIcon"/> its part's icon whatever its Names, for the
 /// Icon style's Its icon look. Since 1.22.0 a wireless device's <paramref name="Charge"/> (a bolt after its number).
+/// Since 1.24 its own <paramref name="Label"/> in place of its word (<paramref name="LabelBefore"/>: a short All sensors name from
+/// before, see <see cref="RigsightSettings.TrayWordsBefore"/>), and the name its word's initials come from
+/// (<paramref name="OwnName"/>; null: <paramref name="Name"/>), so a name given on All sensors never changes the taskbar.
 /// </summary>
 internal readonly record struct TrayReading(string Id, string Name, SensorKind Kind, double? Value, TrayPart Part, string Hardware, string Short = "",
     string? NumberColor = null, string? NameColor = null, TrayLook Look = TrayLook.Number, string? TileColor = null, bool OwnShort = false, bool Alone = false,
     TrayStyle Style = TrayStyle.Strip, TraySize Size = TraySize.Auto, string? LookId = null, SensorKind? LookKind = null, double? LookValue = null,
     double? Second = null, float[]? Cores = null, bool? Gray = null, bool? Tiles = null, bool? Letters = null, bool? PairNext = null, bool GraphBehind = false,
-    string? Icon = null, bool IconBeside = false, string? PartIcon = null, ChargeState Charge = ChargeState.Unknown)
+    string? Icon = null, bool IconBeside = false, string? PartIcon = null, ChargeState Charge = ChargeState.Unknown,
+    string? Label = null, bool LabelBefore = false, string? OwnName = null)
 {
     /// <summary>The bolt after its number: a wireless device charging or full on power (1.22.0, see DeviceCharge.TileBolt).</summary>
     public bool Bolt => Kind == SensorKind.Battery && Value is not null && DeviceCharge.TileBolt(Charge);

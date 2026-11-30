@@ -17,12 +17,12 @@
              columns when there's room: what it shows on the left, its look (with the position preview) on the right, which
              follows the scroll so the preview stays in view; one column in a narrow window (OverlayView.xaml.cs). -->
         <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
-            <DockPanel>
-                <!-- The page's own question for the AI (mock-up board 5). -->
-                <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'What should it show?'}" CommandParameter="{x:Static svc:PageAsks.Overlay}" AutomationProperties.Name="{ctl:T 'What should it show?'}" />
-                <TextBlock Text="{ctl:T 'Game overlay'}" Style="{StaticResource H1}" />
-            </DockPanel>
-            <TextBlock Text="{Binding Intro}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,18" />
+            <ctl:PageHeader Title="{ctl:T 'Overlay'}" Subtitle="{Binding Intro}" Margin="0,0,0,16">
+                <DockPanel>
+                    <!-- The tab's own question for the AI (mock-up board 5). -->
+                    <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'What should my overlay show?'}" CommandParameter="{x:Static svc:PageAsks.Overlay}" AutomationProperties.Name="{ctl:T 'What should my overlay show?'}" />
+                </DockPanel>
+            </ctl:PageHeader>
             <!-- On or off as a whole, the first card (approved mock-up BrxrxUeSZAHcqXGrxtt4LC, 2026-11-09; the tray menu has the
                  same switch, by the same name). -->
             <ctl:SmoothBorder Style="{StaticResource Card}" Padding="0" Margin="0,0,0,18">
@@ -384,21 +384,26 @@
                                    FontSize="{x:Static ctl:TextSize.Detail}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
-                    <Grid x:Name="PositionArea" Margin="0,4,0,8">
+                    <!-- The overlay as it would look now, where it will be (1.24, approved mock-up on-screen), its settings beside it;
+                         under it in two columns or a narrow window (OverlayView.xaml.cs) -->
+                    <Grid x:Name="LookArea" Margin="0,2,0,0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition x:Name="PositionLabelColumn" Width="Auto" />
-                            <ColumnDefinition x:Name="PositionScreenColumn" Width="Auto" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition x:Name="LookGap" Width="28" />
+                            <ColumnDefinition x:Name="LookOptionsColumn" Width="430" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock x:Name="PositionLabel" Text="{ctl:T 'POSITION'}" Style="{StaticResource OptionLabel}" VerticalAlignment="Top" Margin="0,4,0,0" />
-                        <ctl:OverlayScreen x:Name="PositionScreen" Grid.Column="1" Width="440" VerticalAlignment="Top" AutomationProperties.Name="{ctl:T 'Overlay position'}"
-                                           Preview="{Binding Preview}" OverlayScale="{Binding ScaleValue}" Spot="{Binding Spot}" Snap="{Binding SnapPosition}"
+                        <StackPanel x:Name="PositionArea" VerticalAlignment="Top">
+                        <ctl:OverlayScreen x:Name="PositionScreen" AutomationProperties.Name="{ctl:T 'Overlay position'}"
+                                           Preview="{Binding Preview}" PreviewSize="{Binding PreviewSize}" InGame="{Binding InGame}" EmptyWord="{Binding EmptyWord}" Message="{Binding PreviewMessage}"
+                                           OverlayScale="{Binding ScaleValue}" Spot="{Binding Spot}" Snap="{Binding SnapPosition}"
                                            ScreenSize="{Binding PickedScreenSize}" />
-                        <StackPanel x:Name="PositionSide" Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Top">
+                        <TextBlock Text="{ctl:T 'Game readings join it once a game is in front.'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" TextWrapping="Wrap"
+                                   Margin="0,10,0,0" Visibility="{Binding ShowGameNote, Converter={StaticResource Vis}}" />
+                        <StackPanel x:Name="PositionSide" Margin="0,14,0,0">
                             <DockPanel Margin="0,0,0,10">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="{ctl:T 'Reset position'}" Command="{Binding ResetPositionCommand}"
                                         Margin="12,0,0,0" VerticalAlignment="Center" ToolTip="{ctl:T 'Back to the top-left corner'}" />
@@ -419,7 +424,8 @@
                                        FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,10,0,0"
                                        Visibility="{Binding HangsOffLeftOrTop, Converter={StaticResource Vis}}" />
                         </StackPanel>
-                    </Grid>
+                        </StackPanel>
+                    <StackPanel x:Name="LookOptions" Grid.Column="2" VerticalAlignment="Top">
                     <StackPanel Orientation="Horizontal" Margin="0,4">
                         <TextBlock Text="{ctl:T 'LAYOUT'}" Style="{StaticResource OptionLabel}" />
                         <Border Style="{StaticResource SegmentHost}">
@@ -450,7 +456,7 @@
                         </Border>
                     </StackPanel>
                     <!-- Custom: any room from none at all to 40 pixels (the user, 2026-11-09: "so user can set according to how he likes it"). -->
-                    <DockPanel Margin="0,4" MaxWidth="520" HorizontalAlignment="Left" Width="520" Visibility="{Binding IsCustomGap, Converter={StaticResource Vis}}">
+                    <DockPanel Margin="0,4" Visibility="{Binding IsCustomGap, Converter={StaticResource Vis}}">
                         <TextBlock Style="{StaticResource OptionLabel}" />
                         <TextBlock DockPanel.Dock="Right" Text="{Binding GapPx, StringFormat='{}{0:0} px'}" Width="44" TextAlignment="Right"
                                    Style="{StaticResource Body}" VerticalAlignment="Center" />
@@ -487,7 +493,7 @@
                             </StackPanel>
                         </Border>
                     </StackPanel>
-                    <DockPanel Margin="0,4" MaxWidth="520" HorizontalAlignment="Left" Width="520"
+                    <DockPanel Margin="0,4"
                                ToolTip="{ctl:T 'The panel behind the readings. At 0% only the readings show, with a soft shadow so they stay readable over the game.'}">
                         <TextBlock Text="{ctl:T 'BACKGROUND'}" Style="{StaticResource OptionLabel}" />
                         <TextBlock DockPanel.Dock="Right" Text="{Binding BackgroundPercent, StringFormat='{}{0:0}%'}" Width="44" TextAlignment="Right"
@@ -495,13 +501,15 @@
                         <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center"
                                 Value="{Binding BackgroundPercent}" />
                     </DockPanel>
-                    <DockPanel Margin="0,4" MaxWidth="520" HorizontalAlignment="Left" Width="520" ToolTip="{ctl:T 'The readings themselves.'}">
+                    <DockPanel Margin="0,4" ToolTip="{ctl:T 'The readings themselves.'}">
                         <TextBlock Text="{ctl:T 'CONTENT'}" Style="{StaticResource OptionLabel}" />
                         <TextBlock DockPanel.Dock="Right" Text="{Binding ContentPercent, StringFormat='{}{0:0}%'}" Width="44" TextAlignment="Right"
                                    Style="{StaticResource Body}" VerticalAlignment="Center" />
                         <Slider Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center"
                                 Value="{Binding ContentPercent}" />
                     </DockPanel>
+                    </StackPanel>
+                    </Grid>
                 </StackPanel>
             </ctl:SmoothBorder>
 

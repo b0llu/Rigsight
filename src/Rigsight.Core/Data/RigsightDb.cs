@@ -241,6 +241,7 @@ public sealed partial class RigsightDb : IDisposable
         EnsureSteamDownloadSchema();
         EnsureNoticeSchema();
         EnsureDiskSchema();
+        EnsureTraceGapSchema();
         EnsureDriveHealthSchema();
         EnsureAppCpuSchema();
         EnsureDriverSchema();
@@ -253,6 +254,8 @@ public sealed partial class RigsightDb : IDisposable
         EnsureSoundSchema();
         EnsureStartupSchema();
         EnsureDriverHistorySchema();
+        EnsureBatterySchema();
+        EnsureAgentRunSchema();
     }
 
     private const string FansFreshKey = "fans_fresh";
@@ -457,6 +460,7 @@ public sealed partial class RigsightDb : IDisposable
             ("$ca", m.CpuApp), ("$ga", m.GpuApp), ("$cc", WholeOrNull(m.CpuClock)), ("$gc", WholeOrNull(m.GpuClock)),
             ("$act", m.ActiveSec), ("$idle", m.IdleSec));
         cmd.ExecuteNonQuery();
+        if (m.BatteryDraw is double draw) WriteBatteryDraw(m.Ts, draw);
 
         // The day's row, recomputed from its minutes (at most 1,440, by the primary key): always exact, even when
         // a minute is written again.
@@ -465,6 +469,11 @@ public sealed partial class RigsightDb : IDisposable
             WHERE ts >= {DayOf("$ts")} AND ts < {DayOf("$ts", ", '+1 day'")}
             """, ("$ts", m.Ts));
         day.ExecuteNonQuery();
+        // After a time-zone change the same calendar day gets a second key (its new midnight), and both rows would hold the
+        // same minutes, counted twice in every total (the user check, 2026-11-28). A key less than 12 hours from today's
+        // is today under the old zone: the row just written, from the minutes themselves, stands for it.
+        using (var stale = Cmd($"DELETE FROM system_day WHERE day > {DayOf("$ts")} - 43200 AND day < {DayOf("$ts")} + 43200 AND day <> {DayOf("$ts")}", ("$ts", m.Ts)))
+            stale.ExecuteNonQuery();
         // And its heat, the same way (a couple of milliseconds: one day's minutes).
         using var bounds = Cmd($"SELECT {DayOf("$ts")}, {DayOf("$ts", ", '+1 day'")}", ("$ts", m.Ts));
         using (var r = bounds.ExecuteReader())
@@ -472,7 +481,7 @@ public sealed partial class RigsightDb : IDisposable
             r.Read();
             (long from, long to) = (r.GetInt64(0), r.GetInt64(1));
             r.Close();
-            using var heat = Cmd($"DELETE FROM heat_day WHERE day = $from; INSERT OR REPLACE INTO heat_day {HeatSql}", ("$from", from), ("$to", to));
+            using var heat = Cmd($"DELETE FROM heat_day WHERE day > $from - 43200 AND day < $from + 43200; INSERT OR REPLACE INTO heat_day {HeatSql}", ("$from", from), ("$to", to));
             heat.ExecuteNonQuery();
         }
     }
@@ -712,7 +721,7 @@ public sealed partial class RigsightDb : IDisposable
         using var r = cmd.ExecuteReader();
         var list = new List<FanRow>();
         while (r.Read()) list.Add(new FanRow(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3)));
-        return list;
+        return Reports.FanList.WithoutIntegrated(list);
     }
 
     /// <summary>The first fan minute kept (Unix seconds), or null.</summary>
@@ -1094,6 +1103,7 @@ public sealed partial class RigsightDb : IDisposable
         using (var c6 = Cmd("DELETE FROM frame_minute WHERE ts < $t; DELETE FROM stutter WHERE ts_ms < $t * 1000", ("$t", before))) c6.ExecuteNonQuery();
         PruneNetwork(before);
         PruneDisk(before);
+        PruneTraceGaps(before);
         PruneAppCpu(before);
         PruneDriveHealth(before);
         PruneDeviceFull(before);
@@ -1101,6 +1111,7 @@ public sealed partial class RigsightDb : IDisposable
         PruneSound(before);
         PruneMarks(before);
         PruneChanges(before);
+        PruneAgentRuns(before);
         PruneStartup(before);
         PruneDriverHistory(before);
         if (HasSteamDownloads) using (var c7 = Cmd("DELETE FROM steam_download WHERE ended < $t", ("$t", before))) c7.ExecuteNonQuery();
@@ -1146,8 +1157,8 @@ public sealed partial class RigsightDb : IDisposable
             + " DELETE FROM fan_minute; DELETE FROM fan_day; DELETE FROM heat_day; DELETE FROM fan_curve_day; DELETE FROM fan_level_day; DELETE FROM app_minute;"
             + " DELETE FROM net_minute; DELETE FROM net_day; DELETE FROM net_app_hour; DELETE FROM net_app_day; DELETE FROM net_transfer; DELETE FROM net_drop; DELETE FROM net_ping; DELETE FROM net_ping_switch; DELETE FROM net_server;"
             + " DELETE FROM changes; DELETE FROM frame_minute; DELETE FROM stutter; DELETE FROM steam_download;"
-            + " DELETE FROM disk_app_hour; DELETE FROM disk_app_day; DELETE FROM app_cpu_hour; DELETE FROM app_cpu_day; DELETE FROM device_full;"
-            + " DELETE FROM driver_minute; DELETE FROM driver_hour; DELETE FROM driver_missed; DELETE FROM problem_mark;");
+            + " DELETE FROM disk_app_hour; DELETE FROM disk_app_day; DELETE FROM trace_gap; DELETE FROM app_cpu_hour; DELETE FROM app_cpu_day; DELETE FROM device_full;"
+            + " DELETE FROM driver_minute; DELETE FROM driver_hour; DELETE FROM driver_missed; DELETE FROM problem_mark; DELETE FROM agent_run;");
         ClearSound();
         ClearStartup();
     }
@@ -1365,7 +1376,8 @@ public sealed partial class RigsightDb : IDisposable
                    {(HasHotAvgs ? "CASE WHEN count(gpu_hot_avg) = count(gpu_hot_max) THEN avg(gpu_hot_avg) END" : "NULL")},
                    {(HasHotAvgs && _hasGpuMem.Value ? "CASE WHEN count(gpu_mem_avg) = count(gpu_mem_max) THEN avg(gpu_mem_avg) END" : "NULL")},
                    {(HasHotLows ? "CASE WHEN count(gpu_hot_min) = count(gpu_hot_max) THEN min(gpu_hot_min) END" : "NULL")},
-                   {(HasHotLows && _hasGpuMem.Value ? "CASE WHEN count(gpu_mem_min) = count(gpu_mem_max) THEN min(gpu_mem_min) END" : "NULL")}
+                   {(HasHotLows && _hasGpuMem.Value ? "CASE WHEN count(gpu_mem_min) = count(gpu_mem_max) THEN min(gpu_mem_min) END" : "NULL")},
+                   avg(cpu_load), avg(gpu_load), avg(cpu_power), avg(gpu_power)
             FROM system_minute WHERE ts >= $from AND ts < $to GROUP BY 1 ORDER BY 1
             """, ("$from", from), ("$to", to), ("$off", offset));
         using var r = cmd.ExecuteReader();
@@ -1378,6 +1390,8 @@ public sealed partial class RigsightDb : IDisposable
                 CpuTemp = D(r, 1), CpuTempMax = D(r, 2), CpuTempMin = D(r, 3),
                 GpuTemp = D(r, 4), GpuTempMax = D(r, 5), GpuTempMin = D(r, 6), GpuHotMax = D(r, 7), GpuMemMax = D(r, 8),
                 GpuHotAvg = D(r, 9), GpuMemAvg = D(r, 10), GpuHotMin = D(r, 11), GpuMemMin = D(r, 12),
+                // The loads and powers (1.24): the lane and the hover under the temperature chart.
+                CpuLoad = D(r, 13), GpuLoad = D(r, 14), CpuPower = D(r, 15), GpuPower = D(r, 16),
             });
         }
         return list;

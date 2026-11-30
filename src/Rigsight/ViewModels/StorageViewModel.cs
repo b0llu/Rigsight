@@ -29,7 +29,7 @@ public sealed record VolumeRow(string Root, string Label, long Total, long Free,
     /// <summary>"91% full", beside its bar.</summary>
     public string FullText => Lang.T($"{UsedPercent:0}% full");
     /// <summary>Nearly full: its bar in the warning colour.</summary>
-    public bool NearlyFull => UsedPercent >= 90;
+    public bool NearlyFull => UsedPercent >= 90 || Core.Notices.NoticeChecks.AlmostFull(Free, Total);
 
     private TryBlockView? _try;
     /// <summary>What to try under a fixed drive that's nearly full (1.21.0).</summary>
@@ -60,7 +60,8 @@ public sealed record VolumeRow(string Root, string Label, long Total, long Free,
     public long Used => Total - Free;
     public double UsedPercent => Total > 0 ? 100.0 * Used / Total : 0;
     public string Title => string.IsNullOrWhiteSpace(Label) ? Lang.T($"Local disk ({Root.TrimEnd('\\')})") : $"{Label} ({Root.TrimEnd('\\')})";
-    public string FreeText => Lang.T($"{Units.Bytes(Free)} free");
+    // In the drives' own unit (1 TB = 1000 GB), like the drive's size over it: one unit on the page (1.24).
+    public string FreeText => Lang.T($"{Units.DiskBytes(Free)} free");
     /// <summary>What its scan button is called for a screen reader: each drive's button says the same words.</summary>
     public string ScanName => Lang.T($"See what's inside {Root.TrimEnd('\\')}");
 
@@ -225,6 +226,8 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
     {
         await LoadVolumesAsync();
         if (Cleanup.Count == 0 && !CleanupLoading) _cleanupLoad = LoadCleanupAsync();
+        // Past midnight with the page open: its days and its gap's words are yesterday's.
+        if (DiskUseRead && _diskReadAt.ToLocalTime().Date != DateTime.Today) await LoadDiskUseAsync();
     }
 
     private Task? _cleanupLoad;
@@ -236,11 +239,14 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
         while (CleanupLoading) await Task.Delay(200);
     }
 
+    /// <summary>The letters Windows has now (tests swap it).</summary>
+    internal Func<IReadOnlyList<DriveDay>, List<VolumeRow>> ReadLetters { get; set; } = ReadDrives;
+
     private async Task LoadVolumesAsync()
     {
         var history = await reports.DriveHistoryAsync(8) ?? [];
         // Read off the window's thread: a network drive that's gone can take seconds to answer.
-        var rows = await Task.Run(() => ReadDrives(history));
+        var rows = await Task.Run(() => ReadLetters(history));
         Sync(Volumes, [.. rows.Where(r => r.Kind == "fixed").OrderByDescending(r => r.UsedPercent)]);
         Sync(OtherVolumes, [.. rows.Where(r => r.Kind != "fixed").OrderBy(r => r.Root, StringComparer.OrdinalIgnoreCase)]);
         foreach (var name in new[] { nameof(ShownVolumes), nameof(HasMoreDrives), nameof(MoreDrivesText), nameof(DrivesSummary), nameof(DriveTabs), nameof(HasOtherVolumes), nameof(CleanupTabs) })
@@ -265,6 +271,9 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
         while (list.Count > rows.Count) list.RemoveAt(list.Count - 1);
     }
 
+    /// <summary>A day's record is of the drive this letter is now: one of another size (replaced, or another USB drive) isn't compared with it.</summary>
+    internal static bool SameDrive(DriveDay h, string root, long total) => h.Drive == root && Math.Abs(h.TotalGb - total / 1073741824.0) < Math.Max(1, h.TotalGb * 0.01);
+
     private static List<VolumeRow> ReadDrives(IReadOnlyList<DriveDay> history)
     {
         var rows = new List<VolumeRow>();
@@ -283,8 +292,8 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
             if (total <= 0) continue;
             string growth = "";
             bool up = false;
-            var weekAgo = history.Where(h => h.Drive == d.Name && TimeUtil.FromUnix(h.Day) <= DateTime.Today.AddDays(-6)).MinBy(h => h.Day)
-                          ?? history.Where(h => h.Drive == d.Name && TimeUtil.FromUnix(h.Day) < DateTime.Today).MinBy(h => h.Day);
+            var weekAgo = history.Where(h => SameDrive(h, d.Name, total) && TimeUtil.FromUnix(h.Day) <= DateTime.Today.AddDays(-6)).MinBy(h => h.Day)
+                          ?? history.Where(h => SameDrive(h, d.Name, total) && TimeUtil.FromUnix(h.Day) < DateTime.Today).MinBy(h => h.Day);
             if (weekAgo is not null)
             {
                 double usedGb = (total - free) / 1073741824.0;
@@ -293,7 +302,7 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
                 if (Math.Abs(diff) >= 0.1)
                 {
                     up = diff > 0;
-                    string change = $"{(diff > 0 ? "+" : "−")}{Units.Bytes(Math.Abs(diff) * 1073741824)}";
+                    string change = $"{(diff > 0 ? "+" : "−")}{Units.DiskBytes(Math.Abs(diff) * 1073741824)}";
                     growth = days == 1 ? Lang.T($"{change} in 1 day") : Lang.T($"{change} in {days} days");
                 }
                 else
@@ -467,6 +476,7 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
         VolumeRow? Card() => Volumes.FirstOrDefault(v => string.Equals(v.Root, root, StringComparison.OrdinalIgnoreCase));
         foreach (var v in Volumes) v.ScanText = null;
         Card()?.ScanText = "0%";
+        BuildFree();
         var progress = new Progress<(long Files, long Bytes)>(p =>
         {
             if (_scanCts != scan) return;
@@ -504,6 +514,7 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
             {
                 IsScanning = false;
                 foreach (var v in Volumes) v.ScanText = null;
+                BuildFree();
                 // Cancelled with nothing kept: the drive picked shows its kept scan again, or its Scan line.
                 if (Result is null || ScanningElsewhere) ShowPicked();
             }
@@ -654,7 +665,7 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
         CleanupShown = ItemsFor(CleanupRoot);
         foreach (var v in Volumes) v.IsCleanupPicked = string.Equals(v.Root, CleanupRoot, StringComparison.OrdinalIgnoreCase);
         foreach (var name in new[] { nameof(CleanupShown), nameof(CleanupHint), nameof(HasCleanupHint), nameof(CleanupEmpty), nameof(CleanupTitle) }) OnPropertyChanged(name);
-        BuildCleanupLines();
+        BuildFree();
         BinChanged();
     }
 
@@ -703,11 +714,16 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
 
     private readonly Dictionary<string, (long Size, long Items)> _binsRead = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly HashSet<string> _binsReading = new(StringComparer.OrdinalIgnoreCase);
+
     private async Task ReadBinAsync(string root)
     {
+        if (!_binsReading.Add(root)) return;
         var bin = await Task.Run(() => StorageScanner.RecycleBin(root));
+        _binsReading.Remove(root);
         _binsRead[root] = bin;
         if (string.Equals(root, CleanupRoot, StringComparison.OrdinalIgnoreCase)) CleanupChanged();
+        else BuildFree();
     }
 
     /// <summary>A running scan waits while this is reset (see <see cref="CleanupAction"/>).</summary>

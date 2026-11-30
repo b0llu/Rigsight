@@ -43,8 +43,8 @@ public sealed class StretchStripChart : FrameworkElement
     /// <summary>How many stutters a row of <see cref="List"/> holds (three short ones on a play read by the minute).</summary>
     public int PerRow { get => (int)GetValue(PerRowProperty); set => SetValue(PerRowProperty, value); }
 
-    // The mock-up's strip: 8 px either side, 12 over the spikes, 22 under them for the clock times.
-    private const double PadX = 8, PadTop = 12, PadBottom = 22;
+    // The mock-up's strip: the scale left (1.24.0), 18 over the spikes (a cut one's figure), 22 under them for the clock times.
+    private const double PadLeft = 44, PadX = 8, PadTop = 18, PadBottom = 22;
 
     /// <summary>How far the hover may rise above the strip (over its caption) and reach below it (over the list, drawn above it).</summary>
     private const double RiseAbove = 44, ReachBelow = 140;
@@ -63,7 +63,7 @@ public sealed class StretchStripChart : FrameworkElement
         SetResourceReference(InkProperty, "WarmBrush");
     }
 
-    private Rect Plot => new(PadX, PadTop, Math.Max(1, ActualWidth - 2 * PadX), Math.Max(1, ActualHeight - PadTop - PadBottom));
+    private Rect Plot => new(PadLeft, PadTop, Math.Max(1, ActualWidth - PadLeft - PadX), Math.Max(1, ActualHeight - PadTop - PadBottom));
 
     private int SpikeAt(Point p)
     {
@@ -158,14 +158,25 @@ public sealed class StretchStripChart : FrameworkElement
             ChartPaint.Text(dc, this, tick.Label, new Point(x, ActualHeight - 10), 11, ChartPaint.Label, align);
         }
 
-        // The stretch's usual frame: a dashed line, its words over its right end.
+        // The scale: a faint line every 50 ms, the top one "200+" where a longer frame is cut there.
+        bool cut = strip.Spikes.Any(s => strip.IsCut(s.Ms));
+        for (double v = StretchStrip.Step; v <= strip.Top + 0.5; v += StretchStrip.Step)
+        {
+            double y = Math.Round(Y(v)) + 0.5;
+            dc.DrawLine(stroke, new Point(plot.Left, y), new Point(plot.Right, y));
+            ChartPaint.Text(dc, this, cut && v > strip.Top - 1 ? $"{v:0}+" : $"{v:0}", new Point(plot.Left - 8, y), 10.5, ChartPaint.Label, ChartPaint.Align.Right);
+        }
+        ChartPaint.Text(dc, this, "ms", new Point(plot.Left - 8, plot.Top - 12), 10.5, ChartPaint.Label, ChartPaint.Align.Right);
+
+        // The stretch's usual frame: a dashed line, named on the scale (its figure is over the strip) where it's clear of it.
         if (strip.Typical > 0)
         {
             var dash = new Pen(ChartPaint.Muted, 1) { DashStyle = new DashStyle([3, 4], 0) };
             dash.Freeze();
             double y = Math.Round(Y(strip.Typical)) + 0.5;
             dc.DrawLine(dash, new Point(plot.Left, y), new Point(plot.Right, y));
-            ChartPaint.Text(dc, this, strip.TypicalText, new Point(plot.Right, y - 10), 11, ChartPaint.Muted, ChartPaint.Align.Right);
+            double off = Math.Abs(strip.Typical - Math.Round(strip.Typical / StretchStrip.Step) * StretchStrip.Step) / strip.Top * plot.Height;
+            if (strip.Typical < StretchStrip.Step / 2 || off >= 11) ChartPaint.Text(dc, this, Lang.T("usual"), new Point(plot.Left - 8, y), 10.5, ChartPaint.Label, ChartPaint.Align.Right);
         }
 
         // The spikes: the hovered one (or, with none hovered, the picked one) full, the others dimmed.
@@ -176,6 +187,7 @@ public sealed class StretchStripChart : FrameworkElement
         double dim = _hover >= 0 ? 0.45 : 0.55;
         var warm = ChartPaint.Warm;
         var faded = ChartPaint.Brush(warm.Color, dim);
+        var cutLabels = new List<Rect>();
         Rect? hoverRect = null, pickRect = null;
         for (int i = 0; i < strip.Spikes.Count; i++)
         {
@@ -183,6 +195,25 @@ public sealed class StretchStripChart : FrameworkElement
             double x = X(s.At), top = Y(s.Ms);
             var r = new Rect(x - w / 2, top, w, Math.Max(1, plot.Bottom - top));
             dc.DrawRoundedRectangle(lit < 0 || i == lit ? warm : faded, null, r, 1, 1);
+            // Past the scale: cut with two slanted strokes, its figure beside it.
+            if (strip.IsCut(s.Ms))
+            {
+                var gap = new Pen(ChartPaint.Track, 3);
+                gap.Freeze();
+                var edge = new Pen(warm, 1.2);
+                edge.Freeze();
+                dc.DrawLine(gap, new Point(x - w / 2 - 2, top + 11.5), new Point(x + w / 2 + 2, top + 8.5));
+                dc.DrawLine(edge, new Point(x - w / 2 - 3, top + 10), new Point(x + w / 2 + 3, top + 7));
+                dc.DrawLine(edge, new Point(x - w / 2 - 3, top + 14), new Point(x + w / 2 + 3, top + 11));
+                var ft = ChartPaint.Format(this, Lang.T($"{s.Ms:N0} ms"), 10.5, warm, bold: true);
+                double tx = x + w / 2 + 5 + ft.Width > plot.Right ? x - w / 2 - 5 - ft.Width : x + w / 2 + 5;
+                var box = new Rect(tx, top - 10, ft.Width, ft.Height);
+                if (!cutLabels.Any(b => b.IntersectsWith(box)))
+                {
+                    dc.DrawText(ft, box.TopLeft);
+                    cutLabels.Add(box);
+                }
+            }
             if (i == _hover) hoverRect = r;
             if (i == picked) pickRect = r;
         }

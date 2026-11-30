@@ -65,8 +65,8 @@ public static class WhyEmpty
         Kind.BeforeHistory => Lang.T($"Nothing was recorded {when}. This PC's history hasn't started yet."),
         Kind.Off => Lang.T($"Your PC was off {when}."),
         Kind.Asleep => Lang.T($"Your PC was asleep {when}."),
-        Kind.NotRunning => Lang.T($"Your PC was on {when}, but RigSight wasn't running."),
-        Kind.Unknown => Lang.T($"Nothing was recorded {when}. Your PC was off, or RigSight wasn't running."),
+        Kind.NotRunning => Lang.T($"Your PC was on {when}, but RigSight's background agent wasn't running."),
+        Kind.Unknown => Lang.T($"Nothing was recorded {when}. Your PC was off, or RigSight's background agent wasn't running."),
         _ => null,
     };
 }

@@ -40,3 +40,14 @@ public partial class FansView : UserControl
         }
     }
 }
+
+/// <summary>A fan's speed as the page says it ("1,506 RPM"), never "-0" for one standing still.</summary>
+public sealed class RpmText : System.Windows.Data.IValueConverter
+{
+    public static readonly RpmText Instance = new();
+
+    public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+        ViewModels.FanCard.Rpm(value is null ? null : System.Convert.ToDouble(value, culture));
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
+}

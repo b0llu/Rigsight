@@ -21,12 +21,12 @@ public sealed record PartChartSlot(string Axis, bool Paired, PartBar? First, Par
 
 /// <summary>
 /// A mark on the GPU or CPU chart (1.23.0, approved mock-up "after-test" section 2), at the left edge of its stretch: a
-/// graphics driver update (a dashed line, "◆ Driver 621.24" in the update colour, as the game chart's) or a new part (a
-/// solid line, the part before faint before it and the new one after it). A label that doesn't fit takes its short form,
+/// graphics driver update (a dashed line, "◆ Driver 621.24" in the update colour, as the game chart's) or a new part (1.24:
+/// a solid line in the part's colour with its name in a filled pill). A label that doesn't fit takes its short form,
 /// or none; the line always stays.
 /// </summary>
 /// <param name="Slot">The stretch it came in (the line is at its left edge).</param>
-/// <param name="Before">A new part: the one before it, said before the line (null: not known).</param>
+/// <param name="Before">Not drawn since 1.24: the part before is in the mark's hover.</param>
 /// <param name="Tip">Its rich hover, made when first shown.</param>
 /// <param name="Click">What a click on it does (a driver: its versions); null: nothing, and no hand.</param>
 public sealed record PartChartMark(int Slot, bool NewPart, string Label, string ShortLabel, string? Before, Func<RichTip> Tip, Action? Click);
@@ -99,7 +99,7 @@ public sealed class PartChart : FanChartBase
 
     private string AxisText(double v) => Metric switch
     {
-        PartMetric.Temperature => $"{v:0}°",
+        PartMetric.Temperature or PartMetric.HotSpot or PartMetric.MemoryJunction => $"{v:0}°",
         PartMetric.Load => $"{v:0}%",
         PartMetric.Power => $"{v:0} W",
         _ => v.ToString("N0", CultureInfo.CurrentCulture),
@@ -112,7 +112,7 @@ public sealed class PartChart : FanChartBase
         if (bars.Count == 0) return (0, Metric == PartMetric.Load ? 100 : 4);
         double high = bars.Max(b => b.Highest ?? b.Average);
         if (Metric == PartMetric.Load) return (0, 100);
-        double bottom = Metric == PartMetric.Temperature ? Math.Max(0, Math.Floor((bars.Min(b => b.Average) - 10) / 10) * 10) : 0;
+        double bottom = PartReport.IsTemperature(Metric) ? Math.Max(0, Math.Floor((bars.Min(b => b.Average) - 10) / 10) * 10) : 0;
         return (bottom, bottom + PowerChart.NiceTop(high - bottom));
     }
 
@@ -202,7 +202,7 @@ public sealed class PartChart : FanChartBase
     }
 
     /// <summary>
-    /// The marks over the bars: a new part's solid line with the part before (faint, before it) and the new one after it,
+    /// The marks over the bars: a new part's solid line with its name in a filled pill over it,
     /// then each driver's dashed line with its diamond and version, as the game chart's. The new parts' names go first;
     /// a driver's name takes its short form where the long one would run into another, or none, and its line stays.
     /// </summary>
@@ -218,7 +218,8 @@ public sealed class PartChart : FanChartBase
 
         var dashed = new Pen(ChartPaint.Brush(ChartPaint.Res("MutedColor", 0xA3), 0.8), 1) { DashStyle = new DashStyle([3, 3], 0) };
         dashed.Freeze();
-        var solid = new Pen(ChartPaint.TextBrush, 1.5);
+        // A new part (1.24): a solid line in the part's own colour from a filled name to a dot on the axis.
+        var solid = new Pen(Brush, 2);
         solid.Freeze();
 
         // Drivers' lines first, so a new part's solid line is over one on the same edge.
@@ -238,7 +239,10 @@ public sealed class PartChart : FanChartBase
             dc.DrawGeometry(ChartPaint.FpsMarkText, null, diamond);
         }
         foreach (var m in marks.Where(m => m.NewPart))
-            dc.DrawLine(solid, new Point(X(m), lineTop), new Point(X(m), plot.Bottom));
+        {
+            dc.DrawLine(solid, new Point(X(m), lineTop), new Point(X(m), plot.Bottom + 3));
+            dc.DrawEllipse(Brush, null, new Point(X(m), plot.Bottom + 3), 4, 4);
+        }
 
         // The names: the new parts' first (they say what every bar before them is), then the drivers', left to right.
         foreach (var m in marks.Where(m => m.NewPart).Concat(marks.Where(m => !m.NewPart)).ToList())
@@ -248,21 +252,18 @@ public sealed class PartChart : FanChartBase
             var hit = new Rect(x - 6, lineTop, 12, plot.Bottom - lineTop);
             if (m.NewPart)
             {
-                var name = Fit(x + 8, [ChartPaint.Format(this, m.Label, 11, ChartPaint.TextBrush, bold: true), ChartPaint.Format(this, m.ShortLabel, 11, ChartPaint.TextBrush, bold: true)]);
-                if (name is not null)
+                // The name in a filled pill, its middle on the line (moved in from either edge of the chart).
+                var ink = OnBrush(Brush);
+                foreach (var text in new[] { ChartPaint.Format(this, m.Label, 12, ink, bold: true), ChartPaint.Format(this, m.ShortLabel, 12, ink, bold: true) })
                 {
-                    dc.DrawText(name, new Point(x + 8, rowMid - name.Height / 2));
-                    hit.Union(new Rect(x + 4, rowMid - 10, name.Width + 8, 20));
-                }
-                if (m.Before is { Length: > 0 } before)
-                {
-                    var was = ChartPaint.Format(this, before, 11, ChartPaint.Faint);
-                    if (Free(x - 8 - was.Width, x - 8))
-                    {
-                        taken.Add((x - 8 - was.Width, x - 8));
-                        dc.DrawText(was, new Point(x - 8 - was.Width, rowMid - was.Height / 2));
-                        hit.Union(new Rect(x - 12 - was.Width, rowMid - 10, was.Width + 8, 20));
-                    }
+                    double w = text.Width + 24, left = Math.Clamp(x - w / 2, 0, Math.Max(0, ActualWidth - w));
+                    if (!Free(left, left + w)) continue;
+                    taken.Add((left, left + w));
+                    var pill = new Rect(left, rowMid - 12, w, 22);
+                    dc.DrawRoundedRectangle(Brush, null, pill, 11, 11);
+                    dc.DrawText(text, new Point(left + 12, pill.Top + (pill.Height - text.Height) / 2));
+                    hit.Union(pill);
+                    break;
                 }
             }
             else
@@ -296,6 +297,9 @@ public sealed class PartChart : FanChartBase
             return -1;
         }
     }
+
+    /// <summary>Black or white, whichever reads on the part's colour (a light theme's is darker).</summary>
+    private static Brush OnBrush(Brush brush) => brush is SolidColorBrush { Color: var c } && (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) < 140 ? Brushes.White : Brushes.Black;
 
     // The hover of the mark under the pointer, made once while it stays there.
     private (IReadOnlyList<PartChartMark>? Marks, int Index, RichTip? Tip) _markTip;

@@ -15,13 +15,18 @@ public readonly record struct PartSum(double Sum, int N, double? Max)
 /// A stretch of a part's chart (an hour or a local day), the minutes with a game in front or the others: how many there
 /// were and each metric's sums.
 /// </summary>
-public sealed record PartBucket(long Start, bool Game, int Minutes, PartSum Temp, PartSum Load, PartSum Power, PartSum Clock);
+public sealed record PartBucket(long Start, bool Game, int Minutes, PartSum Temp, PartSum Load, PartSum Power, PartSum Clock,
+    PartSum Hot = default, PartSum Junction = default, PartSum Fan = default);
 
 /// <summary>An app in front over a period: its minutes and the part's average load, temperature and power in them.</summary>
 public sealed record PartAppRow(long App, int Minutes, double? Load, double? Temp, double? Power, bool IsGame);
 
 /// <summary>A game's minutes in front over some time, with each of the part's metrics' sums in them.</summary>
-public sealed record PartAppSums(long App, int Minutes, PartSum Temp, PartSum Load, PartSum Power, PartSum Clock);
+public sealed record PartAppSums(long App, int Minutes, PartSum Temp, PartSum Load, PartSum Power, PartSum Clock,
+    PartSum Hot = default, PartSum Junction = default, PartSum Fan = default);
+
+/// <summary>A day's average hot spot and memory temperature, with a game in front and the GPU at heavy load, or with both chips nearly idle.</summary>
+public sealed record PartHotDay(long Day, double? GameHot, double? GameJunction, double? RestHot, double? RestJunction);
 
 // The GPU and CPU pages (1.23.0): each hour or day of one part from system_minute, with a game in front kept apart from
 // everything else, in two grouped queries so a year reads in one pass over its minutes.
@@ -32,13 +37,68 @@ public sealed partial class RigsightDb
     // The stretch a minute belongs to: its local hour (as the Power chart's, India's +5:30 included) or its local day.
     private static string PartStretch(bool hourly) => hourly ? "((s.ts + $off) / 3600) * 3600 - $off" : DayOf("s.ts");
 
+    // What only a GPU has (1.24): its hot spot, its memory and its fan. The fan is the GPU's first one, from fan_minute,
+    // which the Fans page already keeps; a minute with no reading (or a GPU without one) counts in none of them.
+    private string GpuMore(bool gpu, IReadOnlyList<long> fans)
+    {
+        if (!gpu) return "0, 0, NULL, 0, 0, NULL, 0, 0, NULL";
+        string hot = HasHotAvgs ? "total(s.gpu_hot_avg), count(s.gpu_hot_avg), max(s.gpu_hot_max)" : "0, 0, NULL";
+        string mem = HasHotAvgs ? "total(s.gpu_mem_avg), count(s.gpu_mem_avg), max(s.gpu_mem_max)" : "0, 0, NULL";
+        string One(string column) => fans.Count == 1 ? $"f0.{column}" : $"coalesce({string.Join(", ", fans.Select((_, i) => $"f{i}.{column}"))})";
+        string fan = fans.Count > 0 ? $"total({One("rpm_avg")}), count({One("rpm_avg")}), max({One("rpm_max")})" : "0, 0, NULL";
+        return $"{hot}, {mem}, {fan}";
+    }
+
+    private static string FanJoin(bool gpu, IReadOnlyList<long> fans) =>
+        gpu ? string.Concat(fans.Select((id, i) => $" LEFT JOIN fan_minute f{i} ON f{i}.ts = s.ts AND f{i}.fan = {id}")) : "";
+
+    /// <summary>
+    /// The GPU's own fan in the recorded fans: the first of each GPU on record, none of another GPU in the PC now
+    /// (<paramref name="others"/>, their sensors' id prefixes), and never integrated graphics' reading, which isn't a fan of
+    /// its own (see <see cref="Reports.FanList.OnIntegrated"/>). Two makers' are both kept after one took the other's place.
+    /// </summary>
+    public List<long> GetGpuFans(IReadOnlyCollection<string> others)
+    {
+        if (!HasFans) return [];
+        using var cmd = Cmd("SELECT id, sensor, hardware FROM fans WHERE sensor LIKE '/gpu%' ORDER BY id");
+        using var r = cmd.ExecuteReader();
+        var first = new Dictionary<string, (long Id, string Sensor)>();
+        while (r.Read())
+        {
+            string sensor = r.GetString(1);
+            if (others.Any(o => sensor.StartsWith(o, StringComparison.Ordinal))) continue;
+            // With the agent off, or the graphics switched off since, others doesn't have it.
+            if (Reports.FanList.OnIntegrated(Reports.FanList.GpuTypeOf(sensor), r.GetString(2))) continue;
+            int fan = sensor.IndexOf("/fan/", StringComparison.Ordinal);
+            string prefix = fan < 0 ? sensor : sensor[..fan];
+            if (!first.TryGetValue(prefix, out var known) || string.CompareOrdinal(sensor, known.Sensor) < 0) first[prefix] = (r.GetInt64(0), sensor);
+        }
+        return [.. first.Values.Select(f => f.Id)];
+    }
+
+    /// <summary>Each day's hot spot and memory averages under a game's heavy load and at rest, for the GPU's usual (see <see cref="Parts.PartReport"/>).</summary>
+    public List<PartHotDay> GetPartHotDays(long from, long to, IReadOnlyCollection<long> games)
+    {
+        if (!HasHotAvgs) return [];
+        string game = $"{IsGame(games)} AND s.{Reports.LoadBands.GpuHeavySql}", rest = IdleOn("s");
+        using var cmd = Cmd($"""
+            SELECT {DayOf("s.ts")} AS b, avg(CASE WHEN {game} THEN s.gpu_hot_avg END), avg(CASE WHEN {game} THEN s.gpu_mem_avg END),
+                   avg(CASE WHEN {rest} THEN s.gpu_hot_avg END), avg(CASE WHEN {rest} THEN s.gpu_mem_avg END)
+            FROM system_minute s WHERE s.ts >= $from AND s.ts < $to GROUP BY b
+            """, ("$from", from), ("$to", to));
+        using var r = cmd.ExecuteReader();
+        var list = new List<PartHotDay>();
+        while (r.Read()) list.Add(new PartHotDay(r.GetInt64(0), D(r, 1), D(r, 2), D(r, 3), D(r, 4)));
+        return list;
+    }
+
     private static long LocalOffset(long from) => (long)TimeZoneInfo.Local.GetUtcOffset(TimeUtil.FromUnix(from)).TotalSeconds;
 
     /// <summary>
     /// The part's figures over [from, to) by local hour (<paramref name="hourly"/>) or local day, each stretch split into
     /// the minutes with a game in front and the rest. Stretches with no minute are left out.
     /// </summary>
-    public List<PartBucket> GetPartBuckets(long from, long to, bool gpu, bool hourly, IReadOnlyCollection<long> games)
+    public List<PartBucket> GetPartBuckets(long from, long to, bool gpu, bool hourly, IReadOnlyCollection<long> games, IReadOnlyList<long>? fans = null)
     {
         string C(string n) => PartColumn(gpu, n);
         string clock = HasClocks ? $"total({C("clock")}), count({C("clock")}), max({C("clock")})" : "0, 0, NULL";
@@ -47,14 +107,14 @@ public sealed partial class RigsightDb
                    total({C("temp")}), count({C("temp")}), max(coalesce({C("temp_max")}, {C("temp")})),
                    total({C("load")}), count({C("load")}), max({C("load")}),
                    total({C("power")}), count({C("power")}), max({C("power")}),
-                   {clock}
-            FROM system_minute s WHERE s.ts >= $from AND s.ts < $to GROUP BY b, g ORDER BY b
+                   {clock}, {GpuMore(gpu, fans ?? [])}
+            FROM system_minute s{FanJoin(gpu, fans ?? [])} WHERE s.ts >= $from AND s.ts < $to GROUP BY b, g ORDER BY b
             """, ("$from", from), ("$to", to), ("$off", LocalOffset(from)));
         using var r = cmd.ExecuteReader();
         var list = new List<PartBucket>();
         PartSum Sum(int i) => new(r.GetDouble(i), r.GetInt32(i + 1), D(r, i + 2));
         while (r.Read())
-            list.Add(new PartBucket(r.GetInt64(0), !r.IsDBNull(1) && r.GetInt64(1) == 1, r.GetInt32(2), Sum(3), Sum(6), Sum(9), Sum(12)));
+            list.Add(new PartBucket(r.GetInt64(0), !r.IsDBNull(1) && r.GetInt64(1) == 1, r.GetInt32(2), Sum(3), Sum(6), Sum(9), Sum(12), Sum(15), Sum(18), Sum(21)));
         return list;
     }
 
@@ -76,7 +136,7 @@ public sealed partial class RigsightDb
     /// Each game's minutes in front over [from, to) with the part's sums in them (the GPU and CPU pages' marks, 1.23.0: a
     /// driver update's or a new part's days before and since).
     /// </summary>
-    public List<PartAppSums> GetPartGameSums(long from, long to, bool gpu, IReadOnlyCollection<long> games)
+    public List<PartAppSums> GetPartGameSums(long from, long to, bool gpu, IReadOnlyCollection<long> games, IReadOnlyList<long>? fans = null)
     {
         if (games.Count == 0 || to <= from) return [];
         string C(string n) => PartColumn(gpu, n);
@@ -86,13 +146,13 @@ public sealed partial class RigsightDb
                    total({C("temp")}), count({C("temp")}), max(coalesce({C("temp_max")}, {C("temp")})),
                    total({C("load")}), count({C("load")}), max({C("load")}),
                    total({C("power")}), count({C("power")}), max({C("power")}),
-                   {clock}
-            FROM system_minute s WHERE s.ts >= $from AND s.ts < $to AND {IsGame(games)} GROUP BY s.fg_app
+                   {clock}, {GpuMore(gpu, fans ?? [])}
+            FROM system_minute s{FanJoin(gpu, fans ?? [])} WHERE s.ts >= $from AND s.ts < $to AND {IsGame(games)} GROUP BY s.fg_app
             """, ("$from", from), ("$to", to));
         using var r = cmd.ExecuteReader();
         var list = new List<PartAppSums>();
         PartSum Sum(int i) => new(r.GetDouble(i), r.GetInt32(i + 1), D(r, i + 2));
-        while (r.Read()) list.Add(new PartAppSums(r.GetInt64(0), r.GetInt32(1), Sum(2), Sum(5), Sum(8), Sum(11)));
+        while (r.Read()) list.Add(new PartAppSums(r.GetInt64(0), r.GetInt32(1), Sum(2), Sum(5), Sum(8), Sum(11), Sum(14), Sum(17), Sum(20)));
         return list;
     }
 

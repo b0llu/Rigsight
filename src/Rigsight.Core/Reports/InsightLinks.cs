@@ -15,7 +15,10 @@ public static class InsightLinks
         "app-crashes" => InsightOpens.Crashes,
         "usual-problems" => i.Tone == InsightTone.Warn ? InsightOpens.Crashes : InsightOpens.Usual,
         // PC health: problems that happened (as usual) are still events to look at; "none" and "as usual" are complete.
-        "pc-problems" or "usual-power" => InsightOpens.Crashes,
+        "pc-problems" or "usual-power" or "power-cuts" => InsightOpens.Crashes,
+        // What it still needs, and what isn't read (1.24): Your usual says the first, Settings › Sensors the second.
+        UsualLines.SoonKey => InsightOpens.YourUsual,
+        UsualLines.UnreadKey => InsightOpens.Sensors,
         "drive-unwell" or Wear.DriveKey => InsightOpens.Storage,
         // Moved against the usual, with the figures behind it.
         // A game hotter than its usual: that game's plays against its usual, on the Games page.

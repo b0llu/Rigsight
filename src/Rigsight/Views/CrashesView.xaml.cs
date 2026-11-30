@@ -17,6 +17,7 @@ public partial class CrashesView : UserControl
             Scroller.ScrollToTop();
             ListScroller.ScrollToTop();
             (DataContext as ViewModels.CrashesViewModel)?.ShowFirstPage();
+            HoverRow(null);
             // …and back to the list: a crash left open would be what "Crashes" in the sidebar shows next time.
             (DataContext as ViewModels.CrashesViewModel)?.CloseCaseCommand.Execute(null);
         };
@@ -87,6 +88,16 @@ public partial class CrashesView : UserControl
         double cut = top + h * 0.5;
         if (cut + chrome < ListMinHeight && at + 1 < rows.Count) cut = rows[at + 1].Top + rows[at + 1].Height * 0.5;
         return Math.Floor(cut + chrome);
+    }
+
+    // A row under the pointer: the chart keeps its own bars bright and lights its day.
+    private void Row_MouseEnter(object sender, MouseEventArgs e) => HoverRow((sender as FrameworkElement)?.DataContext as Models.CrashGroup);
+
+    private void Row_MouseLeave(object sender, MouseEventArgs e) => HoverRow(null);
+
+    private void HoverRow(Models.CrashGroup? row)
+    {
+        if (DataContext is ViewModels.CrashesViewModel vm) vm.HoverGroup = row;
     }
 
     /// <summary>The wheel moves a long row of tabs sideways.</summary>

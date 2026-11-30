@@ -223,7 +223,7 @@ public partial class MainWindow
     /// <summary>A page found from the Ask box: it opens, and the box closes with what was typed cleared.</summary>
     private void BarPage_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not ViewModels.NavEntry page) return;
+        if ((sender as FrameworkElement)?.DataContext is not ViewModels.PageResult page) return;
         CloseDrop();
         _vm.Ask.BarDraft = "";
         _vm.CurrentPage = page.Key;

@@ -10,7 +10,7 @@ using Rigsight.Services;
 namespace Rigsight.ViewModels;
 
 /// <summary>
-/// The fullest the memory was today, the last line of "Today's biggest memory users" (mock-up 2026-11-14): one
+/// The fullest the memory was today, the last line of "Biggest memory users" while it shows today (mock-up 2026-11-14): one
 /// sentence, Windows nearly out of memory then as a second (amber) one, and its hover box, what each app held.
 /// </summary>
 public sealed record FullestMoment(string Text, string? CommitText, string TipTitle, IReadOnlyList<HeldRow> Held)
@@ -26,7 +26,7 @@ public sealed record FullestMoment(string Text, string? CommitText, string TipTi
 public sealed record HeldRow(string Name, string Figure, bool IsRest);
 
 /// <summary>
-/// A row of "Today's biggest memory users": an app, or the fullest moment as the last line. Each has its rank in the
+/// A row of "Biggest memory users": an app, or the fullest moment as the last line. Each has its rank in the
 /// card's <see cref="Controls.FitStack"/>, which shows as many apps as the card's height has room for.
 /// </summary>
 public sealed record TodayRow(AppStat? App, FullestMoment? Fullest, int Rank, bool Essential)
@@ -45,7 +45,7 @@ public sealed partial class MemoryViewModel(ReportService reports, LiveData live
 
     /// <summary>Today has been read: until then its card says it's loading, not that there is nothing yet.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowCollecting))]
+    [NotifyPropertyChangedFor(nameof(ShowCollecting), nameof(ShowReading))]
     private bool _ready;
 
     public bool ShowCollecting => Ready && TodayTop.Count == 0;
@@ -53,13 +53,13 @@ public sealed partial class MemoryViewModel(ReportService reports, LiveData live
     public double TodayMemoryMax => Math.Max(1, TodayTop.FirstOrDefault()?.MemMax ?? 1);
 
     /// <summary>
-    /// The most of today's apps "Today's biggest memory users" has to show: the card is as tall as the RAM card beside
+    /// The most of today's apps "Biggest memory users" has to show: the card is as tall as the RAM card beside
     /// it and shows as many of them as fit (more where the RAM card stands taller, on a narrow window).
     /// </summary>
     public const int MostToday = 20;
 
     /// <summary>The apps that always show in it, whatever its height; the others fill what is left.</summary>
-    public const int AlwaysToday = 3;
+    public const int AlwaysToday = 8;
 
     /// <summary>How full the memory has to have been today for its line.</summary>
     public const double FullPercent = 85;
@@ -70,8 +70,8 @@ public sealed partial class MemoryViewModel(ReportService reports, LiveData live
     /// <summary>The card's rows: today's apps, biggest first, then the fullest moment.</summary>
     [ObservableProperty] private List<TodayRow> _todayRows = [];
 
-    partial void OnTodayTopChanged(List<AppStat> value) => TodayRows = RowsOf(value, Fullest);
-    partial void OnFullestChanged(FullestMoment? value) => TodayRows = RowsOf(TodayTop, value);
+    partial void OnTodayTopChanged(List<AppStat> value) => TodayRows = RowsOf(value, IsToday ? Fullest : null);
+    partial void OnFullestChanged(FullestMoment? value) => TodayRows = RowsOf(TodayTop, IsToday ? value : null);
 
     /// <summary>The fullest moment comes right under the apps shown and always shows; the first apps always do too.</summary>
     internal static List<TodayRow> RowsOf(IReadOnlyList<AppStat> apps, FullestMoment? fullest)
@@ -94,8 +94,9 @@ public sealed partial class MemoryViewModel(ReportService reports, LiveData live
     public async Task RefreshAsync()
     {
         var past = reports.MemoryPastAsync();
-        var today = await reports.BuildRangeAsync(DateTime.Today, DateTime.Today.AddDays(1));
-        TodayTop = Kept.Or(TodayTop, today?.Apps.Where(a => a.MemMax is not null).OrderByDescending(a => a.MemMax).Take(MostToday).ToList() ?? [], Kept.Values);
+        var usual = reports.MemoryUsualInUseAsync();
+        ApplyUsual(await usual);
+        if (PeriodDue(Period, Days.To, _periodReadAt, DateTime.Now)) await ReadPeriodAsync();
         Apply(await past, DateTime.Now);
         Ready = true;
     }
@@ -116,10 +117,20 @@ public sealed partial class MemoryViewModel(ReportService reports, LiveData live
         if (shown)
         {
             Live.Procs.CollectionChanged += OnProcsChanged;
+            Live.PropertyChanged += OnLiveChanged;
+            ShowGaugeRange();
+            // The readings may have come since the usual was read: it is a share of the memory there is.
+            ApplyUsual(_usual);
+            Live.SortProcs();
             // Apps that started while the page was away have nothing beside them yet.
             if (_past is not null) Annotate(Live.Procs);
         }
-        else Live.Procs.CollectionChanged -= OnProcsChanged;
+        else
+        {
+            Live.Procs.CollectionChanged -= OnProcsChanged;
+            Live.PropertyChanged -= OnLiveChanged;
+            _periodReadAt = null; // the next visit reads it again
+        }
     }
 
     private void OnProcsChanged(object? sender, NotifyCollectionChangedEventArgs e)

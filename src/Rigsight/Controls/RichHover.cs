@@ -19,8 +19,8 @@ public sealed record RichRow(Brush Dot, string Name, string Value, string? Under
 /// </summary>
 public sealed record RichFact(string Label, string Value, bool Wide = false, RichIcon? Icon = null, string? Detail = null, Brush? Brush = null);
 
-/// <summary>A line of a rich hover's note: its icon, its words and a figure at its right.</summary>
-public sealed record RichItem(RichIcon? Icon, string Text, string? Right = null);
+/// <summary>A line of a rich hover's note: its icon, its words and a figure at its right. <see cref="Wrap"/>: a sentence, over as many lines as it takes (else cut with "…").</summary>
+public sealed record RichItem(RichIcon? Icon, string Text, string? Right = null, bool Wrap = false);
 
 /// <summary>A shaded note under the facts: a small caps label ("IN FRONT", "ALSO BUSY THIS HOUR") and its lines.</summary>
 public sealed record RichNote(string Label, IReadOnlyList<RichItem> Items);
@@ -251,7 +251,8 @@ internal static class RichHover
                 ny += 5;
                 double ix = left + BoxPad, iconW = item.Icon is null ? 0 : IconSize + 8;
                 var right = item.Right is { Length: > 0 } r ? One(v, r, 12.5, ChartPaint.TextBrush, w / 2, bold: true) : null;
-                var text = One(v, item.Text, 12.5, ChartPaint.TextBrush, w - iconW - (right is null ? 0 : right.Width + 8));
+                double textW = w - iconW - (right is null ? 0 : right.Width + 8);
+                var text = item.Wrap ? Wrapped(v, item.Text, 12.5, ChartPaint.TextBrush, textW) : One(v, item.Text, 12.5, ChartPaint.TextBrush, textW);
                 double lineH = Math.Max(item.Icon is null ? 0 : IconSize, text.Height);
                 if (item.Icon is { } icon) icons.Add((icon, new Rect(ix, ny + (lineH - IconSize) / 2, IconSize, IconSize)));
                 drawn.Add((text, new Point(ix + iconW, ny + (lineH - text.Height) / 2)));

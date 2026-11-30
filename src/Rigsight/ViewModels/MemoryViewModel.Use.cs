@@ -1,0 +1,240 @@
+using System.ComponentModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Rigsight.Controls;
+using Rigsight.Core;
+using Rigsight.Core.Reports;
+using Rigsight.Models;
+using Rigsight.Services;
+
+namespace Rigsight.ViewModels;
+
+/// <summary>The stretch "Biggest memory users" shows: its chart and its list follow it, nothing else on the page does.</summary>
+public enum MemoryPeriod { Today, Week, Month, Custom }
+
+// The whole PC's memory beyond now (1.24, T11): its usual on the gauge, and the period of the card beside it.
+public sealed partial class MemoryViewModel : Views.IDayRange
+{
+    // ── The whole PC's usual, on the gauge ──
+
+    private MemoryUsualInUse? _usual;
+
+    /// <summary>The usual share of the memory in use, for the band outside the ring and across the chart; null too soon.</summary>
+    [ObservableProperty] private double? _usualLow;
+    [ObservableProperty] private double? _usualHigh;
+
+    /// <summary>"52 to 61%", or that it is too soon to say; empty until it has been read.</summary>
+    [ObservableProperty] private string _usualText = "";
+    [ObservableProperty] private bool _usualKnown;
+    [ObservableProperty] private string? _usualTip;
+
+    internal static string UsualRange(double low, double high)
+    {
+        string lo = $"{low:0}", hi = $"{high:0}";
+        return lo == hi ? $"{hi}%" : Lang.T($"{lo} to {hi}%");
+    }
+
+    // As last read: the history keeps its scale while the agent is stopped. Opened without it, Windows' own figure.
+    private double TotalGB
+    {
+        get
+        {
+            double now = (Live.RamUsed?.Value ?? 0) + (Live.RamAvailable?.Value ?? 0);
+            if (now > 0) _totalGB = now;
+            return _totalGB > 0 ? _totalGB : GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024.0 * 1024 * 1024);
+        }
+    }
+
+    private double _totalGB;
+
+    private double Percent(double gb) => TotalGB > 0 ? Math.Min(100, gb / TotalGB * 100) : 0;
+
+    internal void ApplyUsual(MemoryUsualInUse? usual)
+    {
+        _usual = usual;
+        if (usual is null || TotalGB <= 0)
+        {
+            (UsualLow, UsualHigh, UsualKnown, UsualText, UsualTip) = (null, null, false, "", null);
+            return;
+        }
+        UsualKnown = usual.Known;
+        if (usual.Known)
+        {
+            (UsualLow, UsualHigh) = (Percent(usual.LowGB), Percent(usual.HighGB));
+            UsualText = UsualRange(UsualLow.Value, UsualHigh.Value);
+            UsualTip = Lang.T($"The middle half of the {usual.Days} days on record in the {AppPast.UsualDays} before today.");
+            return;
+        }
+        (UsualLow, UsualHigh) = (null, null);
+        UsualText = Lang.T("Too soon to say");
+        UsualTip = usual.Days == 0 ? Lang.T($"It needs {AppPast.MinUsualDays} days of records.")
+            : Lang.T($"It needs {AppPast.MinUsualDays} days of records, and has {usual.Days} so far.");
+    }
+
+    /// <summary>The gauge's range today in words, its unit once: "67 to 68% today".</summary>
+    [ObservableProperty] private string _gaugeRange = "";
+
+    private void OnLiveChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LiveData.Tick)) ShowGaugeRange();
+    }
+
+    /// <summary>"10.8 GB of 15.9 GB usable": the memory Windows can use, a little under what is installed (which the heading says).</summary>
+    [ObservableProperty] private string _usableText = "";
+
+    private void ShowGaugeRange()
+    {
+        GaugeRange = Live.RamLoad is { Min: double lo, Max: double hi } ? Lang.T($"{UsualRange(lo, hi)} today") : "";
+        UsableText = Live.RamUsed?.Value is null ? "" : Lang.T($"{Live.RamText} usable");
+    }
+
+    // ── "Biggest memory users": the period, the chart, the list ──
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsToday), nameof(ShowCollecting), nameof(EmptyText))]
+    private MemoryPeriod _period = MemoryPeriod.Today;
+
+    public bool IsToday => Period == MemoryPeriod.Today;
+
+    /// <summary>The period picked is being read: the card keeps what it shows, with a spinner by its name.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowReading))]
+    private bool _isReading;
+    public bool ShowReading => Ready && IsReading;
+
+    /// <summary>The chart's bars; empty until read.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUse))]
+    private IReadOnlyList<MemoryBar> _bars = [];
+    public bool HasUse => Bars.Count > 0;
+
+    /// <summary>What the list says with nothing in it.</summary>
+    public string EmptyText => IsToday ? Lang.T("Nothing measured yet today. The list fills in within a few minutes.") : Lang.T("Nothing measured in these days.");
+
+    public DateTime? FirstDay { get; private set; }
+    public DateTime CustomFrom { get; private set; } = DateTime.Today.AddDays(-6);
+    public DateTime CustomTo { get; private set; } = DateTime.Today;
+
+    /// <summary>Days picked in the calendar.</summary>
+    public void PickCustom(DateTime a, DateTime b)
+    {
+        (CustomFrom, CustomTo) = a <= b ? (a.Date, b.Date) : (b.Date, a.Date);
+        if (Period == MemoryPeriod.Custom) _ = ReadPeriodAsync();
+        else Period = MemoryPeriod.Custom;
+    }
+
+    /// <summary>The calendar closed without days picked: the buttons show the period as it is again.</summary>
+    public void KeepPeriod() => OnPropertyChanged(nameof(Period));
+
+    partial void OnPeriodChanged(MemoryPeriod value) => _ = ReadPeriodAsync();
+
+    /// <summary>The first and the last day shown, both in it.</summary>
+    private (DateTime From, DateTime To) Days => Period switch
+    {
+        MemoryPeriod.Week => (DateTime.Today.AddDays(-6), DateTime.Today),
+        MemoryPeriod.Month => (DateTime.Today.AddDays(-29), DateTime.Today),
+        MemoryPeriod.Custom => (CustomFrom, CustomTo),
+        _ => (DateTime.Today, DateTime.Today),
+    };
+
+    private int _reads;
+    private DateTime? _periodReadAt;
+
+    /// <summary>
+    /// Whether the minute's refresh reads the period again: today each minute, days up to now every five (two years are a
+    /// million minutes and app hours), days that are over not at all, and any of them once a new day has begun.
+    /// </summary>
+    internal static bool PeriodDue(MemoryPeriod period, DateTime to, DateTime? readAt, DateTime now) =>
+        period == MemoryPeriod.Today || readAt is not { } at || at.Date != now.Date || to.Date >= now.Date && (now - at).Duration() >= TimeSpan.FromMinutes(5);
+
+    internal async Task ReadPeriodAsync()
+    {
+        int read = ++_reads;
+        IsReading = true;
+        var (from, to) = Days;
+        var list = reports.BuildRangeAsync(from, to.AddDays(1));
+        var use = reports.MemoryUseAsync(from, to);
+        FirstDay ??= await reports.FirstDayAsync();
+        var apps = await list;
+        var points = await use;
+        // Another period was picked meanwhile: that one's answer is the one shown.
+        if (read != _reads) return;
+        IsReading = false;
+        var top = TodayTop;
+        TodayTop = Kept.Or(TodayTop, apps?.Apps.Where(a => a.MemMax is not null).OrderByDescending(a => a.MemMax).Take(MostToday).ToList() ?? [], Kept.Values);
+        // The same apps as before, or none of either: the fullest moment still comes and goes with today.
+        if (ReferenceEquals(top, TodayTop)) TodayRows = RowsOf(TodayTop, IsToday ? Fullest : null);
+        if (points is null) { _periodReadAt = null; return; } // not read: tried again at the next minute
+        _periodReadAt = DateTime.Now;
+        ApplyUse(points, DateTime.Now);
+    }
+
+    internal void ApplyUse(MemoryUse use, DateTime now) => Bars = BarsOf(use, now);
+
+    internal List<MemoryBar> BarsOf(MemoryUse use, DateTime now)
+    {
+        bool today = use.From == now.Date && use.To == now.Date;
+        int n = use.Points.Count;
+        var bars = new List<MemoryBar>(n);
+        for (int i = 0; i < n; i++)
+        {
+            var p = use.Points[i];
+            string axis = AxisOf(use, i, today, now);
+            // An hour the clock skipped has nothing in it, as one still to come.
+            if (p.Start > now || use.Step == AppRangeStep.Hours && Core.Data.TimeUtil.IsSkipped(p.Start)) bars.Add(new(null, null, axis, null, ToCome: true));
+            else if (!p.Recorded) bars.Add(new(null, null, axis, new RichTip(TitleOf(p, use.Step, today, now)) { Big = Wording.NotRecorded }));
+            else bars.Add(new(Percent(p.AvgGB), Percent(p.HighGB), axis, TipOf(p, use.Step, today, now)));
+        }
+        return bars;
+    }
+
+    /// <summary>"9 PM to 10 PM" and "9 PM to now" today, "Thu 12 Nov", "Thu 12 Nov, 2 PM", "November 2025", and Today.</summary>
+    private static string TitleOf(MemoryPoint p, AppRangeStep step, bool today, DateTime now)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        if (!today) return step == AppRangeStep.Days && p.Start == now.Date ? Lang.T("Today") : ProcHistory.PointName(p.Start, step);
+        string fmt = TimeText.Fit("h tt"), from = p.Start.ToString(fmt, culture);
+        return p.Start.Hour == now.Hour ? Lang.T($"{from} to now") : Lang.T($"{from} to {p.Start.AddHours(1).ToString(fmt, culture)}");
+    }
+
+    private RichTip TipOf(MemoryPoint p, AppRangeStep step, bool today, DateTime now)
+    {
+        var purple = Converters.ResourceBrushConverter.Of("PurpleBrush") ?? System.Windows.Media.Brushes.MediumPurple;
+        string Of(double gb) => $"{Percent(gb):0}%, {gb:0.0} GB";
+        return new RichTip(TitleOf(p, step, today, now))
+        {
+            Big = $"{Percent(p.HighGB):0}%", BigWord = Lang.T($"highest, {p.HighGB:0.0} GB"),
+            Rows = [new(purple, Lang.T("Average"), Of(p.AvgGB))],
+            Facts =
+            [
+                new(Lang.T("Your usual"), UsualKnown ? UsualText : Lang.T("Too soon to say")),
+                new(Lang.T("Recorded"), Units.Duration(p.Minutes * 60)),
+            ],
+            Notes = p.Top.Count == 0 ? [] : [new RichNote(Lang.T("Biggest users"),
+                [.. p.Top.Select(a => new RichItem(new RichIcon(IconCache.Get(a.Path) ?? IconCache.Program), a.Name, Lang.T($"peak {Units.Megabytes(a.PeakMb)}")))])],
+        };
+    }
+
+    /// <summary>The words under the bars: a few hours of today and now, every day of a week, a few dates of longer ones.</summary>
+    private static string AxisOf(MemoryUse use, int i, bool today, DateTime now)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var start = use.Points[i].Start;
+        int n = use.Points.Count;
+        if (today)
+        {
+            if (i == now.Hour && i % 6 != 0) return i % 6 is 1 or 5 ? "" : Lang.T("Now");
+            return i % 6 == 0 ? start.ToString(TimeText.Fit("h tt"), culture) : "";
+        }
+        if (use.Step == AppRangeStep.Days && n <= 7) return start.ToString("ddd", culture);
+        int each = Math.Max(1, (n + 2) / 3);
+        bool last = i == n - 1;
+        if (!last && (i % each != 0 || n - 1 - i < each * 0.5)) return "";
+        return use.Step switch
+        {
+            AppRangeStep.Hours => start.ToString(TimeText.Fit(n > 24 ? "ddd h tt" : "h tt"), culture),
+            AppRangeStep.Days => last && start == now.Date ? Lang.T("Today") : start.ToString(TimeText.Fit("ddd d MMM"), culture),
+            _ => start.ToString(TimeText.Fit("MMM yyyy"), culture),
+        };
+    }
+}

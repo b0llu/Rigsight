@@ -21,7 +21,8 @@
         <!-- One problem (or the same one repeated, or several at once) as a row: what it was, what most likely
              happened and how sure that is. The row opens the whole case. -->
         <DataTemplate x:Key="GroupTemplate">
-            <Button x:Name="Row" Style="{StaticResource RowButton}" Margin="0,0,0,8" AutomationProperties.Name="{Binding Title}"
+            <Grid Margin="0,0,0,8">
+            <Button x:Name="Row" Style="{StaticResource RowButton}" AutomationProperties.Name="{Binding Title}" MouseEnter="Row_MouseEnter" MouseLeave="Row_MouseLeave"
                     Command="{Binding DataContext.OpenCaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -86,7 +87,13 @@
                     <TextBlock Grid.Column="5" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="14,0,16,0" />
                 </Grid>
             </Button>
+            <!-- Its day on the chart is under the pointer. -->
+            <Border x:Name="Lit" BorderBrush="{DynamicResource FaintBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}" IsHitTestVisible="False" Visibility="Collapsed" />
+            </Grid>
             <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsLit}" Value="True">
+                    <Setter TargetName="Lit" Property="Visibility" Value="Visible" />
+                </DataTrigger>
                 <DataTrigger Binding="{Binding IsMuted}" Value="True">
                     <Setter TargetName="Row" Property="Opacity" Value="0.55" />
                 </DataTrigger>
@@ -120,8 +127,29 @@
 
         <!-- A line of one of the case's lists: what, a second line under it, and what stands at its right. -->
         <DataTemplate x:Key="LineTemplate">
-            <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Padding="0,7">
+            <Button x:Name="Line" Cursor="Hand" Margin="-8,0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}"
+                    IsHitTestVisible="{Binding CanOpen}" Focusable="{Binding CanOpen}"
+                    Command="{Binding DataContext.OpenLineCommand, ElementName=Page}" CommandParameter="{Binding}">
+                <!-- A change opens its day on Changes, another time of the problem its own case; the rest of the lists open nothing. -->
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Hover" Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Choice}" Opacity="0" />
+                            <ContentPresenter Margin="8,5" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
                 <DockPanel>
+                    <TextBlock x:Name="Go" DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource FaintBrush}"
+                               VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding CanOpen, Converter={StaticResource Vis}}" />
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Side}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="12,1,0,0" TextAlignment="Right"
                                TextWrapping="Wrap" MaxWidth="230" />
                     <StackPanel>
@@ -130,7 +158,7 @@
                                    Visibility="{Binding Detail, Converter={StaticResource Vis}}" />
                     </StackPanel>
                 </DockPanel>
-            </Border>
+            </Button>
         </DataTemplate>
 
         <Style x:Key="Empty" TargetType="TextBlock">
@@ -146,41 +174,50 @@
                       Visibility="{Binding IsCaseOpen, Converter={StaticResource Vis}, ConverterParameter=Invert}">
             <StackPanel x:Name="Layout" Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
                 <!-- Title, then a toolbar row: picking "Day" adds the date picker to the right without moving anything. -->
-                <DockPanel>
-                    <Button Style="{StaticResource PageExportButton}" />
-                    <!-- The page's own question for the AI (mock-up board 5), left of Export. -->
-                    <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Is there a pattern?'}" CommandParameter="{x:Static svc:PageAsks.Crashes}" AutomationProperties.Name="{ctl:T 'Is there a pattern?'}" />
-                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Command="{Binding OpenEventViewerCommand}" VerticalAlignment="Top"
-                            ToolTip="{ctl:T 'Windows\' own (much more technical) log'}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8A7;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,0,8,0" />
-                            <TextBlock Text="{ctl:T 'Event Viewer'}" />
-                        </StackPanel>
-                    </Button>
-                    <StackPanel>
-                        <TextBlock Text="{ctl:T 'Crashes'}" Style="{StaticResource H1}" />
-                        <TextBlock Text="{ctl:T 'App and game crashes, graphics driver resets, blue screens and sudden shut-offs, with what happened, what most likely caused it, and how sure that is.'}"
-                                   Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                    </StackPanel>
-                </DockPanel>
-                <StackPanel Orientation="Horizontal" Height="36" Margin="0,14,0,0">
-                    <ctl:PeriodPicker IsBusy="{Binding IsLoading}" Unit="{Binding Unit}" Anchor="{Binding Anchor}" MinDate="{Binding Since}" CustomFrom="{Binding CustomFrom}" CustomTo="{Binding CustomTo}" />
+                <ctl:PageHeader Title="{ctl:T 'Crashes'}"
+                                Subtitle="{ctl:T 'App and game crashes, graphics driver resets, blue screens and sudden shut-offs, with what happened, what most likely caused it, and how sure that is.'}">
+                    <DockPanel>
+                        <Button Style="{StaticResource PageExportButton}" />
+                        <!-- The tab's own question for the AI (mock-up board 5), left of Export. -->
+                        <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Is there a pattern?'}" CommandParameter="{x:Static svc:PageAsks.Crashes}" AutomationProperties.Name="{ctl:T 'Is there a pattern?'}" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Command="{Binding OpenEventViewerCommand}" VerticalAlignment="Top"
+                                ToolTip="{ctl:T 'Windows\' own (much more technical) log'}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8A7;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,0,8,0" />
+                                <TextBlock Text="{ctl:T 'Event Viewer'}" />
+                            </StackPanel>
+                        </Button>
+                    </DockPanel>
+                </ctl:PageHeader>
+                <!-- The line beside the dates goes under them where it has no room. -->
+                <WrapPanel MinHeight="36" Margin="0,14,0,0">
+                    <ctl:PeriodPicker Height="36" IsBusy="{Binding IsLoading}" Unit="{Binding Unit}" Anchor="{Binding Anchor}" MinDate="{Binding Since}" CustomFrom="{Binding CustomFrom}" CustomTo="{Binding CustomTo}" />
                     <TextBlock Text="{Binding RangeNote}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="30,0,0,0" VerticalAlignment="Center" />
-                </StackPanel>
+                    <!-- Against the period before (P11); on a fresh install how far back Windows' records were read (P02). -->
+                    <TextBlock ctl:Bolds.Text="{Binding PeriodLine}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="20,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}}">
+                        <ctl:Spinner Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{ctl:T 'Reading Windows\' records'}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </WrapPanel>
 
                 <!-- Status and counts -->
                 <Grid Margin="-5,14,-5,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="2.2*" />
+                        <ColumnDefinition Width="1.8*" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.4*" />
                     </Grid.ColumnDefinitions>
                     <Border Style="{StaticResource Tile}" Margin="5">
                         <DockPanel>
-                            <Border Width="38" Height="38" CornerRadius="19" VerticalAlignment="Center" Margin="0,0,14,0" Background="{DynamicResource HoverBrush}">
+                            <ctl:Spinner DockPanel.Dock="Left" Width="30" Height="30" StrokeThickness="3" VerticalAlignment="Center" Margin="4,0,18,0"
+                                         Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}}" />
+                            <Border Width="38" Height="38" CornerRadius="19" VerticalAlignment="Center" Margin="0,0,14,0" Background="{DynamicResource HoverBrush}"
+                                    Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}, ConverterParameter=Invert}">
                                 <TextBlock Text="{Binding StatusIcon}" FontSize="{x:Static ctl:TextSize.Title}" Width="18" Height="18" LineHeight="18" LineStackingStrategy="BlockLineHeight" UseLayoutRounding="True"
-                                           TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{Binding StatusBrush, Converter={StaticResource ResourceBrush}}">
+                                           TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{Binding StatusBrush, Converter={StaticResource ResourceBrush}}"
+                                           Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}, ConverterParameter=Invert}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
                                             <Style.Triggers>
@@ -201,24 +238,35 @@
                     </Border>
                     <Border Grid.Column="1" Style="{StaticResource Tile}" Margin="5">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T 'APP &amp; GAME CRASHES'}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding AppCrashCount}" Style="{StaticResource StatValue}" />
+                            <DockPanel>
+                                <Border Width="8" Height="8" CornerRadius="2" VerticalAlignment="Top" Margin="0,4,7,0" Background="{x:Static ctl:CrashStrip.MinorBrush}" />
+                                <TextBlock Text="{ctl:T 'APP &amp; GAME CRASHES'}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <ctl:Spinner Width="18" Height="18" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}}" />
+                            <TextBlock Text="{Binding AppCrashCount}" Style="{StaticResource StatValue}" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="2" Style="{StaticResource Tile}" Margin="5">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T 'GRAPHICS DRIVER RESETS'}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding DriverResetCount}" Style="{StaticResource StatValue}" />
+                            <DockPanel>
+                                <Border Width="8" Height="8" CornerRadius="2" VerticalAlignment="Top" Margin="0,4,7,0" Background="{x:Static ctl:CrashStrip.SeriousBrush}" />
+                                <TextBlock Text="{ctl:T 'GRAPHICS DRIVER RESETS'}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <ctl:Spinner Width="18" Height="18" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}}" />
+                            <TextBlock Text="{Binding DriverResetCount}" Style="{StaticResource StatValue}" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="3" Style="{StaticResource Tile}" Margin="5">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T 'BLUE SCREENS &amp; SUDDEN SHUT-OFFS'}" Style="{StaticResource Caption}" TextWrapping="Wrap"
-                                       ToolTip="{ctl:T 'Blue screens, and sudden shut-offs (including while asleep). Shutdowns that didn\'t finish are listed but not counted, because they are usually harmless.'}" />
+                            <DockPanel ToolTip="{ctl:T 'Blue screens, and sudden shut-offs (including while asleep). Shutdowns that didn\'t finish are listed but not counted, because they are usually harmless.'}">
+                                <Border Width="8" Height="8" CornerRadius="2" VerticalAlignment="Top" Margin="0,4,7,0" Background="{x:Static ctl:CrashStrip.CriticalBrush}" />
+                                <TextBlock Text="{ctl:T 'BLUE SCREENS &amp; SUDDEN SHUT-OFFS'}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <ctl:Spinner Width="18" Height="18" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}}" />
                             <!-- How many of them came from outside the PC (the number alone read as nine faults), beside the
                                  number: on a line of its own it made this tile, and so the whole row, taller than the others. -->
-                            <WrapPanel>
-                                <TextBlock Text="{Binding SystemCount}" Style="{StaticResource StatValue}" Margin="0,0,10,0" />
+                            <WrapPanel Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                <TextBlock Text="{Binding SystemCount}" Style="{StaticResource StatValue}" Margin="0,4,10,0" />
                                 <TextBlock Text="{Binding PowerCutText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="0,0,0,5"
                                            Visibility="{Binding HasPowerCuts, Converter={StaticResource Vis}}" />
                             </WrapPanel>
@@ -226,11 +274,13 @@
                     </Border>
                 </Grid>
 
-                <!-- Timeline -->
+                <!-- When they happened -->
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,13,0,0" Visibility="{Binding ShowTimeline, Converter={StaticResource Vis}}">
                     <StackPanel>
+                        <!-- The title keeps its room; the key wraps in what is left. -->
                         <DockPanel Margin="0,0,0,10">
-                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                            <TextBlock Text="{ctl:T 'When they happened'}" Style="{StaticResource H2}" DockPanel.Dock="Left" Margin="0,0,16,0" />
+                            <WrapPanel VerticalAlignment="Center" HorizontalAlignment="Right">
                                 <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.CriticalBrush}" VerticalAlignment="Center" />
                                 <TextBlock Text="{ctl:T 'Blue screen / sudden shut-off'}" Style="{StaticResource Legend}" />
                                 <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.SeriousBrush}" VerticalAlignment="Center" />
@@ -247,13 +297,18 @@
                                 </Rectangle>
                                 <TextBlock Text="{ctl:T 'Driver or Windows update'}" Style="{StaticResource Legend}" Margin="6,0,0,0" />
                             </WrapPanel>
-                            <TextBlock Text="{ctl:T 'Timeline'}" Style="{StaticResource H2}" />
                         </DockPanel>
-                        <ctl:CrashStrip Height="96" Days="{Binding Days}" DayCommand="{Binding OpenDayCommand}" />
+                        <Grid MinHeight="124">
+                            <ctl:CrashStrip x:Name="Strip" Height="124" Days="{Binding Days}" DayCommand="{Binding OpenDayCommand}" ChangesCommand="{Binding OpenChangesDayCommand}"
+                                            HoverDay="{Binding HoverDay}" Lit="{Binding HoverGroup}"
+                                            Visibility="{Binding ShowListLoader, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                            <ctl:Spinner Late="True" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                         Visibility="{Binding ShowListLoader, Converter={StaticResource Vis}}" />
+                        </Grid>
                     </StackPanel>
                 </ctl:SmoothBorder>
 
-                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,13,0,0" Visibility="{Binding Patterns.Count, Converter={StaticResource Vis}}">
+                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,13,0,0" Visibility="{Binding ShowPatterns, Converter={StaticResource Vis}}">
                     <StackPanel>
                         <TextBlock Text="{ctl:T 'What they have in common'}" Style="{StaticResource H2}" Margin="0,0,0,8" />
                         <ItemsControl ItemsSource="{Binding Patterns}">
@@ -295,7 +350,7 @@
                                 <CheckBox Content="{Binding MutedToggleText}" IsChecked="{Binding ShowMuted}" VerticalAlignment="Center" Margin="0,0,14,0"
                                           Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Small}"
                                           Visibility="{Binding HasMuted, Converter={StaticResource Vis}}"
-                                          ToolTip="{ctl:T 'Also list crashes from apps you\'ve muted (they stay out of the totals and the timeline)'}" />
+                                          ToolTip="{ctl:T 'Also list crashes from apps you\'ve muted (they stay out of the totals and the chart)'}" />
                                 <Border Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton Style="{StaticResource Segment}" GroupName="CrashFilter" Content="{ctl:T 'All'}"
@@ -441,6 +496,9 @@
                                 <TextBlock Text="{Binding Under}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                             </StackPanel>
                         </DockPanel>
+                        <!-- Windows' record is only a number: what it is, and where it's looked up. -->
+                        <TextBlock Text="{Binding Plain}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,14,0,0"
+                                   Visibility="{Binding Plain, Converter={StaticResource Vis}}" />
                         <!-- What to try as steps (1.21.0, issue #12), where the finding has them; the one line otherwise. -->
                         <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="0,16,0,0" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
                         <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" Margin="0,16,0,0" Padding="0,14,0,0"

@@ -27,6 +27,50 @@
             <Setter Property="Margin" Value="10,0,0,0" />
         </Style>
 
+        <!-- A part under the date, by name with its reading now (1.24): shaded when hovered, since a press opens its page. -->
+        <Style x:Key="PartPill" TargetType="Button" BasedOn="{StaticResource FlatRowButton}">
+            <Setter Property="Focusable" Value="True" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Margin" Value="-7,0,18,2" />
+            <Setter Property="Command" Value="{Binding OpenPartCommand}" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="300" />
+            <Setter Property="ToolTipService.ShowDuration" Value="60000" />
+            <Setter Property="ToolTipService.Placement" Value="Bottom" />
+            <EventSetter Event="ToolTipOpening" Handler="Part_TipOpening" />
+            <EventSetter Event="ToolTipClosing" Handler="Part_TipClosing" />
+        </Style>
+        <Style x:Key="PartSquare" TargetType="Border">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="CornerRadius" Value="{x:Static ctl:Corner.Small}" />
+            <Setter Property="Margin" Value="0,0,9,0" />
+        </Style>
+        <Style x:Key="PartName" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Body}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="PartFigure" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Body}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="9,0,0,0" />
+        </Style>
+        <!-- The rich box as a tool tip: it draws its own edge and shade. -->
+        <Style x:Key="RichToolTip" TargetType="ToolTip">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HasDropShadow" Value="False" />
+        </Style>
+        <!-- The small line under a tile's figure. -->
+        <Style x:Key="TileNote" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Small}" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="ctl:TrimmedText.ToolTip" Value="True" />
+        </Style>
+
         <!-- A line of "What changed lately" or "PC health". -->
         <DataTemplate x:Key="CardLine">
             <Button Style="{StaticResource FlatRowButton}" Margin="-8,1" IsEnabled="{Binding CanOpen}" AutomationProperties.Name="{Binding Text}"
@@ -53,6 +97,10 @@
                                         <DataTrigger Binding="{Binding TextBrush}" Value="GoodBrush">
                                             <Setter Property="Foreground" Value="{DynamicResource GoodBrush}" />
                                             <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                        <!-- Not read, or nothing to compare with yet (1.24): quiet. -->
+                                        <DataTrigger Binding="{Binding TextBrush}" Value="MutedBrush">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -127,11 +175,73 @@
                 <StackPanel>
                     <TextBlock Text="{Binding Greeting}" Style="{StaticResource H1}" />
                     <TextBlock Text="{Binding DateText}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                    <!-- The parts by name with their readings now (1.24). With the agent off, the one quiet line saying since
+                         when nothing is recorded, and no reading: the last ones aren't now. -->
+                    <WrapPanel Margin="0,9,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,21,2" Visibility="{Binding NotRecordedText, Converter={StaticResource Vis}}">
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="0,1,7,0" />
+                            <TextBlock x:Name="NotRecorded" Text="{Binding NotRecordedText}" Style="{StaticResource PartName}" FontSize="{x:Static ctl:TextSize.Detail}" />
+                        </StackPanel>
+                        <Button Style="{StaticResource PartPill}" CommandParameter="cpu" Tag="cpu" AutomationProperties.Name="{Binding Live.CpuName}"
+                                Visibility="{Binding ShowCpuPart, Converter={StaticResource Vis}}">
+                            <Button.ToolTip><ToolTip Style="{StaticResource RichToolTip}"><ctl:RichTipBox Tip="{Binding CpuTip}" /></ToolTip></Button.ToolTip>
+                            <StackPanel Orientation="Horizontal" Margin="7,4">
+                                <Border Style="{StaticResource PartSquare}" Background="{DynamicResource CpuSoftBrush}">
+                                    <TextBlock Text="&#xE950;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource CpuBrush}" HorizontalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="{Binding Live.CpuName}" Style="{StaticResource PartName}" />
+                                <TextBlock x:Name="CpuFigure" ctl:LiveText.Text="{Binding CpuNow}" ctl:LiveText.Step="{Binding LitDegrees, Mode=OneTime}" Visibility="{Binding CpuNow, Converter={StaticResource Vis}}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource PartFigure}">
+                                            <Setter Property="Foreground" Value="{Binding CpuNowTemp, Converter={StaticResource TempBrush}}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CpuNowTemp}" Value="{x:Null}"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{Binding CpuNowWord}" Style="{StaticResource PartName}" Margin="7,0,0,0" Visibility="{Binding CpuNowWord, Converter={StaticResource Vis}}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource PartPill}" CommandParameter="gpu" Tag="gpu" AutomationProperties.Name="{Binding Live.GpuName}"
+                                Visibility="{Binding ShowGpuPart, Converter={StaticResource Vis}}">
+                            <Button.ToolTip><ToolTip Style="{StaticResource RichToolTip}"><ctl:RichTipBox Tip="{Binding GpuTip}" /></ToolTip></Button.ToolTip>
+                            <StackPanel Orientation="Horizontal" Margin="7,4">
+                                <Border Style="{StaticResource PartSquare}" Background="{DynamicResource GpuSoftBrush}">
+                                    <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource GpuBrush}" HorizontalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="{Binding Live.GpuName}" Style="{StaticResource PartName}" />
+                                <TextBlock x:Name="GpuFigure" ctl:LiveText.Text="{Binding GpuNow}" ctl:LiveText.Step="{Binding LitDegrees, Mode=OneTime}" Visibility="{Binding GpuNow, Converter={StaticResource Vis}}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource PartFigure}">
+                                            <Setter Property="Foreground" Value="{Binding GpuNowTemp, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding GpuNowTemp}" Value="{x:Null}"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{Binding GpuNowWord}" Style="{StaticResource PartName}" Margin="7,0,0,0" Visibility="{Binding GpuNowWord, Converter={StaticResource Vis}}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource PartPill}" CommandParameter="memory" Tag="ram" AutomationProperties.Name="{ctl:T 'RAM'}"
+                                Visibility="{Binding ShowRamPart, Converter={StaticResource Vis}}">
+                            <Button.ToolTip><ToolTip Style="{StaticResource RichToolTip}"><ctl:RichTipBox Tip="{Binding RamTip}" /></ToolTip></Button.ToolTip>
+                            <StackPanel Orientation="Horizontal" Margin="7,4">
+                                <Border Style="{StaticResource PartSquare}" Background="{DynamicResource PurpleSoftBrush}">
+                                    <TextBlock Text="&#xE964;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource PurpleBrush}" HorizontalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="{ctl:T 'RAM'}" Style="{StaticResource PartName}" />
+                                <TextBlock x:Name="RamFigure" ctl:LiveText.Text="{Binding RamNow}" ctl:LiveText.Step="1" Style="{StaticResource PartFigure}" Visibility="{Binding RamNow, Converter={StaticResource Vis}}" />
+                                <TextBlock Text="{Binding RamOf}" Style="{StaticResource PartName}" Margin="9,0,0,0" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
                 </StackPanel>
             </DockPanel>
 
             <!-- A page an update added, once (Later puts it off; its NEW tag stays until it's opened), or, once after the
-                 update that brought All pages, where All pages is (approved mock-up 2026-11-24). -->
+                 update that made tabs of seven pages, where they went (approved mock-up 2026-11-28). -->
             <ctl:SmoothBorder Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,18" DataContext="{Binding Sidebar}"
                               Visibility="{Binding HasCard, Converter={StaticResource Vis}}">
                 <DockPanel>
@@ -155,7 +265,7 @@
                         </Button>
                         <Button Style="{StaticResource AccentButton}" Content="{Binding CardOpenText}" Command="{Binding CardOpenCommand}" AutomationProperties.Name="{Binding CardOpenText}" />
                     </StackPanel>
-                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center" Background="Transparent" ToolTip="{Binding CardTip}">
                         <TextBlock Text="{Binding CardTitle}" FontSize="{x:Static ctl:TextSize.BodyPlus}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding CardText}" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,0" />
                     </StackPanel>
@@ -198,63 +308,90 @@
                             </Style>
                         </StackPanel.Style>
                         <UniformGrid Columns="3" Margin="-5,0,-5,6">
-                            <Border Style="{StaticResource Tile}" Margin="5">
-                                <StackPanel>
+                            <Button Style="{StaticResource RowButton}" Margin="5" Command="{Binding OpenPartCommand}" CommandParameter="today" AutomationProperties.Name="{ctl:T 'ACTIVE'}">
+                                <StackPanel Margin="14,11">
                                     <TextBlock Text="{ctl:T 'ACTIVE'}" Style="{StaticResource Caption}" />
                                     <TextBlock Text="{Binding Live.Today.ActiveSec, Converter={StaticResource Duration}}" Style="{StaticResource StatValue}" />
                                 </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Tile}" Margin="5">
-                                <StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RowButton}" Margin="5" Command="{Binding OpenPartCommand}" CommandParameter="today" AutomationProperties.Name="{ctl:T 'PC ON'}">
+                                <StackPanel Margin="14,11">
                                     <TextBlock Text="{ctl:T 'PC ON'}" Style="{StaticResource Caption}" />
                                     <TextBlock Text="{Binding Live.Today.OnSec, Converter={StaticResource Duration}}" Style="{StaticResource StatValue}" />
                                 </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Tile}" Margin="5">
-                                <StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RowButton}" Margin="5" Command="{Binding OpenPartCommand}" CommandParameter="today" AutomationProperties.Name="{ctl:T 'AWAY'}">
+                                <StackPanel Margin="14,11">
                                     <TextBlock Text="{ctl:T 'AWAY'}" Style="{StaticResource Caption}" />
                                     <TextBlock Text="{Binding Live.Today.IdleSec, Converter={StaticResource Duration}}" Style="{StaticResource StatValue}" />
                                 </StackPanel>
-                            </Border>
+                            </Button>
                         </UniformGrid>
 
                         <!-- Today's hottest moments and what was running, and what came down the line. -->
                         <UniformGrid Columns="3" Margin="-5,0,-5,6">
                             <!-- Where the CPU's temperature can't be read (a standard account): how busy it got, and with what. -->
-                            <Border Style="{StaticResource Tile}" Margin="5" Visibility="{Binding Live.ShowCpuBusiest, Converter={StaticResource Vis}}">
-                                <StackPanel>
+                            <Button Style="{StaticResource RowButton}" Margin="5" Command="{Binding OpenPartCommand}" CommandParameter="cpu" AutomationProperties.Name="{ctl:T 'CPU BUSIEST'}"
+                                    Visibility="{Binding Live.ShowCpuBusiest, Converter={StaticResource Vis}}">
+                                <StackPanel Margin="14,11">
                                     <TextBlock Text="{ctl:T 'CPU BUSIEST'}" Style="{StaticResource Caption}" />
                                     <TextBlock Text="{Binding Live.Today.CpuBusy, StringFormat='{}{0:0} %', FallbackValue='—', TargetNullValue='—'}" Style="{StaticResource StatValue}" />
-                                    <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Live.Today.CpuBusyLine, TargetNullValue={ctl:T 'No reading yet today'}}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,2,0,0"
-                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Live.Today.CpuBusyLine, TargetNullValue={ctl:T 'No reading yet today'}}" Style="{StaticResource TileNote}" />
                                 </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Tile}" Margin="5" Visibility="{Binding Live.ShowCpuBusiest, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                                <StackPanel>
+                            </Button>
+                            <!-- A figure that isn't there is a faint dash with why under it (1.24); one from before the agent stopped, with its time. -->
+                            <Button Style="{StaticResource RowButton}" Margin="5" Command="{Binding OpenPartCommand}" CommandParameter="cpu-peak" AutomationProperties.Name="{ctl:T 'CPU PEAK'}"
+                                    Visibility="{Binding Live.ShowCpuBusiest, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                <StackPanel Margin="14,11">
                                     <TextBlock Text="{ctl:T 'CPU PEAK'}" Style="{StaticResource Caption}" />
-                                    <TextBlock Text="{Binding Live.Today.CpuPeak, Converter={StaticResource TempShort}, FallbackValue='—', TargetNullValue='—'}" Style="{StaticResource StatValue}"
-                                               Foreground="{Binding Live.Today.CpuPeak, Converter={StaticResource TempBrush}}" />
-                                    <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Live.Today.CpuPeakLine, TargetNullValue={ctl:T 'No reading yet today'}}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,2,0,0"
-                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="CpuPeakFigure" HorizontalAlignment="Left" ctl:LiveText.Text="{Binding Live.Today.CpuPeak, Converter={StaticResource TempShort}, FallbackValue='—', TargetNullValue='—'}" ctl:LiveText.Step="1">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource StatValue}">
+                                                <Setter Property="Foreground" Value="{Binding Live.Today.CpuPeak, Converter={StaticResource TempBrush}}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Live.Today.CpuPeak}" Value="{x:Null}"><Setter Property="Foreground" Value="{DynamicResource FaintBrush}" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <!-- Why there's no figure may take a second line; what it was doing then is cut short, whole on hover. -->
+                                    <TextBlock Text="{Binding Live.CpuTileNote}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource TileNote}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Live.Today.CpuPeak}" Value="{x:Null}">
+                                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                                        <Setter Property="TextTrimming" Value="None" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Tile}" Margin="5">
-                                <StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RowButton}" Margin="5" Command="{Binding OpenPartCommand}" CommandParameter="gpu" AutomationProperties.Name="{ctl:T 'GPU PEAK'}">
+                                <StackPanel Margin="14,11">
                                     <TextBlock Text="{ctl:T 'GPU PEAK'}" Style="{StaticResource Caption}" />
-                                    <TextBlock Text="{Binding Live.Today.GpuPeak, Converter={StaticResource TempShort}, FallbackValue='—', TargetNullValue='—'}" Style="{StaticResource StatValue}"
-                                               Foreground="{Binding Live.Today.GpuPeak, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
-                                    <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Live.Today.GpuPeakLine, TargetNullValue={ctl:T 'No reading yet today'}}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,2,0,0"
-                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="GpuPeakFigure" HorizontalAlignment="Left" ctl:LiveText.Text="{Binding Live.Today.GpuPeak, Converter={StaticResource TempShort}, FallbackValue='—', TargetNullValue='—'}" ctl:LiveText.Step="1">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource StatValue}">
+                                                <Setter Property="Foreground" Value="{Binding Live.Today.GpuPeak, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Live.Today.GpuPeak}" Value="{x:Null}"><Setter Property="Foreground" Value="{DynamicResource FaintBrush}" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Live.GpuTileNote}" Style="{StaticResource TileNote}" />
                                 </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Tile}" Margin="5">
-                                <StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RowButton}" Margin="5" Command="{Binding OpenPartCommand}" CommandParameter="network" AutomationProperties.Name="{ctl:T 'INTERNET'}">
+                                <StackPanel Margin="14,11">
                                     <TextBlock Text="{ctl:T 'INTERNET'}" Style="{StaticResource Caption}" />
                                     <TextBlock Text="{Binding TodayInternet}" Style="{StaticResource StatValue}" />
-                                    <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding TodayInternetLine}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,2,0,0"
-                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding TodayInternetLine}" Style="{StaticResource TileNote}" />
                                 </StackPanel>
-                            </Border>
+                            </Button>
                         </UniformGrid>
                         </StackPanel>
                         </Grid>
@@ -264,7 +401,9 @@
                         <ItemsControl ItemsSource="{Binding TodayTopApps}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="0,5">
+                                    <Button Style="{StaticResource FlatRowButton}" Margin="-8,0" AutomationProperties.Name="{Binding Name}"
+                                            Command="{Binding DataContext.OpenAppCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                    <Grid Margin="8,5">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="36" />
                                             <ColumnDefinition Width="170" />
@@ -280,6 +419,7 @@
                                         <TextBlock Grid.Column="3" Text="{Binding ActiveSec, Converter={StaticResource Duration}}" Style="{StaticResource Body}"
                                                    HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" />
                                     </Grid>
+                                    </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -339,16 +479,16 @@
                         <Border DockPanel.Dock="Bottom" Style="{StaticResource HiddenWhileLoading}">
                         <!-- The recap, and beside it how the period went asked of the AI (audit item 6, 2026-10-29: it sat in the
                              header with the tabs, next to Ask about today; here it reads as the card's second step). -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,14,0,0" Visibility="{Binding RecapHasData, Converter={StaticResource Vis}}">
-                            <Button Style="{StaticResource AccentButton}" Click="OpenRecap_Click">
+                        <WrapPanel Margin="0,8,0,0" Visibility="{Binding RecapHasData, Converter={StaticResource Vis}}">
+                            <Button Style="{StaticResource AccentButton}" Click="OpenRecap_Click" Margin="0,6,10,0">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{ctl:T 'Open full recap'}" />
                                     <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Margin="8,0,0,0" />
                                 </StackPanel>
                             </Button>
                             <Button Style="{StaticResource AiButton}" Content="{Binding RecapAskText}" CommandParameter="{Binding RecapAsk}"
-                                    VerticalAlignment="Center" Margin="10,0,0,0" AutomationProperties.Name="{Binding RecapAskText}" />
-                        </StackPanel>
+                                    VerticalAlignment="Center" Margin="0,6,0,0" AutomationProperties.Name="{Binding RecapAskText}" />
+                        </WrapPanel>
                         </Border>
 
                         <StackPanel DockPanel.Dock="Top" Style="{StaticResource HiddenWhileLoading}" Visibility="{Binding RecapHasData, Converter={StaticResource Vis}}">
@@ -464,7 +604,9 @@
                         <TextBlock Text="{ctl:T 'What stands out today'}" Style="{StaticResource H2}" Margin="0,0,0,7" />
                         <ItemsControl ItemsSource="{Binding TodayInsights}" ItemTemplate="{StaticResource InsightLine}" Focusable="False" />
                         <TextBlock Text="{ctl:T 'Nothing out of the ordinary so far.'}" Style="{StaticResource Muted}" Margin="0,7"
-                                   Visibility="{Binding ShowNoInsights, Converter={StaticResource Vis}}" />
+                                   Visibility="{Binding ShowNothingOut, Converter={StaticResource Vis}}" />
+                        <!-- The first days: there's nothing yet for anything to stand out against (1.24). -->
+                        <ItemsControl ItemsSource="{Binding StandOutSoon}" ItemTemplate="{StaticResource CardLine}" Focusable="False" />
                         <ctl:Spinner Late="True" Width="20" Height="20" StrokeThickness="2" HorizontalAlignment="Center" Margin="0,22"
                                      Visibility="{Binding Loaded, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                     </StackPanel>
@@ -474,9 +616,9 @@
                         <DockPanel Margin="0,0,0,7">
                             <Button DockPanel.Dock="Right" Style="{StaticResource CardLink}" VerticalAlignment="Center"
                                     Command="{Binding GoCommand}" CommandParameter="timeline"
-                                    AutomationProperties.Name="{ctl:T 'Open the Timeline'}">
+                                    AutomationProperties.Name="{ctl:T 'Open Changes'}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{ctl:T 'Timeline'}" />
+                                    <TextBlock Text="{ctl:T 'Changes'}" />
                                     <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Margin="6,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>

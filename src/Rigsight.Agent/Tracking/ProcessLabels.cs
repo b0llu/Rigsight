@@ -51,7 +51,7 @@ internal sealed class ProcessLabels
                 : roles[i] is { } role ? Shown(role) : multiProcess ? Lang.T("Main process") : serviceHost ? Lang.T("Windows service") : appName;
             // Its part in a browser-style app, for the split of the app's memory (a service host's services aren't parts).
             string? kind = multiProcess ? roles[i] ?? MainKind : null;
-            result.Add(new ProcDetail { Pid = p.Pid, Label = label, Kind = kind, Cpu = Math.Round(p.Cpu, 1), MemMB = Math.Round(p.MemMB, 1), Disk = Math.Round(p.Disk), Critical = marked?.Contains(p.Pid) == true });
+            result.Add(new ProcDetail { Pid = p.Pid, Created = p.Created, Label = label, Kind = kind, Cpu = Math.Round(p.Cpu, 1), MemMB = Math.Round(p.MemMB, 1), Disk = Math.Round(p.Disk), Critical = marked?.Contains(p.Pid) == true });
         }
         result.Sort((a, b) => b.MemMB.CompareTo(a.MemMB));
         return result;

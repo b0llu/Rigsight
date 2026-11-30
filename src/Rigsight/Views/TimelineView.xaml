@@ -5,6 +5,7 @@
              xmlns:ctl="clr-namespace:Rigsight.Controls"
              xmlns:svc="clr-namespace:Rigsight.Services"
              xmlns:models="clr-namespace:Rigsight.Models"
+             xmlns:vm="clr-namespace:Rigsight.ViewModels"
              x:Name="Page">
     <UserControl.Resources>
         <Style x:Key="PanelHead" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
@@ -94,9 +95,12 @@
                 <TextBlock Grid.Column="1" Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" VerticalAlignment="Top" Margin="0,2,0,0"
                            Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
                 <TextBlock x:Name="Line" Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
-                    <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Detail, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" />
+                    <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding VersionFrom, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /><Run
+                        Text="{Binding VersionArrow, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding VersionSame, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /><Run
+                        Text="{Binding VersionChanged, Mode=OneWay}" FontWeight="SemiBold" /><Run
+                        Text="{Binding Detail, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" />
                 </TextBlock>
-                <!-- A muted line under it (a stretch of sound dropouts' possible cause): only on the few lines that have one. -->
+                <!-- A muted line under it (a stretch of sound dropouts' possible cause, a Windows update's own title): only on the few lines that have one. -->
                 <TextBlock x:Name="Note" Grid.Row="1" Grid.Column="2" Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap"
                            Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" Visibility="Collapsed" />
             </Grid>
@@ -107,7 +111,65 @@
                 <DataTrigger Binding="{Binding HasNote}" Value="True">
                     <Setter TargetName="Note" Property="Visibility" Value="Visible" />
                 </DataTrigger>
+                <!-- A line about RigSight's background agent: quiet. -->
+                <DataTrigger Binding="{Binding IsQuiet}" Value="True">
+                    <Setter TargetName="Line" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                </DataTrigger>
             </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- A change that can move the whole PC (a graphics driver, the BIOS, a part, a new Windows): on a soft panel with a rail
+             and its icon in a square of its kind's colour, so it's found among the routine lines (1.24.0, approved mock-up). A
+             driver the history follows opens it, lit on hover; the others open nothing. -->
+        <DataTemplate x:Key="BigEntry">
+            <Button Margin="-10,4,0,4" Padding="0" Cursor="Hand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Command="{Binding DataContext.OpenDriverEntryCommand, ElementName=Page}" CommandParameter="{Binding}"
+                    IsHitTestVisible="{Binding CanOpenDriver}" Focusable="{Binding CanOpenDriver}" AutomationProperties.Name="{Binding SpokenDriver}">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Tile}" />
+                            <Border x:Name="Hover" Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Tile}" Opacity="0" />
+                            <Border Width="3" HorizontalAlignment="Left" CornerRadius="1.5" Margin="0,9" Background="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
+                            <ContentPresenter Margin="10,9,12,9" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="72" />
+                        <ColumnDefinition Width="42" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" Style="{StaticResource IconBox}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            Background="{Binding IconBrush, Converter={StaticResource SureBrush}, ConverterParameter=soft}">
+                        <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock x:Name="Versions" FontSize="{x:Static ctl:TextSize.Detail}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0"
+                                   Visibility="{Binding HasVersions, Converter={StaticResource Vis}}">
+                            <Run Text="{Binding VersionFrom, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /><Run
+                        Text="{Binding VersionArrow, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding VersionSame, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /><Run
+                        Text="{Binding VersionChanged, Mode=OneWay}" FontWeight="SemiBold" />
+                        </TextBlock>
+                        <TextBlock Text="{Binding BigNote}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"
+                                   Visibility="{Binding HasBigNote, Converter={StaticResource Vis}}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="3" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
+                               VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{Binding CanOpenDriver, Converter={StaticResource Vis}}" />
+                </Grid>
+            </Button>
         </DataTemplate>
 
         <!-- A game's update: the whole line opens the game (its plays before and since). -->
@@ -123,7 +185,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,1,0,0" />
                     <TextBlock Grid.Column="1" Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" VerticalAlignment="Top" Margin="0,2,0,0"
-                               Foreground="{DynamicResource MutedBrush}" />
+                               Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
                     <TextBlock Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
                         <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Detail, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" />
                     </TextBlock>
@@ -334,7 +396,9 @@
                                         <Ellipse Grid.Column="1" Width="6" Height="6" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4,6,0,0" Opacity="0.8"
                                                  Fill="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
                                         <TextBlock x:Name="SubLine" Grid.Column="2" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}">
-                                            <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource FaintBrush}" />
+                                            <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding VersionFrom, Mode=OneWay}" Foreground="{DynamicResource FaintBrush}" /><Run
+                                                Text="{Binding VersionArrow, Mode=OneWay}" Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding VersionSame, Mode=OneWay}" /><Run
+                                                Text="{Binding VersionChanged, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" /><Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource FaintBrush}" />
                                         </TextBlock>
                                         <TextBlock x:Name="Go" Grid.Column="3" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
                                                    VerticalAlignment="Top" Margin="12,3,0,0" Visibility="{Binding CanOpen, Converter={StaticResource Vis}}" />
@@ -378,29 +442,14 @@
              readings before and since, and the way into the whole of it. Only such a change has one; every other line
              stays as it was. -->
         <DataTemplate x:Key="ResultEntry">
-            <Grid Margin="0,5">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="72" />
-                    <ColumnDefinition Width="26" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,1,0,0" />
-                <TextBlock Grid.Column="1" Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" VerticalAlignment="Top" Margin="0,2,0,0"
-                           Foreground="{DynamicResource MutedBrush}" />
-                <TextBlock Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
-                    <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding VersionFrom, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /><Run
-                        Text="{Binding VersionArrow, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding VersionTo, Mode=OneWay}" /><Run
-                        Text="{Binding Detail, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" />
-                </TextBlock>
+            <StackPanel>
+                <!-- Its own line as it would be without the card: the soft panel of a big change, or a plain line. -->
+                <ContentPresenter x:Name="OwnLine" Content="{Binding}" ContentTemplate="{StaticResource PlainEntry}" />
                     <!-- The card (approved mock-up B, 2026-11-24): one button that opens the whole before and after, its
                          figures in a soft panel, how sure in words under them, the AI question a quiet link. No row lines
                          and no chip: "it looked chunky", "the lines look odd" (the user). From the time's column, under the
                          line, and only as wide as it needs ("the space there is a bit weird", the user 2026-11-24). -->
-                    <Button Grid.Row="1" Grid.ColumnSpan="3" Margin="0,8,0,4" Cursor="Hand" Focusable="True" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch" MaxWidth="820"
+                    <Button Margin="0,3,0,9" Cursor="Hand" Focusable="True" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch" MaxWidth="820"
                             AutomationProperties.Name="{Binding Result.Headline}"
                             Command="{Binding DataContext.OpenResultCommand, ElementName=Page}" CommandParameter="{Binding}" ToolTip="{ctl:T 'Open this change\'s before and after'}">
                         <Button.Template>
@@ -463,7 +512,12 @@
                             </DockPanel>
                         </StackPanel>
                     </Button>
-            </Grid>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsBig}" Value="True">
+                    <Setter TargetName="OwnLine" Property="ContentTemplate" Value="{StaticResource BigEntry}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
 
         <!-- A driver keeping the CPU busy much longer than usual (issue #15 follow-up, approved mock-up 2026-11-24): the
@@ -512,7 +566,8 @@
                     </Border>
                     <TextBlock Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
                         <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding VersionFrom, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" /><Run
-                            Text="{Binding VersionArrow, Mode=OneWay}" Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding VersionTo, Mode=OneWay}" FontWeight="SemiBold" />
+                            Text="{Binding VersionArrow, Mode=OneWay}" Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding VersionSame, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" /><Run
+                            Text="{Binding VersionChanged, Mode=OneWay}" FontWeight="SemiBold" />
                     </TextBlock>
                     <TextBlock Grid.Column="3" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
                                VerticalAlignment="Top" Margin="12,4,0,0" Visibility="{Binding CanOpenDriver, Converter={StaticResource Vis}}" />
@@ -521,20 +576,22 @@
         </DataTemplate>
 
         <views:TimelineEntryTemplates x:Key="EntryTemplates" Plain="{StaticResource PlainEntry}" Problem="{StaticResource ProblemEntry}" Rich="{StaticResource RichEntry}"
-                                      Result="{StaticResource ResultEntry}" Game="{StaticResource GameEntry}" Delay="{StaticResource DelayEntry}" Driver="{StaticResource DriverEntry}" />
+                                      Result="{StaticResource ResultEntry}" Game="{StaticResource GameEntry}" Delay="{StaticResource DelayEntry}" Driver="{StaticResource DriverEntry}" Big="{StaticResource BigEntry}" />
 
         <!-- A day: its dot on the line that runs down the list, its name, and its lines. -->
         <DataTemplate x:Key="DayTemplate">
             <StackPanel>
                 <TextBlock Text="{Binding Month}" Style="{StaticResource PanelHead}" Margin="34,6,0,10"
                            Visibility="{Binding Month, Converter={StaticResource Vis}}" />
-                <Grid>
+                <Grid Background="Transparent" MouseEnter="Day_MouseEnter" MouseLeave="Day_MouseLeave">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="34" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Border Width="1" HorizontalAlignment="Left" Margin="6,18,0,-2" Background="{DynamicResource StrokeBrush}" />
-                    <Ellipse Width="13" Height="13" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,4,0,0"
+                    <!-- Lit while its day in the calendar is under the pointer, and for a moment when a click there brought it up. -->
+                    <Border x:Name="Lit" Grid.ColumnSpan="2" Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Choice}" Margin="22,-3,0,10" Opacity="0" IsHitTestVisible="False" />
+                    <Border Width="1" HorizontalAlignment="Left" Margin="8,18,0,-2" Background="{DynamicResource StrokeBrush}" />
+                    <Ellipse x:Name="Node" Width="13" Height="13" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,4,0,0"
                              Fill="{Binding NodeBrush, Converter={StaticResource ResourceBrush}}" />
                     <StackPanel Grid.Column="1" Margin="0,0,0,20">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -545,6 +602,17 @@
                     </StackPanel>
                 </Grid>
             </StackPanel>
+            <DataTemplate.Triggers>
+                <!-- A problem or a big change: a larger dot, on the same line. -->
+                <DataTrigger Binding="{Binding NodeBig}" Value="True">
+                    <Setter TargetName="Node" Property="Width" Value="17" />
+                    <Setter TargetName="Node" Property="Height" Value="17" />
+                    <Setter TargetName="Node" Property="Margin" Value="0,2,0,0" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsLit}" Value="True">
+                    <Setter TargetName="Lit" Property="Opacity" Value="1" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
     </UserControl.Resources>
 
@@ -555,20 +623,23 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <DockPanel>
-            <!-- How many, since when: at the title's right. At the end of the row below it slid under the search box on a small window. -->
-            <Button Style="{StaticResource PageExportButton}" />
-            <!-- The page's own question for the AI (mock-up board 5), left of Export. -->
-            <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Did a change hurt?'}" CommandParameter="{x:Static svc:PageAsks.Timeline}" AutomationProperties.Name="{ctl:T 'Did a change hurt?'}" />
-            <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Bottom" Margin="16,0,0,1" />
-            <StackPanel>
-                <TextBlock Text="{ctl:T 'Timeline'}" Style="{StaticResource H1}" />
-                <TextBlock Text="{ctl:T 'What was installed, updated, removed or switched on this PC, day by day.'}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
-            </StackPanel>
-        </DockPanel>
+        <!-- How many, since when: at the right end of the tabs. At the end of the row below it slid under the search box on a small window. -->
+        <ctl:PageHeader Title="{ctl:T 'Changes'}" Subtitle="{ctl:T 'What was installed, updated, removed or switched on this PC, day by day.'}" Note="{Binding CountText}">
+            <DockPanel>
+                <Button Style="{StaticResource PageExportButton}" />
+                <!-- The tab's own question for the AI (mock-up board 5), left of Export. -->
+                <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Did a change hurt?'}" CommandParameter="{x:Static svc:PageAsks.Timeline}" AutomationProperties.Name="{ctl:T 'Did a change hurt?'}" />
+            </DockPanel>
+        </ctl:PageHeader>
 
-        <!-- What to show -->
-        <DockPanel Grid.Row="1" Margin="0,16,0,0" Height="36">
+        <!-- The page's one period (Crashes' own, see Period), then what to show. -->
+        <StackPanel Grid.Row="1">
+        <StackPanel Orientation="Horizontal" Height="36" Margin="0,14,0,0">
+            <ctl:PeriodPicker Unit="{Binding Period.Unit}" Anchor="{Binding Period.Anchor}" MinDate="{Binding Since}" CustomFrom="{Binding Period.CustomFrom}" CustomTo="{Binding Period.CustomTo}" />
+            <TextBlock Text="{Binding Period.RangeNote}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="30,0,0,0" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding MatchText}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="20,0,0,0" VerticalAlignment="Center" />
+        </StackPanel>
+        <DockPanel Margin="0,14,0,0" Height="36">
             <!-- The PC is looked over every ten minutes; this looks now. It turns while that's going on. -->
             <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" VerticalAlignment="Center" Margin="16,0,0,0"
                     Command="{Binding RefreshCommand}" ToolTip="{ctl:T 'Look for new changes now'}">
@@ -582,7 +653,17 @@
                 </StackPanel>
             </Button>
             <ComboBox AutomationProperties.Name="{ctl:T 'Show'}" ToolTip="{ctl:T 'Show one kind of change'}" MinWidth="190" VerticalAlignment="Center"
-                      ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" DisplayMemberPath="Label" MaxDropDownHeight="700" />
+                      ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" MaxDropDownHeight="700">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="8" Height="8" CornerRadius="2" Margin="0,0,9,0" VerticalAlignment="Center" Background="{Binding Brush, Converter={StaticResource ResourceBrush}}"
+                                    Visibility="{Binding Brush, Converter={StaticResource Vis}}" />
+                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
             <TextBlock Text="{ctl:T 'Group'}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="22,0,10,0" VerticalAlignment="Center" />
             <Border Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal">
@@ -632,6 +713,7 @@
             <TextBox Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search changes…'}" Width="220" Margin="22,0,0,0" VerticalAlignment="Center"
                      AutomationProperties.Name="{ctl:T 'Search the timeline'}" ctl:Debounce.Text="{Binding Search}" HorizontalAlignment="Left" />
         </DockPanel>
+        </StackPanel>
 
         <Grid Grid.Row="2" Margin="0,18,0,0">
             <Grid.ColumnDefinitions>
@@ -691,18 +773,35 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Button x:Name="Cell" Style="{StaticResource CalendarCell}" Height="34" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Label}"
+                                            MouseEnter="Cell_MouseEnter" MouseLeave="Cell_MouseLeave"
                                             Command="{Binding DataContext.PickDayCommand, ElementName=Page}" CommandParameter="{Binding}">
                                         <Grid>
+                                            <Border x:Name="Pointed" Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Choice}" Visibility="Collapsed" />
                                             <Border x:Name="Today" BorderBrush="{DynamicResource FaintBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Choice}" Visibility="Collapsed" />
+                                            <!-- The day at the top of the list. -->
+                                            <Border x:Name="InView" BorderBrush="{DynamicResource TextBrush}" BorderThickness="1.5" CornerRadius="{x:Static ctl:Corner.Choice}" Visibility="Collapsed" />
                                             <TextBlock Text="{Binding Text}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,4" />
-                                            <Ellipse Width="4" Height="4" VerticalAlignment="Bottom" Margin="0,0,0,4"
-                                                     Fill="{Binding DotBrush, Converter={StaticResource ResourceBrush}}"
-                                                     Visibility="{Binding HasAny, Converter={StaticResource Vis}}" />
+                                            <ItemsControl ItemsSource="{Binding Dots}" Focusable="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Ellipse Width="4" Height="4" Margin="1,0" Fill="{Binding Converter={StaticResource ResourceBrush}}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </Grid>
                                     </Button>
                                     <DataTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsToday}" Value="True">
                                             <Setter TargetName="Today" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding InView}" Value="True">
+                                            <Setter TargetName="InView" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsHovered}" Value="True">
+                                            <Setter TargetName="Pointed" Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Day}" Value="{x:Null}">
                                             <Setter TargetName="Cell" Property="Visibility" Value="Hidden" />
@@ -738,12 +837,19 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <WrapPanel Margin="0,10,0,0">
-                        <Ellipse Width="6" Height="6" Fill="{DynamicResource CpuBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="{ctl:T 'Something changed'}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,14,0" />
-                        <Ellipse Width="6" Height="6" Fill="{DynamicResource HotBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="{ctl:T 'A problem'}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
-                    </WrapPanel>
+                    <ItemsControl ItemsSource="{x:Static vm:TimelineViewModel.Legend}" Focusable="False" Margin="0,10,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,14,5">
+                                    <Ellipse Width="6" Height="6" Fill="{Binding Brush, Converter={StaticResource ResourceBrush}}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
 
                     <!-- This PC now -->
                     <StackPanel Margin="0,26,0,0" Visibility="{Binding Now.Count, Converter={StaticResource Vis}}">
@@ -797,11 +903,11 @@
         </Grid.RowDefinitions>
         <Border Padding="32,18,32,10">
             <DockPanel MaxWidth="{StaticResource PageWidth}">
-                <Button DockPanel.Dock="Left" Style="{StaticResource ActionButton}" Margin="-9,0,16,0" VerticalAlignment="Center" AutomationProperties.Name="{ctl:T 'Back to Timeline'}"
+                <Button DockPanel.Dock="Left" Style="{StaticResource ActionButton}" Margin="-9,0,16,0" VerticalAlignment="Center" AutomationProperties.Name="{ctl:T 'Back to Changes'}"
                         Command="{Binding CloseChangeCommand}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE72B;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,1,8,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{ctl:T 'Timeline'}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
+                        <TextBlock Text="{ctl:T 'Changes'}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
                 <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ActionButton}" Margin="0,0,-9,0" VerticalAlignment="Center"
@@ -1183,10 +1289,10 @@
     <ScrollViewer x:Name="EveryScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Loaded="EveryScroller_Loaded">
         <StackPanel Margin="32,18,32,32" MaxWidth="{StaticResource PageWidth}" DataContext="{Binding EveryDriver}">
             <Button Style="{StaticResource ActionButton}" HorizontalAlignment="Left" Margin="-9,0,0,14" Command="{Binding DataContext.DriverBackCommand, ElementName=Page}"
-                    AutomationProperties.Name="{ctl:T 'Back to Timeline'}">
+                    AutomationProperties.Name="{ctl:T 'Back to Changes'}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE72B;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,1,8,0" VerticalAlignment="Center" />
-                    <TextBlock Text="{ctl:T 'Back to Timeline'}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
+                    <TextBlock Text="{ctl:T 'Back to Changes'}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
             <DockPanel>

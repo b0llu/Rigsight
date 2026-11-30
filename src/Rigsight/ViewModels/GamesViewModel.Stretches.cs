@@ -9,8 +9,70 @@ using System.Windows;
 
 namespace Rigsight.ViewModels;
 
-/// <summary>One thing seen around a stretch's stutters: its icon in its kind's colour (palette keys), and the words with their figures **marked**.</summary>
-public sealed record SeenRow(string Glyph, string Ink, string Back, string Text);
+/// <summary>One thing seen around a stretch's stutters as a short chip ("GPU memory nearly full" · "19 of 23"), its hover made when shown.</summary>
+public sealed record SeenChip(string Label, string Value, Func<RichTip> Tip)
+{
+    /// <summary>Between the label and the value, only where there is a value.</summary>
+    public string Join => Value.Length > 0 ? " · " : "";
+}
+
+/// <summary>The play's possible cause as one line: its part's icon (palette keys), "Possibly your Ethernet adapter", its driver's file, its reasons on hover.</summary>
+public sealed record CauseView(string Glyph, string Ink, string Back, string Text, string File, Func<RichTip> Tip);
+
+/// <summary>A stutter's "Driver activity": "Ethernet adapter" with "1.2 ms, far too short" and its icon, or <see cref="None"/> with why there's none.</summary>
+public sealed record DriverCell(string Who, string Ms, string Glyph, string Ink, string Back, string None = "")
+{
+    public bool Has => None.Length == 0;
+}
+
+/// <summary>
+/// Which driver was in each stutter's frame (issue #18): the agent keeps the one with the most time inside it (before 1.24.0
+/// only one that ran 1 ms or longer). Never said to be the cause: most driver time is far shorter than the frame it sits in.
+/// </summary>
+/// <param name="Parts">Which part of the PC each driver is.</param>
+/// <param name="Hours">The hours driver activity was recorded in (Unix seconds).</param>
+/// <param name="Missed">The minutes Windows dropped readings in: nothing is said about them.</param>
+public sealed record StutterDrivers(IReadOnlyDictionary<string, Core.Drivers.DriverPart> Parts, HashSet<long> Hours, HashSet<long> Missed)
+{
+    public static readonly StutterDrivers None = new(new Dictionary<string, Core.Drivers.DriverPart>(), [], []);
+
+    /// <summary>Under a tenth of the frame, a driver's time can't account for it.</summary>
+    internal const double FarTooShort = 0.1;
+
+    internal static bool TooShort(StutterOne o) => o.DrvUs / 1000.0 < o.Ms * FarTooShort;
+
+    /// <summary>Driver activity was recorded when this stutter came.</summary>
+    private bool Recorded(StutterOne o) => Hours.Contains(o.AtMs / 3_600_000 * 3600) && !Missed.Contains(o.AtMs / 60_000 * 60);
+
+    /// <summary>Who, short: "Ethernet adapter", "Windows' network driver", "The driver xyz.sys".</summary>
+    private static string Name(string file, Core.Drivers.DriverPart? part) => part?.Say is { Length: > 0 } say ? Wording.Capital(say) : Core.Drivers.DriverWords.Who(file, part);
+
+    public DriverCell Cell(StutterOne o)
+    {
+        if (o.Drv is not { Length: > 0 } file) return new DriverCell("", "", "", "", "", Recorded(o) ? Lang.T("No driver over 1 ms") : Lang.T("Not recorded"));
+        var part = Parts.GetValueOrDefault(file);
+        var (ink, back) = LatencyViewModel.KindTint(file, part);
+        string ms = Core.Drivers.LatencyWords.Ms(o.DrvUs);
+        return new DriverCell(Name(file, part), TooShort(o) ? Lang.T($"{ms}, far too short") : ms, Core.Drivers.LatencyWords.Icon(file, part), ink, back);
+    }
+
+    /// <summary>The strip's hover: the driver with its file, and that it was seen, not shown to be why.</summary>
+    public RichNote Note(StutterOne o)
+    {
+        string label = Lang.T("Driver activity");
+        if (o.Drv is not { Length: > 0 } file)
+            return new RichNote(label, [new RichItem(null, Recorded(o) ? Lang.T("No driver ran 1 ms or longer in this frame") : Lang.T("Not recorded for this stutter"), Wrap: true)]);
+        var part = Parts.GetValueOrDefault(file);
+        var (ink, back) = LatencyViewModel.KindTint(file, part);
+        static System.Windows.Media.Brush? Key(string key) => Application.Current?.TryFindResource(key) as System.Windows.Media.Brush;
+        return new RichNote(label,
+        [
+            new RichItem(new RichIcon(Glyph: Core.Drivers.LatencyWords.Icon(file, part), Ink: Key(ink), Back: Key(back)), Core.Drivers.DriverWords.Who(file, part), Core.Drivers.LatencyWords.Ms(o.DrvUs)),
+            new RichItem(null, TooShort(o) ? Lang.T($"{file}, far too short for this frame") : file, Wrap: true),
+            new RichItem(null, Lang.T("Seen during the stutter, which isn't proof it caused it"), Wrap: true),
+        ]);
+    }
+}
 
 /// <summary>
 /// One stutter of an opened stretch (approved mock-ups "1 · Games, each stutter in a stretch" and "1b · An opened stretch,
@@ -28,8 +90,11 @@ public sealed partial class StutterLine : ObservableObject
     public required GridLength Empty { get; init; }
     public required GridLength TickAt { get; init; }
     public required GridLength TickAfter { get; init; }
+    /// <summary>At most two, in a word or two; the strip's hover has them all.</summary>
     public required IReadOnlyList<StutterChip> Chips { get; init; }
     public required string Note { get; init; }
+    /// <summary>The driver in its frame (issue #18): the part, its time with the short verdict, its icon; or why there is none.</summary>
+    public required DriverCell Driver { get; init; }
     public required bool HasAround { get; init; }
     public bool HasNote => Note.Length > 0;
     /// <summary>A short row's right side: "5:21:09 PM · 20m in".</summary>
@@ -38,17 +103,20 @@ public sealed partial class StutterLine : ObservableObject
     [ObservableProperty] private bool _isPicked;
 
     /// <summary>A stutter's line, its bar on a scale to <paramref name="top"/> ms (the strip's).</summary>
-    public static StutterLine Of(StutterOne o, double top, long playStart, bool around)
+    public static StutterLine Of(StutterOne o, double top, long playStart, bool around, StutterDrivers? drivers = null)
     {
         double scale = Math.Max(1, Math.Max(top, o.UsualMs));
         double fill = Math.Clamp(o.Ms / scale, 0.02, 1), tick = Math.Clamp(o.UsualMs / scale, 0, 1);
         return new StutterLine
         {
             Time = TimeText.At(TimeUtil.FromUnix(o.AtMs / 1000), "h:mm:ss tt"), Into = StutterStretches.In(o.AtMs, playStart),
-            Frame = $"{o.Ms:0} ms", Usual = Lang.T($"usual {o.UsualMs:0} ms"),
+            Frame = $"{o.Ms:N0} ms", Usual = Lang.T($"usual {o.UsualMs:0} ms"),
             Fill = new GridLength(fill, GridUnitType.Star), Empty = new GridLength(1 - fill, GridUnitType.Star),
             TickAt = new GridLength(tick, GridUnitType.Star), TickAfter = new GridLength(1 - tick, GridUnitType.Star),
-            Chips = around ? o.Around ?? [] : [], Note = around ? NoteOf(o) : "", HasAround = around,
+            // The driver has a column of its own.
+            Chips = around ? [.. (o.Around ?? []).Where(c => c.Kind != StutterSeenKind.Device).Take(2)] : [],
+            Note = around && !(o.Around ?? []).Any(c => c.Kind != StutterSeenKind.Device) ? o.Read ? Lang.T("Nothing stood out") : Lang.T("No readings around it") : "", HasAround = around,
+            Driver = (drivers ?? StutterDrivers.None).Cell(o),
         };
     }
 
@@ -73,7 +141,14 @@ public sealed partial class StretchRow : ObservableObject
     public required int Index { get; init; }
     public required string Title { get; init; }
     public required string CountText { get; init; }
-    public required IReadOnlyList<SeenRow> Seen { get; init; }
+    /// <summary>At most two things that stood out most around its stutters (1.24.0), every figure in their hovers.</summary>
+    public required IReadOnlyList<SeenChip> Chips { get; init; }
+    /// <summary>With none: said, with what was measured in its hover.</summary>
+    public string NoChips { get; init; } = "";
+    public Func<RichTip>? NoChipsTip { get; init; }
+    public bool HasNoChips => NoChips.Length > 0;
+    /// <summary>Which driver was in each stutter's frame.</summary>
+    public StutterDrivers Drivers { get; init; } = StutterDrivers.None;
     /// <summary>The rail's colour (a palette brush's key) and the chart's (its colour's key).</summary>
     public required string RailKey { get; init; }
     public required string ColorKey { get; init; }
@@ -164,7 +239,7 @@ public sealed partial class StretchRow : ObservableObject
     private void Fill()
     {
         double top = Strip.Top;
-        _lines = [.. (ShowAll ? Each : Each.Take(First)).Select(o => StutterLine.Of(o, top, PlayStart, HasAround))];
+        _lines = [.. (ShowAll ? Each : Each.Take(First)).Select(o => StutterLine.Of(o, top, PlayStart, HasAround, Drivers))];
         if (StripPicked >= 0 && StripPicked < _lines.Count) _lines[StripPicked].IsPicked = true;
         if (HasAround)
         {
@@ -189,10 +264,11 @@ public sealed partial class StretchRow : ObservableObject
         string? aside = null;
         if (HasAround)
         {
-            IReadOnlyList<RichItem> items = o.Around is { Count: > 0 } around
+            var around = (o.Around ?? []).Where(c => c.Kind != StutterSeenKind.Device).ToList();
+            IReadOnlyList<RichItem> items = around.Count > 0
                 ? [.. around.Select(c => new RichItem(null, c.Label, c.Value))]
                 : [new RichItem(null, StutterLine.NoteOf(o))];
-            note = new RichNote(Lang.T("In the seconds around it"), items);
+            note = new RichNote(Lang.T($"{StutterSnaps.AroundMs / 1000.0:0.#} seconds either side"), items);
         }
         else
         {
@@ -205,9 +281,9 @@ public sealed partial class StretchRow : ObservableObject
         return new RichTip(TimeText.At(TimeUtil.FromUnix(o.AtMs / 1000), "h:mm:ss tt"))
         {
             Sub = StretchStrip.IntoPlay(o.AtMs, PlayStart),
-            Big = $"{o.Ms:0} ms",
+            Big = $"{o.Ms:N0} ms",
             BigWord = StretchStrip.Times(o.Ms, o.UsualMs),
-            Notes = [note],
+            Notes = [note, Drivers.Note(o)],
             Aside = aside,
             Foot = Lang.T("Click to find it in the list"),
         };
@@ -257,8 +333,9 @@ public sealed partial class GamesViewModel
     /// The panel's rows from a play's report (none without one), the first stretch picked. The same play shown again (a
     /// quiet refresh) keeps the rows that were open, the one picked and the stutters that were all shown.
     /// </summary>
-    private void ShowStretchRows(StutterReport? report, Core.Drivers.StutterParts.Cause? device, long playStart)
+    private void ShowStretchRows(StutterReport? report, Core.Drivers.StutterParts.Cause? device, long playStart, StutterDrivers? drivers)
     {
+        CauseLine = device is null || report is null ? null : CauseOf(device);
         if (report is null)
         {
             StretchRows = [];
@@ -280,8 +357,11 @@ public sealed partial class GamesViewModel
             var row = new StretchRow
             {
                 Index = rows.Count, Title = s.Title, CountText = s.CountText, Spread = s.Spread, RailKey = brush, ColorKey = color,
-                Seen = [.. s.Seen.Select(x => SeenOf(x, device))], Grain = report.Grain, From = from, To = to,
-                Into = s.Into.Length > 0 ? ", " + s.Into : "", Each = s.Each, PlayStart = playStart, HasAround = report.BySeconds,
+                Chips = [.. s.Chips.Select(c => ChipOf(c, s))], Drivers = drivers ?? StutterDrivers.None,
+                NoChips = s.Chips.Count > 0 ? "" : s.Count == 1 ? Lang.T("Nothing stood out around it") : Lang.T("Nothing stood out around them"),
+                NoChipsTip = s.Chips.Count > 0 || s.All.Count == 0 ? null : () => SeenTip(s.Title, s, null),
+                Grain = report.Grain, From = from, To = to,
+                Into = s.Into.Length > 0 ? ", " + s.Into : s.Every.Length > 0 ? ", " + s.Every : "", Each = s.Each, PlayStart = playStart, HasAround = report.BySeconds,
                 FirstMs = s.FromMs, LastMs = s.ToMs,
             };
             if (before.TryGetValue((row.Spread, row.Spread ? 0 : row.From.Ticks), out var was))
@@ -303,26 +383,43 @@ public sealed partial class GamesViewModel
     // The play the rows are for (its start, Unix seconds), so a refresh of the same play keeps what was open.
     private long _stretchesOf = -1;
 
-    /// <summary>An observation's icon in its kind's colour, as the mock-up has them: the disk blue, the GPU cyan, another app violet.</summary>
-    private static SeenRow SeenOf(StutterSeen s, Core.Drivers.StutterParts.Cause? device)
+    /// <summary>The play's possible cause, one line over the stretches with its reasons in the hover; null without one (<see cref="DevicesNote"/> says which case).</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasCauseLine))] private CauseView? _causeLine;
+    public bool HasCauseLine => CauseLine is not null;
+
+    private static CauseView CauseOf(Core.Drivers.StutterParts.Cause c)
     {
-        var (glyph, ink, back) = s.Kind switch
+        var (ink, back) = LatencyViewModel.KindTint(c.Part.Driver, c.Part);
+        string title = Lang.T($"Possibly your {c.Part.Say}");
+        return new CauseView(Core.Drivers.LatencyWords.Icon(c.Part.Driver, c.Part), ink, back, title, c.Part.Driver, () => new RichTip(title)
         {
-            StutterSeenKind.GameDisk or StutterSeenKind.PcDisk => ("", "CpuBrush", "CpuSoftBrush"),
-            StutterSeenKind.GpuMemory or StutterSeenKind.GpuBusy => ("", "GpuBrush", "GpuSoftBrush"),
-            StutterSeenKind.CpuBusy => ("", "CpuBrush", "CpuSoftBrush"),
-            StutterSeenKind.OtherApp => ("", "PurpleBrush", "PurpleSoftBrush"),
-            StutterSeenKind.Memory => ("", "RamBrush", "RamSoftBrush"),
-            StutterSeenKind.Device when device is not null => DeviceIcon(device),
-            _ => ("", "MutedBrush", "Surface2Brush"),
-        };
-        return new SeenRow(glyph, ink, back, s.Text);
+            Sub = c.Part.Model,
+            Notes =
+            [
+                new RichNote(Lang.T("Why"), [new RichItem(null, c.Sentence, Wrap: true)]),
+                new RichNote(Lang.T("Its driver"), [new RichItem(null, c.Part.Driver), new RichItem(null, Lang.T("Longest at a stutter"), Core.Drivers.DriverWords.Ms(c.LongestUs)),
+                    new RichItem(null, Lang.T("Usual"), Lang.T($"under {Core.Drivers.DriverWords.Ms(c.UsualUs)}"))]),
+            ],
+        });
     }
 
-    private static (string, string, string) DeviceIcon(Core.Drivers.StutterParts.Cause device)
+    /// <summary>A chip of a stretch: "GPU memory nearly full · 19 of 23", its figures and the rest of what was seen in its hover.</summary>
+    private static SeenChip ChipOf(StutterSeen c, StutterStretch s) => new(c.Short, c.Value, () => SeenTip(c.Short, s, c));
+
+    private static RichTip SeenTip(string title, StutterStretch s, StutterSeen? picked)
     {
-        var (ink, back) = LatencyViewModel.KindTint(device.Part.Driver, device.Part);
-        return (Core.Drivers.LatencyWords.Icon(device.Part.Driver, device.Part), ink, back);
+        static string Plain(string text) => text.Replace("**", "");
+        var rest = s.All.Where(x => !ReferenceEquals(x, picked)).ToList();
+        var notes = new List<RichNote>();
+        if (picked is not null) notes.Add(new RichNote(Lang.T("What was measured"), [new RichItem(null, Plain(picked.Text), Wrap: true)]));
+        if (rest.Count > 0) notes.Add(new RichNote(picked is null ? Lang.T("What was measured") : Lang.T("Also around them"), [.. rest.Select(x => new RichItem(null, Plain(x.Text), Wrap: true))]));
+        return new RichTip(title)
+        {
+            Sub = picked is { Of: > 1 } p ? (s.Spread ? Lang.T($"Seen around {p.Hits} of these {p.Of} stutters") : Lang.T($"Seen around {p.Hits} of the {p.Of} stutters in this stretch"))
+                : s.Spread ? s.CountText : Lang.T("Seen around the stutters in this stretch"),
+            Notes = notes,
+            Aside = picked is null ? null : Lang.T("Seen at the same time, which isn't proof it caused them."),
+        };
     }
 
     /// <summary>
@@ -364,8 +461,8 @@ public sealed partial class GamesViewModel
             notes.Add(new RichNote(Lang.T("Also busy"), [new RichItem(icon, a.Name, Lang.T($"{busy:0}% CPU"))]));
         }
         // The part found for the play (issue #15), or readings Windows dropped in this minute.
-        if (note is { } n) notes.Add(new RichNote(Lang.T("Your devices"), [new RichItem(null, n.Sentence)]));
-        string? foot = read is null ? null : read.AtStutters ? Lang.T("Read in the seconds around each stutter") : Lang.T("This minute as a whole");
+        if (note is { } n) notes.Add(new RichNote(Lang.T("Your devices"), [new RichItem(null, n.Sentence, Wrap: true)]));
+        string? foot = read is null ? null : read.AtStutters ? StutterReport.EitherSide : Lang.T("This minute as a whole");
         return new RichTip(TimeText.At(at, "h:mm tt"))
         {
             Sub = stretch is not null ? Lang.T($"In the stretch {stretch.Title}") : game,

@@ -60,7 +60,8 @@ public static class FanAnalysis
                     _ => null, // a fan that doesn't follow a chip isn't put down to what worked one
                 });
             }
-        return new FanFacts(follows, spinning.Count, stopped, fastest);
+        // A minute it only began or stopped turning in counts as turning, so the two add up to the minutes on.
+        return new FanFacts(follows, fan.Count - stopped, stopped, fastest);
     }
 
     private static FanFollows FollowsOf(List<FanMinute> spinning, IReadOnlyDictionary<long, SystemMinute> minutes)

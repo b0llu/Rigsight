@@ -11,6 +11,7 @@ public partial class MemoryView : UserControl
     public MemoryView()
     {
         InitializeComponent();
+        _slide = new Controls.RowSlide(LiveList);
         Loaded += (_, _) => SetShown(true);
         Unloaded += (_, _) => SetShown(false);
         Scroller.SizeChanged += (_, _) => FitLiveList();
@@ -23,6 +24,43 @@ public partial class MemoryView : UserControl
     {
         if (DataContext is not MemoryViewModel vm) return;
         vm.SetShown(shown);
+        vm.Live.ProcsMoving -= _slide.Before;
+        vm.PropertyChanged -= OnVmChanged;
+        if (!shown) return;
+        vm.Live.ProcsMoving += _slide.Before;
+        vm.PropertyChanged += OnVmChanged;
+        FitColumns();
+    }
+
+    /// <summary>The rows slide to their places when the order really changes (1.24).</summary>
+    private readonly Controls.RowSlide _slide;
+
+    // ── The USUAL column: only once there is a usual to show ──
+
+    public static readonly DependencyProperty UsualWidthProperty = DependencyProperty.Register(nameof(UsualWidth), typeof(GridLength), typeof(MemoryView), new PropertyMetadata(new GridLength(120)));
+    public GridLength UsualWidth { get => (GridLength)GetValue(UsualWidthProperty); set => SetValue(UsualWidthProperty, value); }
+
+    private void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MemoryViewModel.TooSoonText)) FitColumns();
+    }
+
+    private void FitColumns() => UsualWidth = new GridLength(DataContext is MemoryViewModel { TooSoonText: not null } ? 0 : 120);
+
+    // ── Custom: the shared day calendar, under the buttons ──
+
+    private DayRangeCalendar? _calendar;
+
+    private void Custom_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MemoryViewModel vm) return;
+        if (_calendar is null)
+        {
+            _calendar = new DayRangeCalendar(RangePopup, Cal, RangeHint, () => DataContext as MemoryViewModel);
+            RangePopup.Closed += (_, _) => (DataContext as MemoryViewModel)?.KeepPeriod();
+        }
+        vm.KeepPeriod();
+        _calendar.Open();
     }
 
     /// <summary>What a row keeps clear on its right: its own margin (8) and the padding of its highlight (10).</summary>

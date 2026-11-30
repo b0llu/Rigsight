@@ -64,17 +64,24 @@ internal static class OneReading
 
     /// <summary>
     /// Bluetooth's devices after the others: one that's already there isn't added again. When the one there isn't
-    /// connected, Bluetooth's reading is the newer one and takes its place, under the same key.
+    /// connected, Bluetooth's reading is the newer one and takes its place, under the same key. One known from its
+    /// receiver that isn't there now (<paramref name="blue"/>) goes on under that key.
     /// </summary>
-    internal static void AddBluetooth(List<DeviceBattery> list, IEnumerable<DeviceBattery> bluetooth)
+    internal static void AddBluetooth(List<DeviceBattery> list, IEnumerable<DeviceBattery> bluetooth, Blue? blue = null)
     {
         int others = list.Count;
         var taken = new HashSet<int>();
         foreach (var b in bluetooth)
         {
             int i = Enumerable.Range(0, others).Where(n => !taken.Contains(n) && Same(list[n], b)).DefaultIfEmpty(-1).First();
-            if (i < 0) { list.Add(b); continue; }
+            if (i < 0)
+            {
+                string key = blue?.KeyOf(b.Key) ?? b.Key;
+                list.Add(key != b.Key && list.All(d => d.Key != key) ? b with { Key = key } : b);
+                continue;
+            }
             taken.Add(i);
+            blue?.Pair(b.Key, list[i].Key);
             if (!list[i].Connected && b.Connected) list[i] = b with { Key = list[i].Key, Name = list[i].Name };
         }
     }
@@ -154,16 +161,30 @@ internal static class OneReading
     }
 
     /// <summary>
+    /// Which of RigSight's own keys a Bluetooth device has, kept in the data folder: a mouse on Bluetooth while its receiver
+    /// is in the other PC goes on under the key the person's taskbar and widgets know, and one set up on Bluetooth moves to
+    /// it once its receiver is seen.
+    /// </summary>
+    internal sealed class Blue(string? file)
+    {
+        private readonly Pairs _pairs = new(file, "Bluetooth's", "bluetooth/");
+
+        internal string KeyOf(string key) => _pairs.KeyOf(key["bluetooth/".Length..]);
+        internal void Pair(string key, string own) => _pairs.Pair(key["bluetooth/".Length..], own);
+        internal Dictionary<string, string> TakeMoved() => _pairs.TakeMoved();
+    }
+
+    /// <summary>
     /// Which of RigSight's own keys a device in G HUB has, kept in the data folder: at the next start G HUB can have a
     /// headset before its receiver answers, and it keeps the key the person's taskbar and widgets know.
     /// </summary>
-    internal sealed class Pairs(string? file)
+    internal sealed class Pairs(string? file, string whose = "G HUB's", string prefix = "ghub/")
     {
         private readonly Dictionary<string, string> _keys = Load(file);
         private readonly Dictionary<string, string> _moved = [];
 
         /// <summary>The key a G HUB device is shown under when its own reading isn't there: the one it had, or G HUB's.</summary>
-        internal string KeyOf(string ghubName) => _keys.GetValueOrDefault(ghubName) ?? "ghub/" + ghubName;
+        internal string KeyOf(string ghubName) => _keys.GetValueOrDefault(ghubName) ?? prefix + ghubName;
 
         /// <summary>A G HUB device turned out to be one RigSight reads itself.</summary>
         internal void Pair(string ghubName, string key)
@@ -171,12 +192,12 @@ internal static class OneReading
             string before = KeyOf(ghubName);
             if (before == key) return;
             _keys[ghubName] = key;
-            // Only G HUB's own key is moved away from: another of RigSight's keys can be a second device of the same name.
-            if (before.StartsWith("ghub/", StringComparison.Ordinal)) lock (_moved) _moved[before] = key;
-            Log.Write("devices", $"G HUB's {ghubName} is the device read as {key}: one reading for both");
+            // Only its own key is moved away from: another of RigSight's keys can be a second device of the same name.
+            if (before.StartsWith(prefix, StringComparison.Ordinal)) lock (_moved) _moved[before] = key;
+            Log.Write("devices", $"{whose} {ghubName} is the device read as {key}: one reading for both");
             if (file is null) return;
             try { File.WriteAllText(file, JsonSerializer.Serialize(_keys)); }
-            catch (Exception ex) { Log.Write("devices", $"Keeping which G HUB device is which failed: {ex.Message}"); }
+            catch (Exception ex) { Log.Write("devices", $"Keeping which of {whose} devices is which failed: {ex.Message}"); }
         }
 
         /// <summary>Keys that were G HUB's and are now a device's own, since last asked (any thread).</summary>

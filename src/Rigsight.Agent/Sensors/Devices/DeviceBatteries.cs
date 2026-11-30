@@ -5,7 +5,7 @@ using Rigsight.Core;
 namespace Rigsight.Agent.Sensors.Devices;
 
 /// <summary>
-/// Wireless devices' batteries, read once a minute on a thread of their own (a device that's asleep can keep a
+/// Wireless devices' batteries, read once a minute (and at once when G HUB's figure changes, see <see cref="GHubWatch"/>) on a thread of their own (a device that's asleep can keep a
 /// question waiting over a second, which the sampler mustn't): Logitech devices through their receiver or cable, newer
 /// Logitech headsets through theirs,
 /// Bluetooth devices and Xbox controllers from Windows. Each device is a hardware group of its own with one Battery
@@ -14,13 +14,17 @@ namespace Rigsight.Agent.Sensors.Devices;
 internal sealed class DeviceBatteries : IDisposable
 {
     private const int EveryMs = 60_000;
+    /// <summary>The shortest time between two rounds: several changes at once are read together.</summary>
+    private const int LeastMs = 2_000;
 
     private readonly LogitechDevices _logitech = new();
     private readonly LogitechHeadsets _headsets = new();
     private readonly GHubBatteries _ghub = new();
+    private readonly GHubWatch _ghubChanges;
     // A device only G HUB knows (no reading of its own here): its last reading, kept while it's off, like the others.
     private readonly Dictionary<string, DeviceBattery> _ghubOnly = [];
     private readonly OneReading.Pairs _pairs = new(Path.Combine(RigsightPaths.DataDir, "ghub-devices.json"));
+    private readonly OneReading.Blue _blue = new(Path.Combine(RigsightPaths.DataDir, "bluetooth-devices.json"));
     private readonly OneReading.Ids _ids = new(Path.Combine(RigsightPaths.DataDir, "logitech-devices.json"));
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _stop = new();
@@ -36,6 +40,7 @@ internal sealed class DeviceBatteries : IDisposable
     {
         _thread = new Thread(Loop) { IsBackground = true, Name = "Device batteries", Priority = ThreadPriority.BelowNormal };
         _thread.Start();
+        _ghubChanges = new GHubWatch(ReadNow);
     }
 
     /// <summary>Every device's last reading (any thread).</summary>
@@ -44,7 +49,7 @@ internal sealed class DeviceBatteries : IDisposable
     /// <summary>Goes up by one with each round of readings (any thread), so a check can tell a new round from the last.</summary>
     public int Readings => Volatile.Read(ref _readings);
 
-    /// <summary>Reads again at once (a device was plugged in, the PC woke up).</summary>
+    /// <summary>Reads again at once (G HUB's figure for a device changed).</summary>
     public void ReadNow() => _now.Set();
 
     /// <summary>
@@ -52,7 +57,7 @@ internal sealed class DeviceBatteries : IDisposable
     /// shown another way (on its cable) goes on under the id it had.
     /// </summary>
     public IEnumerable<(string From, string To)> TakeMoved() =>
-        _pairs.TakeMoved().Concat(_ids.TakeMoved()).Select(m => (DeviceHardware.IdOf(m.Key) + "/battery/0", DeviceHardware.IdOf(m.Value) + "/battery/0"));
+        _pairs.TakeMoved().Concat(_ids.TakeMoved()).Concat(_blue.TakeMoved()).Select(m => (DeviceHardware.IdOf(m.Key) + "/battery/0", DeviceHardware.IdOf(m.Value) + "/battery/0"));
 
     private void Loop()
     {
@@ -68,7 +73,7 @@ internal sealed class DeviceBatteries : IDisposable
             list.AddRange(WithGHub(_ids.Kept(OneReading.Joined(logitech)), ghub, _ghubOnly, _pairs));
             var bluetooth = new List<DeviceBattery>();
             Take(bluetooth, "Bluetooth", WindowsDevices.Bluetooth);
-            OneReading.AddBluetooth(list, bluetooth);
+            OneReading.AddBluetooth(list, bluetooth, _blue);
             Take(list, "Xbox", WindowsDevices.Xbox);
             if (RigsightPaths.IsTestInstance) Take(list, "test", TestDevices);
             if (first || Changed(_current, list))
@@ -78,7 +83,7 @@ internal sealed class DeviceBatteries : IDisposable
             first = false;
             _current = list;
             Interlocked.Increment(ref _readings);
-            WaitHandle.WaitAny([_stop.WaitHandle, _now], EveryMs);
+            if (WaitHandle.WaitAny([_stop.WaitHandle, _now], EveryMs) == 1) _stop.Wait(LeastMs);
         }
     }
 
@@ -198,6 +203,7 @@ internal sealed class DeviceBatteries : IDisposable
 
     public void Dispose()
     {
+        _ghubChanges.Dispose();
         _stop.Set();
         _thread.Join(3000);
         _logitech.Dispose();

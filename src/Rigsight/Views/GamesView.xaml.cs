@@ -15,8 +15,8 @@ public partial class GamesView : UserControl
         // A game opened is its own page: it starts at its top, and the library keeps its place for the way back.
         DataContextChanged += (_, e) =>
         {
-            if (e.OldValue is ViewModels.GamesViewModel old) { old.PropertyChanged -= OnChanged; old.RunsRangeEditRequested -= OpenRunsRangeEditor; }
-            if (e.NewValue is ViewModels.GamesViewModel vm) { vm.PropertyChanged += OnChanged; vm.RunsRangeEditRequested += OpenRunsRangeEditor; }
+            if (e.OldValue is ViewModels.GamesViewModel old) { old.PropertyChanged -= OnChanged; old.RunsRangeEditRequested -= OpenRunsRangeEditor; old.PlayOpened -= ShowRuns; old.BackToList -= ShowList; }
+            if (e.NewValue is ViewModels.GamesViewModel vm) { vm.PropertyChanged += OnChanged; vm.RunsRangeEditRequested += OpenRunsRangeEditor; vm.PlayOpened += ShowRuns; vm.BackToList += ShowList; }
         };
     }
 
@@ -28,6 +28,8 @@ public partial class GamesView : UserControl
     private ScrollViewer? SettingsScroll;
     private ItemsControl? SettingsList;
     private Button? SettingsMore;
+    private FrameworkElement? RunsCard, EveryPlayCard;
+    private ScrollViewer? PlaysScroll;
     private TextBlock? SettingsMoreText;
 
     private void Game_Loaded(object sender, RoutedEventArgs e)
@@ -42,6 +44,9 @@ public partial class GamesView : UserControl
         SettingsScroll = Part<ScrollViewer>("SettingsScroll");
         SettingsList = Part<ItemsControl>("SettingsList");
         SettingsMore = Part<Button>("SettingsMore");
+        RunsCard = Part<FrameworkElement>("RunsCard");
+        EveryPlayCard = Part<FrameworkElement>("EveryPlayCard");
+        PlaysScroll = Part<ScrollViewer>("PlaysScroll");
         SettingsMoreText = Part<TextBlock>("SettingsMoreText");
         // "How it runs": the range menu and editor as on Temperatures, and a play or week clicked on the chart.
         if (RunsPager is not null) RunsPager.LabelCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(OpenRunsMenu);
@@ -50,6 +55,35 @@ public partial class GamesView : UserControl
                 [new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(target.Width - popup.Width + 8, target.Height + 6), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal)];
         if (RunsRangeEditor is not null) RunsRangeEditor.Applied += (from, to) => (DataContext as ViewModels.GamesViewModel)?.SetRunsCustom(from, to);
         if (Part<RunsChart>("Runs") is { } runs) runs.Opened += point => (DataContext as ViewModels.GamesViewModel)?.OpenFromChart(point);
+    }
+
+    // Where the list was when a row of it was opened: how far down the page the card stood, and how far the list was scrolled.
+    private double _listAt, _listOffset;
+
+    /// <summary>A row of Every play opened: How it runs comes into view, and where the list was is kept for the way back.</summary>
+    private void ShowRuns()
+    {
+        if (RunsCard is null || EveryPlayCard is null) return;
+        _listAt = EveryPlayCard.TranslatePoint(new Point(), PageScroll).Y;
+        _listOffset = PlaysScroll?.VerticalOffset ?? 0;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+            PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset + RunsCard.TranslatePoint(new Point(), PageScroll).Y - 14));
+    }
+
+    /// <summary>"Back to Every play": the list where it was on the window, scrolled to the same rows.</summary>
+    private void ShowList()
+    {
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, Back);
+        // The figures over it settle a moment later (a caption on two lines or one): the card stays where it was all the same.
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, Back);
+
+        void Back()
+        {
+            if (EveryPlayCard is null) return;
+            PageScroll.UpdateLayout();
+            PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset + EveryPlayCard.TranslatePoint(new Point(), PageScroll).Y - _listAt);
+            PlaysScroll?.ScrollToVerticalOffset(_listOffset);
+        }
     }
 
     /// <summary>

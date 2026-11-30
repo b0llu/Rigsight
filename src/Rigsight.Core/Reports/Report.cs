@@ -67,10 +67,13 @@ public sealed record NoticeText(string Title, string Body)
     /// the rest. Built with the words, from the same figures.
     /// </summary>
     public Notices.NoticeFigure? Figure { get; init; }
+
+    /// <summary>How full the battery or drive it's about is, 0 to 1, for the card's picture (1.24); null for the rest.</summary>
+    public double? Fill { get; init; }
 }
 
 /// <summary>A page a line opens: the proof of something that moved, or an event to look at.</summary>
-public enum InsightOpens { None, Usual, Crashes, Temperatures, Fans, Network, Storage, Game, Startup }
+public enum InsightOpens { None, Usual, Crashes, Temperatures, Fans, Network, Storage, Game, Startup, YourUsual, Sensors }
 
 /// <summary>Minutes a part spent over its warm line (<see cref="Report.HotLine"/>) put down to one app.</summary>
 public sealed record HotShare(string App, int Minutes);
@@ -425,6 +428,8 @@ public sealed class Report
         string Day(DateTime t) => t.ToString(years ? "ddd d MMM yyyy" : "ddd d MMM");
         // Over three months it's read in whole days (see ReportBuilder.WholeDaysWhenLong): the days, without hours.
         if (to - from > ReportBuilder.LongLimit) return $"{Day(from)} – {Day(lastDay)}";
+        // Whole days: the days, without two midnights.
+        if (from.TimeOfDay == TimeSpan.Zero && to.TimeOfDay == TimeSpan.Zero && lastDay > from.Date) return $"{Day(from)} – {Day(lastDay)}";
         return from.Date == lastDay
             ? $"{Day(from)}, {Hour(from)} – {Hour(to)}"
             : $"{Day(from)}, {Hour(from)} – {Day(to)}, {Hour(to)}";

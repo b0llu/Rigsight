@@ -51,6 +51,12 @@ public sealed record CrashFinding(Confidence Confidence, string Head, string Tex
     public string? CantTell { get; init; }
 
     /// <summary>
+    /// Said under the opened crash's headline where Windows' record is only a number (a stop code RigSight doesn't know, R03):
+    /// what the number is and where it's looked up. Null for nearly every crash, whose headline already says it in words.
+    /// </summary>
+    public string? Plain { get; init; }
+
+    /// <summary>
     /// The cause was most likely outside the PC or outside the thing that crashed (the mains, a shutdown already under
     /// way, a driver being installed): not a fault to count against the PC, a driver or the app.
     /// </summary>
@@ -408,6 +414,14 @@ public static class CrashFindings
             };
         }
         Sort(Change(x, anyDriver: true), points, ruled);
+        // A stop code RigSight has no words for: the event in words, the number under it (never the number as the headline).
+        if (CrashExplainer.StopCode(e.Code) is null)
+            return new(Confidence.NotEnough, Lang.T("Windows crashed with a blue screen."), ex.Reason + " " + Lang.T("Windows named no driver for it."), ex.Advice, ex.Reason)
+            {
+                Plain = e.Code is null ? ex.Reason : ex.Reason + " " + Lang.T("Search online looks the code up."),
+                Points = [new("info", Lang.T("The blue screen's code"), code), .. points], RuledOut = ruled,
+                CantTell = Lang.T("Which driver or part was at fault. Windows didn't name one."),
+            };
         bool hardware = e.Code is "0x124" or "0x101";
         return new(hardware ? Confidence.Likely : Confidence.Possible, First(ex.Reason), Rest(ex.Reason) + Lang.T("Windows recorded the kind of crash but named no driver for it."), ex.Advice, First(ex.Reason))
         {

@@ -458,6 +458,7 @@ public sealed class InsightBrushConverter : IValueConverter
         _ => insight.Key switch
         {
             "power-cuts" or "pc-problems" => "MutedBrush",
+            Rigsight.Core.Reports.UsualLines.SoonKey or Rigsight.Core.Reports.UsualLines.UnreadKey or "drive-use-gap" => "FaintBrush",
             "gaming" or "game-heat" => ThemeManager.CategoryHex(Core.Settings.AppCategory.Game),
             "stretch" or "span" or "early" or "away" or "streak" => "PurpleBrush",
             "memory" or "idle-app" or "background-work" => ThemeManager.CategoryHex(Core.Settings.AppCategory.Media),

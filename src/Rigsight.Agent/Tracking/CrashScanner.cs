@@ -148,7 +148,10 @@ internal sealed class CrashScanner
                 var ex = CrashExplainer.Explain(e);
                 // The title says what happened ("Your PC shut off suddenly"); when and why under it, not the event again.
                 string said = NoticeWords.PcDownBody(e.Time, now, findings.GetValueOrDefault(e.Id), ex.Reason);
-                _notify(new Notice(NoticeKind.Crash, NoticeWords.PcDownTitle(e.Kind), said, Page: "crashes", Arg: e.Time.Ticks.ToString()));
+                _notify(new Notice(NoticeKind.Crash, NoticeWords.PcDownTitle(e.Kind), said, Page: "crashes", Arg: e.Time.Ticks.ToString())
+                {
+                    Picture = e.Kind switch { CrashKind.SystemCrash => CardIcon.PcError, CrashKind.GpuDriverReset => CardIcon.Chip, _ => CardIcon.PcOff },
+                });
             }
         }
         catch (Exception ex)

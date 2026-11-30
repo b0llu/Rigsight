@@ -33,11 +33,12 @@ public sealed class HeatGrid : FrameworkElement
     private Dictionary<DateTime, HeatHour>? _byHour;
     private Dictionary<DateTime, HeatHour> ByHour => _byHour ??= (Hours ?? []).GroupBy(h => h.Hour).ToDictionary(g => g.Key, g => g.First());
 
-    private readonly ToolTip _tip = new() { Placement = PlacementMode.Relative, IsHitTestVisible = false };
+    private readonly RichPopup _tip;
     private (int Row, int Hour)? _hover;
 
     public HeatGrid()
     {
+        _tip = new RichPopup(this);
         // A page switched away under a resting pointer takes the chart with it and no "mouse left" is said.
         Unloaded += (_, _) => HideTip();
         IsVisibleChanged += (_, _) => { if (!IsVisible) HideTip(); };
@@ -46,7 +47,7 @@ public sealed class HeatGrid : FrameworkElement
     private void HideTip()
     {
         _hover = null;
-        _tip.IsOpen = false;
+        _tip.Hide();
     }
 
     private DateTime DayOf(int row) => LastDay.Date.AddDays(row - (Days - 1));
@@ -74,27 +75,50 @@ public sealed class HeatGrid : FrameworkElement
         return read.App is null ? $"{when} · {temps}" : $"{when} · {temps} · {read.App}";
     }
 
+    /// <summary>
+    /// An hour's hover (1.24, as the other charts'): when, what was in front, the CPU's and the GPU's average with their
+    /// highest, and the week's warmest hour to set it against.
+    /// </summary>
+    internal RichTip RichTipOf(DateTime hour, HeatHour? read)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        string title = Lang.T($"{hour.ToString("dddd d MMM", culture)}, {TimeText.At(hour, "h tt")} to {TimeText.At(hour.AddHours(1), "h tt")}");
+        if (read is null) return new RichTip(title) { Big = Wording.NotRecorded };
+        if (read.Cpu is null && read.Gpu is null) return new RichTip(title) { Big = Wording.NoReading };
+        var rows = new List<RichRow>();
+        void Part(string name, Brush dot, double? average, double? high)
+        {
+            if (average is not double a) return;
+            rows.Add(new RichRow(dot, name, Units.TempShort(a), high is double h && Units.TempShort(h) != Units.TempShort(a) ? Lang.T($"up to {Units.TempShort(h)}") : null));
+        }
+        Part("CPU", ChartPaint.CpuBrush, read.Cpu, read.CpuHigh);
+        Part("GPU", ChartPaint.Brush(ChartPaint.Gpu), read.Gpu, read.GpuHigh);
+        // The warmest by whichever of the two was higher.
+        var warmest = (Hours ?? []).Where(x => x.Cpu is not null || x.Gpu is not null).MaxBy(x => Math.Max(x.Cpu ?? 0, x.Gpu ?? 0));
+        return new RichTip(title)
+        {
+            Sub = read.App is { Length: > 0 } app ? Lang.T($"{app} in front") : Lang.T("No app in front for long"),
+            SubIcon = read.App is { Length: > 0 } name ? Services.IconCache.Get(read.AppPath) is { } img ? new RichIcon(Image: img) : new RichIcon(Letter: name[..1].ToUpperInvariant()) : null,
+            Rows = rows,
+            Foot = warmest is null ? null : warmest.Hour == hour ? Lang.T("The warmest hour this week")
+                : Lang.T($"The warmest hour this week was {warmest.Hour.ToString("dddd", culture)}, {TimeText.At(warmest.Hour, "h tt")}"),
+        };
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         var p = e.GetPosition(this);
         var (w, h) = Cell;
         int hour = (int)((p.X - Left) / w), row = (int)(p.Y / h);
         (int, int)? over = p.X >= Left && hour is >= 0 and < 24 && row is >= 0 and < Days ? (row, hour) : null;
-        if (over == _hover && _tip.IsOpen == over is not null)
-        {
-            if (over is not null) (_tip.HorizontalOffset, _tip.VerticalOffset) = (p.X + 14, p.Y - 34);
-            return;
-        }
+        if (over == _hover) return;
         _hover = over;
         if (over is var (r, hr) && IsLoaded)
         {
             var at = DayOf(r).AddHours(hr);
-            _tip.Content = TipOf(at, ByHour.GetValueOrDefault(at));
-            _tip.PlacementTarget = this;
-            (_tip.HorizontalOffset, _tip.VerticalOffset) = (p.X + 14, p.Y - 34);
-            _tip.IsOpen = true;
+            _tip.Show(RichTipOf(at, ByHour.GetValueOrDefault(at)), new Rect(Left + hr * w, r * h, w, h));
         }
-        else _tip.IsOpen = false;
+        else _tip.Hide();
         InvalidateVisual();
     }
 

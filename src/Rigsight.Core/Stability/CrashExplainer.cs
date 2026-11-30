@@ -80,6 +80,9 @@ public static class CrashExplainer
         [0xC2] = ("BAD_POOL_CALLER", Lang.Key("A driver misused memory"), null, Lang.Key("Update drivers.")),
     };
 
+    /// <summary>A blue screen's stop code by its name ("VIDEO_TDR_FAILURE"), or null for one RigSight has no words for.</summary>
+    internal static string? StopCode(string? code) => Bugchecks.TryGetValue(ParseHex(code), out var b) ? b.Name : null;
+
     /// <summary>
     /// What a file that something crashed in is known to be, and what helps (null: not one of the known ones). The
     /// culprit stays English, since it's also matched on: translate it where it's shown (<c>Lang.T(culprit)</c>).
@@ -100,6 +103,10 @@ public static class CrashExplainer
     private static string Says((string Name, string Meaning, string? Usual) ex) =>
         ex.Meaning is null ? "" : " " + Lang.T($"Windows says {Lang.T(ex.Meaning)} ({Lang.T(ex.Name)}).") + (ex.Usual is null ? "" : " " + Lang.T(ex.Usual));
 
+    /// <summary>RigSight's own agent by the name it goes by everywhere it's said to have crashed or stopped (unless the person named it); null for any other program.</summary>
+    internal static string? OwnName(string exe, Settings.RigsightSettings s) =>
+        exe.Equals(AgentLines.AgentExe, StringComparison.OrdinalIgnoreCase) && !s.AppNames.ContainsKey(exe) ? Lang.T("RigSight's background agent") : null;
+
     /// <summary>
     /// The name a crash's app goes by on the Crashes page: the person's own name for it, else the name RigSight knows,
     /// else the one it recorded, else one read from the program (null for a crash with no app: Windows' own).
@@ -108,6 +115,7 @@ public static class CrashExplainer
     {
         if (string.IsNullOrEmpty(e.AppExe)) return null;
         byExe.TryGetValue(e.AppExe, out var row);
+        if (OwnName(e.AppExe, s) is { } own) return own;
         return s.AppNames.TryGetValue(e.AppExe, out var alias) ? alias
             : Apps.AppCatalog.KnownName(e.AppExe)
             ?? row?.Name
@@ -140,7 +148,7 @@ public static class CrashExplainer
                     // "Windows crashed on an invalid memory access (PAGE_FAULT_IN_NONPAGED_AREA, 0x50). Bad RAM or a faulty driver can cause this.":
                     // the first sentence is the headline, what can cause it the text under it.
                     return new(Wording.Event(CrashKind.SystemCrash, ""), $"{Lang.T(b.What)} ({b.Name}, {e.Code})." + (b.Usual is null ? "" : " " + Lang.T(b.Usual)), Lang.T(b.Advice), b.Name, b.Name);
-                return new(Wording.Event(CrashKind.SystemCrash, ""), Lang.T($"Windows stopped with error {e.Code}."),
+                return new(Wording.Event(CrashKind.SystemCrash, ""), e.Code is null ? Lang.T("Windows gave no reason in words.") : Lang.T($"Windows gave only an error code, {e.Code}, and no reason in words."),
                     Lang.T("Search the code online together with your recently installed drivers or software."), e.Code ?? Lang.Key("Bugcheck"), e.Code);
             }
 

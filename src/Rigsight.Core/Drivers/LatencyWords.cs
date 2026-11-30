@@ -118,7 +118,7 @@ public static class LatencyWords
     {
         0 => Lang.T("How long Windows takes to run an app once it's woken. Paused while Battery Saver is on."),
         2 => Lang.T("How long Windows takes to run an app once it's woken. RigSight checks this twice a second on battery, using almost no CPU, though the extra wake-ups can cost a little battery. Checks are moments apart, so a short pause between two can be missed."),
-        _ => Lang.T("How long Windows takes to run an app once it's woken. RigSight checks this 8 times a second, 64 while a game runs, sound plays or this page is open, using almost no CPU, though on a laptop the extra wake-ups can cost a little battery. Checks are moments apart, so a short pause between two can be missed."),
+        _ => Lang.T("How long Windows takes to run an app once it's woken. RigSight checks this 8 times a second, 64 times while a game runs, sound plays or this page is open, using almost no CPU, though on a laptop the extra wake-ups can cost a little battery. Checks are moments apart, so a short pause between two can be missed."),
     };
 
     /// <summary>The line in place of the check while it's off.</summary>

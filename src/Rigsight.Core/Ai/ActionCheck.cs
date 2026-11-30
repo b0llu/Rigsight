@@ -98,7 +98,7 @@ public static class ActionCheck
                 var fb = db.GetFanMinutes(b.From, b.To).GroupBy(m => m.Fan).ToDictionary(g => g.Key, g => g.Average(m => (double)m.RpmAvg));
                 var fa = db.GetFanMinutes(a.From, a.To).GroupBy(m => m.Fan).ToDictionary(g => g.Key, g => g.Average(m => (double)m.RpmAvg));
                 // The fans that were spinning, fastest first: at most four rows.
-                foreach (var (fan, rpm) in fb.Where(kv => kv.Value >= 100 && fa.ContainsKey(kv.Key)).OrderByDescending(kv => kv.Value).Take(4))
+                foreach (var (fan, rpm) in fb.Where(kv => kv.Value >= 100 && fa.ContainsKey(kv.Key) && names.ContainsKey(kv.Key)).OrderByDescending(kv => kv.Value).Take(4))
                     rows.Add(Row(names.GetValueOrDefault(fan) ?? Lang.T("A fan"), rpm, fa[fan], v => Lang.T($"{v:N0} rpm"), smallest: Math.Max(60, rpm * 0.05), lowerIsBetter: true));
                 break;
             case CheckWhat.Temps:

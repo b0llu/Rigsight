@@ -607,7 +607,8 @@ public sealed partial class AiTools(RigsightSettings settings, string? dbPath = 
             // when the game stuttered, with the figures the page leaves out, so the answer can explain them.
             if (Drivers.StutterParts.Find(db, stutters, rough.Start, rough.End + 60) is { } cause)
             {
-                var matched = stutters.Where(s => string.Equals(s.Drv, cause.Part.Driver, StringComparison.OrdinalIgnoreCase)).ToList();
+                var matched = stutters.Where(s => string.Equals(s.Drv, cause.Part.Driver, StringComparison.OrdinalIgnoreCase)
+                    && s.DrvUs >= Math.Max(Drivers.DriverRules.LongUs, Drivers.DriverRules.MuchLonger * cause.UsualUs)).ToList(); // the long ones: short ones are kept too since 1.24.0
                 var longest = db.GetDriverMinutes(rough.Start / 60 * 60, rough.End + 60, cause.Part.Driver).Select(t => t.LongestUs).DefaultIfEmpty(0).Max();
                 sb.AppendLine($"Possible cause of those stutters (as the page says it, \"possibly\": lining up isn't proof): the {cause.Part.Say} "
                     + $"({cause.Part.Model ?? "its device name unknown"}, driver file {cause.Part.Driver}). Its driver kept a CPU core to itself (deferred procedure calls and interrupts) "

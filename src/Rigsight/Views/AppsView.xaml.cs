@@ -11,7 +11,16 @@ namespace Rigsight.Views;
 
 public partial class AppsView : UserControl
 {
-    public AppsView() => InitializeComponent();
+    public AppsView()
+    {
+        InitializeComponent();
+        // An hour pointed at in the graph lights the sessions in it.
+        AppBars.HoveredChanged += () => (DataContext as AppsViewModel)?.LightSessions(AppBars.Hovered);
+    }
+
+    private void Session_Enter(object sender, MouseEventArgs e) => (DataContext as AppsViewModel)?.LightColumns((sender as FrameworkElement)?.DataContext as SessionLine);
+
+    private void Session_Leave(object sender, MouseEventArgs e) => (DataContext as AppsViewModel)?.LightColumns(null);
 
     private void Rename_KeyDown(object sender, KeyEventArgs e)
     {

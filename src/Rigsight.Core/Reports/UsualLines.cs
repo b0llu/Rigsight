@@ -104,7 +104,7 @@ public static class UsualLines
     /// <paramref name="cutsLikely"/> likely a power cut, null: all of them).
     /// Where each opens is <see cref="InsightLinks"/>'s to say.
     /// </summary>
-    public static List<Insight> Health(Report? today, IReadOnlyCollection<CrashKind> problems, int cuts, int? cutsLikely = null, Insight? wear = null)
+    public static List<Insight> Health(Report? today, IReadOnlyCollection<CrashKind> problems, int cuts, int? cutsLikely = null, Insight? wear = null, HealthGaps? gaps = null)
     {
         var usual = today?.Usual;
         var insights = today?.Insights ?? [];
@@ -114,25 +114,49 @@ public static class UsualLines
         if (insights.FirstOrDefault(i => i.Key == "usual-heat") is { } heat) list.Add(heat);
         // Hotter at the same load than in its first weeks (Wear): in the place of "as usual", while it's true.
         else if (wear is not null) list.Add(wear);
-        else if (usual?.HasHeat == true) list.Add(new Insight(IconTemp, Lang.T("Temperatures as usual"), InsightTone.Neutral, "temps-usual"));
+        else if (usual?.HasHeat == true)
+        {
+            // Only what was compared is said to be as usual (1.24): without admin rights that's the GPU alone.
+            bool gpu = usual.Parts.Any(p => p.Part == "GPU") || usual.Heat?.Part == "GPU" || usual is { RestNow.Gpu: not null, RestUsual.Gpu: not null };
+            bool cpu = usual.Parts.Any(p => p.Part == "CPU") || usual.Heat?.Part == "CPU" || usual is { RestNow.Cpu: not null, RestUsual.Cpu: not null };
+            if (gpu || cpu)
+                list.Add(new Insight(IconTemp, gpu == cpu ? Lang.T("Temperatures as usual") : gpu ? Lang.T("GPU temperatures as usual") : Lang.T("CPU temperatures as usual"), InsightTone.Neutral, "temps-usual"));
+        }
+        else if (gaps?.HeatTooSoon == true) list.Add(new Insight(IconTemp, Lang.T("Too soon to say for temperatures"), InsightTone.Neutral, SoonKey));
 
         if (insights.FirstOrDefault(i => i.Key is "fan-stopped" or "fan-slower" or "fan-older") is { } fan) list.Add(fan);
         else if (usual?.Fans.Count > 0) list.Add(new Insight(IconFan, Lang.T("Fans at their usual speeds"), InsightTone.Neutral, "fans-usual"));
+        else if (gaps?.FansTooSoon == true) list.Add(new Insight(IconFan, Lang.T("Too soon to say for fans"), InsightTone.Neutral, SoonKey));
+        else if (gaps?.FansUnread == true) list.Add(new Insight(IconFan, Lang.T("Fans aren't read without admin rights"), InsightTone.Neutral, UnreadKey));
 
+        // The power's shut-offs: said with "No PC problems" in one line (two side by side read as a contradiction, 1.24), on a
+        // line of their own beside problems, and as the insight, in amber, when they jumped far past their usual.
+        var power = insights.FirstOrDefault(i => i.Key == "usual-power");
+        int powerAll = usual?.Problems is { } seen ? seen.PowerNow : cuts, powerLikely = usual?.Problems is { } seen2 ? seen2.PowerLikelyNow : cutsLikely ?? cuts;
+        bool powerSaid = power is not null || powerAll == 0;
         if (insights.FirstOrDefault(i => i.Key == "usual-problems") is { } moved) list.Add(moved);
         else
         {
             string? words = usual?.Problems is { Now.Count: > 0 } pr ? pr.Words
                 : problems.Count > 0 && usual?.Problems is null ? problems.GroupBy(k => k).OrderByDescending(g => g.Count()).Select(g => Wording.Count(g.Key, g.Count())).Aggregate((a, b) => Lang.T($"{a} and {b}"))
                 : null;
-            list.Add(words is null
+            if (words is null && !powerSaid)
+            {
+                list.Add(new Insight(IconGood, Lang.T($"No PC problems {week}, apart from {Wording.PowerOffsThat(powerLikely, powerAll)}"), InsightTone.Good, "power-cuts"));
+                powerSaid = true;
+            }
+            // Windows' records not read yet (a new install's first seconds): nothing is said, rather than "none".
+            else if (words is not null || gaps?.ProblemsUnread != true) list.Add(words is null
                 ? new Insight(IconGood, Lang.T($"No PC problems {week}"), InsightTone.Good, "no-problems")
                 : new Insight(IconWarn, $"{Wording.Capital(words)} {week}", InsightTone.Neutral, "pc-problems"));
         }
-        // The power's shut-offs: said in grey, unless they jumped far past their usual (then the insight, in amber).
-        if (insights.FirstOrDefault(i => i.Key == "usual-power") is { } power) list.Add(power);
-        else if (usual?.Problems is { PowerNow: > 0 } p) list.Add(new Insight(IconPower, $"{Wording.Capital(p.PowerWords)} {week}", InsightTone.Neutral, "power-cuts"));
-        else if (usual?.Problems is null && cuts > 0) list.Add(new Insight(IconPower, $"{Wording.Capital(Wording.PowerOffs(cutsLikely ?? cuts, cuts))} {week}", InsightTone.Neutral, "power-cuts"));
+        if (power is not null) list.Add(power);
+        else if (!powerSaid) list.Add(new Insight(IconPower, $"{Wording.Capital(Wording.PowerOffs(powerLikely, powerAll))} {week}", InsightTone.Neutral, "power-cuts"));
         return InsightLinks.Apply(list);
     }
+
+    /// <summary>A grey line that there's nothing to compare with yet: opens Your usual, which says what it still needs.</summary>
+    public const string SoonKey = "usual-soon";
+    /// <summary>A grey line that something isn't read without admin rights: opens Settings on Sensors.</summary>
+    public const string UnreadKey = "not-read";
 }

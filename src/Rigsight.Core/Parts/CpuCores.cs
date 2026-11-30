@@ -12,10 +12,10 @@ public enum CoreKind { Performance, Efficient }
 public readonly record struct CoreName(int Core, int? Thread, CoreKind? Kind);
 
 /// <summary>One core's readings right now: its load (its own, or its threads' average), each thread's and its clock.</summary>
-public sealed record CoreNow(CoreKind? Kind, int Core, double? Load, IReadOnlyList<double> Threads, double? Mhz);
+public sealed record CoreNow(CoreKind? Kind, int Core, double? Load, IReadOnlyList<double> Threads, double? Mhz, double? Temp = null);
 
 /// <summary>A core as the CPU page shows it: its number on the page (1 up, across the groups), load, threads, clock.</summary>
-public sealed record CoreShown(int Number, CoreKind? Kind, double Load, IReadOnlyList<double> Threads, double? Mhz, int ThreadCount);
+public sealed record CoreShown(int Number, CoreKind? Kind, double Load, IReadOnlyList<double> Threads, double? Mhz, int ThreadCount, double? Temp = null);
 
 /// <summary>A group of cores on the page: the performance or the efficient cores of a hybrid CPU, or all of them (no kind).</summary>
 public sealed record CoreGroup(CoreKind? Kind, IReadOnlyList<CoreShown> Cores);
@@ -36,6 +36,8 @@ public static class CpuCores
 
     public static CoreName? LoadName(string name) => Parse(Load, name);
     public static CoreName? ClockName(string name) => Parse(Clock, name);
+    /// <summary>A core's own temperature (1.24): Intel's "CPU Core #3" or "P-Core #1", never "… Distance to TjMax". AMD's Ryzen and FX report only the chip's.</summary>
+    public static CoreName? TempName(string name) => Parse(Clock, name);
     public static CoreName? VidName(string name) => Parse(Vid, name);
 
     private static CoreName? Parse(Regex re, string name)
@@ -67,7 +69,7 @@ public static class CpuCores
                 : fromWindows ? (windows[i].EfficiencyClass == top ? CoreKind.Performance : CoreKind.Efficient) : null;
             int threads = c.Threads.Count > 0 ? c.Threads.Count : windows.Count == ordered.Count ? windows[i].Threads : 1;
             double load = c.Load ?? (c.Threads.Count > 0 ? c.Threads.Average() : 0);
-            shown.Add(new CoreShown(0, kind, Math.Clamp(load, 0, 100), c.Threads, c.Mhz, threads));
+            shown.Add(new CoreShown(0, kind, Math.Clamp(load, 0, 100), c.Threads, c.Mhz, threads, c.Temp));
         }
         // Performance cores first, then efficient; numbered in that order.
         var groups = shown.GroupBy(c => c.Kind).OrderBy(g => g.Key is CoreKind.Efficient ? 1 : 0).ToList();
@@ -102,6 +104,10 @@ public static class CpuCores
     public static CoreShown? Busiest(IEnumerable<CoreShown> cores) =>
         cores.Aggregate((CoreShown?)null, (best, c) => best is null || Math.Round(c.Load) > Math.Round(best.Load) ? c : best);
 
+    /// <summary>The warmest core (the first of equals, as shown); null where no core reports a temperature.</summary>
+    public static CoreShown? Warmest(IEnumerable<CoreShown> cores) =>
+        cores.Where(c => c.Temp is not null).Aggregate((CoreShown?)null, (best, c) => best is null || Math.Round(c.Temp!.Value) > Math.Round(best.Temp!.Value) ? c : best);
+
     /// <summary>
     /// "Core 2 is the busiest at 64%. 1 of 14 cores is over half busy, and the average is 23%." Over half is past 50%, as
     /// shown (rounded).
@@ -116,6 +122,8 @@ public static class CpuCores
             : over == all ? Lang.T($"All {all} cores are over half busy, and the average is {average}%.")
             : over == 1 ? Lang.T($"1 of {all} cores is over half busy, and the average is {average}%.")
             : Lang.T($"{over} of {all} cores are over half busy, and the average is {average}%.");
+        // The warmest, where each core reports its own (1.24).
+        if (Warmest(cores) is { Temp: double warm } hot) return $"{first} {second} " + Lang.T($"Core {hot.Number} is the warmest at {Units.TempShort(warm)}.");
         return $"{first} {second}";
     }
 

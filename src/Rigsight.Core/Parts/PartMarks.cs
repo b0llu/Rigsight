@@ -159,7 +159,7 @@ public static partial class PartMarks
     /// mark (the last, after the version or part before the first); its sides run from before the first to after the last.
     /// </summary>
     internal static List<PartMark> Build(RigsightDb db, Part part, PartEvents events, IReadOnlyList<PartSlot> slots, IReadOnlyCollection<long> games,
-        long? firstMinute, DateTime now)
+        long? firstMinute, DateTime now, IReadOnlyList<long>? fans = null)
     {
         var marks = new List<PartMark>();
         if (slots.Count == 0 || events.Drivers.Count + events.Swaps.Count == 0) return marks;
@@ -171,8 +171,8 @@ public static partial class PartMarks
         PartSpan Side(DateTime a, DateTime b, bool since)
         {
             if (b <= a) return PartSpan.Empty(a);
-            var byGame = db.GetPartGameSums(TimeUtil.ToUnix(a), TimeUtil.ToUnix(b), gpu, games)
-                .ToDictionary(g => g.App, g => new PartSide(g.Minutes, g.Temp, g.Load, g.Power, g.Clock));
+            var byGame = db.GetPartGameSums(TimeUtil.ToUnix(a), TimeUtil.ToUnix(b), gpu, games, fans)
+                .ToDictionary(g => g.App, PartSide.From);
             var all = byGame.Values.Aggregate((PartSide?)null, (acc, s) => acc is null ? s : acc + s);
             return new PartSpan(a, b, since, all, byGame);
         }
@@ -252,6 +252,11 @@ public static partial class PartMarks
         };
         return (m.Was is { Length: > 0 } was ? Short(part, was) : null, Lang.T($"{now} since {when}"), now);
     }
+
+    /// <summary>A new part's mark on the chart (1.24): "New GPU, RTX 3080 Ti", or shorter where that doesn't fit: "New GPU".</summary>
+    public static (string Long, string Short) PillLabels(Part part, PartMark m) => part == Part.Gpu
+        ? (Lang.T($"New GPU, {Short(part, m.Now)}"), Lang.T("New GPU"))
+        : (Lang.T($"New CPU, {Short(part, m.Now)}"), Lang.T("New CPU"));
 
     /// <summary>The day hover's blue line on a driver's stretch: "◆ Driver 621.24 installed this day, at 4:57 PM".</summary>
     public static string DayLine(PartMark m, PartStep step) => step switch

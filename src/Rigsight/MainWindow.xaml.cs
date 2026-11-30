@@ -407,21 +407,21 @@ public partial class MainWindow : Window
     /// menu stays open and that line becomes the answer ("Checking…", then "Up to date" with a tick).
     /// </summary>
     /// <summary>
-    /// "Crashes" pressed in the sidebar while a crash is open on that page: back to the list (the page is already the
+    /// Crashes &amp; Changes pressed in the sidebar while a crash is open on that page: back to the list (the page is already the
     /// one shown, so nothing else would happen, and the list is what the sidebar's name promises).
     /// </summary>
     private void NavClicked(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: "crashes" } && _vm.CurrentPage == "crashes")
+        if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: ViewModels.MergedPages.CrashesChanges } && _vm.CurrentPage == "crashes")
             _vm.Crashes.CloseCaseCommand.Execute(null);
         // …and for an opened game: the sidebar's Games goes back to the library.
         if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: "games" } && _vm.CurrentPage == "games")
             _vm.Games.ShowLibrary();
-        // The same for an opened change: the sidebar's Timeline goes back to the list.
-        if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: "timeline" } && _vm.CurrentPage == "timeline")
+        // The same for an opened change: the sidebar's row goes back to the list.
+        if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: ViewModels.MergedPages.CrashesChanges } && _vm.CurrentPage == "timeline")
             _vm.Timeline.CloseChangeCommand.Execute(null);
         // …and for a driver or every driver opened inside it (1.22.0).
-        if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: "timeline" } && _vm.CurrentPage == "timeline")
+        if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: ViewModels.MergedPages.CrashesChanges } && _vm.CurrentPage == "timeline")
             _vm.Timeline.CloseDriversCommand.Execute(null);
         // Picked in a group's list beside its icon (icons only): the list closes.
         CloseRailFlyout(sender);
@@ -492,6 +492,7 @@ public partial class MainWindow : Window
                 "startup" => new StartupView { DataContext = _vm.Startup },
                 "gpu" => new PartView { DataContext = _vm.Gpu },
                 "cpu" => new PartView { DataContext = _vm.Cpu },
+                ViewModels.MergedPages.SecondGpu => new SecondGpuView { DataContext = _vm.Gpu2 },
                 ViewModels.SidebarViewModel.AllPagesKey => new AllPagesView { DataContext = _vm.AllPages },
                 "network" => new NetworkView { DataContext = _vm.Network },
                 "memory" => new MemoryView { DataContext = _vm.Memory },
@@ -505,6 +506,8 @@ public partial class MainWindow : Window
                 _ when _vm.FindCustomPage(page) is { } custom => new CustomPageView { DataContext = custom },
                 _ => new HomeView { DataContext = _vm.Home },
             };
+            // A tab's header names its page and lists its tabs (Crashes & Changes, CPU & GPU, On screen).
+            if (_vm.Sidebar.TabsOf(page) is { } tabs) Controls.PageHeader.SetTabs(view, tabs);
             _pages[page] = view;
         }
         PageHost.Content = view;

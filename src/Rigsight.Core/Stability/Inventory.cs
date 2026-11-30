@@ -565,6 +565,14 @@ public static partial class Inventory
         return map;
     }
 
+    /// <summary>Both are plain version numbers, and the first is the lower one (an app went back).</summary>
+    /// <remarks>A part left out is 0: "1.0" after "1.0.0" is the same version, not an older one.</remarks>
+    private static bool IsOlder(string version, string than)
+    {
+        static Version Full(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision));
+        return Version.TryParse(version, out var a) && Version.TryParse(than, out var b) && Full(a) < Full(b);
+    }
+
     public static List<SystemChange> Diff(string kind, IEnumerable<InventoryItem> before, IEnumerable<InventoryItem> after, DateTime at)
     {
         var changes = new List<SystemChange>();
@@ -590,7 +598,7 @@ public static partial class Inventory
             if (string.Equals(old.Value, item.Value, StringComparison.OrdinalIgnoreCase)) continue;
             switch (kind)
             {
-                case App: Add(ChangeKind.AppUpdated, item, item.Value.Length > 0 ? $"{item.Name} updated to {item.Value}" : $"{item.Name} updated", old.Value, item.Value); break;
+                case App: Add(ChangeKind.AppUpdated, item, item.Value.Length > 0 ? $"{item.Name} {(IsOlder(item.Value, old.Value) ? "went back" : "updated")} to {item.Value}" : $"{item.Name} updated", old.Value, item.Value); break;
                 case Startup: Add(ChangeKind.Startup, item, $"{item.Name} turned {item.Value} at startup"); break;
                 case GpuDriver: Add(ChangeKind.Driver, item, $"{item.Name} {item.Value}", old.Value, item.Value); break;
                 case Cpu: Add(ChangeKind.Hardware, item, $"CPU changed to {item.Value}", old.Value, item.Value); break;

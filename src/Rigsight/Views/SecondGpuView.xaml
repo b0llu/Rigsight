@@ -1,0 +1,64 @@
+<UserControl x:Class="Rigsight.Views.SecondGpuView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Rigsight.Controls">
+    <!-- The second GPU's part of CPU & GPU (1.24, approved mock-up): its live tiles, and in one plain line that RigSight keeps
+         the history of one GPU, the main one, with a link to it. Its DataContext is a PartViewModel with GpuIndex = 1. -->
+    <UserControl.Resources>
+        <DataTemplate x:Key="PartTile">
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}"
+                    Padding="16,14,16,10" Margin="7,0">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="22" Height="22" CornerRadius="{x:Static ctl:Corner.Small}" Background="{Binding Back, Converter={StaticResource ResourceBrush}}" Margin="0,0,8,0">
+                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{Binding Ink, Converter={StaticResource ResourceBrush}}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <!-- The figure glides and lights by itself (LiveText), its unit stays. -->
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock ctl:LiveText.Text="{Binding Value}" ctl:LiveText.Step="{Binding Step}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock Text="{Binding Unit}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="4,0,0,4" />
+                    </StackPanel>
+                    <!-- The grey line keeps its height when empty, so every tile's line sits at the same place. -->
+                    <TextBlock Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" MinHeight="16" TextTrimming="CharacterEllipsis"
+                               ctl:TrimmedText.ToolTip="True" />
+                    <ctl:Sparkline Height="34" Margin="0,6,0,0" Source="{Binding Source}" Version="{Binding Version}" Kind="{Binding Kind}"
+                                   Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Stroke="{Binding Ink, Converter={StaticResource ResourceBrush}}"
+                                   AutomationProperties.Name="{Binding Caption}" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
+            <ctl:PageHeader Title="{Binding Title}" Subtitle="{Binding Subtitle}" KeepSubtitle="True" Margin="0,0,0,16" />
+
+            <ItemsControl ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource PartTile}" Focusable="False" Margin="-7,4,-7,0" Visibility="{Binding HasTiles, Converter={StaticResource Vis}}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Rows="1" Columns="{Binding TileColumns}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+
+            <WrapPanel Margin="4,30,0,0">
+                <TextBlock Text="{ctl:T 'RigSight keeps the history of one GPU, the main one.'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Lead}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <Button Command="{Binding OpenMainCommand}" Cursor="Hand" VerticalAlignment="Center" AutomationProperties.Name="{Binding MainHistoryText}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <StackPanel Orientation="Horizontal" Background="Transparent">
+                                <TextBlock x:Name="Words" Text="{Binding MainHistoryText}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}" Margin="6,1,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Words" Property="TextDecorations" Value="Underline" /></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </WrapPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

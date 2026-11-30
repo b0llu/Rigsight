@@ -37,6 +37,37 @@
                        Visibility="{Binding HasIcon, Converter={StaticResource Vis}}" />
             </Grid>
         </DataTemplate>
+        <!-- A program that starts with Windows (or is turned off at startup): its icon in full colour, its name, its usual launch. -->
+        <DataTemplate x:Key="AppChip">
+            <DockPanel Margin="0,3,14,3" Height="40" ToolTip="{Binding Name}">
+                <ContentPresenter DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource AppSquare}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
+                               Visibility="{Binding HasSub, Converter={StaticResource Vis}}" />
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
+        <!-- A box of apps: past 12 (its Tag says so) four rows and a half, scrolling. -->
+        <Style x:Key="AppsBox" TargetType="ScrollViewer">
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="Focusable" Value="False" />
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="True">
+                    <Setter Property="MaxHeight" Value="206" />
+                    <Setter Property="OpacityMask">
+                        <Setter.Value>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="Black" Offset="0" />
+                                <GradientStop Color="Black" Offset="0.82" />
+                                <GradientStop Color="Transparent" Offset="1" />
+                            </LinearGradientBrush>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -97,7 +128,10 @@
                                 <DataTemplate>
                                     <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="15,13" Margin="6,0">
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+                                            <DockPanel>
+                                                <ctl:TintSquare DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,8,0" Glyph="{Binding Glyph}" Ink="{Binding Tint, Converter={StaticResource ResourceBrush}}" />
+                                                <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            </DockPanel>
                                             <TextBlock Text="{Binding Big}" FontSize="{x:Static ctl:TextSize.FigureLarge}" FontWeight="SemiBold" Margin="0,6,0,0"
                                                        Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
                                             <TextBlock Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
@@ -107,6 +141,76 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <!-- Where an average full start goes: its three parts and their figures (1.24). -->
+                        <StackPanel Margin="0,18,0,0" Visibility="{Binding HasSplit, Converter={StaticResource Vis}}">
+                            <TextBlock Text="{ctl:T 'WHERE AN AVERAGE FULL START GOES'}" Style="{StaticResource Caption}" />
+                            <ctl:StartSplitBar Start="{Binding Split}" Height="10" Margin="0,10,0,0" />
+                            <ItemsControl ItemsSource="{Binding SplitParts}" Focusable="False" Margin="0,8,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,22,0" Background="Transparent" ToolTip="{Binding Tip}">
+                                            <Border Width="8" Height="8" CornerRadius="2" Background="{Binding Brush, Converter={StaticResource ResourceBrush}}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                            <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Detail}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <!-- The slowest longer start, opened under the chart by a click (1.24). -->
+                        <Button Command="{Binding OpenSlowCommand}" AutomationProperties.Name="{Binding SlowLine}" FocusVisualStyle="{StaticResource FocusRing}" Cursor="Hand" Margin="0,16,0,0" HorizontalAlignment="Stretch"
+                                Visibility="{Binding HasSlowLine, Converter={StaticResource Vis}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Grid>
+                                        <Border x:Name="Wash" Background="{DynamicResource WarmBrush}" CornerRadius="{x:Static ctl:Corner.Control}" Opacity="0.07" />
+                                        <DockPanel Margin="14,11">
+                                            <ctl:TintSquare DockPanel.Dock="Left" Width="30" Height="30" GlyphSize="13" Radius="8" Margin="0,0,12,0" Glyph="&#xE916;" Ink="{DynamicResource WarmBrush}" VerticalAlignment="Top" />
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                                <TextBlock Text="{ctl:T 'Open this start'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding SlowLine}" FontSize="{x:Static ctl:TextSize.BodyPlus}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Wash" Property="Opacity" Value="0.12" />
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="Wash" Property="Opacity" Value="0.16" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </StackPanel>
+                </ctl:SmoothBorder>
+
+                <!-- Nothing on record yet: the chart stays, empty, with one line in it (1.24). -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding ShowEmptyChartCard, Converter={StaticResource Vis}}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" Margin="0,0,0,8" />
+                        <WrapPanel>
+                            <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding BeforeTip}">
+                                <Border Style="{StaticResource Swatch}" Background="{DynamicResource PinkBrush}" />
+                                <TextBlock Text="{ctl:T 'Before Windows'}" Style="{StaticResource LegendText}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding WindowsTip}">
+                                <Border Style="{StaticResource Swatch}" Background="{DynamicResource CpuBrush}" />
+                                <TextBlock Text="{ctl:T 'Windows starting'}" Style="{StaticResource LegendText}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding AfterTip}">
+                                <Border Style="{StaticResource Swatch}" Background="{DynamicResource PurpleBrush}" />
+                                <TextBlock Text="{ctl:T 'Getting ready after sign-in'}" Style="{StaticResource LegendText}" />
+                            </StackPanel>
+                        </WrapPanel>
+                        <ctl:StartupChart Height="200" Margin="0,10,0,0" Bars="{Binding Bars}" Top="90" IsClock="{Binding IsClock}" EmptyText="{Binding EmptyTitle}" AutomationProperties.Name="{Binding EmptyTitle}" />
                     </StackPanel>
                 </ctl:SmoothBorder>
 
@@ -119,13 +223,15 @@
                         </DockPanel>
                         <!-- The legend in two groups: the parts | the marks. -->
                         <WrapPanel>
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding BeforeTip}">
                                 <Border Style="{StaticResource Swatch}" Background="{DynamicResource PinkBrush}" />
                                 <TextBlock Text="{ctl:T 'Before Windows'}" Style="{StaticResource LegendText}" />
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding WindowsTip}">
                                 <Border Style="{StaticResource Swatch}" Background="{DynamicResource CpuBrush}" />
                                 <TextBlock Text="{ctl:T 'Windows starting'}" Style="{StaticResource LegendText}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding AfterTip}">
                                 <Border Style="{StaticResource Swatch}" Background="{DynamicResource PurpleBrush}" />
                                 <TextBlock Text="{ctl:T 'Getting ready after sign-in'}" Style="{StaticResource LegendText}" />
                             </StackPanel>
@@ -171,7 +277,7 @@
                                           AutomationProperties.Name="{Binding ChartTitle}" />
 
                         <!-- ── The opened start ── -->
-                        <StackPanel DataContext="{Binding Opened}" Visibility="{Binding DataContext.Opened, ElementName=Page, Converter={StaticResource Vis}}">
+                        <StackPanel x:Name="OpenedStart" DataContext="{Binding Opened}" Visibility="{Binding DataContext.Opened, ElementName=Page, Converter={StaticResource Vis}}">
                             <Border Height="1" Background="{DynamicResource StrokeBrush}" Margin="0,16,0,18" />
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -240,7 +346,8 @@
                                                         </DockPanel>
                                                         <!-- A part with no reading says so small and grey, on the figure's line. -->
                                                         <Grid Margin="0,5,0,0">
-                                                            <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold">
+                                                            <TextBlock FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold">
+                                                                <Run Text="{Binding Value, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Over, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Detail}" />
                                                                 <TextBlock.Style>
                                                                     <Style TargetType="TextBlock">
                                                                         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -259,7 +366,7 @@
                                                             <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="0,0,0,3"
                                                                        Visibility="{Binding Quiet, Converter={StaticResource Vis}}" />
                                                         </Grid>
-                                                        <TextBlock Text="{Binding Usual}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,1,0,0" />
+                                                        <TextBlock Text="{Binding Usual}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,1,0,0" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>
@@ -278,12 +385,12 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <DockPanel Margin="0,3,18,3" Height="34" ToolTip="{Binding Name}">
+                                                    <DockPanel Margin="0,3,18,3" Height="38" ToolTip="{Binding Name}">
                                                         <ContentPresenter DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource AppSquare}" VerticalAlignment="Center" Margin="0,0,10,0" />
                                                         <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0">
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource PurpleBrush}" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding Warm}" Value="True">
                                                                             <Setter Property="Foreground" Value="{DynamicResource WarmBrush}" />
@@ -292,7 +399,11 @@
                                                                 </Style>
                                                             </TextBlock.Style>
                                                         </TextBlock>
-                                                        <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <ProgressBar Style="{StaticResource Bar}" Height="3" Maximum="1" Value="{Binding Share, Mode=OneWay}" Margin="0,4,0,0" IsHitTestVisible="False"
+                                                                         Foreground="{Binding BarBrush, Converter={StaticResource ResourceBrush}}" />
+                                                        </StackPanel>
                                                     </DockPanel>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
@@ -384,14 +495,17 @@
                 <!-- ── 3. Starts with Windows: what changed in the period beside what starts now ── -->
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,14">
-                            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Command="{Binding OpenStartupAppsCommand}" ToolTip="{Binding OpenAppsTip}" VerticalAlignment="Center">
+                        <DockPanel Margin="0,0,0,16">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Command="{Binding OpenStartupAppsCommand}" ToolTip="{Binding OpenAppsTip}" VerticalAlignment="Top">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{ctl:T 'Open Startup apps'}" />
                                     <TextBlock Text="&#xE8A7;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Margin="8,0,0,0" />
                                 </StackPanel>
                             </Button>
-                            <TextBlock Text="{ctl:T 'Starts with Windows'}" Style="{StaticResource H2}" />
+                            <StackPanel>
+                                <TextBlock Text="{ctl:T 'Starts with Windows'}" Style="{StaticResource H2}" />
+                                <TextBlock Text="{ctl:T 'Apps from Windows\' Startup apps list, not tasks or services.'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            </StackPanel>
                         </DockPanel>
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -422,10 +536,7 @@
                                 </ItemsControl>
                                 <HeaderedContentControl Style="{StaticResource IconRow}" Margin="0,4" Visibility="{Binding NoChangedApps, Converter={StaticResource Vis}}">
                                     <HeaderedContentControl.Header>
-                                        <!-- Nothing changed is a plain fact, so its icon is the quiet one, as on the opened start. -->
-                                        <Border Style="{StaticResource IconBox}">
-                                            <TextBlock Text="&#xE946;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
-                                        </Border>
+                                        <ctl:TintSquare Width="30" Height="30" GlyphSize="13" Radius="8" Glyph="&#xE7E8;" Ink="{DynamicResource PurpleBrush}" />
                                     </HeaderedContentControl.Header>
                                     <TextBlock Text="{Binding NoChangedText}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                                 </HeaderedContentControl>
@@ -440,56 +551,27 @@
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="{Binding AppsCaption}" Style="{StaticResource Sect}" />
                                 <!-- Up to 12 in full (4 rows of 3); more scroll in a box of the same height, its fifth row cut and faded. -->
-                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                                    <ScrollViewer.Style>
-                                        <Style TargetType="ScrollViewer">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding AppsScroll}" Value="True">
-                                                    <Setter Property="MaxHeight" Value="206" />
-                                                    <Setter Property="OpacityMask">
-                                                        <Setter.Value>
-                                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                                                <GradientStop Color="Black" Offset="0" />
-                                                                <GradientStop Color="Black" Offset="0.82" />
-                                                                <GradientStop Color="Transparent" Offset="1" />
-                                                            </LinearGradientBrush>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </ScrollViewer.Style>
-                                    <ItemsControl ItemsSource="{Binding Apps}" Focusable="False" Margin="0,0,6,0">
+                                <ScrollViewer Style="{StaticResource AppsBox}" Tag="{Binding AppsScroll}">
+                                    <ItemsControl ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppChip}" Focusable="False" Margin="0,0,6,0">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
                                                 <UniformGrid Columns="3" VerticalAlignment="Top" />
                                             </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <DockPanel Margin="0,3,14,3" Height="40" ToolTip="{Binding Name}">
-                                                    <ContentPresenter DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource AppSquare}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                    <StackPanel VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="{x:Static ctl:TextSize.Body}">
-                                                            <TextBlock.Style>
-                                                                <Style TargetType="TextBlock">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding Off}" Value="True">
-                                                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </TextBlock.Style>
-                                                        </TextBlock>
-                                                        <TextBlock Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
-                                                                   Visibility="{Binding HasSub, Converter={StaticResource Vis}}" />
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </ScrollViewer>
+                                <StackPanel Margin="0,14,0,0" Visibility="{Binding HasOffApps, Converter={StaticResource Vis}}">
+                                    <TextBlock Text="{Binding OffCaption}" Style="{StaticResource Sect}" />
+                                    <ScrollViewer Style="{StaticResource AppsBox}" Tag="{Binding OffAppsScroll}">
+                                        <ItemsControl ItemsSource="{Binding OffApps}" ItemTemplate="{StaticResource AppChip}" Focusable="False" Margin="0,0,6,0">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Columns="3" VerticalAlignment="Top" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </StackPanel>
                             </StackPanel>
                         </Grid>
                     </StackPanel>

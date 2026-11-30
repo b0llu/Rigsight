@@ -8,6 +8,9 @@ using Rigsight.Core.Settings;
 
 namespace Rigsight.Controls;
 
+/// <summary>A stretch of hours nothing was recorded in, and why ("The PC was off from 2:41 AM to 9:25 AM."; null not known).</summary>
+public sealed record GapWhy(DateTime From, DateTime To, string? Text);
+
 /// <summary>
 /// Active hours per day, stacked by app category. Each bar says its total over it where there's room, and a dashed line
 /// marks the average day (the days the PC was used), so a long or short day reads without hovering (issue #9,
@@ -63,7 +66,11 @@ public sealed class DailyBars : FrameworkElement
     /// </summary>
     public string? Key => (string?)GetValue(KeyProperty);
 
-    private static void KeyInputChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((DailyBars)d).UpdateKey();
+    private static void KeyInputChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        ((DailyBars)d).UpdateKey();
+        ((DailyBars)d).UpdateStates();
+    }
 
     private void UpdateKey() => SetValue(KeyPropertyKey, KeyFor(Days, Only, Usual, UsualName, DateTime.Now));
 
@@ -87,6 +94,79 @@ public sealed class DailyBars : FrameworkElement
         nameof(ShowTemps), typeof(bool), typeof(DailyBars), new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
     /// <summary>The hover says each bar's CPU and GPU peaks (off where a temperature graph of its own is right under it).</summary>
     public bool ShowTemps { get => (bool)GetValue(ShowTempsProperty); set => SetValue(ShowTempsProperty, value); }
+
+    // ── Hours with nothing in them (1.24.0) ──
+
+    internal enum HourState { Used, Idle, NotRecorded, ToCome }
+
+    /// <summary>An hour's bar: used, on with nothing in use, not recorded, or still going on or to come.</summary>
+    /// <remarks>An hour the clock skipped has no box: "not recorded" would blame the agent for an hour there never was.</remarks>
+    internal static HourState StateOf(DayBucket d, DateTime now, TimeZoneInfo? zone = null) => d.ActiveSec >= 60 ? HourState.Used : d.OnSec >= 60 ? HourState.Idle
+        : d.Day.AddHours(1) <= now && !Core.Data.TimeUtil.IsSkipped(d.Day, zone) ? HourState.NotRecorded : HourState.ToCome;
+
+    public static readonly DependencyProperty ShowIdleProperty = DependencyProperty.Register(
+        nameof(ShowIdle), typeof(bool), typeof(DailyBars), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender, KeyInputChanged));
+    /// <summary>The whole PC's hours (Reports): one on with nothing in use has a thin line on the axis, one not recorded a dashed box.</summary>
+    public bool ShowIdle { get => (bool)GetValue(ShowIdleProperty); set => SetValue(ShowIdleProperty, value); }
+
+    public static readonly DependencyProperty GapsProperty = DependencyProperty.Register(
+        nameof(Gaps), typeof(IReadOnlyList<GapWhy>), typeof(DailyBars), new FrameworkPropertyMetadata(null));
+    /// <summary>Why the hours with nothing recorded have none, for their hovers.</summary>
+    public IReadOnlyList<GapWhy>? Gaps { get => (IReadOnlyList<GapWhy>?)GetValue(GapsProperty); set => SetValue(GapsProperty, value); }
+
+    internal static string? WhyOf(IReadOnlyList<GapWhy>? gaps, DateTime hour) => gaps?.FirstOrDefault(g => g.From <= hour && hour < g.To)?.Text;
+
+    public static readonly DependencyProperty LitProperty = DependencyProperty.Register(
+        nameof(Lit), typeof(IReadOnlySet<int>), typeof(DailyBars), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    /// <summary>The columns of something pointed at beside the graph (a session on Apps): lit, the other bars stepped back. Null for none.</summary>
+    public IReadOnlySet<int>? Lit { get => (IReadOnlySet<int>?)GetValue(LitProperty); set => SetValue(LitProperty, value); }
+
+    public static readonly DependencyProperty RichProperty = DependencyProperty.Register(
+        nameof(Rich), typeof(Func<int, RichTip?>), typeof(DailyBars), new FrameworkPropertyMetadata(null));
+    /// <summary>A bar's rich hover, in place of the graph's own (Apps: the app's sessions in that hour).</summary>
+    public Func<int, RichTip?>? Rich { get => (Func<int, RichTip?>?)GetValue(RichProperty); set => SetValue(RichProperty, value); }
+
+    /// <summary>How far a rich hover may rise over the card's heading and reach under the axis.</summary>
+    private const double RiseAbove = 140, ReachBelow = 40;
+
+    public static readonly DependencyProperty LiveProperty = DependencyProperty.Register(
+        nameof(Live), typeof(bool), typeof(DailyBars), new FrameworkPropertyMetadata(false));
+    /// <summary>On screen when the minute's new figures come: the same bars glide to them, instead of just showing them.</summary>
+    public bool Live { get => (bool)GetValue(LiveProperty); set => SetValue(LiveProperty, value); }
+
+    private static readonly DependencyPropertyKey HasIdleKey = DependencyProperty.RegisterReadOnly(nameof(HasIdle), typeof(bool), typeof(DailyBars), new PropertyMetadata(false));
+    public static readonly DependencyProperty HasIdleProperty = HasIdleKey.DependencyProperty;
+    /// <summary>Any hour on with nothing in use is drawn: the heading's key names the line.</summary>
+    public bool HasIdle => (bool)GetValue(HasIdleProperty);
+
+    private static readonly DependencyPropertyKey HasGapsKey = DependencyProperty.RegisterReadOnly(nameof(HasGaps), typeof(bool), typeof(DailyBars), new PropertyMetadata(false));
+    public static readonly DependencyProperty HasGapsProperty = HasGapsKey.DependencyProperty;
+    /// <summary>Any hour not recorded is drawn: the heading's key names the box.</summary>
+    public bool HasGaps => (bool)GetValue(HasGapsProperty);
+
+    private void UpdateStates()
+    {
+        var states = ShowIdle && Days is { Count: > 0 } days && IsHourly(days) ? days.Select(d => StateOf(d, DateTime.Now)).ToHashSet() : [];
+        SetValue(HasIdleKey, states.Contains(HourState.Idle));
+        SetValue(HasGapsKey, states.Contains(HourState.NotRecorded));
+    }
+
+    /// <summary>The dashed box of an hour not recorded, on the axis (the same in both graphs).</summary>
+    internal static void DrawNotRecorded(DrawingContext dc, double cx, double width, double bottom)
+    {
+        var pen = new Pen(ChartPaint.Faint, 1) { DashStyle = new DashStyle([3, 3], 0) };
+        pen.Freeze();
+        dc.DrawRoundedRectangle(null, pen, new Rect(Math.Round(cx - width / 2) + 0.5, Math.Round(bottom - 24) + 0.5, Math.Round(width), 23), 2, 2);
+    }
+
+    /// <summary>The small tag a lit column has in the graph that isn't under the pointer: its own figure for the same hour.</summary>
+    internal static void DrawTag(DrawingContext dc, Visual v, string text, double cx, double y, double width)
+    {
+        var ft = ChartPaint.Format(v, text, 11.5, ChartPaint.TextBrush);
+        double w = ft.Width + 16, h = 20, x = Math.Round(Math.Clamp(cx - w / 2, Left, Math.Max(Left, width - w - 1))) + 0.5;
+        dc.DrawRoundedRectangle(ChartPaint.TooltipBg, ChartPaint.TooltipBorder, new Rect(x, Math.Round(y) + 0.5, w, h), 6, 6);
+        dc.DrawText(ft, new Point(x + 8, Math.Round(y) + 0.5 + (h - ft.Height) / 2));
+    }
 
     // ── From one period to the next (issue #11) ──
 
@@ -113,9 +193,12 @@ public sealed class DailyBars : FrameworkElement
         _was = same ? [.. old!.Select(d => new Dictionary<AppCategory, double>(d.ActiveByCategory))] : null;
         _old = old;
         _wasMaxHours = _maxHoursDrawn;
-        _tween.Start(ChartTween.SameDays(old, now) ? ChartTween.Kind.None
+        // The same bars read again just show; with the page on screen when the minute brings more, they glide.
+        bool grew = Live && same && IsVisible && Enumerable.Range(0, now!.Count).Any(i => now[i].ActiveSec != old![i].ActiveSec);
+        _tween.Start(ChartTween.SameDays(old, now) && !grew ? ChartTween.Kind.None
             : same ? ChartTween.Kind.Move : old is { Count: > 0 } && now is { Count: > 0 } ? ChartTween.Kind.Swap : ChartTween.Kind.None);
         UpdateKey();
+        UpdateStates();
     }
 
     /// <summary>Hours, days or months apart (0 with one bar).</summary>
@@ -149,11 +232,15 @@ public sealed class DailyBars : FrameworkElement
     /// <summary>The column under the pointer here, for the graph under it to light (-1 for none).</summary>
     public int Hovered => (int)GetValue(HoveredProperty);
 
+    /// <summary>The column under the pointer changed, for what else on the page lights with it.</summary>
+    public event Action? HoveredChanged;
+
     private void SetHover(int next)
     {
         if (next == _hover) return;
         _hover = next;
         SetValue(HoveredPropertyKey, next);
+        HoveredChanged?.Invoke();
         InvalidateVisual();
     }
 
@@ -247,7 +334,7 @@ public sealed class DailyBars : FrameworkElement
         {
             var d = days[i];
             double cx = plot.Left + slot * (i + 0.5);
-            if (i == lit)
+            if (i == lit || Lit?.Contains(i) == true)
                 dc.DrawRoundedRectangle(ChartPaint.Track, null, new Rect(cx - slot / 2 + 2, plot.Top, Math.Max(0, slot - 4), plot.Height), 6, 6);
 
             // One plain bar, each kind's piece joined square to the next and only the top rounded (StackedBar).
@@ -270,7 +357,16 @@ public sealed class DailyBars : FrameworkElement
                 pieces.Add((fill, bh));
                 y -= bh;
             }
+            bool back = Lit is { Count: > 0 } set && !set.Contains(i);
+            if (back) dc.PushOpacity(0.2);
             StackedBar.Draw(dc, cx - barW / 2, barW, plot.Bottom, pieces);
+            if (back) dc.Pop();
+            // An hour with nothing in it: on with nothing in use, or not recorded at all.
+            if (ShowIdle && hourly && only is null && StateOf(d, now) is var state)
+            {
+                if (state == HourState.Idle) dc.DrawRoundedRectangle(ChartPaint.Faint, null, new Rect(cx - barW / 2, plot.Bottom - 3, barW, 3), 1, 1);
+                else if (state == HourState.NotRecorded) DrawNotRecorded(dc, cx, barW, plot.Bottom);
+            }
             // Its total over it (the picked kind's alone, when one is).
             double shownSec = only is null ? (_tween.Moving is null ? d.ActiveSec : shown.Sum(kv => kv.Value)) : shown.Where(kv => only.Contains(kv.Key)).Sum(kv => kv.Value);
             if (totalText is not null && shownSec >= (hourly ? 600 : 60))
@@ -327,7 +423,17 @@ public sealed class DailyBars : FrameworkElement
         }
         dc.Pop();
 
-        if (_hover >= 0 && _hover < days.Count)
+        // Lit from the graph under this one: what this column was, in a small tag.
+        if (_hover < 0 && Linked >= 0 && Linked < days.Count)
+        {
+            var l = days[Linked];
+            string said = l.ActiveSec >= 60 ? Lang.T($"{Units.Duration(l.ActiveSec)} active") : hourly && StateOf(l, now) == HourState.NotRecorded ? Core.Wording.NotRecorded
+                : l.Day > now ? Lang.T("Still to come") : Lang.T("No activity");
+            DrawTag(dc, this, said, plot.Left + slot * (Linked + 0.5), 0, w);
+        }
+        if (_hover >= 0 && _hover < days.Count && Rich?.Invoke(_hover) is { } rich)
+            RichHover.Draw(dc, this, rich, new Rect(plot.Left + slot * _hover + 2, plot.Top, Math.Max(0, slot - 4), plot.Height), new Rect(0, -RiseAbove, w, h + RiseAbove + ReachBelow));
+        else if (_hover >= 0 && _hover < days.Count)
             DrawHover(dc, days, _hover, plot, slot, barW, hourly, monthly, now);
     }
 
@@ -344,7 +450,11 @@ public sealed class DailyBars : FrameworkElement
         DateTime end = hourly ? d.Day.AddHours(1) : monthly ? d.Day.AddMonths(1) : d.Day.AddDays(1);
         string title = hourly ? $"{TimeText.At(d.Day, "h tt")} – {TimeText.At(end, "h tt")}" : TimeText.At(d.Day, monthly ? "MMMM yyyy" : "dddd, d MMM");
         string? total = d.ActiveSec >= 60 ? Units.Duration(d.ActiveSec) : null;
-        string? note = d.ActiveSec >= 60 ? Against(days, d, hourly, monthly, now, end) : d.Day > now ? Lang.T("Still to come") : Lang.T("No activity");
+        var state = hourly && ShowIdle ? StateOf(d, now) : HourState.Used;
+        string? note = d.ActiveSec >= 60 ? Against(days, d, hourly, monthly, now, end) : d.Day > now ? Lang.T("Still to come")
+            : state == HourState.NotRecorded ? Core.Wording.NotRecorded : state == HourState.Idle ? Lang.T($"On, with nothing in use, {Units.Duration(d.OnSec)}") : Lang.T("No activity");
+        // Why nothing was recorded, under it.
+        string? why = state == HourState.NotRecorded ? WhyOf(Gaps, d.Day) : null;
         var kinds = Kinds(d);
         var front = d.Front.Where(f => f.Sec >= 60).Take(3).ToList();
         var temps = new List<(string Text, Brush Brush)>();
@@ -355,12 +465,13 @@ public sealed class DailyBars : FrameworkElement
         var head = ChartPaint.Format(this, title, 13, ChartPaint.TextBrush, bold: true);
         var sum = total is null ? null : ChartPaint.Format(this, total, 15, ChartPaint.TextBrush, bold: true);
         var noteFt = note is null ? null : ChartPaint.Format(this, note, 12, ChartPaint.Muted);
+        var whyFt = why is null ? null : ChartPaint.Format(this, why, 12, ChartPaint.Muted);
         string heading = Lang.T("LONGEST IN FRONT");
-        double inner = Math.Max(260, Math.Max(head.Width + 16 + (sum?.Width ?? 0), noteFt?.Width ?? 0));
+        double inner = Math.Max(260, Math.Max(head.Width + 16 + (sum?.Width ?? 0), Math.Max(noteFt?.Width ?? 0, whyFt?.Width ?? 0)));
         foreach (var (name, _, _) in kinds) inner = Math.Max(inner, 14 + ChartPaint.Width(this, name, 12, ChartPaint.TextBrush) + 8 + timeW + shareW);
         foreach (var f in front) inner = Math.Max(inner, icon + 8 + ChartPaint.Width(this, f.Name, 12, ChartPaint.TextBrush) + 8 + timeW);
         inner = Math.Min(inner, 360);
-        double hBox = pad * 2 + Math.Max(head.Height, sum?.Height ?? 0) + (noteFt is null ? 0 : noteFt.Height + 3)
+        double hBox = pad * 2 + Math.Max(head.Height, sum?.Height ?? 0) + (noteFt is null ? 0 : noteFt.Height + 3) + (whyFt is null ? 0 : whyFt.Height + 3)
             + (kinds.Count == 0 ? 0 : 16 + kinds.Count * rowH) + (front.Count == 0 ? 0 : 10 + rowH + front.Count * appH) + (temps.Count == 0 ? 0 : 6 + temps.Count * rowH);
         double wBox = inner + pad * 2;
         double cx = plot.Left + slot * (i + 0.5);
@@ -377,6 +488,11 @@ public sealed class DailyBars : FrameworkElement
         {
             dc.DrawText(noteFt, new Point(lx, y + 3));
             y += noteFt.Height + 3;
+        }
+        if (whyFt is not null)
+        {
+            dc.DrawText(whyFt, new Point(lx, y + 3));
+            y += whyFt.Height + 3;
         }
         if (kinds.Count > 0)
         {

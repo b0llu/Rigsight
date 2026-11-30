@@ -13,15 +13,48 @@ public partial class ProcessesView : UserControl
     public ProcessesView()
     {
         InitializeComponent();
+        _slide = new Controls.RowSlide(LiveList);
         // Keeping the list sorted and the totals up costs work on every update; only while this page is shown.
-        Loaded += (_, _) => Vm?.SetShown(true);
-        Unloaded += (_, _) => Vm?.SetShown(false);
+        Loaded += (_, _) =>
+        {
+            if (Vm is not { } vm) return;
+            vm.SetShown(true);
+            vm.Moving -= _slide.Before;
+            vm.Moving += _slide.Before;
+        };
+        Unloaded += (_, _) =>
+        {
+            if (Vm is not { } vm) return;
+            vm.Moving -= _slide.Before;
+            vm.SetShown(false);
+        };
         Scroller.SizeChanged += (_, _) => FitLiveList();
+        LiveList.SizeChanged += (_, e) => FitColumns(e.NewSize.Width);
         Layout.SizeChanged += (_, _) => FitLiveList();
-        LiveList.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) => AlignHeadings(e.ViewportWidth)));
+        LiveList.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        {
+            // The list's own scrolling alone: an opened app's processes scroll in a box of theirs inside it.
+            if ((e.OriginalSource as FrameworkElement)?.TemplatedParent == LiveList) AlignHeadings(e.ViewportWidth);
+        }));
     }
 
+    /// <summary>The rows slide to their places when the order really changes (1.24).</summary>
+    private readonly Controls.RowSlide _slide;
+
     private ProcessesViewModel? Vm => DataContext as ProcessesViewModel;
+
+    /// <summary>The CATEGORY column, given up on a narrow window: the app's name comes first.</summary>
+    public static readonly DependencyProperty CategoryWidthProperty = DependencyProperty.Register(nameof(CategoryWidth), typeof(GridLength), typeof(ProcessesView), new PropertyMetadata(new GridLength(120)));
+    public GridLength CategoryWidth { get => (GridLength)GetValue(CategoryWidthProperty); set => SetValue(CategoryWidthProperty, value); }
+
+    /// <summary>The list's width under which the CATEGORY column goes.</summary>
+    internal const double CategoryFrom = 900;
+
+    private void FitColumns(double width)
+    {
+        var fit = new GridLength(width < CategoryFrom ? 0 : 120);
+        if (CategoryWidth != fit) CategoryWidth = fit;
+    }
 
     /// <summary>What a row keeps clear on its right: its own margin (8) and the padding of its highlight (10).</summary>
     private const double RowInset = 18;
@@ -125,19 +158,53 @@ public partial class ProcessesView : UserControl
         Open(vm.MenuFor(Picked()), button, PlacementMode.Custom);
     }
 
-    private void Process_RightClick(object sender, MouseButtonEventArgs e)
+    // The process whose menu a press just closed: the same press on it must not open it again at once.
+    private ProcChild? _closedOf;
+    private int _closedAt;
+
+    /// <summary>A left or a right click on a process opens its menu (1.24; the dots at its end went).</summary>
+    private void Process_Click(object sender, MouseButtonEventArgs e)
     {
-        if (Vm is not { } vm || sender is not FrameworkElement { DataContext: ProcChild process } line || AppOf(line) is not { } app) return;
+        if (sender is not FrameworkElement line) return;
         e.Handled = true;
-        if (process.IsEnding || app.IsEnding) return;
-        Open(vm.MenuFor(app, process), line, PlacementMode.MousePoint);
+        if (line.DataContext is ProcChild process && process == _closedOf && Environment.TickCount - _closedAt < 250) return;
+        OpenProcess(line, PlacementMode.MousePoint);
     }
 
-    private void ProcessMore_Click(object sender, RoutedEventArgs e)
+    /// <summary>Enter (or the menu key) on a focused process opens its menu; the arrows go from one to the next.</summary>
+    private void Process_KeyDown(object sender, KeyEventArgs e)
     {
-        if (Vm is not { } vm || sender is not Button { DataContext: ProcChild process } button || AppOf(button) is not { } app) return;
-        Open(vm.MenuFor(app, process), button, PlacementMode.Custom);
+        if (sender is not FrameworkElement line) return;
+        FocusNavigationDirection? to = e.Key switch
+        {
+            Key.Down => FocusNavigationDirection.Down, Key.Up => FocusNavigationDirection.Up, Key.Left => FocusNavigationDirection.Left, Key.Right => FocusNavigationDirection.Right, _ => null,
+        };
+        if (to is { } way) line.MoveFocus(new TraversalRequest(way));
+        else if (e.Key is Key.Enter or Key.Space or Key.Apps || ((e.Key == Key.F10 || e.SystemKey == Key.F10) && Keyboard.Modifiers == ModifierKeys.Shift)) OpenProcess(line, PlacementMode.Bottom);
+        else return;
+        e.Handled = true;
     }
+
+    private void OpenProcess(FrameworkElement line, PlacementMode placement)
+    {
+        if (Vm is not { } vm || line.DataContext is not ProcChild process || AppOf(line) is not { } app) return;
+        if (process.IsEnding || app.IsEnding) return;
+        // Lit while its menu is open, wherever the pointer is.
+        line.Tag = "menu";
+        Open(vm.MenuFor(app, process), line, placement, () =>
+        {
+            line.Tag = null;
+            (_closedOf, _closedAt) = (process, Environment.TickCount);
+        });
+    }
+
+    private void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Vm is { } vm) vm.SeveralPicked = LiveList.SelectedItems.Count > 1;
+    }
+
+    /// <summary>Which GPU the column counts is looked at when its hover opens.</summary>
+    private void Gpu_TipOpening(object sender, ToolTipEventArgs e) => GpuTip.Tip = Vm?.GpuTip;
 
     /// <summary>The app a process's line belongs to: the row of the list it sits in.</summary>
     private ProcRow? AppOf(DependencyObject element) =>
@@ -147,9 +214,13 @@ public partial class ProcessesView : UserControl
     /// Shows a menu the page built. While it is open the list holds still (the page is told), so the row it belongs to
     /// stays under it. From the dots it opens under them, right edges lined up: they sit near the window's edge.
     /// </summary>
-    private void Open(IReadOnlyList<ProcMenuEntry> entries, UIElement target, PlacementMode placement)
+    private void Open(IReadOnlyList<ProcMenuEntry> entries, UIElement target, PlacementMode placement, Action? closed = null)
     {
-        if (entries.Count == 0 || Vm is not { } vm) return;
+        if (entries.Count == 0 || Vm is not { } vm)
+        {
+            closed?.Invoke();
+            return;
+        }
         var menu = new ContextMenu { PlacementTarget = target, Placement = placement };
         if (placement == PlacementMode.Custom)
             menu.CustomPopupPlacementCallback = (popup, at, _) => [new CustomPopupPlacement(new Point(at.Width - popup.Width, at.Height + 4), PopupPrimaryAxis.Horizontal)];
@@ -157,7 +228,11 @@ public partial class ProcessesView : UserControl
         foreach (var entry in entries) menu.Items.Add(Line(entry));
 
         menu.Opened += (_, _) => vm.SetMenuOpen(true);
-        menu.Closed += (_, _) => vm.SetMenuOpen(false);
+        menu.Closed += (_, _) =>
+        {
+            closed?.Invoke();
+            vm.SetMenuOpen(false);
+        };
         menu.IsOpen = true;
     }
 

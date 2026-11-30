@@ -72,13 +72,18 @@ public static class LookBack
         string? best = null;
         DriverPart? bestPart = null;
         int bestUs = 0, bestUsual = 0;
+        // Devices are only "as usual" when at least one of the drivers that ran had a usual to be compared with. In the first
+        // 7 days none has, so saying "as usual" then would be a claim with nothing under it (issue #18 user check, R14).
+        bool devicesCompared = false, devicesRan = false;
         if (bursts is not null)
         {
             double bestOver = 0;
             foreach (var group in bursts.Where(b => b.Driver.Length > 0 && b.EndMs >= fromMs && b.EndMs <= nowMs + 1000)
                          .GroupBy(b => b.Driver, StringComparer.OrdinalIgnoreCase))
             {
+                devicesRan = true;
                 if (usualOf(group.Key) is not int usual) continue;
+                devicesCompared = true;
                 int longest = group.Max(b => b.Us);
                 double floor = Math.Max(DriverRules.LongUs, DriverRules.MuchLonger * usual);
                 if (longest < floor) continue;
@@ -157,7 +162,17 @@ public static class LookBack
         }
 
         // ── Nothing ──
-        string detail = $"nothing; {Checked(bursts, recent, sound)}, highest CPU {Highest(recent, p => p.CpuLoad)}%, drives {(diskTop is double d ? Units.Speed(d) : "-")}, memory {Highest(recent, p => p.Commit)}%";
+        string detail = $"nothing; {Checked(bursts, recent, sound)}, highest CPU {Highest(recent, p => p.CpuLoad)}%, drives {(diskTop is double d ? Units.Speed(d) : "-")}, memory {Highest(recent, p => p.Commit)}%"
+            + (devicesRan && !devicesCompared ? ", devices too soon to say (no driver has a usual yet)" : "");
+        if (bursts is not null && devicesRan && !devicesCompared)
+            return new LookBackResult(false, Lang.T($"Nothing unusual at {now:h:mm tt}"),
+                recent.Count == 0
+                    ? Lang.T("Too soon to say for your devices, since they need 7 days of history to compare against. The CPU, the disk and memory weren't being recorded.")
+                    : sound is not null
+                        ? Lang.T("Your sound, the CPU, the disk and memory were as usual in the 2 minutes before. Too soon to say for your devices, since they need 7 days of history to compare against.")
+                        : Lang.T("The CPU, the disk and memory were as usual in the 2 minutes before. Too soon to say for your devices, since they need 7 days of history to compare against."),
+                Lang.T("You marked a problem. Nothing unusual was found."))
+            { Detail = detail };
         if (recent.Count == 0)
         {
             // Nothing was recorded (tracking paused, the agent just started): "as usual" would be a claim with nothing under it.

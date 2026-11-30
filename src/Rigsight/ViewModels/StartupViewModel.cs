@@ -21,10 +21,15 @@ namespace Rigsight.ViewModels;
 public sealed record StartupPage(StartupReport Report, List<SystemChange> StartupChanges, List<StartupApp> Apps, bool AppsNow, Dictionary<string, string> Paths);
 
 /// <summary>One of the summary's four figures: a caps label, the figure in its colour (a theme brush's name), a grey line.</summary>
-public sealed record StartupTile(string Caption, string Big, string Sub, string Brush);
+/// <param name="Glyph">Since 1.24 its icon, on a square in <paramref name="Tint"/> (a theme brush's name).</param>
+public sealed record StartupTile(string Caption, string Big, string Sub, string Brush, string Glyph = "", string Tint = "CpuBrush");
+
+/// <summary>A part of "Where an average full start goes" (1.24): its colour, its name, its average and what it covers (hover).</summary>
+public sealed record StartupSplitPart(string Brush, string Name, string Value, string Tip);
 
 /// <summary>A part of the opened start: its colour, its length (amber when it ran long; small and grey when there's no reading) and its usual.</summary>
-public sealed record StartupPartTile(string Name, string Brush, string Value, bool Warm, string Usual, bool Quiet = false);
+/// <param name="Over">Since 1.24, how far past its usual it ran ("+27s"), amber beside its length; empty when it didn't.</param>
+public sealed record StartupPartTile(string Name, string Brush, string Value, bool Warm, string Usual, bool Quiet = false, string Over = "");
 
 /// <summary>A line of "Apps that took longer to start": an app against its own usual, or what Windows itself named, with its icon where there's one.</summary>
 public sealed record StartupReportedRow(string? IconPath, string Letter, string Glyph, string Text, string? Sub)
@@ -34,8 +39,10 @@ public sealed record StartupReportedRow(string? IconPath, string Letter, string 
 }
 
 /// <summary>An app launched as the opened start went on, with how long its launch took (amber when it took longer than its usual).</summary>
-public sealed record StartupLaunchRow(string? IconPath, string Letter, string Name, string Value, bool Warm)
+/// <param name="Share">Its launch as a share of the longest listed: the thin bar under its name (1.24).</param>
+public sealed record StartupLaunchRow(string? IconPath, string Letter, string Name, string Value, bool Warm, double Share = 0)
 {
+    public string BarBrush => Warm ? "WarmBrush" : "PurpleBrush";
     public bool HasIcon => IconPath is not null;
 }
 
@@ -53,7 +60,7 @@ public sealed record StartupChangedApp(string? IconPath, string Letter, string T
 public sealed record StartupAppChip(string Name, string? IconPath, string Letter, bool Off, string? Usually = null)
 {
     public bool HasIcon => IconPath is not null;
-    public string? Sub => Off ? Lang.T("Turned off at startup") : Usually;
+    public string? Sub => Usually;
     public bool HasSub => Sub is not null;
 }
 
@@ -103,7 +110,7 @@ public sealed partial class StartupViewModel : ObservableObject
 
     public StartupViewModel(ReportService reports) => _reports = reports;
 
-    /// <summary>Opens the Timeline at a day (a change's line, "N more on Timeline").</summary>
+    /// <summary>Opens the Timeline at a day (a change's line, "N more on Changes").</summary>
     public Action<DateTime>? OpenTimelineAt { get; init; }
 
     /// <summary>The sidebar's "Restart with admin" (no part of this page needs it since the sign-in logs are read).</summary>
@@ -155,7 +162,7 @@ public sealed partial class StartupViewModel : ObservableObject
     }
 
     [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowLoading), nameof(ShowReport), nameof(ShowEmptyCard), nameof(ShowChart))] private bool _loaded;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowLoading), nameof(ShowReport), nameof(ShowEmptyCard), nameof(ShowEmptyChartCard), nameof(ShowChart))] private bool _loaded;
     public bool ShowLoading => !Loaded;
 
     /// <summary>The agent runs without admin rights (set by the shell). Nothing on this page needs them; kept for the log and Windows' own record.</summary>
@@ -222,12 +229,15 @@ public sealed partial class StartupViewModel : ObservableObject
 
     // ── The calm card where the period has no start with its length on record ──
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowReport), nameof(ShowEmptyCard), nameof(ShowChart))] private bool _showEmpty;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowReport), nameof(ShowEmptyCard), nameof(ShowEmptyChartCard), nameof(ShowChart))] private bool _showEmpty;
     [ObservableProperty] private string _emptyTitle = "";
     [ObservableProperty] private string _emptyText = "";
     [ObservableProperty] private string _emptyBrush = "CpuBrush";
     public bool ShowReport => Loaded && !ShowEmpty;
-    public bool ShowEmptyCard => Loaded && ShowEmpty;
+    public bool ShowEmptyCard => Loaded && ShowEmpty && !ShowEmptyChart;
+    /// <summary>Nothing on record at all yet (1.24, approved mock-up): the start chart stays, empty, with one line in it.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowEmptyCard), nameof(ShowEmptyChartCard))] private bool _showEmptyChart;
+    public bool ShowEmptyChartCard => Loaded && ShowEmpty && ShowEmptyChart;
     /// <summary>The chart card: the period has starts and at least one with its length on record.</summary>
     public bool ShowChart => ShowReport && HasStarts;
 
@@ -239,6 +249,39 @@ public sealed partial class StartupViewModel : ObservableObject
     [ObservableProperty] private string _sentenceGlyph = "";
     [ObservableProperty] private IReadOnlyList<StartupTile> _tiles = [];
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowChart))] private bool _hasStarts;
+
+    /// <summary>Where an average full start goes (1.24): its three parts' averages; null without a full start's length on record.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasSplit))] private StartupBar? _split;
+    [ObservableProperty] private IReadOnlyList<StartupSplitPart> _splitParts = [];
+    public bool HasSplit => Split is not null;
+
+    /// <summary>The slowest longer start, said over the chart and opened by a click (1.24); empty with none, and on Day, where the sentence says it.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasSlowLine))] private string _slowLine = "";
+    public bool HasSlowLine => SlowLine.Length > 0;
+
+    /// <summary>Raised when the amber line opened a start, to bring it into view.</summary>
+    public event Action? StartShown;
+
+    [RelayCommand]
+    private void OpenSlow()
+    {
+        if (_page?.Report.SlowestLonger is not { } slow) return;
+        // A year's bars are weeks: that start opens on its own day.
+        if (_page.Report.Unit == ReportRange.Year)
+        {
+            ShowDay(slow.Time);
+            _openHomeStart = false;
+            _picked = slow.Time;
+            return;
+        }
+        if (_charted.FindIndex(s => s.Time == slow.Time) is >= 0 and var i) Pick(i);
+        StartShown?.Invoke();
+    }
+
+    /// <summary>What each part covers, in the legend's hovers.</summary>
+    public string BeforeTip => StartupWords.PartCovers(0);
+    public string WindowsTip => StartupWords.PartCovers(1);
+    public string AfterTip => StartupWords.PartCovers(2);
 
     // ── The chart ──
 
@@ -271,6 +314,11 @@ public sealed partial class StartupViewModel : ObservableObject
     [ObservableProperty] private string _moreText = "";
     [ObservableProperty] private string _appsCaption = "";
     [ObservableProperty] private IReadOnlyList<StartupAppChip> _apps = [];
+    /// <summary>The apps turned off at startup, a group of their own in full colour (1.24): a choice, not greyed-out rows.</summary>
+    [ObservableProperty] private string _offCaption = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasOffApps), nameof(OffAppsScroll))] private IReadOnlyList<StartupAppChip> _offApps = [];
+    public bool HasOffApps => OffApps.Count > 0;
+    public bool OffAppsScroll => OffApps.Count > 12;
     /// <summary>More than 12: the box is 4 rows and a half high and scrolls, its last row faded.</summary>
     [ObservableProperty] private bool _appsScroll;
     private DateTime? _moreDay;
@@ -292,6 +340,11 @@ public sealed partial class StartupViewModel : ObservableObject
         SentenceBrush = r.Tone switch { SentenceTone.Warm => "WarmBrush", SentenceTone.Quiet => "MutedBrush", _ => "CpuBrush" };
         SentenceGlyph = r.Tone == SentenceTone.Quiet ? "" : "";
         Tiles = HasStarts ? TilesOf(r, today) : [];
+        Split = r.AverageParts is { } a ? new StartupBar(a.Before, a.Windows, a.After, new StartupTip("", null, "", "", TipTone.Plain)) : null;
+        // A PC whose firmware gives no time before Windows has two parts, not a third of 0s.
+        SplitParts = r.AverageParts is { } p ? [.. new[] { p.Before, p.Windows, p.After }.Select((v, i) =>
+            new StartupSplitPart(PartBrush(i), StartupWords.Part(i), StartupWords.PartLength(v), StartupWords.PartCovers(i))).Where((_, i) => i != 0 || p.Before > 0)] : [];
+        SlowLine = r.Unit != ReportRange.Day && r.SlowestLonger is { } slow ? StartupWords.SlowLine(slow, today) ?? "" : "";
 
         bool year = r.Unit == ReportRange.Year;
         ChartTitle = year ? Lang.T("Every week") : r.Unit == ReportRange.Day ? Lang.T("Starts this day") : Lang.T("Every start");
@@ -339,6 +392,7 @@ public sealed partial class StartupViewModel : ObservableObject
     /// </summary>
     private void FillEmpty(StartupReport r)
     {
+        ShowEmptyChart = !r.HasMeasured && !r.Pending && r.All.Count == 0;
         if (r.HasMeasured) { ShowEmpty = false; return; }
         (bool show, string title, string text, string brush) = (r.Pending, r.Starts.Count, r.AnyMeasured) switch
         {
@@ -347,8 +401,7 @@ public sealed partial class StartupViewModel : ObservableObject
             (false, > 0, _) => (true, r.Starts.Count == 1 ? StartupWords.NotRecordedWhy : Lang.T("How long these starts took isn't on record"),
                 Lang.T("RigSight reads start-up times from Windows' own logs, which keep them for a few days to a few weeks."), "MutedBrush"),
             // Nothing on record at all yet (a new install): the next start fills it.
-            (false, 0, _) when r.All.Count == 0 => (true, Lang.T("Start-ups show here after the next start"),
-                Lang.T("RigSight reads how long each start takes from Windows' own logs a few minutes after the PC starts."), "CpuBrush"),
+            (false, 0, _) when r.All.Count == 0 => (true, Lang.T("No start-up times are recorded yet. Your next restart adds the first one."), "", "CpuBrush"),
             // Before the first start on record, or a hole of weeks in it: not kept, never "no starts".
             (false, 0, _) when r.Unrecorded(r.From, r.To) => (true, Lang.T("Not on record"), HoleText(r), "MutedBrush"),
             // On record, and the PC didn't start in these days.
@@ -367,6 +420,9 @@ public sealed partial class StartupViewModel : ObservableObject
             : r.FirstOnRecord is { } f ? Lang.T($"Starts are on record from {f:d MMM yyyy}.") : Lang.T("No starts on record yet.");
     }
 
+    /// <summary>A part's colour, as a theme brush's name: before Windows pink, Windows starting blue, getting ready violet.</summary>
+    private static string PartBrush(int part) => part switch { 0 => "PinkBrush", 1 => "CpuBrush", _ => "PurpleBrush" };
+
     private static List<StartupTile> TilesOf(StartupReport r, DateTime today)
     {
         var u = r.SummaryUsual;
@@ -374,16 +430,16 @@ public sealed partial class StartupViewModel : ObservableObject
         int longer = r.LongerCount;
         return
         [
-            new(Lang.T("STARTS"), r.Starts.Count.ToString(CultureInfo.CurrentCulture), StartupWords.AfterUpdates(r.AfterUpdateCount), "TextBrush"),
+            new(Lang.T("STARTS"), r.Starts.Count.ToString(CultureInfo.CurrentCulture), StartupWords.AfterUpdates(r.AfterUpdateCount), "TextBrush", "\uE7E8"),
             new(r.Starts.Count(s => s.Kind == StartKind.Full && !s.AfterUpdate && s.Measure is not null) == 1 ? Lang.T("FULL START") : Lang.T("AVERAGE FULL START"), r.AverageFull is double avg ? StartupWords.Length(avg) : "–",
-                u is null ? Lang.T("Too soon to say") : Lang.T($"Your usual is {StartupWords.Range(u)}"), "CpuBrush"),
+                u is null ? Lang.T("Too soon to say") : Lang.T($"Your usual is {StartupWords.Range(u)}"), "CpuBrush", "\uE823"),
             new(Lang.T("LONGEST"), longest?.Measure is double m ? StartupWords.Length(m) : "–", longest is null ? "" : StartupWords.When(longest.Time, today),
-                longest is { Longer: true } ? "WarmBrush" : "TextBrush"),
+                longest is { Longer: true } ? "WarmBrush" : "TextBrush", "\uE916", longest is { Longer: true } ? "WarmBrush" : "PurpleBrush"),
             !r.AnyUsual
-                ? new(Lang.T("LONGER THAN USUAL"), "–", Lang.T("Too soon to say"), "TextBrush")
+                ? new(Lang.T("LONGER THAN USUAL"), "–", Lang.T("Too soon to say"), "TextBrush", "\uE7BA", "MutedBrush")
                 : longer > 0
-                    ? new(Lang.T("LONGER THAN USUAL"), longer.ToString(CultureInfo.CurrentCulture), StartupWords.Starts(longer), "WarmBrush")
-                    : new(Lang.T("LONGER THAN USUAL"), Lang.T("None"), Lang.T("All within your usual"), "TextBrush"),
+                    ? new(Lang.T("LONGER THAN USUAL"), longer.ToString(CultureInfo.CurrentCulture), StartupWords.Starts(longer), "WarmBrush", "\uE7BA", "WarmBrush")
+                    : new(Lang.T("LONGER THAN USUAL"), Lang.T("None"), r.Starts.Count == 1 ? Lang.T("Of 1 start") : Lang.T($"Of {r.Starts.Count} starts"), "TextBrush", "\uE7BA", "MutedBrush"),
         ];
     }
 
@@ -479,16 +535,18 @@ public sealed partial class StartupViewModel : ObservableObject
         var parts = Enumerable.Range(0, 3).Select(p =>
         {
             string usual = s.PartUsuals[p] is { } pu ? StartupWords.PartUsual(pu) : "";
-            var brush = p switch { 0 => "PinkBrush", 1 => "CpuBrush", _ => "PurpleBrush" };
+            var brush = PartBrush(p);
             // A hyphen that doesn't break: the tile wrapped "sign-" / "in".
             string name = StartupWords.Part(p).Replace('-', '‑');
             return s.PartOf(p) is double v
-                ? new StartupPartTile(name, brush, StartupWords.PartLength(v), s.PartLong(p), usual)
+                ? new StartupPartTile(name, brush, StartupWords.PartLength(v), s.PartLong(p), usual,
+                    Over: s.PartLong(p) ? $"+{StartupWords.Length(v - s.PartUsuals[p]!.Hi)}" : "")
                 : new StartupPartTile(name, brush, s.Pending && p > 0 ? Lang.T("Still to come") : Wording.NoReading, false, usual, Quiet: true);
         }).ToList();
 
+        double longestApp = Math.Max(0.01, s.Apps.Select(a => a.Seconds).DefaultIfEmpty(0).Max());
         var launched = s.Apps.OrderByDescending(a => a.Seconds).Take(LaunchedShown)
-            .Select(a => new StartupLaunchRow(IconOf(page, a.Name, a.Exe), Letter(a.Name), a.Name, StartupWords.PartLength(a.Seconds), a.Longer)).ToList();
+            .Select(a => new StartupLaunchRow(IconOf(page, a.Name, a.Exe), Letter(a.Name), a.Name, StartupWords.PartLength(a.Seconds), a.Longer, Math.Clamp(a.Seconds / longestApp, 0.02, 1))).ToList();
         int more = s.Apps.Count - launched.Count;
 
         // Apps that took longer to start: against their own usual first, then what Windows itself named.
@@ -500,7 +558,7 @@ public sealed partial class StartupViewModel : ObservableObject
             : StartupWords.AppsTooSoon(s.Apps.Max(a => a.Count));
 
         var changes = s.Changes.Take(6).Select(c => new StartupChangeRow(Glyph(c.Kind), BrushOf(c.Kind), c.Shown,
-            Lang.T($"{StartupWords.Day(c.Time, today)}, on your Timeline"), c.Time.Date)).ToList();
+            Lang.T($"{StartupWords.Day(c.Time, today)}, on Changes"), c.Time.Date)).ToList();
         string verdict = StartupWords.Verdict(s);
         string verdictBrush = s.Verdict switch
         {
@@ -602,7 +660,9 @@ public sealed partial class StartupViewModel : ObservableObject
     {
         bool day = r.Unit == ReportRange.Day;
         ChangedCaption = day ? Lang.T("CHANGED ON THIS DAY") : Lang.T("CHANGED IN THESE DAYS");
-        NoChangedText = day ? Lang.T("No app began or stopped starting with Windows this day.") : Lang.T("No app began or stopped starting with Windows in these days.");
+        // Days still going on: what will show here. Days that are over: that nothing did.
+        NoChangedText = r.To > DateTime.Now ? Lang.T("When an app begins or stops starting with Windows, it shows here.")
+            : day ? Lang.T("No app began or stopped starting with Windows this day.") : Lang.T("No app began or stopped starting with Windows in these days.");
         var byName = page.Apps.ToDictionary(a => a.Name, StringComparer.OrdinalIgnoreCase);
         var changes = page.StartupChanges.OrderByDescending(c => c.Time).ToList();
         ChangedApps = [.. changes.Take(5).Select(c =>
@@ -616,16 +676,19 @@ public sealed partial class StartupViewModel : ObservableObject
             return new StartupChangedApp(byName.GetValueOrDefault(name)?.Path, Letter(name), c.Shown, sub, c.Time.ToString("d MMM", CultureInfo.CurrentCulture));
         })];
         int more = changes.Count - 5;
-        MoreText = more > 0 ? Lang.T($"{more} more on Timeline") : "";
+        MoreText = more > 0 ? Lang.T($"{more} more on Changes") : "";
         _moreDay = more > 0 ? changes[5].Time.Date : null;
 
         // Each app's usual launch beside its name, where it has one (not for one that's turned off).
         var shown = page.Apps.Select(a => new StartupAppChip(a.Name, a.Path, Letter(a.Name), !a.On,
             a.On && r.AppUsuals.GetValueOrDefault(a.Name) is { } u ? StartupWords.AppUsually(u) : null)).ToList();
-        Apps = shown;
-        AppsScroll = shown.Count > 12;
-        string caption = page.AppsNow ? Lang.T($"Starts with Windows now · {shown.Count}") : Lang.T($"Started with Windows on {r.To.AddDays(-1):d MMM} · {shown.Count}");
+        Apps = [.. shown.Where(a => !a.Off)];
+        OffApps = [.. shown.Where(a => a.Off)];
+        AppsScroll = Apps.Count > 12;
+        // Only the apps that do start are counted there; the turned-off ones have their own heading and count.
+        string caption = page.AppsNow ? Lang.T($"Starts with Windows now · {Apps.Count}") : Lang.T($"Started with Windows on {r.To.AddDays(-1):d MMM} · {Apps.Count}");
         AppsCaption = caption.ToUpper(CultureInfo.CurrentCulture);
+        OffCaption = Lang.T($"Turned off at startup · {OffApps.Count}").ToUpper(CultureInfo.CurrentCulture);
     }
 
     /// <summary>Whether what Windows named is this startup program: the same name, or its file's name.</summary>

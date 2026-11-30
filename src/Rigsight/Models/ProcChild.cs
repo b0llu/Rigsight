@@ -10,6 +10,7 @@ public sealed partial class ProcChild : ObservableObject
     public ProcChild(ProcDetail p)
     {
         Pid = p.Pid;
+        Created = p.Created;
         Label = p.Label;
         Kind = p.Kind;
         MemMB = p.MemMB;
@@ -19,6 +20,8 @@ public sealed partial class ProcChild : ObservableObject
     }
 
     public int Pid { get; }
+    /// <summary>When it started (see <see cref="ProcDetail.Created"/>): with its ID, which process it is.</summary>
+    public long Created { get; }
     public string PidText => Lang.T($"PID {Pid}");
     public string Label { get; private set; }
     /// <summary>Its part in an app made of many processes ("Tab", "Extension"…); null when the app isn't one.</summary>
@@ -39,6 +42,12 @@ public sealed partial class ProcChild : ObservableObject
     public string CpuCell => ProcRow.CpuCellOf(Cpu);
     public string DiskCell => ProcRow.RateCell(Disk);
 
+    /// <summary>Its hover: its whole name, and the files it reads and writes (which have no room in its row).</summary>
+    public string Tip => Disk < 1024 ? Lang.T($"{Label}\nNo files read or written right now") : Lang.T($"{Label}\n{Units.Speed(Disk)} of files read and written");
+
+    /// <summary>It is the process that runs the rest of its app: the whole app closes with it.</summary>
+    public bool IsMain => Kind == "Main";
+
     /// <summary>Being ended from the Processes page: its row dims until it has gone.</summary>
     [ObservableProperty] private bool _isEnding;
 
@@ -49,6 +58,7 @@ public sealed partial class ProcChild : ObservableObject
         {
             Label = p.Label;
             OnPropertyChanged(nameof(Label));
+            OnPropertyChanged(nameof(Tip));
         }
         if (Kind != p.Kind)
         {
@@ -73,6 +83,7 @@ public sealed partial class ProcChild : ObservableObject
         {
             Disk = p.Disk;
             OnPropertyChanged(nameof(DiskCell));
+            OnPropertyChanged(nameof(Tip));
         }
     }
 }

@@ -41,6 +41,7 @@ public static class WidgetPictures
         // An FPS tile with no game says what's missing: RivaTuner, or a game. The desktop asks RivaTuner; here the agent's
         // word for it (the Overlay and Games pages'), else the picture said "Needs RivaTuner" with it running.
         d.RtssRunning = RtssRunning;
+        d.Frame = live.Frame is { } f ? new FrameStats(f.Fps, f.Ms, f.Low) : null;
         d.Pc = PcFrom(live);
         d.Facts = _facts;
         return d;
@@ -92,8 +93,9 @@ public static class WidgetPictures
             UpHistory = [.. live.NetHistory.Select(x => (float)x.Up)],
         };
         pc.FillPing(live.Line, exe => live.Net?.Apps.FirstOrDefault(a => a.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase))?.Name);
-        if (pc.Cores.Length == 0) pc.Cores = null;
-        if (live.Procs.Count == 0) (pc.TopCpu, pc.TopMemory) = (null, null);
+        // With the agent gone the cores would be drawn at 0, and the apps with figures from before.
+        if (pc.Cores.Length == 0 || live.Stopped) pc.Cores = null;
+        if (live.Procs.Count == 0 || live.Stopped) (pc.TopCpu, pc.TopMemory) = (null, null);
         var temps = live.Drives.Where(x => x.Temperature is not null)
             .Select(x => (Disk: DriveSpace.DiskOfSensor(x.Temperature!.Id), x.Temperature!.Value)).Where(x => x.Disk is not null)
             .GroupBy(x => x.Disk!.Value).ToDictionary(gr => gr.Key, gr => gr.First().Value);
@@ -109,9 +111,10 @@ public static class WidgetPictures
     internal static List<FanNow>? FansFrom(LiveData live) => FansFrom(live.AllSensors, live.ReadingsPending, _facts);
 
     /// <summary>The Fans page's rows of these fans (<see cref="Core.Reports.FanList"/>); <paramref name="spun"/>: those the records say spun lately.</summary>
-    internal static List<IReadOnlyList<SensorItem>> FanRows(IEnumerable<SensorItem> fans, IReadOnlySet<string>? spun) =>
+    internal static List<IReadOnlyList<SensorItem>> FanRows(IReadOnlyCollection<SensorItem> fans, IReadOnlySet<string>? spun) =>
         Core.Reports.FanList.Rows(fans.Where(x => x.Kind == SensorKind.Fan), x => x.HardwareType, x => x.HardwareName,
-            x => x.Value >= Core.Reports.FanList.MinSpinRpm || x.Max >= Core.Reports.FanList.MinSpinRpm || spun?.Contains(x.Id) == true);
+            x => x.Value >= Core.Reports.FanList.MinSpinRpm || x.Max >= Core.Reports.FanList.MinSpinRpm || spun?.Contains(x.Id) == true,
+            hasCard: fans.Any(x => Core.Reports.FanList.IsGpu(x.HardwareType) && !KeySensors.LooksIntegrated(x.HardwareType, x.HardwareName)));
 
     /// <summary>The Fans page's rows as the Widgets page's editor lists them for a Fans tile, with the records read so far.</summary>
     internal static List<IReadOnlyList<SensorItem>> FanRows(LiveData live) =>
@@ -120,9 +123,10 @@ public static class WidgetPictures
     internal static List<FanNow>? FansFrom(IEnumerable<SensorItem> sensors, bool pending, Core.Reports.PcFacts? facts)
     {
         if (pending) return null;
-        var fans = sensors.Where(x => x.Kind == SensorKind.Fan).ToList();
+        var all = sensors.ToList();
+        var fans = all.Where(x => x.Kind == SensorKind.Fan).ToList();
         var spun = facts is { } f && (f.Holds & Core.Reports.PcNeeds.Fans) != 0 ? f.FansSpun : null;
-        var rows = FanRows(fans, spun);
+        var rows = FanRows(all, spun);
         // None to list before the records are read: a fan that spun yesterday may yet be one, so not "none" yet.
         if (rows.Count == 0 && fans.Count > 0 && spun is null) return null;
         return [.. rows.Select(r => new FanNow(Core.Reports.FanList.Title(r.Count, r[0].DisplayName), Core.Reports.FanList.Speed(r.Select(x => x.Value)), r[0].Id))];
@@ -203,14 +207,18 @@ public static class WidgetPictures
     /// RigSight". <paramref name="again"/> is told (from another thread) when what its tiles from the records show has
     /// been read, to draw it again with them.
     /// </summary>
-    public static ImageSource? Draw(WidgetConfig cfg, LiveData? live, RigsightSettings settings, float scale = 1, Action? again = null)
+    public static ImageSource? Draw(WidgetConfig cfg, LiveData? live, RigsightSettings settings, float scale = 1, Action? again = null) =>
+        Draw(cfg, live, settings, scale, again, null);
+
+    /// <param name="data">The readings to draw (a live picture on its way to the newest); null: as they are now.</param>
+    internal static ImageSource? Draw(WidgetConfig cfg, LiveData? live, RigsightSettings settings, float scale, Action? again, WidgetData? data)
     {
         try
         {
             WidgetRenderer.UseAppLook(settings.Theme, settings.DarkTheme, settings.LightTheme, settings.Accent);
             if (cfg.Tiles is { Count: > 0 })
                 KeepFacts([cfg], settings, live is null ? [] : [.. live.Drives.Select(x => new Core.Reports.DriveCheck(x.Name, x.HasHealth, x.HealthReason is not null))], again);
-            using var bmp = WidgetRenderer.Render(cfg, DataFrom(live), scale, hover: false, out _);
+            using var bmp = WidgetRenderer.Render(cfg, data ?? DataFrom(live), scale, hover: false, out _);
             return TaskbarBar.ToImage(bmp, scale);
         }
         catch (Exception ex)
@@ -218,6 +226,19 @@ public static class WidgetPictures
             Log.Error("widgets", ex);
             return null;
         }
+    }
+
+    /// <summary>
+    /// What the overlay would show now: a widget's readings, with the person's own sensors by the names the agent gives them
+    /// (a short name of the overlay's own, else the one given on All sensors, else the sensor's).
+    /// </summary>
+    internal static WidgetData OverlayData(LiveData live, OverlaySettings o)
+    {
+        var d = DataFrom(live);
+        foreach (var x in o.Sensors)
+            if (live.AllSensors.FirstOrDefault(s => s.Id == x.Id) is { } item)
+                d.Sensors.Add(new OverlaySensorReading(x.Label ?? item.CustomLabel ?? SensorWords.Show(item.Name), item.Kind, item.Value, item.Charge));
+        return d;
     }
 
     /// <summary>A widget's size at size M, in pixels.</summary>

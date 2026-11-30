@@ -16,7 +16,21 @@ namespace Rigsight.ViewModels;
 /// <summary>The Latency page's facts for a period, the Timeline's driver marks in it, and the app in front at its longest.</summary>
 /// <param name="Games">Since 1.22.0: the games in front in the chart's hours, their names and paths (for the hover's icon).</param>
 public sealed record LatencyPage(LatencyReport Report, List<DelayStretch> Marks, string? LongestApp,
-    IReadOnlyDictionary<long, (string Name, string? Path)>? Games = null);
+    IReadOnlyDictionary<long, (string Name, string? Path)>? Games = null)
+{
+    /// <summary>Since 1.24: the plays in which a driver stood out at stutters, newest first (none for Outside games).</summary>
+    public IReadOnlyList<LatencyPlay> Plays { get; init; } = [];
+}
+
+/// <summary>A play in which a driver stood out at stutters (see <see cref="PlayCauses"/>): its game, when it began, and what to say.</summary>
+public sealed record LatencyPlay(string Exe, string Name, string? Path, DateTime Start, string Sentence, string Share);
+
+/// <summary>A play's line of What stood out (1.24): its game's icon, "Dota 2, Thu 26 Nov, 9:31 PM", the sentence, "6 of 41 stutters". Opens the play on Games.</summary>
+public sealed record LatencyPlayRow(LatencyPlay Play, string Title)
+{
+    public bool HasIcon => Play.Path is not null;
+    public string Letter => Play.Name.Length > 0 ? Play.Name[..1].ToUpperInvariant() : "?";
+}
 
 /// <summary>What an opened driver shows of the period (see <see cref="ReportService.LatencyDriverAsync"/>).</summary>
 public sealed record LatencyDriverData(List<DriverTally> Hours, (long Minute, int Us, string Driver)? Longest, DriverSplit? Split,
@@ -52,7 +66,10 @@ public sealed partial class LiveDriverRow(string driver) : ObservableObject
     [ObservableProperty] private string _calls = "";
     /// <summary>Its time busy as a share of the busiest driver's: its bar.</summary>
     [ObservableProperty] private double _share;
-    [ObservableProperty] private string _tip = "";
+    /// <summary>Its bar's hover: its time busy, its share of every driver's, against the busiest, and its DPCs and interrupts.</summary>
+    [ObservableProperty] private RichTip? _tip;
+    /// <summary>Under the pointer, or kept lit by a click (1.24): its row and the 2-second bars it was behind light up, with Open on the row.</summary>
+    [ObservableProperty] private bool _isLit;
 
     // What it's sorted by.
     internal long BusyUs;
@@ -61,7 +78,8 @@ public sealed partial class LiveDriverRow(string driver) : ObservableObject
 }
 
 /// <summary>A line of What stood out: a driver mark (opens the driver here) or an update's before and after (opens it on Timeline).</summary>
-public sealed record LatencyMarkRow(string Icon, string Title, string Detail, string When, DelayStretch? Mark, DateTime? ResultDay);
+public sealed record LatencyMarkRow(string Icon, string Title, string Detail, string When, DelayStretch? Mark, DateTime? ResultDay,
+    string IconBrush = "TextBrush", string IconBack = "Surface2Brush");
 
 /// <summary>
 /// The Latency page (issue #15, approved mock-up 2026-11-24): everything about latency in one place. Right now, the
@@ -74,6 +92,8 @@ public sealed partial class LatencyViewModel : ObservableObject
     private readonly ReportService _reports;
     private readonly SettingsModel _settings;
 
+    /// <summary>Opens a play on Games (its game's program, when it began).</summary>
+    public Action<string, DateTime>? OpenPlay { get; init; }
     /// <summary>Opens a day's update before and after on the Timeline.</summary>
     public Action<DateTime>? OpenChange { get; init; }
     /// <summary>Goes to another page (Back to Timeline).</summary>
@@ -126,7 +146,7 @@ public sealed partial class LatencyViewModel : ObservableObject
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowLoading), nameof(ShowPage), nameof(ShowNoAdmin), nameof(ShowDrivers), nameof(ShowNothing))] private bool _loaded;
 
     /// <summary>The agent runs without admin rights: Windows gives it no driver timings (set by the shell).</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowNoAdmin), nameof(ShowDrivers), nameof(ShowNothing), nameof(WakeOffText))] private bool _noAdmin;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowNoAdmin), nameof(ShowDrivers), nameof(ShowNothing), nameof(WakeOffText), nameof(LiveNeedsAdmin), nameof(ShowLiveRestart))] private bool _noAdmin;
 
     public bool ShowLoading => !Loaded;
     public bool ShowPage => Loaded;
@@ -183,6 +203,74 @@ public sealed partial class LatencyViewModel : ObservableObject
 
     // ── Right now (live, only while the page is open) ──
 
+    // ── The background agent (1.24) ──
+
+    /// <summary>RigSight's background agent isn't running (and isn't on its way): the whole live part is one plain message.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowLive))] private bool _agentMissing;
+    public bool ShowLive => !AgentMissing;
+    private bool _connected, _pageOpen;
+
+    /// <summary>Told by the shell as the agent comes and goes.</summary>
+    public void SetAgent(bool connected, bool pending, bool noAdmin)
+    {
+        bool came = connected && !_connected;
+        _connected = connected;
+        NoAdmin = noAdmin;
+        AgentMissing = !connected && !pending;
+        if (!connected) LiveGone();
+        else if (came && _pageOpen) StartWaiting();
+    }
+
+    // Nothing live any more: the figures and strips go, so old ones are never taken for now.
+    private void LiveGone()
+    {
+        LiveRowsGo();
+        _shown = default;
+        LiveDrivers = true;
+        LiveDriverBars = LiveWakeBars = [];
+        LiveDriverNumber = LiveWakeNumber = "–";
+        LiveDriverWho = LiveDriverNote = LiveWakeNote = "";
+        LiveRowsLate = false;
+        _wait?.Stop();
+    }
+
+    // The driver list is given this long after the page opens (or the agent comes back) before its spinner gives way to a line.
+    internal static TimeSpan ListWithin = TimeSpan.FromSeconds(10);
+    private System.Windows.Threading.DispatcherTimer? _wait;
+
+    private void StartWaiting()
+    {
+        _wait?.Stop();
+        LiveRowsLate = false;
+        if (!LiveRowsWaiting) return;
+        _wait = new System.Windows.Threading.DispatcherTimer { Interval = ListWithin };
+        _wait.Tick += (_, _) =>
+        {
+            _wait?.Stop();
+            if (!LiveRowsWaiting) return;
+            LiveRowsLate = true;
+            Log.Write("latency", $"Expected the list of drivers from the agent within {ListWithin.TotalSeconds:0} seconds of opening the page, got none");
+        };
+        _wait.Start();
+    }
+
+    /// <summary>The page came on screen: its driver list is on its way.</summary>
+    public void LiveOpened()
+    {
+        _pageOpen = true;
+        if (_connected) StartWaiting();
+    }
+
+    // ── The live figures ──
+
+    /// <summary>No driver timings because the agent has no admin rights (the shield card, with Restart with admin where the account can).</summary>
+    public bool LiveNeedsAdmin => NoAdmin || (!LiveDrivers && !_liveAdmin);
+    public bool ShowLiveRestart => LiveNeedsAdmin && ShowRestartAdmin;
+    private bool _liveAdmin = true;
+
+    /// <summary>Raised when the newest 2 seconds held a call of 1 ms or longer (the big figure lights amber for a moment).</summary>
+    public event Action? LongReading;
+
     [ObservableProperty] private bool _liveDrivers = true;
     [ObservableProperty] private string _liveMissingTitle = "";
     [ObservableProperty] private string _liveMissingText = "";
@@ -224,70 +312,81 @@ public sealed partial class LatencyViewModel : ObservableObject
     {
         HasLive = true;
         LiveDrivers = live.Drivers;
+        _liveAdmin = live.Admin;
+        OnPropertyChanged(nameof(LiveNeedsAdmin));
+        OnPropertyChanged(nameof(ShowLiveRestart));
         // No driver timings: refused (no admin rights), or the trace is down for now and tried again later.
         (LiveMissingTitle, LiveMissingText) = live.Admin
             ? (Lang.T("Driver timings aren't coming in right now."), Lang.T("Windows stopped giving them to RigSight for now. It tries again every half hour, and what was recorded before still shows below."))
-            : (Lang.T("RigSight isn't running as administrator."), Lang.T("Windows only gives driver timings to apps with admin rights. What was recorded before still shows below."));
+            : (Lang.T("Needs admin rights"), Lang.T("Windows only gives driver timings to apps with admin rights."));
         int n = live.Seconds.Length;
         var parts = _page?.Report.Drivers.ToDictionary(d => d.Driver, d => d.Part, StringComparer.OrdinalIgnoreCase) ?? [];
         if (live.DriversNow is { } now) ApplyDriversNow(now, live.DriversNowSeconds, parts);
-        if (n == 0) return;
+        // Two seconds at a time, paired by the clock (an even second and the one after): a bar never merges with the next
+        // as a new second comes in, and the newest bar, its label and the big figure are the same 2 seconds. The strips are
+        // drawn again only when a new pair is whole, not every second.
+        var pairs = LivePairs(live.Seconds);
+        if (pairs.Count == 0) return;
+        var key = (live.Seconds[pairs[^1]], live.Drivers, live.WakeOn && WakeOn, parts.Count);
+        if (key == _shown) return;
+        bool first = _shown.Second == 0;
+        _shown = key;
 
         if (live.Drivers)
         {
-            // Seconds are paired by the clock (an even second and the one after), not by their place in the 2 minutes: paired
-            // by place, every new second moved each pair along one, and two bars side by side merged into one as it came in.
             var bars = new List<LiveBar>();
-            int longest = live.DriverUs.Max(), longCount = 0;
-            for (int i = 0; i < n;)
+            var pick = pairs.Select(i => live.DriverUs[i] >= live.DriverUs[i + 1] ? i : i + 1).ToList();
+            int longest = pick.Max(i => live.DriverUs[i]), longCount = pick.Count(i => live.DriverUs[i] >= DriverRules.LongUs);
+            foreach (int j in pick)
             {
-                int j = i, us = live.DriverUs[i], next = i + 1;
-                if (next < n && live.Seconds[next] / 2 == live.Seconds[i] / 2)
-                {
-                    if (live.DriverUs[next] > us) (j, us) = (next, live.DriverUs[next]);
-                    next++;
-                }
-                i = next;
+                int us = live.DriverUs[j];
                 string at = TimeText.At(TimeUtil.FromUnix(live.Seconds[j]), "h:mm:ss tt");
                 string file = live.Driver[j];
-                if (us >= DriverRules.LongUs) longCount++;
                 bars.Add(new LiveBar(us, us >= DriverRules.LongUs,
                     us == 0 ? $"{at}\n{Lang.T("No driver call")}" : $"{at}\n{LatencyWords.Ms(us)}, {LatencyWords.Who(file, parts.GetValueOrDefault(file))}",
-                    () => LiveDriverTip(at, us, file, parts.GetValueOrDefault(file), longest, longCount)));
+                    () => LiveDriverTip(at, us, file, parts.GetValueOrDefault(file), longest, longCount), us == 0 ? null : file));
             }
             LiveDriverBars = bars;
-            // The last 2 seconds, as the taskbar's Driver delay reads.
-            int last = n - 1, prev = Math.Max(0, n - 2);
-            int k = live.DriverUs[last] >= live.DriverUs[prev] ? last : prev;
-            LiveDriverNumber = LatencyWords.Number(live.DriverUs[k]);
+            int k = pick[^1];
+            LiveDriverNumber = live.DriverUs[k] == 0 ? "–" : LatencyWords.Number(live.DriverUs[k]);
             LiveDriverWho = live.DriverUs[k] == 0 ? "" : LiveWho(live.Driver[k], parts);
-            int top = Array.IndexOf(live.DriverUs, live.DriverUs.Max());
+            int top = pick.MaxBy(i => live.DriverUs[i]);
             LiveDriverNote = live.DriverUs[top] == 0 ? ""
-                : Lang.T($"The longest a single driver kept a CPU core busy, each 2 seconds. Longest in the last 2 minutes {LatencyWords.Ms(live.DriverUs[top])}, {LatencyWords.Mid(LatencyWords.Who(live.Driver[top], parts.GetValueOrDefault(live.Driver[top])))}.");
+                : Lang.T($"Longest in the last 2 minutes {LatencyWords.Ms(live.DriverUs[top])}, {LatencyWords.Mid(LatencyWords.Who(live.Driver[top], parts.GetValueOrDefault(live.Driver[top])))}.");
+            if (!first && live.DriverUs[k] >= DriverRules.LongUs) LongReading?.Invoke();
         }
 
         if (live.WakeOn)
         {
             WakeHow = LatencyWords.HowItRuns(live.WakeRate);
             var line = new List<LiveBar>();
-            int highest = live.WakeUs.Max(), rate = live.WakeRate;
-            for (int i = 0; i < n; i++)
+            int rate = live.WakeRate, highest = pairs.Max(i => Math.Max(live.WakeUs[i], live.WakeUs[i + 1]));
+            foreach (int i in pairs)
             {
-                int us = live.WakeUs[i], usual = live.WakeMedianUs[i];
+                int us = Math.Max(live.WakeUs[i], live.WakeUs[i + 1]);
+                int usual = live.WakeUs[i] > 0 && live.WakeUs[i + 1] > 0 ? (live.WakeMedianUs[i] + live.WakeMedianUs[i + 1]) / 2 : Math.Max(live.WakeMedianUs[i], live.WakeMedianUs[i + 1]);
                 string at = TimeText.At(TimeUtil.FromUnix(live.Seconds[i]), "h:mm:ss tt");
                 line.Add(new LiveBar(us, us >= DriverRules.LongUs, us == 0 ? $"{at}\n{Lang.T("No check")}" : $"{at}\n{Lang.T($"Longest {LatencyWords.Ms(us)}, usually {LatencyWords.Ms(usual)}")}",
                     () => LiveWakeTip(at, us, usual, highest, rate)));
             }
             LiveWakeBars = line;
-            var checkedSeconds = Enumerable.Range(0, n).Where(i => live.WakeUs[i] > 0).ToList();
-            if (checkedSeconds.Count > 0)
-            {
-                var medians = checkedSeconds.Select(i => live.WakeMedianUs[i]).Order().ToList();
-                LiveWakeNumber = LatencyWords.Number(medians[medians.Count / 2]);
-                LiveWakeNote = Lang.T($"Highest in the last 2 minutes {LatencyWords.Ms(checkedSeconds.Max(i => live.WakeUs[i]))}");
-            }
-            else { LiveWakeNumber = "–"; LiveWakeNote = live.WakeRate == 0 ? Lang.T("Paused while Battery Saver is on.") : ""; }
+            LiveWakeNumber = line[^1].Us > 0 ? LatencyWords.Number(line[^1].Us) : "–";
+            LiveWakeNote = highest > 0 ? Lang.T($"Highest in the last 2 minutes {LatencyWords.Ms(highest)}") : live.WakeRate == 0 ? Lang.T("Paused while Battery Saver is on.") : "";
         }
+    }
+
+    private (long Second, bool Drivers, bool Wake, int Parts) _shown;
+
+    /// <summary>The bars a live strip has: the last 2 minutes, less a pair still half made at either end.</summary>
+    internal const int LiveBarsShown = 59;
+
+    /// <summary>The first second's place of each whole pair (an even second and the one after), oldest first, as many as the strip shows.</summary>
+    internal static List<int> LivePairs(IReadOnlyList<long> seconds)
+    {
+        var pairs = new List<int>();
+        for (int i = 0; i + 1 < seconds.Count; i++)
+            if (seconds[i] % 2 == 0 && seconds[i + 1] == seconds[i] + 1) pairs.Add(i);
+        return pairs.Count > LiveBarsShown ? pairs[^LiveBarsShown..] : pairs;
     }
 
     // ── Drivers right now (1.23.0, issue #18 item 11, approved mock-up "New"): every driver of the last 10 seconds ──
@@ -295,13 +394,16 @@ public sealed partial class LatencyViewModel : ObservableObject
     public enum LiveSort { Busy, Longest, Calls }
 
     [ObservableProperty] private LiveSort _liveDriverSort = LiveSort.Busy;
-    partial void OnLiveDriverSortChanged(LiveSort value) => SortLiveRows();
+    partial void OnLiveDriverSortChanged(LiveSort value) => SortLiveRows(now: true);
 
     /// <summary>The rows, kept and changed in place; only their order moves.</summary>
     public System.Collections.ObjectModel.ObservableCollection<LiveDriverRow> LiveDriverRows { get; } = [];
 
-    /// <summary>No list from the agent yet since the page opened: the spinner.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(LiveRowsEmpty), nameof(LiveRowsShown))] private bool _liveRowsWaiting = true;
+    /// <summary>No list from the agent yet since the page opened: the spinner, then (10 seconds on) a line, never a spinner for ever.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(LiveRowsEmpty), nameof(LiveRowsShown), nameof(LiveRowsSpin), nameof(LiveRowsNone))] private bool _liveRowsWaiting = true;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(LiveRowsSpin), nameof(LiveRowsNone))] private bool _liveRowsLate;
+    public bool LiveRowsSpin => LiveRowsWaiting && !LiveRowsLate;
+    public bool LiveRowsNone => LiveRowsWaiting && LiveRowsLate;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(LiveRowsEmpty), nameof(LiveRowsShown))] private bool _hasLiveRows;
     public bool LiveRowsEmpty => !LiveRowsWaiting && !HasLiveRows;
     public bool LiveRowsShown => !LiveRowsWaiting && HasLiveRows;
@@ -311,15 +413,55 @@ public sealed partial class LatencyViewModel : ObservableObject
     /// <summary>The page went off screen: the rows go, so it opens again on the spinner rather than on old figures.</summary>
     public void LiveClosed()
     {
+        _pageOpen = false;
+        _wait?.Stop();
+        LiveRowsLate = false;
+        LiveRowsGo();
+    }
+
+    private void LiveRowsGo()
+    {
         LiveDriverRows.Clear();
         _liveRowsByDriver.Clear();
         HasLiveRows = false;
         LiveRowsWaiting = true;
+        (_hoveredDriver, _pinnedDriver, _sortedAt) = (null, null, 0);
+        LitDriver = null;
+    }
+
+    // ── A driver lit across its row and the strip (1.24) ──
+
+    /// <summary>The driver whose bars are lit and the rest dimmed: the row under the pointer, else the one kept by a click.</summary>
+    [ObservableProperty] private string? _litDriver;
+    private string? _hoveredDriver, _pinnedDriver;
+
+    /// <summary>The pointer came over a row of Drivers right now, or left it (null).</summary>
+    public void HoverLiveDriver(LiveDriverRow? row)
+    {
+        _hoveredDriver = row?.Driver;
+        LightDriver();
+    }
+
+    /// <summary>A click on a row keeps its driver lit, with Open on it; another click lets it go (the owner's default, 1.24).</summary>
+    [RelayCommand]
+    private void PinLiveDriver(LiveDriverRow row)
+    {
+        _pinnedDriver = string.Equals(_pinnedDriver, row.Driver, StringComparison.OrdinalIgnoreCase) ? null : row.Driver;
+        LightDriver();
+    }
+
+    private void LightDriver()
+    {
+        string? lit = _hoveredDriver ?? _pinnedDriver;
+        foreach (var row in LiveDriverRows) row.IsLit = string.Equals(row.Driver, lit, StringComparison.OrdinalIgnoreCase);
+        LitDriver = lit;
     }
 
     private void ApplyDriversNow(List<LatencyDriverNow> now, int seconds, IReadOnlyDictionary<string, DriverPart?> parts)
     {
-        LiveRowsWaiting = false;
+        LiveRowsWaiting = LiveRowsLate = false;
+        _wait?.Stop();
+        long all = Math.Max(1, now.Sum(d => d.BusyUs));
         long top = Math.Max(1, now.Count == 0 ? 1 : now.Max(d => d.BusyUs));
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in now)
@@ -342,7 +484,7 @@ public sealed partial class LatencyViewModel : ObservableObject
             row.IsLong = LatencyWords.IsLong(d.LongestUs);
             row.Calls = LatencyWords.PerSecond(row.Rate);
             row.Share = Math.Clamp((double)d.BusyUs / top, 0.02, 1);
-            row.Tip = LatencyWords.Split(d.DpcUs, d.IsrUs);
+            row.Tip = LiveRowTip(row, d, all, top, seconds);
         }
         // Drivers that made no call in the window leave the list.
         for (int i = LiveDriverRows.Count - 1; i >= 0; i--)
@@ -353,11 +495,32 @@ public sealed partial class LatencyViewModel : ObservableObject
             }
         SortLiveRows();
         HasLiveRows = LiveDriverRows.Count > 0;
+        if (_pinnedDriver is { } pinned && !seen.Contains(pinned)) _pinnedDriver = null;
+        if (_hoveredDriver is { } hovered && !seen.Contains(hovered)) _hoveredDriver = null;
+        LightDriver();
     }
 
-    // The order by the heading picked, by moving rows (never rebuilding them); the name breaks ties so equal rows don't swap.
-    private void SortLiveRows()
+    /// <summary>A row's bar, hovered (1.24): the driver's time busy, its share of every driver's, and against the busiest, which is what the bar is drawn against.</summary>
+    private static RichTip LiveRowTip(LiveDriverRow row, LatencyDriverNow d, long all, long top, int seconds) => new(row.Who)
     {
+        Sub = seconds == 1 ? Lang.T($"{row.File} · the last second") : Lang.T($"{row.File} · the last {seconds} seconds"),
+        Big = row.Busy,
+        BigWord = Lang.T("time busy"),
+        Facts =
+        [
+            new(Lang.T("Share of all drivers"), 100.0 * d.BusyUs / all < 1 ? Lang.T("under 1%") : $"{Math.Round(100.0 * d.BusyUs / all):0}%"),
+            new(Lang.T("Against the busiest"), d.BusyUs >= top ? Lang.T("The busiest") : 100.0 * d.BusyUs / top < 1 ? Lang.T("under 1%") : $"{Math.Round(100.0 * d.BusyUs / top):0}%"),
+            new(Lang.T("DPCs and interrupts"), LatencyWords.Split(d.DpcUs, d.IsrUs), Wide: true),
+        ],
+        Foot = Lang.T("The bar is its time busy against the busiest driver"),
+    };
+
+    // The order by the heading picked, by moving rows (never rebuilding them); the name breaks ties so equal rows don't swap.
+    // At most every 10 seconds as the figures move (the rows don't jump about), at once when another heading is picked.
+    private void SortLiveRows(bool now = false)
+    {
+        if (!now && _sortedAt != 0 && Environment.TickCount64 - _sortedAt < SortEveryMs) return;
+        _sortedAt = Environment.TickCount64;
         var order = (LiveDriverSort switch
         {
             LiveSort.Longest => LiveDriverRows.OrderByDescending(r => r.LongestUs).ThenByDescending(r => r.BusyUs),
@@ -371,6 +534,9 @@ public sealed partial class LatencyViewModel : ObservableObject
         }
     }
 
+    private long _sortedAt;
+    internal const int SortEveryMs = 10_000;
+
     [RelayCommand]
     private Task OpenLiveDriver(LiveDriverRow row) => OpenDriverAsync(row.Driver, keepFrom: false);
 
@@ -382,6 +548,9 @@ public sealed partial class LatencyViewModel : ObservableObject
     [ObservableProperty] private string _longestNumber = "";
     [ObservableProperty] private string _longestWho = "";
     [ObservableProperty] private string _longestFile = "";
+    /// <summary>The heading's square: the longest's kind, in its colour.</summary>
+    [ObservableProperty] private string _longestIcon = "\uE950";
+    [ObservableProperty] private string _longestTint = "CpuBrush";
     [ObservableProperty] private string _longestWhen = "";
     [ObservableProperty] private IReadOnlyList<LatencyLine> _lines = [];
 
@@ -416,7 +585,14 @@ public sealed partial class LatencyViewModel : ObservableObject
     [ObservableProperty] private string _marksEmptyTitle = "";
     [ObservableProperty] private string _marksEmptyText = "";
     public bool HasMarks => Marks.Count > 0;
-    partial void OnMarksChanged(IReadOnlyList<LatencyMarkRow> value) => OnPropertyChanged(nameof(HasMarks));
+    partial void OnMarksChanged(IReadOnlyList<LatencyMarkRow> value) { OnPropertyChanged(nameof(HasMarks)); OnPropertyChanged(nameof(NothingStoodOut)); }
+    /// <summary>The plays in which a driver stood out at stutters (1.24): all of In games' list, after the marks on All.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasPlays), nameof(NothingStoodOut))] private IReadOnlyList<LatencyPlayRow> _plays = [];
+    public bool HasPlays => Plays.Count > 0;
+    public bool NothingStoodOut => !HasMarks && !HasPlays;
+
+    [RelayCommand]
+    private void OpenPlayRow(LatencyPlayRow row) => OpenPlay?.Invoke(row.Play.Exe, row.Play.Start);
 
     private Dictionary<DateTime, ChangeResult> _results = [];
 
@@ -430,6 +606,8 @@ public sealed partial class LatencyViewModel : ObservableObject
         {
             var part = r.Drivers.FirstOrDefault(d => d.Driver.Equals(l.Driver, StringComparison.OrdinalIgnoreCase))?.Part;
             LongestNumber = LatencyWords.Number(l.Us);
+            LongestIcon = LatencyWords.Icon(l.Driver, part);
+            LongestTint = KindTint(l.Driver, part).Ink;
             LongestWho = LatencyWords.Who(l.Driver, part);
             LongestFile = LatencyWords.File(l.Driver, part);
             var at = TimeUtil.FromUnix(l.Minute);
@@ -440,10 +618,10 @@ public sealed partial class LatencyViewModel : ObservableObject
 
         var lines = new List<LatencyLine>();
         var most = r.Drivers.MaxBy(d => d.Long);
-        lines.Add(new("", LatencyWords.OverLine(r.Long, most)));
+        lines.Add(new("", LatencyWords.OverLine(r.Long, most), IconBrush: "CpuBrush", IconBack: "CpuSoftBrush"));
         if (r.TooSoon) lines.Add(new("", LatencyWords.TooSoon(r.HistoryDays)));
-        if (r.Wake is { } w && WakeOn) lines.Add(new("", LatencyWords.WakeLine(w)));
-        if (LatencyWords.LostLine(r.LostMinutes) is { } lost) lines.Add(new("", lost, Warm: true, IconBrush: "WarmBrush"));
+        if (r.Wake is { } w && WakeOn) lines.Add(new("", LatencyWords.WakeLine(w), IconBrush: "PurpleBrush", IconBack: "PurpleSoftBrush"));
+        if (LatencyWords.LostLine(r.LostMinutes) is { } lost) lines.Add(new("", lost, Warm: true, IconBrush: "WarmBrush", IconBack: "WarmSoftBrush"));
         // Nothing dropped: the one coloured sentence icon, a green check (the approved mock-up, 1.22.0).
         else if (r.FirstDriverHour is long first) lines.Add(new("", first > TimeUtil.ToUnix(r.From) ? LatencyWords.Recording(TimeUtil.FromUnix(first)) : LatencyWords.NothingDropped, Quiet: true,
             IconBrush: "GoodBrush", IconBack: "GoodSoftBrush"));
@@ -647,19 +825,30 @@ public sealed partial class LatencyViewModel : ObservableObject
     private async Task FillMarksAsync(LatencyPage page)
     {
         var r = page.Report;
-        var rows = page.Marks.Select(m => new LatencyMarkRow(LatencyWords.Icon(m.Driver, m.Part), m.Title, m.Detail, TimeText.At(TimeUtil.FromUnix(m.From), "ddd d, h:mm tt"), m, null)).ToList();
+        // In games: only the plays (the marks are of the time outside games, the user check G09).
+        bool inGames = r.Filter == LatencyFilter.InGames;
+        Plays = [.. page.Plays.Select(p => new LatencyPlayRow(p, Lang.T($"{p.Name}, {p.Start:ddd d MMM}, {TimeText.Time(p.Start)}")))];
+        var rows = inGames ? [] : page.Marks.Select(m =>
+        {
+            var (ink, back) = KindTint(m.Driver, m.Part);
+            return new LatencyMarkRow(LatencyWords.Icon(m.Driver, m.Part), m.Title, m.Detail, TimeText.At(TimeUtil.FromUnix(m.From), "ddd d, h:mm tt"), m, null, ink, back);
+        }).ToList();
         try
         {
             _results = await _reports.ChangeResultsAsync();
-            foreach (var res in _results.Values.Where(x => x.DriverDelays && x.Day >= r.From.Date && x.Day < r.To))
+            foreach (var res in _results.Values.Where(x => !inGames && x.DriverDelays && x.Day >= r.From.Date && x.Day < r.To))
                 rows.Add(new LatencyMarkRow("", res.Said, res.Context, TimeText.At(res.Day, "ddd d"), null, res.Day));
         }
         catch (Exception ex) { Log.Error("latency", ex); }
         Marks = [.. rows.OrderByDescending(x => x.Mark is { } m ? TimeUtil.FromUnix(m.From) : x.ResultDay)];
         if (Marks.Count == 0)
         {
+            if (page != _page) return;
             MarksEmptyTitle = r.TooSoon ? Lang.T("Nothing to compare with yet") : Lang.T("Nothing stood out");
-            MarksEmptyText = r.TooSoon
+            MarksEmptyText = inGames ? r.TooSoon
+                    ? Lang.T($"A play is listed here when a driver was using the CPU much longer than its own usual at its stutters. That needs {DriverRules.UsualDays} days of history.")
+                    : Lang.T("No driver stood out at the stutters of a play in these days.")
+                : r.TooSoon
                 ? Lang.T($"A driver is marked here when it keeps a CPU core busy much longer than its own usual. That needs {DriverRules.UsualDays} days of history.")
                 : Lang.T("No driver kept a CPU core busy much longer than its own usual outside games, and no update changed driver delays.");
         }

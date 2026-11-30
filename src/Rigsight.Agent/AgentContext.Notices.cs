@@ -40,10 +40,12 @@ internal sealed partial class AgentContext
             if (s.CardsPerDay > 0 && today >= s.CardsPerDay) (shown, why) = (false, $"{today} cards shown today, the limit is {s.CardsPerDay}");
             else if (QuietByWindows() is { } state) (shown, why) = (false, $"Windows says {state}");
         }
+        if (n.ListOnly) (shown, why) = (false, "for the list only");
         if (n.Kind != NoticeKind.Overlay)
             SafeDb(() =>
             {
-                _db.SaveNotice(new NoticeRecord(now, n.Kind.ToString(), n.Level, n.Title, n.Body, n.Page, n.Arg, n.IconPath, n.Key, shown));
+                var record = new NoticeRecord(now, n.Kind.ToString(), n.Level, n.Title, n.Body, n.Page, n.Arg, n.IconPath, n.Key, shown) { Facts = n.Facts };
+                WatchNotice(record with { Id = _db.SaveNotice(record, _settings.NoticesSeen) });
                 if (n.Key is { } key) _db.MarkSaid(key, now, n.Value);
                 foreach (var also in n.AlsoSays) _db.MarkSaid(also, now);
                 return 0;
@@ -118,7 +120,7 @@ internal sealed partial class AgentContext
 
     /// <summary>A check's candidate, sent as a notice.</summary>
     private void Notify(NoticeCandidate c, string? iconPath = null) =>
-        Notify(new Notice(NoticeLevels.KindOf(c), c.Text.Title, c.Text.Body, iconPath, c.Page, c.Arg, Urgent: c.Level == NoticeLevel.Problem) { Key = c.Key, Value = c.Value, Figure = c.Text.Figure });
+        Notify(new Notice(NoticeLevels.KindOf(c), c.Text.Title, c.Text.Body, iconPath, c.Page, c.Arg, Urgent: c.Level == NoticeLevel.Problem) { Key = c.Key, Value = c.Value, Figure = c.Text.Figure, Fill = c.Text.Fill });
 
     private (DateTime At, string? Value)? SaidOf(string key)
     {
@@ -188,7 +190,7 @@ internal sealed partial class AgentContext
                 var byApp = rows.Where(r => apps.ContainsKey(r.Key)).ToDictionary(r => (apps[r.Key].Exe, NameOf(apps[r.Key])), r => r.Value);
                 var grown = NoticeChecks.Memory(byApp, a, SaidOf, now);
                 Log.Write("notice", $"Checked memory: {byApp.Count} apps reached {Units.Bytes(NoticeChecks.GrowthMinBytes)} in the last 3 hours, {grown.Count} kept growing");
-                foreach (var c in grown) Notify(c);
+                foreach (var c in grown) Notify(c, apps.Values.FirstOrDefault(x => x.Exe.Equals(c.Arg, StringComparison.OrdinalIgnoreCase))?.Path);
             }
 
             // New startup apps, and the changes' results (once an hour).
@@ -210,7 +212,16 @@ internal sealed partial class AgentContext
                 _db.MarkSaid("notices-began", now);
                 Log.Write("notice", $"First check on this PC: {startup.Count} startup apps taken as they are");
             }
-            else foreach (var c in startup) Notify(c);
+            else if (startup.Count > 0)
+            {
+                // Each with the icon of the program it's about, from the list it was found in.
+                var programs = Core.Startup.StartupApps.Now();
+                foreach (var c in startup)
+                {
+                    string? name = changes.FirstOrDefault(x => NoticeChecks.StartupKey(x) == c.Key) is { } change ? Core.Startup.StartupApps.NameOf(change) : null;
+                    Notify(c, programs.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Path);
+                }
+            }
         }
         catch (Exception ex)
         {

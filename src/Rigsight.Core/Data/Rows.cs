@@ -131,6 +131,8 @@ public sealed class SystemMinute
     public int? Battery { get; set; }
     /// <summary>The PC ran on its battery at some point in the minute. Null on a PC without one.</summary>
     public bool? OnBattery { get; set; }
+    /// <summary>What the battery gave in the minute (W, its average), as Windows reads it. Only on the battery, and null where the battery doesn't say (1.24).</summary>
+    public double? BatteryDraw { get; set; }
     /// <summary>The graphics card's memory in use (the minute's average) and all it has, in MB. Null before 0.24.0 or where the card doesn't say.</summary>
     public double? VramUsed { get; set; }
     public double? VramTotal { get; set; }
@@ -269,6 +271,14 @@ public static class TimeUtil
         var now = DateTime.Now;
         return NowUnix() - (now.Minute * 60 + now.Second);
     }
+
+    /// <summary>An hour the clock skipped (2 AM on the night it goes forward): there was nothing in it to record.</summary>
+    /// <param name="zone">This PC's time zone; a test gives its own.</param>
+    public static bool IsSkipped(DateTime hour, TimeZoneInfo? zone = null) =>
+        (zone ?? TimeZoneInfo.Local).IsInvalidTime(DateTime.SpecifyKind(hour, DateTimeKind.Unspecified));
+
+    /// <summary>How long really passed between two local times: across a night the clock changes, subtracting them is an hour off.</summary>
+    public static TimeSpan Between(DateTime from, DateTime to) => to.ToUniversalTime() - from.ToUniversalTime();
 }
 
 /// <summary>What was going on just before a crash (see RigsightDb.GetCrashContext).</summary>

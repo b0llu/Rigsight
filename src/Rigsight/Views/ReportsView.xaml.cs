@@ -20,9 +20,26 @@ public partial class ReportsView : UserControl
             if (e.OldValue is INotifyPropertyChanged old) old.PropertyChanged -= OnChanged;
             if (e.NewValue is INotifyPropertyChanged now) now.PropertyChanged += OnChanged;
         };
+        // The hour pointed at in either graph lights the sessions that ran in it (1.24.0).
+        ActiveBars.HoveredChanged += LightSessions;
+        TempBars.HoveredChanged += LightSessions;
         DataArea.SizeChanged += (_, _) => PlaceRing();
         // A test copy showing every loader (RIGSIGHT_SHOW_LOADERS=1) shows the cover too, to judge it at leisure.
         if (Controls.Spinner.ShowAll) Loaded += (_, _) => ShowCover(true);
+    }
+
+    /// <summary>Which of the longest sessions ran in the column pointed at (none: no column).</summary>
+    private void LightSessions()
+    {
+        int at = ActiveBars.Hovered >= 0 ? ActiveBars.Hovered : TempBars.Hovered;
+        var days = ActiveBars.Days;
+        (DateTime From, DateTime To)? lit = days is { Count: > 1 } && at >= 0 && at < days.Count ? (days[at].Day, at + 1 < days.Count ? days[at + 1].Day : days[at].Day + (days[1].Day - days[0].Day)) : null;
+        for (int i = 0; i < Sessions.Items.Count; i++)
+        {
+            if (Sessions.ItemContainerGenerator.ContainerFromIndex(i) is not ContentPresenter { ContentTemplate: { } template } row || template.FindName("Lit", row) is not UIElement border) continue;
+            bool on = lit is { } span && Sessions.Items[i] is Core.Reports.SessionInfo s && s.Start < span.To && s.End > span.From;
+            border.Visibility = on ? Visibility.Visible : Visibility.Hidden;
+        }
     }
 
     /// <summary>How dark the cover goes over the figures while another period is read.</summary>

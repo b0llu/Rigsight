@@ -127,9 +127,48 @@ public partial class TimelineView : UserControl
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (List.ItemContainerGenerator.ContainerFromItem(day) is not FrameworkElement row) return;
+            _jumpedTo = day.Day;
+            _vm?.OnTopDay(day.Day);
             Scroller.ScrollToVerticalOffset(row.TransformToAncestor(List).Transform(new Point(0, 0)).Y);
+            Flash(row);
         });
     }
+
+    /// <summary>The day brought up lights for a moment, so the eye finds it (nothing with Windows' animations off).</summary>
+    private static void Flash(FrameworkElement row)
+    {
+        if (!SystemParameters.ClientAreaAnimation || Lit(row) is not { } lit) return;
+        var fade = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromSeconds(1.2))
+        {
+            FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop,
+            EasingFunction = new System.Windows.Media.Animation.QuadraticEase(),
+        };
+        lit.BeginAnimation(OpacityProperty, fade);
+    }
+
+    /// <summary>The day's lit background, inside its template.</summary>
+    private static FrameworkElement? Lit(DependencyObject row)
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(row); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(row, i);
+            if (child is FrameworkElement { Name: "Lit" } lit) return lit;
+            if (child is not ItemsControl && Lit(child) is { } inside) return inside;
+        }
+        return null;
+    }
+
+    // ── The calendar and the list, each lighting the other under the pointer ──
+
+    private void Cell_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e) => _vm?.HoverCell((sender as FrameworkElement)?.DataContext as CalendarCell);
+
+    private void Cell_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e) => _vm?.HoverCell(null);
+
+    private void Day_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e) => _vm?.HoverRow((sender as FrameworkElement)?.DataContext as TimelineDay);
+
+    private void Day_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e) => _vm?.HoverRow(null);
+
+    private DateTime? _jumpedTo;
 
     /// <summary>How close to the bottom (in pixels) before older days are built: a screen ahead, so they're there in time.</summary>
     private const double Ahead = 900;
@@ -159,6 +198,13 @@ public partial class TimelineView : UserControl
         if (_vm is null) return;
         FillAhead();
         if (e.VerticalChange == 0) return;
+        // Brought up by a jump: the day asked for, which near the list's end can't reach its top.
+        if (_jumpedTo is { } jumped)
+        {
+            _jumpedTo = null;
+            _vm.OnTopDay(jumped);
+            return;
+        }
         double y = 0;
         for (int i = 0; i < _vm.Days.Count; i++)
         {
@@ -183,8 +229,9 @@ public sealed class TimelineEntryTemplates : DataTemplateSelector
     public DataTemplate? Game { get; set; }
     public DataTemplate? Delay { get; set; }
     public DataTemplate? Driver { get; set; }
+    public DataTemplate? Big { get; set; }
 
     public override DataTemplate? SelectTemplate(object item, DependencyObject container) =>
         item is not TimelineEntry entry ? Plain : entry.IsDelay ? Delay : entry.IsProblem ? Problem : entry.HasResult ? Result : entry.HasChildren ? Rich
-        : entry.IsDriverLine ? Driver : entry.GameKey is not null ? Game : Plain;
+        : entry.IsBig ? Big : entry.IsDriverLine ? Driver : entry.GameKey is not null ? Game : Plain;
 }

@@ -85,7 +85,11 @@ public sealed class UsualOverview
         int days = (now.Date - at.Date).Days + 1;
         string since = days >= 2 ? Lang.T($"Since {at:d MMMM}")
             : at.Date == now.Date ? Lang.T($"Since {at:h:mm tt} today") : Lang.T($"Since {at:h:mm tt} yesterday");
-        string recorded = days >= 2 ? Lang.T($"{days} days") : Units.Duration((now - at).TotalSeconds);
+        // The days with something recorded, not the calendar days since the first: a PC used 3 days in September and
+        // opened again in November has 3 days behind its usuals, not 89 (the user check, 2026-11-28).
+        int recordedDays = use.Count(d => d.Minutes > 0 || d.ActiveSec > 0);
+        if (recordedDays == 0) recordedDays = days;
+        string recorded = days >= 2 ? (recordedDays == 1 ? Lang.T("1 day") : Lang.T($"{recordedDays} days")) : Units.Duration((now - at).TotalSeconds);
         string active = Hours(use.Sum(d => d.ActiveSec));
         double played = games.Sum(g => g.ActiveSec);
         string facts = played < 60 ? Lang.T($"{recorded} recorded · {active} active · no games played")

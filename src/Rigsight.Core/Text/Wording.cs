@@ -135,6 +135,19 @@ public static class Wording
     public static string PowerOffs(int likely, int all) =>
         all == likely ? PowerCuts(all) : all == 1 ? Lang.T("1 shut-off, possibly the power") : likely == 0 ? Lang.T($"{all} shut-offs, possibly the power") : Lang.T($"{all} shut-offs, likely or possibly the power");
 
+    /// <summary>The same inside a sentence, after "apart from": "1 shut-off that was possibly the power", "2 likely power cuts".</summary>
+    public static string PowerOffsThat(int likely, int all) =>
+        all == likely ? PowerCuts(all) : all == 1 ? Lang.T("1 shut-off that was possibly the power")
+            : likely == 0 ? Lang.T($"{all} shut-offs that were possibly the power") : Lang.T($"{all} shut-offs that were likely or possibly the power");
+
+    /// <summary>
+    /// Under Reports' PC PROBLEMS, where they're not among them (1.24.0): the shut-offs that were the mains, said as no surer
+    /// than they are: "1 likely power cut", "1 possible power cut", "1 likely and 2 possible power cuts".
+    /// </summary>
+    public static string PowerCutsApart(int likely, int all) => all == likely ? PowerCuts(all)
+        : likely == 0 ? all == 1 ? Lang.T("1 possible power cut") : Lang.T($"{all} possible power cuts")
+        : all - likely == 1 ? Lang.T($"{likely} likely and 1 possible power cut") : Lang.T($"{likely} likely and {all - likely} possible power cuts");
+
     // ── Notifications ───────────────────────────────────────────────────
 
     // ── Readings ────────────────────────────────────────────────────────

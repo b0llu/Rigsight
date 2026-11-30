@@ -627,7 +627,7 @@
                             <ItemsControl ItemsSource="{Binding BarPages}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button Click="BarPage_Click" Cursor="Hand" HorizontalContentAlignment="Stretch" FocusVisualStyle="{x:Null}" AutomationProperties.Name="{Binding Title}">
+                                        <Button Click="BarPage_Click" Cursor="Hand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" FocusVisualStyle="{x:Null}" AutomationProperties.Name="{Binding Name}">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
                                                     <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Field}" Padding="10,9" Margin="8,0">
@@ -644,6 +644,11 @@
                                                                   TextElement.FontFamily="{StaticResource IconFont}" TextElement.FontSize="{x:Static ctl:IconSize.S14}" TextElement.Foreground="{DynamicResource MutedBrush}" />
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Description}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="12,0,4,0" />
                                                 <StackPanel Orientation="Horizontal">
+                                                    <!-- The page a tab is on, before it ("On screen › Overlay"), so people learn where it lives now. -->
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding HasPage, Converter={StaticResource Vis}}">
+                                                        <TextBlock Text="{Binding Page}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S9}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="7,1,7,0" />
+                                                    </StackPanel>
                                                     <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                     <ContentControl Template="{StaticResource NewTag}" Margin="8,0,0,0" Focusable="False" Visibility="{Binding IsNewPage, Converter={StaticResource Vis}}" />
                                                 </StackPanel>
@@ -856,8 +861,23 @@
                     <Grid>
                         <ctl:Spinner Width="20" Height="20" StrokeThickness="2" Margin="0,40" HorizontalAlignment="Center"
                                      Visibility="{Binding Notices.Loaded, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                        <TextBlock Text="{ctl:T 'No notifications in the last 30 days'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}"
-                                   HorizontalAlignment="Center" Margin="0,36" Visibility="{Binding Notices.IsEmpty, Converter={StaticResource Vis}}" />
+                        <!-- Empty (1.24): how an alert would arrive, and one to see that it gets through on this PC. -->
+                        <StackPanel Margin="40,28,40,30" Visibility="{Binding Notices.IsEmpty, Converter={StaticResource Vis}}">
+                            <Border Style="{StaticResource IconBox}" Width="40" Height="40" HorizontalAlignment="Center" Background="{DynamicResource CpuSoftBrush}">
+                                <TextBlock Text="&#xEA8F;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S16}" HorizontalAlignment="Center" Foreground="{DynamicResource CpuBrush}" />
+                            </Border>
+                            <TextBlock Text="{ctl:T 'No notifications in the last 30 days'}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                       HorizontalAlignment="Center" Margin="0,12,0,0" />
+                            <TextBlock Text="{Binding Notices.EmptyText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}"
+                                       TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0" />
+                            <Button Style="{StaticResource GhostButton}" Command="{Binding Notices.PreviewCommand}" HorizontalAlignment="Center" Margin="0,14,0,0" IsEnabled="{Binding Notices.CanPreview}"
+                                    AutomationProperties.Name="{Binding Notices.PreviewText}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8A7;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,0,8,0" />
+                                    <TextBlock Text="{Binding Notices.PreviewText}" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                         <!-- One flat list, the days' headings among the rows: only what's on screen is built, however many there are.
                          Not recycled: a row's box reused for a heading handed the row's button the heading, and its command threw. -->
                         <ItemsControl ItemsSource="{Binding Notices.Items}" Focusable="False" MaxHeight="560"
@@ -881,7 +901,12 @@
                                 </DataTemplate>
                                 <DataTemplate DataType="{x:Type vm:NoticeRow}">
                                     <Button Command="{Binding DataContext.Notices.OpenRowCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
-                                            Cursor="Hand" AutomationProperties.Name="{Binding Title}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                            Cursor="Hand" AutomationProperties.Name="{Binding Title}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            ToolTipService.IsEnabled="{Binding HasTip}" ToolTipService.InitialShowDelay="300" ToolTipService.ShowDuration="60000" ToolTipService.Placement="Left">
+                                        <!-- A folded row's hover: each time, and which came as a card (1.24). -->
+                                        <Button.ToolTip>
+                                            <ToolTip Background="Transparent" BorderThickness="0" Padding="0" HasDropShadow="False"><ctl:RichTipBox Tip="{Binding Tip}" /></ToolTip>
+                                        </Button.ToolTip>
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border x:Name="Bd" Background="Transparent" Padding="18,8">
@@ -897,10 +922,24 @@
                                                                 </Border>
                                                             </HeaderedContentControl.Header>
                                                             <StackPanel>
-                                                                <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                                                <!-- The count follows the title; a title of two lines keeps it on its last (TextAndSide). -->
+                                                                <WrapPanel>
+                                                                    <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                                                    <Border Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Small}" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                                            Visibility="{Binding Times, Converter={StaticResource Vis}}">
+                                                                        <TextBlock Text="{Binding Times}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
+                                                                    </Border>
+                                                                </WrapPanel>
                                                                 <TextBlock Text="{Binding Body}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                                                 <TextBlock Text="{ctl:T 'Kept here, not shown as a card'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,3,0,0"
                                                                            Visibility="{Binding HeldBack, Converter={StaticResource Vis}}" />
+                                                                <!-- Still so, or over and since when (1.24). -->
+                                                                <TextBlock Text="{Binding StatusText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource WarmBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                                           Visibility="{Binding StillSo, Converter={StaticResource Vis}}" />
+                                                                <DockPanel Margin="0,4,0,0" Visibility="{Binding IsGone, Converter={StaticResource Vis}}">
+                                                                    <TextBlock Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource FaintBrush}" Margin="0,2,7,0" VerticalAlignment="Top" />
+                                                                    <TextBlock Text="{Binding StatusText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" />
+                                                                </DockPanel>
                                                             </StackPanel>
                                                         </HeaderedContentControl>
                                                     </DockPanel>
@@ -993,8 +1032,15 @@
                                 ToolTip="{ctl:T 'Standard account'}" Visibility="{Binding ShowStandardNote, Converter={StaticResource Vis}}" />
                         <Button Style="{StaticResource FootIcon}" Tag="&#xE7BA;" Foreground="{DynamicResource WarmBrush}" BorderBrush="{DynamicResource WarmBrush}"
                                 ToolTip="{Binding HistoryCard.Title}" Visibility="{Binding HistoryCard, Converter={StaticResource Vis}}" />
-                        <Button Style="{StaticResource FootIcon}" Tag="&#xE7BA;" Foreground="{DynamicResource WarmBrush}" BorderBrush="{DynamicResource WarmBrush}"
-                                ToolTip="{ctl:T 'Background agent not running'}" Visibility="{Binding ShowAgentWarning, Converter={StaticResource Vis}}" />
+                        <!-- The same three titles as the card it stands for: not running, without admin rights, another version. -->
+                        <Button Tag="&#xE7BA;" Foreground="{DynamicResource WarmBrush}" BorderBrush="{DynamicResource WarmBrush}"
+                                Visibility="{Binding ShowAgentWarning, Converter={StaticResource Vis}}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource FootIcon}">
+                                    <Setter Property="ToolTip" Value="{Binding AgentCardTitle}" />
+                                </Style>
+                            </Button.Style>
+                        </Button>
                         <Button Style="{StaticResource FootIcon}" Tag="&#xE7BA;" Foreground="{DynamicResource WarmBrush}" BorderBrush="{DynamicResource WarmBrush}"
                                 ToolTip="{ctl:T 'The latest language pack couldn\'t be downloaded'}" Visibility="{Binding Language.ShowCard, Converter={StaticResource Vis}}" />
                     </StackPanel>
@@ -1207,21 +1253,7 @@
                             BorderBrush="{DynamicResource WarmBrush}" BorderThickness="1"
                             Visibility="{Binding ShowAgentWarning, Converter={StaticResource Vis}}">
                         <StackPanel>
-                            <TextBlock FontSize="{x:Static ctl:TextSize.Detail}" FontWeight="SemiBold" Foreground="{DynamicResource WarmBrush}" TextWrapping="Wrap">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="{ctl:T 'Background agent not running'}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsConnected}" Value="True">
-                                                <Setter Property="Text" Value="{ctl:T 'RigSight is running without admin rights'}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding AgentOutOfDate}" Value="True">
-                                                <Setter Property="Text" Value="{ctl:T 'Background agent is another version'}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
+                            <TextBlock Text="{Binding AgentCardTitle}" FontSize="{x:Static ctl:TextSize.Detail}" FontWeight="SemiBold" Foreground="{DynamicResource WarmBrush}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding AgentHint}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,8" />
                             <Button Style="{StaticResource AccentButton}" Command="{Binding StartAgentCommand}" HorizontalAlignment="Stretch">
                                 <StackPanel Orientation="Horizontal">
@@ -1229,6 +1261,9 @@
                                     <TextBlock Text="{Binding AgentButtonText}" />
                                 </StackPanel>
                             </Button>
+                            <!-- After crashing (1.24): its logs first, then the bug report. -->
+                            <Button Style="{StaticResource GhostButton}" Content="{Binding AgentCopyText}" Command="{Binding CopyAgentLogsCommand}" HorizontalAlignment="Stretch" Margin="0,6,0,0"
+                                    AutomationProperties.Name="{ctl:T 'Copy logs'}" Visibility="{Binding IsAgentCrashing, Converter={StaticResource Vis}}" />
                         </StackPanel>
                     </ctl:SmoothBorder>
 
@@ -1271,7 +1306,7 @@
                     </ctl:SmoothBorder>
                     <Border Height="1" Background="{DynamicResource StrokeBrush}" Margin="12,4,12,10" />
                     <!-- All pages: fixed above Settings so it never scrolls away (approved mock-up 2026-11-24). "1 new" while a page
-                         an update added waits to be opened, else how many pages there are. -->
+                         an update added waits to be opened. -->
                     <RadioButton x:Name="AllPagesRow" Style="{StaticResource NavItem}" Tag="&#xE80A;" AutomationProperties.Name="{ctl:T 'All pages'}"
                                  IsChecked="{Binding Sidebar.AllPagesSelected, Mode=TwoWay}">
                         <DockPanel>
@@ -2006,7 +2041,7 @@
                                                     <TextBlock Text="{ctl:T 'RECOMMENDED'}" FontSize="{x:Static ctl:TextSize.MiniPlus}" FontWeight="Bold" Foreground="{DynamicResource OnAccentBrush}" />
                                                 </Border>
                                             </StackPanel>
-                                            <TextBlock Text="{ctl:T '6 of the 21 pages, to see whether your PC is fine and what went wrong.'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}"
+                                            <TextBlock Text="{ctl:T '6 pages, to see whether your PC is fine and what went wrong.'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}"
                                                        TextWrapping="Wrap" MinHeight="38" Margin="0,4,0,0" />
                                         </StackPanel>
                                     </Button>
@@ -2020,7 +2055,7 @@
                                             <StackPanel Orientation="Horizontal" Height="24" Margin="0,14,0,0">
                                                 <TextBlock Text="{ctl:T 'Everything'}" FontSize="{x:Static ctl:TextSize.Subtitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                             </StackPanel>
-                                            <TextBlock Text="{ctl:T 'All 17 pages, for every detail like what\'s running, power, fans, sensors and widgets.'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}"
+                                            <TextBlock Text="{ctl:T 'Every page, for every detail like what\'s running, power, fans, sensors and widgets.'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}"
                                                        TextWrapping="Wrap" MinHeight="38" Margin="0,4,0,0" />
                                         </StackPanel>
                                     </Button>

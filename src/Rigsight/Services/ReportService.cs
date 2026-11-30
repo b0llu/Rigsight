@@ -6,7 +6,7 @@ using Rigsight.Core.Settings;
 namespace Rigsight.Services;
 
 /// <summary>Reads history from the agent's database on a background thread.</summary>
-public sealed class ReportService(SettingsModel settings)
+public sealed partial class ReportService(SettingsModel settings)
 {
     private RigsightSettings Snapshot() => settings.Current.Clone();
 
@@ -49,7 +49,7 @@ public sealed class ReportService(SettingsModel settings)
     /// off the window's thread), games counted as the rest of the app does.
     /// </summary>
     /// <param name="name">The part's name now (the sensors'): the last new part on record must have put it in (1.23.0's marks).</param>
-    public Task<ViewModels.PartPage?> PartAsync(Core.Parts.Part part, ReportRange unit, DateTime from, DateTime to, string? name = null)
+    public Task<ViewModels.PartPage?> PartAsync(Core.Parts.Part part, ReportRange unit, DateTime from, DateTime to, string? name = null, IReadOnlyCollection<string>? otherGpus = null)
     {
         var s = Snapshot();
         return Run(db =>
@@ -62,7 +62,7 @@ public sealed class ReportService(SettingsModel settings)
             var drivers = part == Core.Parts.Part.Gpu ? db.GetDriverHistory(DateTime.Now, changes) : null;
             var events = Core.Parts.PartEvents.Of(part, changes, drivers, name);
             if (events.Said is { } said) Log.Write(area, said);
-            var report = Core.Parts.PartReport.Build(db, part, unit, from, to, games, db.FirstMinuteTime(), DateTime.Now, events);
+            var report = Core.Parts.PartReport.Build(db, part, unit, from, to, games, db.FirstMinuteTime(), DateTime.Now, events, otherGpus);
             if (report.Marks.Count > 0 || report.Swap is not null)
                 Log.Write(area, $"History marks {from:d MMM} to {to:d MMM}: {report.Marks.Count(m => m.Kind == Core.Parts.PartMarkKind.Driver)} driver update(s), "
                     + $"{report.Marks.Count(m => m.Kind == Core.Parts.PartMarkKind.NewPart)} new part(s); last new part "
@@ -92,6 +92,7 @@ public sealed class ReportService(SettingsModel settings)
             var report = PowerReport.Build(db, period, from, to, Name, games, DateTime.Now);
             var paths = apps.ToDictionary(kv => kv.Key, kv => kv.Value.Path);
             return new ViewModels.PowerPage(report, report.Apps.Select(a => a.App).Concat(report.Buckets.Where(b => b.TopApp is not null).Select(b => b.TopApp!.Value))
+                .Concat(report.Battery.Stretches.SelectMany(s => s.Minutes).Select(m => m.App).OfType<long>().Where(apps.ContainsKey))
                 .Distinct().ToDictionary(id => id, Name), paths);
         });
     }
@@ -157,7 +158,26 @@ public sealed class ReportService(SettingsModel settings)
     public Task<Dictionary<string, AppDayUse>?> AppsTodayAsync() => Run(db => AppLoad.ReadToday(db, DateTime.Now));
 
     /// <summary>What is on record about every app's memory (the Memory page's list, its marked rows and today's fullest line).</summary>
-    public Task<MemoryPast?> MemoryPastAsync() => Run(db => MemoryPast.Read(db, DateTime.Now));
+    public Task<MemoryPast?> MemoryPastAsync()
+    {
+        var names = Snapshot().AppNames;
+        return Run(db => MemoryPast.Read(db, DateTime.Now, a => names.TryGetValue(a.Exe, out var alias) ? alias : Core.Apps.AppCatalog.KnownName(a.Exe) ?? a.Name));
+    }
+
+    /// <summary>The whole PC's memory in use over days (both in it), with the apps that held the most in each bar (the Memory page, 1.24).</summary>
+    public Task<MemoryUse?> MemoryUseAsync(DateTime from, DateTime to)
+    {
+        var names = Snapshot().AppNames;
+        return Run(db =>
+        {
+            var use = MemoryUse.Read(db, from, to, a => names.TryGetValue(a.Exe, out var alias) ? alias : Core.Apps.AppCatalog.KnownName(a.Exe) ?? a.Name);
+            IconCache.Warm(use.Points.SelectMany(p => p.Top).Select(t => t.Path));
+            return use;
+        });
+    }
+
+    /// <summary>How much of the memory is usually in use (the Memory page's gauge).</summary>
+    public Task<MemoryUsualInUse?> MemoryUsualInUseAsync() => Run(db => MemoryUsualInUse.Read(db, DateTime.Now));
 
     /// <summary>The day Rigsight started recording (null: nothing recorded yet).</summary>
     /// <summary>
@@ -255,22 +275,33 @@ public sealed class ReportService(SettingsModel settings)
     /// split by drive come from this one read). What Windows' file cache wrote for them is said as "Windows, for apps".
     /// The apps' icons are read here, off the window's thread. With the list, the first day on record (Custom's calendar).
     /// </summary>
-    public Task<(List<Models.DiskUseLine> Lines, DateTime? FirstDay)?> DiskUseAsync((long From, long To, bool ByHour) span, string? disk, int? top = null) =>
-        Run<(List<Models.DiskUseLine>, DateTime?)?>(db =>
+    public Task<(List<Models.DiskUseLine> Lines, DateTime? FirstDay)?> DiskUseAsync((long From, long To, bool ByHour) span, string? disk, int? top = null)
     {
-        var apps = db.LoadApps().ToDictionary(a => a.Id);
-        var lines = Core.Storage.AppDrives.Read(db, span, disk).Take(top ?? int.MaxValue)
-            .Select(u =>
-            {
-                var app = apps.GetValueOrDefault(u.App);
-                bool system = string.Equals(app?.Exe, "System", StringComparison.OrdinalIgnoreCase);
-                return new Models.DiskUseLine(system ? Lang.T("Windows, for apps") : app?.Name ?? Lang.T("An app"), system, u.MainDisk, u.Read, u.Write,
-                    system ? null : app?.Path) { Drives = u.Drives };
-            })
-            .ToList();
-        IconCache.Warm(lines.Select(l => l.Path));
-        return (lines, db.FirstDiskDay() is long first ? TimeUtil.FromUnix(first).Date : null);
-    });
+        var s = Snapshot();
+        return Run<(List<Models.DiskUseLine>, DateTime?)?>(db =>
+        {
+            var apps = db.LoadApps().ToDictionary(a => a.Id);
+            var lines = Core.Storage.AppDrives.Read(db, span, disk).Take(top ?? int.MaxValue)
+                .Select(u =>
+                {
+                    var app = apps.GetValueOrDefault(u.App);
+                    bool system = string.Equals(app?.Exe, "System", StringComparison.OrdinalIgnoreCase);
+                    // By the name the person gave it, as the drives' own hover has it.
+                    return new Models.DiskUseLine(system ? Lang.T("Windows, for apps") : app is null ? Lang.T("An app") : ReportBuilder.NameOf(apps, s, u.App), system, u.MainDisk, u.Read, u.Write,
+                        system ? null : app?.Path) { Drives = u.Drives };
+                })
+                .ToList();
+            IconCache.Warm(lines.Select(l => l.Path));
+            return (lines, db.FirstDiskDay() is long first ? TimeUtil.FromUnix(first).Date : null);
+        });
+    }
+
+    /// <summary>When each app's reads and writes ("disk") or internet use ("net") weren't recorded in a span (unix seconds), cut to it and to now.</summary>
+    public async Task<List<TraceGap>> TraceGapsAsync(string kind, long from, long to)
+    {
+        long now = TimeUtil.NowUnix(), end = Math.Min(to, now);
+        return GapWords.Within(GapWords.Known(await Run(db => db.GetTraceGaps(kind, from, end)) ?? [], now), from, end);
+    }
 
     /// <summary>Every drive's daily health rows for the last <paramref name="days"/> days (all drives together).</summary>
     public Task<List<DriveHealthDay>?> DriveHealthDaysAsync(int days) =>
@@ -290,7 +321,7 @@ public sealed class ReportService(SettingsModel settings)
     public Task<List<SystemMinute>?> MinutesAsync(long from, long to) => Run(db => db.GetMinutes(from, to));
 
     /// <summary>Hour-by-hour (or day-by-day) temperatures for [from, to) (Unix seconds): each one's average, highest and lowest.</summary>
-    public Task<List<SystemMinute>?> TempHoursAsync(long from, long to, bool byDay = false) => Run(db => db.GetTempHours(from, to, byDay));
+    public Task<List<SystemMinute>?> TempHoursAsync(long from, long to, bool byDay = false) => Run(db => TempHours(db, from, to, byDay));
 
     public Task<List<AppRow>?> KnownAppsAsync() => Run(db => db.LoadApps());
 
@@ -334,12 +365,14 @@ public sealed class ReportService(SettingsModel settings)
             long from = TimeUtil.ToUnix(today.Date.AddDays(1 - Controls.HeatGrid.Days)), to = TimeUtil.ToUnix(today.Date.AddDays(1));
             var apps = db.LoadApps().ToDictionary(a => a.Id);
             string? Name(long id) => apps.TryGetValue(id, out var a) ? s.AppNames.TryGetValue(a.Exe, out var alias) ? alias : Core.Apps.AppCatalog.KnownName(a.Exe) ?? a.Name : null;
-            var front = db.GetAppHours(from, to).GroupBy(h => TimeUtil.LocalHourStart(TimeUtil.FromUnix(h.Ts)))
-                .ToDictionary(g => g.Key, g => g.MaxBy(h => h.FgSec) is { FgSec: >= 600 } top ? Name(top.AppId) : null);
+            var tops = db.GetAppHours(from, to).GroupBy(h => TimeUtil.LocalHourStart(TimeUtil.FromUnix(h.Ts)))
+                .ToDictionary(g => g.Key, g => g.MaxBy(h => h.FgSec) is { FgSec: >= 600 } top ? top.AppId : (long?)null);
+            var front = tops.ToDictionary(kv => kv.Key, kv => kv.Value is long id ? Name(id) : null);
+            var frontPath = tops.ToDictionary(kv => kv.Key, kv => kv.Value is long id && apps.TryGetValue(id, out var a) ? a.Path : null);
             return db.GetTempHours(from, to).Select(m =>
             {
                 var hour = TimeUtil.LocalHourStart(TimeUtil.FromUnix(m.Ts));
-                return new Models.HeatHour(hour, m.CpuTemp ?? m.CpuTempMax, m.GpuTemp ?? m.GpuTempMax, front.GetValueOrDefault(hour)) { CpuHigh = m.CpuTempMax, GpuHigh = m.GpuTempMax };
+                return new Models.HeatHour(hour, m.CpuTemp ?? m.CpuTempMax, m.GpuTemp ?? m.GpuTempMax, front.GetValueOrDefault(hour)) { CpuHigh = m.CpuTempMax, GpuHigh = m.GpuTempMax, AppPath = frontPath.GetValueOrDefault(hour) };
             }).ToList();
         });
     }
@@ -353,7 +386,10 @@ public sealed class ReportService(SettingsModel settings)
     /// nothing for it to have read. Null when the history can't be opened.
     /// </summary>
     public Task<bool?> CrashRecordsReadAsync() =>
-        Run(db => (bool?)(db.GetMeta(Core.Data.RigsightDb.CrashScannedKey) is not null || db.FirstCrashTime() is null));
+        Run(db => (bool?)(db.GetMeta(Core.Data.RigsightDb.CrashScannedKey) is not null
+            // Nothing stored isn't "nothing to read" on a fresh install: the agent's first scan of Windows' records comes
+            // about 20 s after it starts, and the page said "All clear" until then (the user check, 2026-11-28).
+            || db.FirstCrashTime() is null && db.FirstDataTime() is long first && Core.Data.TimeUtil.NowUnix() - first > 600));
 
     public Task<List<Models.CrashRow>?> CrashesAsync(DateTime from, DateTime to, bool includeMuted = false)
     {
@@ -522,22 +558,24 @@ public sealed class ReportService(SettingsModel settings)
             {
                 var week = db.GetChanges(ts - 7 * 86400, ts + 120);
                 foreach (var c in week.Where(c => c.IsSystemLevel).OrderByDescending(c => c.Time).Take(6))
-                    changes.Add(new Models.CaseLine(c.Shown, c.Detail, TimeText.At(c.Time, "ddd d MMM, h:mm tt")));
+                    changes.Add(new Models.CaseLine(c.Shown, c.UpdateTitle ?? c.Detail, TimeText.At(c.Time, "ddd d MMM, h:mm tt")) { OpenDay = c.Time.Date });
                 var others = week.Where(c => c.Kind is Core.Stability.ChangeKind.AppInstalled or Core.Stability.ChangeKind.AppUpdated or Core.Stability.ChangeKind.AppRemoved).ToList();
                 if (others.Count > 0)
                 {
-                    var names = others.Select(c => c.Title.Split(new[] { " updated", " installed", " removed" }, StringSplitOptions.None)[0]).Distinct().ToList();
+                    var names = others.Select(c => c.Title.Split(new[] { " updated", " went back", " installed", " removed" }, StringSplitOptions.None)[0]).Distinct().ToList();
                     string shown = string.Join(", ", names.Take(4));
                     int more = names.Count - 4;
                     changes.Add(new Models.CaseLine(others.Count == 1 ? others[0].Shown : Lang.T($"{others.Count} apps installed, updated or removed"),
                         others.Count == 1 ? null : names.Count > 4 ? Lang.T($"{shown} and {more} more") : shown,
-                        others.Count == 1 ? TimeText.At(others[0].Time, "ddd d MMM, h:mm tt") : Lang.T($"{others.Min(c => c.Time):d MMM} to {others.Max(c => c.Time):d MMM}")));
+                        others.Count == 1 ? TimeText.At(others[0].Time, "ddd d MMM, h:mm tt") : Lang.T($"{others.Min(c => c.Time):d MMM} to {others.Max(c => c.Time):d MMM}")) { OpenDay = others.Max(c => c.Time).Date });
                 }
                 if (changes.Count == 0) noChanges = Lang.T("Nothing changed on the PC in the 7 days before.");
             }
 
-            // Earlier times of the same problem.
-            var all = (row.Input?.Earlier ?? []).Select(p => p.Time).Append(e.Time).ToList();
+            // Its other times: an app's crashes and freezes whatever way it failed (the user check, 2026-11-28: the card said
+            // "the only time on record" with the app's other crash in the list), every blue screen, or the same problem's.
+            var past = group.IsIncident ? [] : OwnPast(db, s, e);
+            var all = past.Count > 0 ? past.Select(p => p.Event.Time).ToList() : (row.Input?.Earlier ?? []).Select(p => p.Time).Append(e.Time).ToList();
             var bars = new List<Models.CaseBar>();
             var times = new List<Models.CaseLine>();
             if (all.Count >= 6 && (all[^1] - all[0]).TotalDays >= 45)
@@ -549,8 +587,10 @@ public sealed class ReportService(SettingsModel settings)
                 bars = [.. months.Select((m, i) => new Models.CaseBar(m.ToString("MMM"), counts[i], counts[i] / (double)max))];
             }
             else
-                times = [.. all.AsEnumerable().Reverse().Skip(1).Take(5).Select(t => new Models.CaseLine(t.ToString("ddd d MMM yyyy"), null, t.ToString(TimeText.Fit("h:mm tt"))))];
-            string note = all.Count == 1 ? Lang.T("This is the only time on record.") : Lang.T($"{all.Count} times on record, the first on {all[0]:d MMM yyyy}.");
+                times = past.Count > 0
+                    ? [.. past.AsEnumerable().Reverse().Where(p => p.Event.Id != e.Id).Take(5).Select(p => new Models.CaseLine(p.Line, TimeText.At(p.Event.Time, "ddd d MMM yyyy, h:mm tt"), null) { OpenCrash = p.Event.Time })]
+                    : [.. all.AsEnumerable().Reverse().Skip(1).Take(5).Select(t => new Models.CaseLine(t.ToString("ddd d MMM yyyy"), null, t.ToString(TimeText.Fit("h:mm tt"))) { OpenCrash = t })];
+            string note = PastNote(e, row.AppName ?? e.AppExe, past.Select(p => p.Event.Kind).ToList(), all, () => CrashReachOf(db).From);
             if (all.Count >= 8 && all.GroupBy(t => t.Hour).MaxBy(g => g.Count()) is { } hour && hour.Count() * 4 >= all.Count)
                 note += Lang.T($" The busiest hour is {new DateTime(2000, 1, 1, hour.Key, 0, 0):h tt}, with {hour.Count()} of them.");
             if (e.Kind is Core.Stability.CrashKind.AppCrash or Core.Stability.CrashKind.AppHang && apps.Values.FirstOrDefault(a => a.Exe.Equals(e.AppExe, StringComparison.OrdinalIgnoreCase)) is { } crashed)
@@ -583,9 +623,9 @@ public sealed class ReportService(SettingsModel settings)
             string title = group.IsIncident ? Lang.T("What failed, in order") : e.Kind switch
             {
                 Core.Stability.CrashKind.UnexpectedShutdown => bars.Count > 0 ? Lang.T("Sudden shut-offs like this, by month") : Lang.T("Sudden shut-offs like this"),
-                Core.Stability.CrashKind.SystemCrash => Lang.T("This blue screen on this PC"),
+                Core.Stability.CrashKind.SystemCrash => bars.Count > 0 ? Lang.T("Blue screens on this PC, by month") : Lang.T("Blue screens on this PC"),
                 Core.Stability.CrashKind.GpuDriverReset => bars.Count > 0 ? Lang.T("Graphics driver resets, by month") : Lang.T("Graphics driver resets"),
-                _ => bars.Count > 0 ? Lang.T($"This {crashedApp} problem, by month") : Lang.T($"{crashedApp} on this PC"),
+                _ => bars.Count > 0 ? Lang.T($"{crashedApp} on this PC, by month") : Lang.T($"{crashedApp} on this PC"),
             };
 
             return new Models.CrashCase
@@ -741,6 +781,8 @@ public sealed class ReportService(SettingsModel settings)
             var games = byId.Keys.Where(id => ReportBuilder.CategoryOf(byId, s, id) == AppCategory.Game).ToHashSet();
             marks.AddRange(Core.Drivers.DriverDelays.Marks(db, games).Select(d => new TimelineMark(TimeUtil.FromUnix(d.From), d.Title) { Delay = d, Detail = d.Detail }));
             marks.Sort((a, b) => a.Time.CompareTo(b.Time));
+            marks.AddRange(AgentMarks(db));
+            marks.Sort((a, b) => a.Time.CompareTo(b.Time));
             return new TimelineData(changes, problems, db.GetInventory()) { Results = results, Marks = marks, Drivers = db.GetDriverHistory(DateTime.Now, changes) };
         });
     }
@@ -766,7 +808,13 @@ public sealed class ReportService(SettingsModel settings)
             var front = report.Slots.Select(x => x.Game).OfType<long>().Distinct().Where(apps.ContainsKey)
                 .ToDictionary(g => g, g => (ReportBuilder.NameOf(apps, s, g), apps[g].Path));
             IconCache.Warm(front.Values.Select(v => v.Path));
-            return new ViewModels.LatencyPage(report, marks, app, front);
+            // The plays in which a part stood out at stutters (1.24): what In games lists, after the marks on All.
+            var plays = filter == Core.Drivers.LatencyFilter.OutsideGames ? [] : Core.Drivers.PlayCauses.Read(db, f, t, games, Core.Games.GameHistory.Stops(db, s));
+            IconCache.Warm(plays.Select(p => apps[p.App].Path));
+            return new ViewModels.LatencyPage(report, marks, app, front)
+            {
+                Plays = [.. plays.Select(p => new ViewModels.LatencyPlay(apps[p.App].Exe, ReportBuilder.NameOf(apps, s, p.App), apps[p.App].Path, TimeUtil.FromUnix(p.Start), p.Sentence, p.Share))],
+            };
         });
     }
 
@@ -884,6 +932,9 @@ public sealed record TimelineMark(DateTime Time, string Text)
 
     /// <summary>A driver keeping the CPU busy much longer than usual (issue #15 follow-up): the line opens what happened.</summary>
     public Core.Drivers.DelayStretch? Delay { get; init; }
+
+    /// <summary>A quiet line about RigSight's background agent (1.24.0, see <see cref="Core.Stability.AgentLines"/>): what happened to the recording.</summary>
+    public Core.Stability.AgentLineKind? Agent { get; init; }
 }
 
 /// <summary>A crash, freeze or sudden shut-off as one line on the timeline.</summary>

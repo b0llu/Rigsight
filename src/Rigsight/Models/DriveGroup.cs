@@ -29,18 +29,100 @@ public sealed partial class DriveGroup : ObservableObject
     /// <summary>The drive's key (or "letter:E" for one with no reading), so a rebuild keeps the drive opened.</summary>
     public string Id { get; }
     public string Name { get; }
-    public DriveHealthInfo? Health { get; }
-    public DriveSummary? Summary { get; }
-    public IReadOnlyList<VolumeRow> Letters { get; }
+    public DriveHealthInfo? Health { get; private set; }
+    public DriveSummary? Summary { get; private set; }
+    public IReadOnlyList<VolumeRow> Letters { get; private set; }
     /// <summary>"inside" or "other" (USB and network).</summary>
     public string Section { get; }
+    /// <summary>What Windows itself says of the drive (its sort, size, connection), for one with no health reading.</summary>
+    public DriveFacts Facts { get; init; } = DriveFacts.None;
+    /// <summary>The agent reads health (it has admin rights), and has read the other drives' already.</summary>
+    public bool AgentReads { get; init; }
+    public bool OthersRead { get; init; }
+
+    /// <summary>
+    /// The same drive read again (every 10 seconds): the row is kept and given the new readings, so its live bars go on
+    /// moving and a hover over it stays (1.24; the rows used to be made anew each time).
+    /// </summary>
+    public void Take(DriveGroup again)
+    {
+        Health = again.Health;
+        Summary = again.Summary;
+        // The letters are the page's own rows, kept while their figures are the same: the list is only given again when one changed.
+        if (!Letters.SequenceEqual(again.Letters)) Letters = again.Letters;
+        (_wear, _writtenWeek) = (again._wear ?? _wear, again._writtenWeek ?? _writtenWeek);
+        OnPropertyChanged(string.Empty);
+    }
+
+    /// <summary>Windows' number for the drive (what its reads and writes are counted under); null for a network drive.</summary>
+    public int? DiskNumber => Health?.DiskNumber ?? Letters.Select(l => l.Disk).FirstOrDefault(d => d is not null);
+
+    // â”€â”€ Right now (1.24) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+    private DriveNowRow? _now;
+    /// <summary>What it reads and writes this second.</summary>
+    public DriveNowRow Now => _now ??= new DriveNowRow(Name, Where, Scale);
+    /// <summary>A row made anew for the same drive goes on from its figures.</summary>
+    public void KeepNow(DriveGroup was) => _now = was._now;
+    /// <summary>A network drive's reads and writes aren't this PC's to count.</summary>
+    public bool HasNow => DiskNumber is not null && !IsNetwork;
+
+    /// <summary>A live bar's full length: about the most a drive of this sort does (a figure of its own never comes from it).</summary>
+    private double Scale => IsUsb ? 400e6 : Health is { IsNvme: true } || Health is null && Facts.Bus == "NVMe" ? 3500e6 : IsSsd ? 550e6 : 200e6;
+
+    /// <summary>"the C drive", "the C and D drives"; nothing for a drive with no letter.</summary>
+    private string Where
+    {
+        get
+        {
+            var letters = Letters.OrderBy(l => l.Root, StringComparer.OrdinalIgnoreCase).Select(l => l.Letter.TrimEnd(':')).ToList();
+            return letters.Count switch
+            {
+                0 => "",
+                1 => Lang.T($"the {letters[0]} drive"),
+                _ => Lang.T($"the {string.Join(", ", letters.Take(letters.Count - 1))} and {letters[^1]} drives"),
+            };
+        }
+    }
+
+    // â”€â”€ Its row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+    /// <summary>The drive's icon: a drive, a USB one, or one on another computer.</summary>
+    public string Glyph => IsNetwork ? "\uE8CE" : IsUsb ? "\uE88E" : "\uEDA2";
+    /// <summary>The health square's glyph, its colour and its tint: a tick, a warning sign, or a question mark with no reading.</summary>
+    public string HealthGlyph => NeedsLook ? "\uE7BA" : HasReading && HasHealth ? "\uE73E" : "\uE9CE";
+    public Brush HealthSquare => Brush(Level switch { 2 => "HotSoftBrush", 1 => "WarmSoftBrush", _ => HasReading && HasHealth ? "GoodSoftBrush" : "Surface2Brush" });
+    /// <summary>Under the word, only when it needs a look: "12 bad sectors, up from 4 on 2 Nov".</summary>
+    public string HealthLine => NeedsLook ? WhatLine : "";
+    public bool HasReason => NeedsLook && Reason.Length > 0;
+
+    /// <summary>The drive gives a life figure: it has the thin bar under it. One that doesn't (a hard drive) has "—" and its facts in the hover.</summary>
+    public bool HasLife => LifeLeft.HasValue;
+    public double LifeBar => Math.Clamp(LifeLeft ?? 0, 0, 100);
+    public Brush LifeBarBrush => Brush(LifeLeft is double life && life <= DriveSummary.WornOut ? "HotBrush" : Level > 0 ? "WarmBrush" : "GoodBrush");
+    /// <summary>"70%", or "—" for a drive with no life figure.</summary>
+    public string LifeShown => LifeLeft is double life ? $"{life:0}%" : "—";
+    public string LifeSubShown => HasLife ? LifeSub : "";
+    /// <summary>The hover of "—": the bad sectors (and their rise) and the hours on; null with a life figure, or nothing known.</summary>
+    public string? LifeTip
+    {
+        get
+        {
+            if (HasLife) return null;
+            var bits = new List<string>();
+            if (Sectors is long s)
+                bits.Add(s == 0 ? Lang.T("No bad sectors") : WhatLine);
+            if (Health?.PowerOnHours is long hours) bits.Add(Lang.T($"{hours:N0} hours on"));
+            return bits.Count > 0 ? string.Join(" · ", bits) : null;
+        }
+    }
 
     public bool IsWindows => Letters.Any(l => string.Equals(l.Root, System.IO.Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase));
     public bool IsNetwork => Letters.Count > 0 && Letters.All(l => l.Kind == "network");
     internal static bool UsesUsb(DriveHealthInfo? drive, IReadOnlyList<VolumeRow> letters) =>
         drive?.Bus is "BusTypeUsb" or "Usb" or "USB" || letters.Any(l => l.Kind == "usb");
-    public bool IsUsb => UsesUsb(Health, Letters);
-    private bool IsSsd => Health is { IsSsd: true } or { IsNvme: true };
+    public bool IsUsb => UsesUsb(Health, Letters) || Health is null && Facts.Bus == "USB";
+    private bool IsSsd => Health is { IsSsd: true } or { IsNvme: true } || Health is null && Facts.Kind == DriveKind.Ssd;
     /// <summary>
     /// A drive the agent found whose SMART read gave nothing back (no attributes, status, wear, hours or temperature):
     /// many USB adapters and some controllers don't pass it on. Only its size and connection are known.
@@ -63,7 +145,12 @@ public sealed partial class DriveGroup : ObservableObject
                     : h.IsNvme ? Lang.T("NVMe SSD") : h.IsSsd ? Lang.T("SATA SSD") : Lang.T("Hard drive"));
                 if (h.SizeBytes > 0) bits.Add(Units.DiskBytes((long)h.SizeBytes));
             }
-            else if (IsUsb) bits.Add(Lang.T("USB drive"));
+            else
+            {
+                if (DriveFacts.KindText(Facts.Kind, Facts.Bus) is { } kind) bits.Add(kind);
+                else if (IsUsb) bits.Add(Lang.T("USB drive"));
+                if (DriveFacts.SizeText(Facts.Bytes) is { } size) bits.Add(size);
+            }
             if (IsWindows) bits.Add(Lang.T("Windows"));
             return string.Join(" · ", bits);
         }
@@ -100,7 +187,7 @@ public sealed partial class DriveGroup : ObservableObject
 
     /// <summary>Under it: the pace of wear ("8% a year"), a hard drive's hours, or the bad sectors' rise.</summary>
     public string LifeSub => _wear is { } w && Health?.Life is not null
-        ? w.LifePerYear is double perYear ? perYear < 0.5 ? Lang.T("Under 1% a year") : Lang.T($"{perYear:0}% a year") : Lang.T("Too soon to say")
+        ? w.LifePerYear is double perYear ? perYear < 0.5 ? Lang.T("Under 1% a year") : Lang.T($"{perYear:0}% a year") : ""
         : _wear is { SectorsThen: long then, SectorsNow: long now } && now > then && w2().ThenDate is DateTime t ? Lang.T($"Up from {then:N0} on {t:d MMM}")
         : Health?.PowerOnHours is long hours && Health.Life is null ? Lang.T($"{hours:N0} hours on") : "";
 
@@ -111,13 +198,13 @@ public sealed partial class DriveGroup : ObservableObject
     public WearRow? Wear
     {
         get => _wear;
-        set { _wear = value; OnPropertyChanged(); OnPropertyChanged(nameof(LifeSub)); OnPropertyChanged(nameof(WhatLine)); }
+        set { _wear = value; OnPropertyChanged(string.Empty); }
     }
 
-    public string TempText => Health?.Temperature is double t ? $"{t:0}°" : "";
+    public string TempText => Health?.Temperature is double t ? Units.TempShort(t) : "";
     public bool IsHot => Health is { Temperature: double t, TemperatureWarning: double warn } && warn > 0 && t >= warn;
     public Brush TempBrush => IsHot ? Brush("WarmBrush") : Brush("TextBrush");
-    public string TempSub => IsHot && Health?.TemperatureWarning is double warn ? Lang.T($"Warns at {warn:0}°") : "";
+    public string TempSub => IsHot && Health?.TemperatureWarning is double warn ? Lang.T($"Warns at {Units.TempShort(warn)}") : "";
 
     private double? _writtenWeek;
     /// <summary>What it wrote in the last 7 days (GB), from its lifetime count then and now; null until it has a week's rows.</summary>
@@ -134,6 +221,7 @@ public sealed partial class DriveGroup : ObservableObject
     public string Note => IsNetwork ? Lang.T("Only how full it is, since it's on another computer")
         : IsUsb ? Lang.T("Only how full it is, through this USB adapter")
         : GaveNothing ? Lang.T("Only how full it is, since this drive gives no health readings")
+        : AgentReads ? OthersRead ? Lang.T("Only how full it is, since this drive gives no health readings") : Lang.T("Its health hasn't been read yet")
         : Lang.T("Drive health needs admin rights on this PC.");
 
     // ── Needs a look card ───────────────────────────────────────────────
@@ -164,13 +252,7 @@ public sealed partial class DriveGroup : ObservableObject
     {
         get
         {
-            var letters = Letters.OrderBy(l => l.Root, StringComparer.OrdinalIgnoreCase).Select(l => l.Letter.TrimEnd(':')).ToList();
-            string where = letters.Count switch
-            {
-                0 => Lang.T("No drive letter"),
-                1 => Lang.T($"the {letters[0]} drive"),
-                _ => Lang.T($"the {string.Join(", ", letters.Take(letters.Count - 1))} and {letters[^1]} drives"),
-            };
+            string where = Where is { Length: > 0 } w ? w : Lang.T("No drive letter");
             return KindText.Length > 0 ? $"{KindText} · {where}" : where;
         }
     }
@@ -183,7 +265,7 @@ public sealed partial class DriveGroup : ObservableObject
     public string TileHours => Health?.PowerOnHours is long h ? $"{h:N0}" : Lang.T("No reading");
     public string TileHoursSub => Health?.PowerOnCount is long n ? n == 1 ? Lang.T("Switched on once") : Lang.T($"Switched on {n:N0} times") : "";
     public string TileTemp => TempText.Length > 0 ? TempText : Lang.T("No reading");
-    public string TileTempSub => Health?.TemperatureWarning is double warn && warn > 0 ? Lang.T($"Warns at {warn:0}°") : "";
+    public string TileTempSub => Health?.TemperatureWarning is double warn && warn > 0 ? Lang.T($"Warns at {Units.TempShort(warn)}") : "";
 
     /// <summary>The page's own question for the AI about this drive.</summary>
     public Services.AiQuestion Ask => new(Lang.T($"Is my drive {Name} okay?"), Core.Ai.AiPages.Storage);
@@ -193,9 +275,6 @@ public sealed partial class DriveGroup : ObservableObject
 
     private static Brush Brush(string key) => (Brush)Application.Current.FindResource(key);
 }
-
-/// <summary>A letter's space to free on the Storage overview: "Temporary files and the Recycle Bin", or not scanned yet.</summary>
-public sealed record CleanupLine(string Root, string Letter, string What, string Size, bool NeedsScan);
 
 /// <summary>
 /// One app's reads and writes on the drives over a period (see ReportService.DiskUseAsync); <see cref="MainDisk"/> is the
@@ -292,8 +371,20 @@ public sealed class OwnReadingLine(Core.Storage.DriveAttributeLine a, bool nvme)
     public string Score => a.Score;
     public string Lowest => a.Lowest;
     public string Limit => a.Limit;
-    public string Count => a.Count;
+    public string Count => a.Packed ? "" : a.Count;
     public string Tip => a.Tip;
+    /// <summary>More than one figure in one number (1.24): the chip and the number as the drive gives it, in hex, with its own hover.</summary>
+    public bool Packed => a.Packed;
+    public string Hex => a.Hex;
+    private Controls.RichTip? _packedTip;
+    public Controls.RichTip? PackedTip => !a.Packed ? null : _packedTip ??= new Controls.RichTip(a.Name)
+    {
+        Sub = a.Plain.Length > 0 ? $"{a.IdText} · {a.Plain}" : a.IdText,
+        Big = Lang.T("Packed value"),
+        Facts = [new(Lang.T("AS THE DRIVE GIVES IT"), a.Hex, Wide: true), new(Lang.T("AS ONE NUMBER"), a.Count, Wide: true)],
+        Mark = null,
+        Aside = a.PackedNote,
+    };
     public bool Watched => a.Watched;
     public Brush? Dot => DriveReadingBrushes.Dot(a.Dot);
     /// <summary>Score, Lowest and Limit: none on an NVMe drive, which gives counts only.</summary>
@@ -314,5 +405,6 @@ public static class DriveReadingBrushes
     };
 
     public static GridLength ScoreWidth(bool nvme) => new(nvme ? 0 : 72);
-    public static GridLength CountWidth(bool nvme) => new(nvme ? 170 : 130);
+    // A packed reading's chip and hex need the room on a SATA drive's list.
+    public static GridLength CountWidth(bool nvme) => new(nvme ? 170 : 210);
 }

@@ -11,7 +11,16 @@ namespace Rigsight.Models;
 public sealed record CaseGap(DateTime From, DateTime To, string Why);
 
 /// <summary>A line in one of the case's lists: what, a second line under it, and what stands at its right.</summary>
-public sealed record CaseLine(string Title, string? Detail, string? Side);
+public sealed record CaseLine(string Title, string? Detail, string? Side)
+{
+    /// <summary>A change's line: the day it opens on Changes.</summary>
+    public DateTime? OpenDay { get; init; }
+
+    /// <summary>One of the problem's other times: the crash it opens.</summary>
+    public DateTime? OpenCrash { get; init; }
+
+    public bool CanOpen => OpenDay is not null || OpenCrash is not null;
+}
 
 /// <summary>
 /// A big change before the crash that made things worse: said as possibly connected (it made things worse; that alone
@@ -71,6 +80,8 @@ public sealed partial class CrashCase : ObservableObject
     /// <summary>The one line under it: what it was called, when, and how often.</summary>
     public string Under => string.Join("  ·  ", new[] { Title == Headline ? null : Title, WhenText, WhenNote }.Where(s => !string.IsNullOrEmpty(s)));
     public string Text => Finding.Text;
+    /// <summary>Under the headline where Windows' record is only a number (see <see cref="CrashFinding.Plain"/>).</summary>
+    public string? Plain => Finding.Plain;
     public string Advice => Finding.Advice;
     /// <summary>What to try as steps, where the finding has them; the one line of <see cref="Advice"/> otherwise.</summary>
     public TryBlockView? Try { get; init; }

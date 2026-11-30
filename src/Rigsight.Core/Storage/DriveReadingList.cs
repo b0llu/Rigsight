@@ -23,6 +23,12 @@ public sealed record DriveReading(
 public sealed record DriveAttributeLine(string IdText, string Name, string Plain, string Score, string Lowest, string Limit, string Count, ReadingDot Dot, string Tip)
 {
     public bool Watched => Dot != ReadingDot.None;
+    /// <summary>The drive put more than one figure into this number, so it isn't a count (see <see cref="DriveReadings.Packed"/>).</summary>
+    public bool Packed { get; init; }
+    /// <summary>The number as the drive gives it: "0x0000 09CF 6A48".</summary>
+    public string Hex { get; init; } = "";
+    /// <summary>Why a packed one isn't a count, and what RigSight takes from it.</summary>
+    public string PackedNote { get; init; } = "";
 }
 
 /// <summary>The two groups of the plain list, the day they're set against, and how many watched readings aren't as usual.</summary>
@@ -244,10 +250,10 @@ public static class DriveReadings
         {
             bool hot = h.TemperatureWarning is double warn && warn > 0 && temp >= warn;
             List<double> average = then is null ? [] : days.Where(d => d.Day >= then.Day && d.TempAvg is not null).Select(d => d.TempAvg!.Value).ToList();
-            string change = since is DateTime d && average.Count > 0 ? Lang.T($"Average {average.Average():0}° since {d:d MMM}") : tooSoon;
-            string tip = h.TemperatureWarning is double limit && limit > 0 ? Lang.T($"The drive warns at {limit:0}°.") : Lang.T("The drive doesn't give a temperature it warns at.");
+            string change = since is DateTime d && average.Count > 0 ? Lang.T($"Average {Units.TempShort(average.Average())} since {d:d MMM}") : tooSoon;
+            string tip = h.TemperatureWarning is double limit && limit > 0 ? Lang.T($"The drive warns at {Units.TempShort(limit)}.") : Lang.T("The drive doesn't give a temperature it warns at.");
             var attr = nvme ? Attr(2) : First(TempIds);
-            Use($"{temp:0}°", change, Lang.T("Temperature"), Lang.T("From its own sensor, read just now"), tip, "", hot ? "WarmBrush" : "SkyBrush", attr, warm: hot);
+            Use(Units.TempShort(temp), change, Lang.T("Temperature"), Lang.T("From its own sensor, read just now"), tip, "", hot ? "WarmBrush" : "SkyBrush", attr, warm: hot);
         }
         return new DriveReadingList(watch, wear, since);
     }
@@ -275,9 +281,38 @@ public static class DriveReadings
                 if (shown is not null) tip += "\n" + Lang.T($"Shown in plain words as {plainName}.");
             }
             lines.Add(new($"{a.Id} · {a.Id:X2}", a.Name, plainName, h.IsNvme ? "" : $"{a.Current}", h.IsNvme ? "" : $"{a.Worst}", h.IsNvme ? "" : $"{a.Threshold}",
-                $"{a.Raw:N0}", dot, tip));
+                $"{a.Raw:N0}", dot, tip)
+            {
+                Packed = !h.IsNvme && Packed(a.Id, a.Raw),
+                Hex = Hex(a.Raw),
+                PackedNote = Lang.T("This drive puts more than one figure into this number, so it isn't a count.")
+                    + (a.Id is 190 or 194 && h.Temperature is double t ? " " + Lang.T($"The temperature in it is {Units.TempShort(t)}.") : ""),
+            });
         }
         return lines;
+    }
+
+    /// <summary>
+    /// Whether a SATA drive's raw number holds more than one figure (the user check, R26: such a number shown as one count
+    /// read as 164 million errors). Read and seek error rates on drives that count the reads in the lower part, a time-out
+    /// count in three parts, a temperature with its lowest and highest, hours with their minutes; and any number past what
+    /// 32 bits hold, except the totals of what was read and written, which really are that big.
+    /// </summary>
+    public static bool Packed(int id, ulong raw) => id switch
+    {
+        1 or 7 or 195 => raw > 0xFFFF,
+        188 => raw > 0xFFFF,
+        190 or 194 => raw > 0xFF,
+        // Bytes, sectors or gigabytes written and read in its life, and the flash's own totals.
+        241 or 242 or 243 or 246 or 247 or 248 or 249 or 250 or 233 or 234 or 235 or 225 or 226 or 227 or 228 => false,
+        _ => raw > 0xFFFF_FFFF,
+    };
+
+    /// <summary>"0x0000 09CF 6A48": the six bytes a SATA drive gives, in three parts.</summary>
+    public static string Hex(ulong raw)
+    {
+        string s = raw.ToString("X12");
+        return "0x" + string.Join(' ', Enumerable.Range(0, s.Length / 4 + (s.Length % 4 > 0 ? 1 : 0)).Select(i => s.Substring(i * 4, Math.Min(4, s.Length - i * 4))));
     }
 
     /// <summary>The line under the drive's own list on how to read it.</summary>

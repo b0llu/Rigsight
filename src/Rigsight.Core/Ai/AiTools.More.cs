@@ -340,7 +340,7 @@ public sealed partial class AiTools
     {
         var (f, t, said) = Span(from, to);
         var fans = db.GetFans().ToDictionary(x => x.Id);
-        var days = db.GetFanDays(f, t);
+        var days = db.GetFanDays(f, t).Where(d => fans.ContainsKey(d.Fan)).ToList();
         var sb = new StringBuilder();
         if (days.Count == 0) sb.AppendLine($"No fan speeds recorded on {said}.");
         else

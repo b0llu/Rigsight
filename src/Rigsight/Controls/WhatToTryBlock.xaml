@@ -67,7 +67,19 @@
         </Style>
     </UserControl.Resources>
 
-    <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="16,14,16,10">
+    <Border CornerRadius="{x:Static ctl:Corner.Control}">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource Surface2Brush}" />
+                <Setter Property="Padding" Value="16,14,16,10" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Plain, RelativeSource={RelativeSource AncestorType=ctl:WhatToTryBlock}}" Value="True">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="Padding" Value="0" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
         <StackPanel>
             <DockPanel Margin="0,0,0,6">
                 <TextBlock DockPanel.Dock="Left" Text="&#xE90F;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{DynamicResource GoodBrush}" VerticalAlignment="Center" Margin="0,0,9,0" />

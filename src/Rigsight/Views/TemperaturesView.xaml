@@ -4,6 +4,56 @@
              xmlns:ctl="clr-namespace:Rigsight.Controls"
              xmlns:svc="clr-namespace:Rigsight.Services"
              xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <UserControl.Resources>
+        <!-- A tile of a card: its caps label, the reading (the heat in its reading's colour, the load and power in grey), the
+             day's range or why there's none, and its last minute. -->
+        <DataTemplate x:Key="HeatTile">
+            <Border Style="{StaticResource Tile}" Margin="5">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                    <TextBlock x:Name="Figure" Grid.Row="1" ctl:LiveText.Text="{Binding Value}" ctl:LiveText.Step="{Binding Step}" Style="{StaticResource TileValue}" HorizontalAlignment="Left">
+                        <TextBlock.Foreground>
+                            <MultiBinding Converter="{StaticResource ScaledTempBrush}">
+                                <Binding Path="Reading" />
+                                <Binding Path="Scale" />
+                            </MultiBinding>
+                        </TextBlock.Foreground>
+                    </TextBlock>
+                    <TextBlock Grid.Row="2" Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" MinHeight="15" Margin="0,1,0,0"
+                               TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                    <ctl:Sparkline Grid.Row="3" Height="26" Margin="0,8,0,0" VerticalAlignment="Bottom" Source="{Binding Source}" Version="{Binding Version}" Kind="{Binding Kind}"
+                                   Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Stroke="{Binding Ink, Converter={StaticResource ResourceBrush}}" />
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsContext}" Value="True">
+                    <Setter TargetName="Figure" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Source}" Value="{x:Null}">
+                    <Setter TargetName="Figure" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <Style x:Key="LaneKey" TargetType="Border">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Height" Value="10" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="LaneText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Detail}" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,18,0" />
+        </Style>
+    </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
             <DockPanel Margin="0,0,0,20">
@@ -12,11 +62,12 @@
                 <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Are my temps okay?'}" CommandParameter="{x:Static svc:PageAsks.Temperatures}" AutomationProperties.Name="{ctl:T 'Are my temps okay?'}" />
                 <StackPanel>
                     <TextBlock Text="{ctl:T Temperatures}" Style="{StaticResource H1}" />
-                    <TextBlock Text="{Binding SystemSummary}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding TempSummary}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
                 </StackPanel>
             </DockPanel>
 
-            <!-- CPU + GPU -->
+            <!-- Heat first (1.24): two cards of one width with the same parts, which never change size. Clock, voltage, video
+                 memory and the load per thread are on CPU & GPU. -->
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -26,108 +77,53 @@
 
                 <ctl:SmoothBorder Style="{StaticResource Card}">
                     <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                        <DockPanel DockPanel.Dock="Top" MinHeight="30" Margin="0,0,0,14">
                             <Border Style="{StaticResource Badge}" Background="{DynamicResource CpuSoftBrush}">
                                 <TextBlock Text="CPU" Style="{StaticResource BadgeText}" Foreground="{DynamicResource CpuBrush}" />
                             </Border>
-                            <TextBlock Text="{Binding CpuName}" Style="{StaticResource H2}" Margin="12,0,0,0" />
+                            <TextBlock Text="{Binding CpuName}" Style="{StaticResource H2}" Margin="12,0,0,0" ctl:TrimmedText.ToolTip="True" />
                         </DockPanel>
-
-                        <!-- A standard account: the CPU's temperature, power and clock can't be read. Said once, at the card's
-                             foot; the card itself shows what is read, its load and its threads. -->
-                        <Border DockPanel.Dock="Bottom" Margin="0,16,0,0" Padding="0,14,0,0" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0"
-                                Visibility="{Binding StandardAccount, Converter={StaticResource Vis}}">
-                            <!-- A DockPanel, so the sentence is held to the card's width and wraps on a narrow window (in a
-                                 horizontal StackPanel it ran past the edge and was cut). -->
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Left" Text="&#xEA18;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" Margin="0,3,9,0" VerticalAlignment="Top" />
-                                <TextBlock Text="{ctl:T 'Temperature, power and clock speed need admin rights on this PC.'}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                            </DockPanel>
-                        </Border>
-
-                        <Border DockPanel.Dock="Bottom" Visibility="{Binding StandardAccount, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                        <StackPanel Margin="0,14,0,0" Visibility="{Binding CpuThreads.Count, Converter={StaticResource Vis}}">
-                            <TextBlock Text="{ctl:T 'LOAD PER THREAD'}" Style="{StaticResource Caption}" Margin="5,0,0,8" />
-                            <ItemsControl ItemsSource="{Binding CpuThreads}" Margin="5,0">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Rows="1" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Height="40" Margin="2,0" CornerRadius="{x:Static ctl:Corner.Tag}" Background="{DynamicResource Surface2Brush}" ToolTip="{Binding FormattedValue}">
-                                            <Border VerticalAlignment="Bottom" CornerRadius="{x:Static ctl:Corner.Tag}" Background="{DynamicResource CpuBrush}"
-                                                    Height="{Binding Value, Converter={StaticResource Scale}, ConverterParameter=0.4}" />
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                        </Border>
-
                         <Grid>
-                        <!-- A standard account: the gauge is the load, and the threads take the place of the tiles that
-                             would have nothing to show. -->
-                        <ctl:SideOrStack Visibility="{Binding StandardAccount, Converter={StaticResource Vis}}">
-                            <Grid Width="190" Height="190" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <ctl:ArcGauge Value="{Binding CpuLoad.Value}" Maximum="100" Thickness="13" Brush="{DynamicResource CpuBrush}" />
-                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                    <TextBlock Text="{Binding CpuLoad.Value, StringFormat='{}{0:0}%', FallbackValue='—', TargetNullValue='—'}" FontSize="{x:Static ctl:TextSize.Gauge}" FontWeight="SemiBold" HorizontalAlignment="Center"
-                                               Foreground="{DynamicResource CpuBrush}" />
-                                    <TextBlock Text="{ctl:T LOAD}" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding CpuLoad.MinMaxText}" ToolTip="{ctl:T 'Lowest and highest today'}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                            <!-- None of its heat is read: one plain line for the whole card. -->
+                            <DockPanel VerticalAlignment="Center" Margin="6,24" Visibility="{Binding HasCpuHeat, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                    <TextBlock Text="&#xEA18;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="{Binding CpuMissing}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <!-- The gauge beside its tiles; above them where the card is too narrow for both (see SideOrStack). -->
+                            <ctl:SideOrStack Visibility="{Binding HasCpuHeat, Converter={StaticResource Vis}}">
+                                <StackPanel Width="180" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <!-- The number alone in the ring, its day under it. -->
+                                    <Grid Width="180" Height="168">
+                                        <ctl:ArcGauge Height="180" VerticalAlignment="Top" Value="{Binding CpuTemp.Value}" Maximum="100" Thickness="13"
+                                                      Brush="{Binding CpuTemp.Value, Converter={StaticResource TempBrush}}" />
+                                        <TextBlock ctl:LiveText.Text="{Binding CpuTemp.ShortValue, FallbackValue='—'}" ctl:LiveText.Step="3" FontSize="{x:Static ctl:TextSize.GaugeAlone}" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8,10,0,0"
+                                                   Foreground="{Binding CpuTemp.Value, Converter={StaticResource TempBrush}}" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding CpuTemp.MinMaxText}" ToolTip="{ctl:T 'Lowest and highest today'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}"
+                                               HorizontalAlignment="Center" MinHeight="18" />
                                 </StackPanel>
-                            </Grid>
-                            <StackPanel VerticalAlignment="Center" Margin="12,0,0,0">
-                                <TextBlock Text="{ctl:T 'LOAD PER THREAD'}" Style="{StaticResource Caption}" Margin="4,0,0,10" />
-                                <ItemsControl ItemsSource="{Binding CpuThreads}">
+                                <ItemsControl ItemsSource="{Binding CpuTiles}" ItemTemplate="{StaticResource HeatTile}" Focusable="False" Margin="0,-5,-5,-5">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
-                                            <UniformGrid Columns="8" />
+                                            <UniformGrid Columns="2" />
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Height="96" Margin="4" CornerRadius="{x:Static ctl:Corner.Chip}" Background="{DynamicResource Surface2Brush}" ToolTip="{Binding FormattedValue}">
-                                                <Border VerticalAlignment="Bottom" CornerRadius="{x:Static ctl:Corner.Chip}" Background="{DynamicResource CpuBrush}"
-                                                        Height="{Binding Value, Converter={StaticResource Scale}, ConverterParameter=0.96}" />
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                            </StackPanel>
-                        </ctl:SideOrStack>
-
-                        <!-- The gauge beside its tiles; above them where the card is too narrow for both (see SideOrStack). -->
-                        <ctl:SideOrStack Visibility="{Binding StandardAccount, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                            <Grid Width="190" Height="190" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <ctl:ArcGauge Value="{Binding CpuTemp.Value}" Maximum="100" Thickness="13"
-                                              Brush="{Binding CpuTemp.Value, Converter={StaticResource TempBrush}}" />
-                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                    <TextBlock Text="{Binding CpuTemp.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Gauge}" FontWeight="SemiBold" HorizontalAlignment="Center"
-                                               Foreground="{Binding CpuTemp.Value, Converter={StaticResource TempBrush}}" />
-                                    <TextBlock Text="{ctl:T TEMPERATURE}" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding CpuTemp.MinMaxText}" ToolTip="{ctl:T 'Lowest and highest today'}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
-                                </StackPanel>
-                            </Grid>
-                            <UniformGrid Columns="2">
-                                <ctl:MetricTile Label="{ctl:T LOAD}" Sensor="{Binding CpuLoad}" Accent="{DynamicResource CpuBrush}" SparkMinimum="0" SparkMaximum="100" />
-                                <ctl:MetricTile Label="{ctl:T POWER}" Sensor="{Binding CpuPower}" Accent="{DynamicResource CpuBrush}" />
-                                <ctl:MetricTile Label="{ctl:T 'AVERAGE CLOCK'}" Sensor="{Binding CpuClock}" Accent="{DynamicResource CpuBrush}" />
-                                <ctl:MetricTile Label="{ctl:T 'CORE VOLTAGE'}" Sensor="{Binding CpuVoltage}" Accent="{DynamicResource CpuBrush}" />
-                            </UniformGrid>
-                        </ctl:SideOrStack>
+                            </ctl:SideOrStack>
                         </Grid>
                     </DockPanel>
                 </ctl:SmoothBorder>
 
                 <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
                     <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                        <DockPanel DockPanel.Dock="Top" MinHeight="30" Margin="0,0,0,14">
                             <!-- Several GPUs (a processor's graphics and a card, or two cards): switch between them, at the row's right end. -->
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,-6,0" VerticalAlignment="Center" ToolTip="{Binding GpuPositionText}"
                                         Visibility="{Binding HasSeveralGpus, Converter={StaticResource Vis}}">
+                                <TextBlock Text="{Binding GpuPlaceText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                 <Button Style="{StaticResource IconButton}" Width="28" Height="28" Command="{Binding PreviousGpuCommand}" AutomationProperties.Name="{ctl:T 'Previous GPU'}">
                                     <TextBlock Text="&#xE76B;" />
                                 </Button>
@@ -138,43 +134,39 @@
                             <Border Style="{StaticResource Badge}" Background="{DynamicResource GpuSoftBrush}">
                                 <TextBlock Text="GPU" Style="{StaticResource BadgeText}" Foreground="{DynamicResource GpuBrush}" />
                             </Border>
-                            <TextBlock Text="{Binding SelectedGpu.Name, FallbackValue=GPU}" Style="{StaticResource H2}" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding SelectedGpu.Name, FallbackValue=GPU}" Style="{StaticResource H2}" Margin="12,0,0,0" ctl:TrimmedText.ToolTip="True" />
                         </DockPanel>
-
-                        <StackPanel DockPanel.Dock="Bottom" Margin="5,14,5,0" Visibility="{Binding SelectedGpu.HasVram, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
-                            <DockPanel Margin="0,0,0,8">
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedGpu.VramText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                                <TextBlock Text="{ctl:T 'VIDEO MEMORY'}" Style="{StaticResource Caption}" />
+                        <Grid>
+                            <!-- None of its heat is read: one plain line for the whole card. -->
+                            <DockPanel VerticalAlignment="Center" Margin="6,24" Visibility="{Binding HasGpuHeat, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                    <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="{Binding GpuMissing}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
                             </DockPanel>
-                            <ProgressBar Style="{StaticResource Bar}" Height="8" Foreground="{DynamicResource GpuBrush}"
-                                         Value="{Binding SelectedGpu.VramPercent, Mode=OneWay, FallbackValue=0}" />
-                            <DockPanel Margin="0,12,0,0">
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedGpu.Clock.FormattedValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                                <TextBlock Text="{ctl:T 'CORE CLOCK'}" Style="{StaticResource Caption}" />
-                            </DockPanel>
-                        </StackPanel>
-
-                        <!-- The gauge beside its tiles; above them where the card is too narrow for both (see SideOrStack). -->
-                        <ctl:SideOrStack>
-                            <Grid Width="190" Height="190" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <ctl:ArcGauge Value="{Binding SelectedGpu.Temp.Value}" Maximum="100" Thickness="13"
-                                              Brush="{Binding SelectedGpu.Temp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
-                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                    <TextBlock Text="{Binding SelectedGpu.Temp.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Gauge}" FontWeight="SemiBold" HorizontalAlignment="Center"
-                                               Foreground="{Binding SelectedGpu.Temp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
-                                    <TextBlock Text="{ctl:T TEMPERATURE}" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding SelectedGpu.Temp.MinMaxText}" ToolTip="{ctl:T 'Lowest and highest today'}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                            <!-- The gauge beside its tiles; above them where the card is too narrow for both (see SideOrStack). -->
+                            <ctl:SideOrStack Visibility="{Binding HasGpuHeat, Converter={StaticResource Vis}}">
+                                <StackPanel Width="180" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <!-- The number alone in the ring, its day under it. -->
+                                    <Grid Width="180" Height="168">
+                                        <ctl:ArcGauge Height="180" VerticalAlignment="Top" Value="{Binding SelectedGpu.Temp.Value}" Maximum="100" Thickness="13"
+                                                      Brush="{Binding SelectedGpu.Temp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
+                                        <TextBlock ctl:LiveText.Text="{Binding SelectedGpu.Temp.ShortValue, FallbackValue='—'}" ctl:LiveText.Step="3" FontSize="{x:Static ctl:TextSize.GaugeAlone}" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8,10,0,0"
+                                                   Foreground="{Binding SelectedGpu.Temp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding SelectedGpu.Temp.MinMaxText}" ToolTip="{ctl:T 'Lowest and highest today'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}"
+                                               HorizontalAlignment="Center" MinHeight="18" />
                                 </StackPanel>
-                            </Grid>
-                            <UniformGrid Columns="2">
-                                <ctl:MetricTile Label="{ctl:T LOAD}" Sensor="{Binding SelectedGpu.Load}" Accent="{DynamicResource GpuBrush}" SparkMinimum="0" SparkMaximum="100" />
-                                <ctl:MetricTile Label="{ctl:T POWER}" Sensor="{Binding SelectedGpu.Power}" Accent="{DynamicResource GpuBrush}" />
-                                <ctl:MetricTile Label="{ctl:T 'HOT SPOT'}" Sensor="{Binding SelectedGpu.HotSpot}" Accent="{DynamicResource GpuBrush}"
-                                                ValueBrush="{Binding SelectedGpu.HotSpot.Value, Converter={StaticResource TempBrush}, ConverterParameter='50,80,95'}" />
-                                <ctl:MetricTile Label="{ctl:T 'MEMORY JUNCTION'}" Sensor="{Binding SelectedGpu.MemJunction}" Accent="{DynamicResource GpuBrush}"
-                                                ValueBrush="{Binding SelectedGpu.MemJunction.Value, Converter={StaticResource TempBrush}, ConverterParameter='55,85,100'}" />
-                            </UniformGrid>
-                        </ctl:SideOrStack>
+                                <ItemsControl ItemsSource="{Binding GpuTiles}" ItemTemplate="{StaticResource HeatTile}" Focusable="False" Margin="0,-5,-5,-5">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="2" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </ctl:SideOrStack>
+                        </Grid>
                     </DockPanel>
                 </ctl:SmoothBorder>
             </Grid>
@@ -344,9 +336,75 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     </DockPanel>
-                    <ctl:LineChart x:Name="HistoryChart" ctl:Roomy.Height="230" Series="{Binding TempSeries}" Version="{Binding Tick}" WindowSeconds="{Binding ChartWindowSeconds}" Day="{Binding ChartDay}"
+                    <!-- What was happening under the lines (1.24): the app in front or the loads, its switch right above it, in line
+                         with the plot; and a chip that sat hot while doing little, marked on the chart by a click. -->
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <DockPanel Margin="42,10,6,6">
+                            <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="HeatLane" Content="{ctl:T 'What was in front'}"
+                                                 IsChecked="{Binding Lane, Converter={StaticResource Equals}, ConverterParameter=Front}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="HeatLane" Content="{ctl:T 'Load'}"
+                                                 IsChecked="{Binding Lane, Converter={StaticResource Equals}, ConverterParameter=Load}" />
+                                </StackPanel>
+                            </Border>
+                            <Grid>
+                                <WrapPanel VerticalAlignment="Center" Visibility="{Binding LaneIsLoad, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Style="{StaticResource LaneKey}" Background="{DynamicResource IndigoBrush}" Opacity="0.55" />
+                                        <TextBlock Text="{ctl:T 'A game in front'}" Style="{StaticResource LaneText}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Style="{StaticResource LaneKey}" Background="{DynamicResource MutedBrush}" Opacity="0.3" />
+                                        <TextBlock Text="{ctl:T 'Another app in front'}" Style="{StaticResource LaneText}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Style="{StaticResource LaneKey}" Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" />
+                                        <TextBlock Text="{ctl:T 'Nothing in front'}" Style="{StaticResource LaneText}" />
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel VerticalAlignment="Center" Visibility="{Binding LaneIsLoad, Converter={StaticResource Vis}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Style="{StaticResource LaneKey}" Background="{DynamicResource CpuBrush}" />
+                                        <TextBlock Text="{ctl:T 'CPU load'}" Style="{StaticResource LaneText}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Style="{StaticResource LaneKey}" Background="{DynamicResource GpuBrush}" />
+                                        <TextBlock Text="{ctl:T 'GPU load'}" Style="{StaticResource LaneText}" />
+                                    </StackPanel>
+                                    <TextBlock Text="{ctl:T '0 to 100%'}" Style="{StaticResource LaneText}" Foreground="{DynamicResource FaintBrush}" />
+                                </WrapPanel>
+                            </Grid>
+                        </DockPanel>
+                        <ctl:FrontLane Height="34" Chart="{Binding ElementName=HistoryChart}" Stretches="{Binding LaneFronts}" Loads="{Binding LaneLoads}" ShowLoad="{Binding LaneIsLoad}"
+                                       AutomationProperties.Name="{ctl:T 'What was in front'}" />
+                        <Button Command="{Binding ToggleHotCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Cursor="Hand" Margin="-10,12,-10,-6" Visibility="{Binding HasHot, Converter={StaticResource Vis}}" AutomationProperties.Name="{Binding HotText}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Control}" Padding="10,8">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Background="{Binding HotBack, Converter={StaticResource ResourceBrush}}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                                <TextBlock Text="&#xE9CA;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{Binding HotInk, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding HotLinkText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                                            <TextBlock Text="{Binding HotText}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding HotMarked}" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2Brush}" />
+                                        </DataTrigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </StackPanel>
+                    <ctl:LineChart x:Name="HistoryChart" ctl:Roomy.Height="290" Panel.ZIndex="1" Series="{Binding TempSeries}" Version="{Binding Tick}" WindowSeconds="{Binding ChartWindowSeconds}" Day="{Binding ChartDay}"
                                    CustomFrom="{Binding ChartCustomFrom}" CustomTo="{Binding ChartCustomTo}"
-                                   Plot="{Binding ChartPlot}" GapReason="{Binding ChartGapReason}" EmptyText="{Binding ChartEmptyText}" CanZoom="True" Who="{Binding ChartWho}"
+                                   Plot="{Binding ChartPlot}" GapReason="{Binding ChartGapReason}" EmptyText="{Binding ChartEmptyText}" CanZoom="True" Who="{Binding ChartWho}" More="{Binding ChartMore}" Marked="{Binding HotMark}"
                                    DetailWanted="{Binding ChartDetail, Mode=OneWayToSource}" />
                 </DockPanel>
             </ctl:SmoothBorder>
@@ -355,7 +413,7 @@
                  side, one above the other on a narrow window (see CardPair). -->
             <ctl:CardPair Margin="0,18,0,0">
                 <!-- A row a drive, against its own limit: a drive at 45° may be fine or near its limit, and the bar says which. -->
-                <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding HasDriveTemps, Converter={StaticResource Vis}}">
+                <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding DrivesShown, Converter={StaticResource Vis}}">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top">
                             <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Now, against each drive\'s limit'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
@@ -371,7 +429,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border x:Name="Row" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,10">
+                                    <Border Padding="0,12,0,10">
                                         <Grid VerticalAlignment="Center">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
@@ -387,7 +445,7 @@
                                                 <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Detail}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
                                                            Margin="0,1,0,0" Visibility="{Binding HasDetail, Converter={StaticResource Vis}}" />
                                             </StackPanel>
-                                            <TextBlock Grid.Column="1" Text="{Binding Sensor.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0,0,0">
+                                            <TextBlock Grid.Column="1" ctl:LiveText.Text="{Binding Sensor.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0,0,0">
                                                 <TextBlock.Foreground>
                                                     <MultiBinding Converter="{StaticResource ScaledTempBrush}">
                                                         <Binding Path="Sensor.Value" />
@@ -398,7 +456,7 @@
                                             <!-- The reading on a bar to a little past the limit, with a mark at the limit. -->
                                             <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,9,0,7">
                                                 <ProgressBar Style="{StaticResource Bar}" Height="6" Maximum="{Binding Top}"
-                                                             Value="{Binding Sensor.Value, Mode=OneWay, FallbackValue=0, TargetNullValue=0}">
+                                                             ctl:GlideBar.Value="{Binding Sensor.Value, Mode=OneWay, FallbackValue=0, TargetNullValue=0}">
                                                     <ProgressBar.Foreground>
                                                         <MultiBinding Converter="{StaticResource ScaledTempBrush}">
                                                             <Binding Path="Sensor.Value" />
@@ -420,12 +478,6 @@
                                             </DockPanel>
                                         </Grid>
                                     </Border>
-                                    <DataTemplate.Triggers>
-                                        <!-- A line between drives: none above the first. -->
-                                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
-                                            <Setter TargetName="Row" Property="BorderThickness" Value="0" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -434,10 +486,10 @@
 
                 <!-- No drive gives a temperature (the agent has no admin rights, or the PC gives none): the card says so in
                      its place, so the drives' temperatures don't read as taken off the page. -->
-                <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding HasDriveTemps, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding DrivesShown, Converter={StaticResource Vis}, ConverterParameter=Invert}">
                     <StackPanel>
                         <TextBlock Text="{ctl:T Drives}" Style="{StaticResource H2}" Margin="0,0,0,12" />
-                        <TextBlock Text="{ctl:T 'No drive temperatures are being read right now. They need RigSight to run with admin rights.'}"
+                        <TextBlock Text="{Binding DrivesMissing}"
                                    Style="{StaticResource Muted}" TextWrapping="Wrap" />
                     </StackPanel>
                 </ctl:SmoothBorder>
@@ -465,10 +517,9 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel>
-                                        <Border x:Name="Rule" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" Margin="0,16,0,0" />
-                                        <Grid Margin="0,16,0,0">
+                                        <Grid Margin="0,18,0,0">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="150" />
+                                                <ColumnDefinition Width="180" />
                                                 <ColumnDefinition Width="18" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
@@ -485,10 +536,10 @@
                                             </StackPanel>
                                             <ctl:WearLine Grid.Column="2" Height="110" Weeks="{Binding Points}" BandLow="{Binding Row.BandLow}" BandHigh="{Binding Row.BandHigh}"
                                                           ScaleLow="{Binding ScaleLow}" ScaleSpan="{Binding ScaleSpan}" Stroke="{Binding Brush, Converter={StaticResource ResourceBrush}}"
-                                                          Moved="{Binding IsWarmer}" FirstLabel="{Binding FirstLabel}" LastLabel="{Binding LastLabel}" Tips="{Binding Tips}"
+                                                          Moved="{Binding IsWarmer}" FirstLabel="{Binding FirstLabel}" LastLabel="{Binding LastLabel}" Tips="{Binding Tips}" OldCount="{Binding OldCount}" SwapLabel="{Binding SwapLabel}"
                                                           AutomationProperties.Name="{Binding ChartName}" />
                                         </Grid>
-                                        <StackPanel Orientation="Horizontal" Margin="168,8,0,0" Visibility="{Binding HasFacts, Converter={StaticResource Vis}}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding HasFacts, Converter={StaticResource Vis}}">
                                             <TextBlock Text="{Binding LoadText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,22,0" />
                                             <TextBlock Text="{Binding RestText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
                                         </StackPanel>
@@ -496,9 +547,6 @@
                                         <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="0,14,0,0" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
                                     </StackPanel>
                                     <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
-                                            <Setter TargetName="Rule" Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding IsWarmer}" Value="True">
                                             <Setter TargetName="Big" Property="Foreground" Value="{DynamicResource WarmBrush}" />
                                             <Setter TargetName="Lead" Property="Foreground" Value="{DynamicResource WarmBrush}" />
@@ -526,7 +574,7 @@
                             <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Each box is an hour\'s average'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{ctl:T 'Warmest hours this week'}" Style="{StaticResource H2}" />
                         </DockPanel>
-                        <ctl:HeatGrid Height="170" Hours="{Binding HeatWeek}" AutomationProperties.Name="{ctl:T 'The last seven days, hour by hour'}" />
+                        <ctl:HeatGrid Height="170" VerticalAlignment="Top" Hours="{Binding HeatWeek}" AutomationProperties.Name="{ctl:T 'The last seven days, hour by hour'}" />
                     </DockPanel>
                 </ctl:SmoothBorder>
                 <!-- The board's sensors, short (mock-up 2026-11-14): a column a chip, warmest first, each with a mark where it
@@ -539,12 +587,12 @@
                             <TextBlock Text="{ctl:T Motherboard}" Style="{StaticResource H2}" />
                         </DockPanel>
                         <TextBlock DockPanel.Dock="Bottom" Text="{ctl:T 'Each mark is now, on that sensor\'s range today.'}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}"
-                                   TextWrapping="Wrap" Margin="0,10,0,0" Visibility="{Binding HasBoardTemps, Converter={StaticResource Vis}}" />
+                                   TextWrapping="Wrap" Margin="0,10,0,0" Visibility="{Binding BoardShown, Converter={StaticResource Vis}}" />
                         <Grid>
-                            <TextBlock Text="{ctl:T 'No motherboard temperatures are being read right now. They need RigSight to run with admin rights.'}" Style="{StaticResource Muted}" TextWrapping="Wrap"
-                                       Visibility="{Binding HasBoardTemps, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                            <TextBlock Text="{Binding BoardMissing}" Style="{StaticResource Muted}" TextWrapping="Wrap"
+                                       Visibility="{Binding BoardShown, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                             <ScrollViewer MaxHeight="252" ctl:WheelChain.Enabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
-                                          Visibility="{Binding HasBoardTemps, Converter={StaticResource Vis}}">
+                                          Visibility="{Binding BoardShown, Converter={StaticResource Vis}}">
                                 <ItemsControl ItemsSource="{Binding BoardChips}" Focusable="False" Margin="0,0,-22,0">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
@@ -554,7 +602,13 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel Margin="0,0,22,0" VerticalAlignment="Top">
-                                                <TextBlock Text="{Binding ChipCaps}" Style="{StaticResource Caption}" Margin="0,0,0,2" />
+                                                <DockPanel Margin="0,0,0,6">
+                                                    <Border DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="{x:Static ctl:Corner.Field}" Background="{DynamicResource Surface2Brush}" Margin="0,0,10,0">
+                                                        <TextBlock Text="&#xE950;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+                                                    </Border>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                    <TextBlock Text="{Binding Chip}" Style="{StaticResource Body}" FontWeight="SemiBold" VerticalAlignment="Center" ctl:TrimmedText.ToolTip="True" />
+                                                </DockPanel>
                                                 <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>

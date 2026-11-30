@@ -33,7 +33,7 @@ internal static class CaseMinutesBuilder
 
         var apps = db.GetAppMinutes(f, t).ToLookup(a => a.Ts);
         var fans = db.GetFans().ToDictionary(x => x.Id, x => x.Name);
-        var fanRows = db.GetFanMinutes(f, t);
+        var fanRows = db.GetFanMinutes(f, t).Where(x => fans.ContainsKey(x.Fan)).ToList();
         // The fastest-turning fans: the ones the lane draws and the box lists, in that order.
         var fanOrder = fanRows.GroupBy(x => x.Fan).OrderByDescending(g => g.Max(x => x.RpmMax)).Select(g => g.Key).ToList();
         var fanByMinute = fanRows.ToLookup(x => x.Ts);

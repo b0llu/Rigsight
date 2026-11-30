@@ -173,7 +173,7 @@ public static class DataExport
             (db, from, to, n, f) =>
             {
                 var fans = db.GetFans().Where(fan => f.FanSensors is null || f.FanSensors.Contains(fan.Sensor)).ToDictionary(fan => fan.Id);
-                return db.GetFanMinutes(from, to).Where(m => f.FanSensors is null || fans.ContainsKey(m.Fan)).Select(m => new object?[]
+                return db.GetFanMinutes(from, to).Where(m => fans.ContainsKey(m.Fan)).Select(m => new object?[]
                 {
                     Time(m.Ts), fans.TryGetValue(m.Fan, out var fan) ? fan.Name : null, fan?.Hardware, m.RpmAvg, m.RpmMax,
                 });

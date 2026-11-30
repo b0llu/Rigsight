@@ -28,10 +28,10 @@ public partial class TaskbarView : UserControl
             if (_picking is { } row && DataContext is TaskbarViewModel vm) vm.SetColors(row, number, name, tile);
         };
         ColorPick.CustomMade += (kind, hex) => (DataContext as TaskbarViewModel)?.AddCustomColor(kind, hex);
-        // The preview is the taskbar's own drawing: drawn again each second while the page shows (its numbers, its graphs).
-        _redraw.Tick += (_, _) => Redraw();
-        Loaded += (_, _) => { WatchWindow(true); Redraw(); _redraw.Start(); };
-        Unloaded += (_, _) => { CloseAddList(); WatchWindow(false); _redraw.Stop(); };
+        // The preview is the taskbar's own drawing: drawn again each second while the page is seen (its numbers, its graphs).
+        _ticker = new Controls.ShownTicker(this, Tick, () => { CloseAddList(); (DataContext as TaskbarViewModel)?.Pause(); });
+        Loaded += (_, _) => WatchWindow(true);
+        Unloaded += (_, _) => { CloseAddList(); WatchWindow(false); };
         // The page scrolling away from the box (the list stays where it opened): closed. The list's own scrolling isn't the page's.
         PageScroll.ScrollChanged += (_, e) => { if (e.OriginalSource == PageScroll && e.VerticalChange != 0) CloseAddList(); };
     }
@@ -42,7 +42,7 @@ public partial class TaskbarView : UserControl
     /// The preview and pictures drawn again, at the page's own pixels: the screen's scale times the app's zoom (the whole
     /// page is scaled by Ctrl + wheel, so a picture drawn at the taskbar's size would be stretched and smeared).
     /// </summary>
-    private void Redraw()
+    private void Tick()
     {
         if (DataContext is not TaskbarViewModel vm) return;
         try
@@ -59,10 +59,13 @@ public partial class TaskbarView : UserControl
             }
         }
         catch (InvalidOperationException) { /* not in the window yet */ }
-        vm.Redraw();
+        vm.Tick();
     }
 
-    private readonly System.Windows.Threading.DispatcherTimer _redraw = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly Controls.ShownTicker _ticker;
+
+    /// <summary>The preview is being drawn each second (for tests).</summary>
+    internal bool Live => _ticker.Running;
 
     /// <summary>A size the taskbar is too short for: Windows' taskbar settings, where "Show smaller taskbar buttons" is.</summary>
     private void OpenTaskbarSettings_Click(object sender, RoutedEventArgs e) => Rigsight.Services.TaskbarBar.OpenSettings();
@@ -92,16 +95,7 @@ public partial class TaskbarView : UserControl
         if (AddPop.IsOpen && !AddSearchText.IsMouseOver) CloseAddList();
     }
 
-    private void Window_Away(object? sender, EventArgs e)
-    {
-        CloseAddList();
-        // Minimizing doesn't unload the page: no drawing each second while nobody can see it.
-        if (e is not null && sender is Window { WindowState: var state } && IsLoaded)
-        {
-            if (state == WindowState.Minimized) _redraw.Stop();
-            else if (!_redraw.IsEnabled) { Redraw(); _redraw.Start(); }
-        }
-    }
+    private void Window_Away(object? sender, EventArgs e) => CloseAddList();
 
     private void CloseAddList() => AddPop.IsOpen = false;
 
@@ -145,6 +139,28 @@ public partial class TaskbarView : UserControl
     private void Look_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: TaskbarSensorRow row } button) ShowChoices(button, row.LookChoices(), row.BarBrush);
+    }
+
+    // A reading's label: kept as it's typed; left empty, RigSight's word comes back (never while it's being typed).
+
+    private void Label_Focus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: TaskbarSensorRow row }) row.Typing = true;
+    }
+
+    private void Label_Left(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: TaskbarSensorRow row }) row.Typing = false;
+    }
+
+    /// <summary>Enter is done: the label is kept, the box stays.</summary>
+    private void Label_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not TextBox { DataContext: TaskbarSensorRow row } box) return;
+        row.Typing = false;
+        row.Typing = true;
+        box.SelectAll();
+        e.Handled = true;
     }
 
     private TaskbarSpot? _pairFor;

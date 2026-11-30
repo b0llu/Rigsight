@@ -100,7 +100,7 @@
                         <ComboBoxItem Content="{ctl:T 'Highest GPU peak'}" Tag="GpuTemp" />
                         <ComboBoxItem Content="{ctl:T 'Highest CPU peak'}" Tag="CpuTemp" />
                         <ComboBoxItem Content="{ctl:T 'Most memory'}" Tag="Memory" />
-                        <ComboBoxItem Content="{ctl:T 'Most CPU use'}" Tag="Cpu" />
+                        <ComboBoxItem Content="{ctl:T 'Most CPU use while in front'}" Tag="Cpu" />
                     </ComboBox>
                 </Grid>
                 <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedRow}">
@@ -126,7 +126,11 @@
                                     <ProgressBar Style="{StaticResource Bar}" Height="3" Margin="0,6,0,0" Value="{Binding Bar, Mode=OneWay}"
                                                  Foreground="{DynamicResource ListBarBrush}" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="2" Text="{Binding Metric}" Style="{StaticResource Body}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <TextBlock ctl:LiveText.Text="{Binding Metric}" Style="{StaticResource Body}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Right"
+                                               Visibility="{Binding HasNote, Converter={StaticResource Vis}}" />
+                                </StackPanel>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -186,7 +190,7 @@
                                 <Border Style="{StaticResource GroupBox}" AutomationProperties.Name="{ctl:T 'Time'}">
                                     <StackPanel>
                                         <TextBlock Text="{ctl:T 'TIME'}" Style="{StaticResource Caption}" />
-                                        <TextBlock Style="{StaticResource GroupMain}">
+                                        <TextBlock Style="{StaticResource GroupMain}" ToolTip="{ctl:T 'In front and being used'}">
                                             <Run Text="{Binding Selected.ActiveSec, Converter={StaticResource Duration}, Mode=OneWay}" /> <Run Text="{ctl:T 'active'}" Style="{StaticResource GroupWord}" />
                                         </TextBlock>
                                         <Border Style="{StaticResource GroupRowLine}" ToolTip="{ctl:T 'Open with a visible window while another app was in front'}">
@@ -195,7 +199,7 @@
                                                 <TextBlock Style="{StaticResource GroupLabel}" Text="{ctl:T 'In the background'}" />
                                             </DockPanel>
                                         </Border>
-                                        <Border Style="{StaticResource GroupRowLine}">
+                                        <Border Style="{StaticResource GroupRowLine}" ToolTip="{ctl:T 'Open but minimized to the taskbar'}">
                                             <DockPanel>
                                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource GroupValue}" Text="{Binding Selected.MinimizedSec, Converter={StaticResource Duration}}" />
                                                 <TextBlock Style="{StaticResource GroupLabel}" Text="{ctl:T 'Minimized'}" />
@@ -219,11 +223,11 @@
                                 <Border Style="{StaticResource GroupBox}" AutomationProperties.Name="{ctl:T 'Hardware'}">
                                     <StackPanel>
                                         <TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis">
-                                            <Run Text="{ctl:T 'HARDWARE'}" /> <Run Text="{ctl:T 'while it was in front'}" FontWeight="Normal" Foreground="{DynamicResource FaintBrush}" />
+                                            <Run Text="{ctl:T 'HARDWARE'}" /> <Run Text="{ctl:T 'highest while in front'}" FontWeight="Normal" Foreground="{DynamicResource FaintBrush}" />
                                         </TextBlock>
                                         <!-- Both peaks as equals, coloured by how warm they got (the GPU on its own scale, as everywhere). -->
                                         <TextBlock Style="{StaticResource GroupMain}">
-                                            <Run Text="{Binding Selected.CpuTempMax, Converter={StaticResource TempShort}, Mode=OneWay}" Foreground="{Binding Selected.CpuTempMax, Converter={StaticResource TempBrush}}" /><Run Text=" · " Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding Selected.GpuTempMax, Converter={StaticResource TempShort}, Mode=OneWay}" Foreground="{Binding Selected.GpuTempMax, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" /> <Run Text="{ctl:T 'CPU · GPU peak'}" Style="{StaticResource GroupWord}" />
+                                            <Run Text="{Binding Selected.CpuTempMax, Converter={StaticResource TempShort}, Mode=OneWay}" Foreground="{Binding Selected.CpuTempMax, Converter={StaticResource TempBrush}}" /> <Run Text="CPU" Style="{StaticResource GroupWord}" /><Run Text=" · " Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding Selected.GpuTempMax, Converter={StaticResource TempShort}, Mode=OneWay}" Foreground="{Binding Selected.GpuTempMax, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" /> <Run Text="GPU" Style="{StaticResource GroupWord}" />
                                         </TextBlock>
                                         <Border Style="{StaticResource GroupRowLine}">
                                             <DockPanel>
@@ -252,7 +256,7 @@
                                         <Border Style="{StaticResource GroupRowLine}">
                                             <DockPanel>
                                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource GroupValue}">
-                                                    <Run Text="{Binding Selected.MemMax, Converter={StaticResource Megabytes}, Mode=OneWay}" /> <Run Text="{ctl:T 'peak'}" Style="{StaticResource GroupNote}" />
+                                                    <Run Text="{Binding Selected.MemMax, Converter={StaticResource Megabytes}, Mode=OneWay}" /> <Run Text="{ctl:T 'highest'}" Style="{StaticResource GroupNote}" />
                                                 </TextBlock>
                                                 <TextBlock Style="{StaticResource GroupLabel}" Text="{ctl:T 'Memory'}" />
                                             </DockPanel>
@@ -306,7 +310,8 @@
                         </StackPanel>
                     </ctl:SmoothBorder>
 
-                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
+                    <!-- Above the card under it: a tall hover reaches over its top. -->
+                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Panel.ZIndex="1">
                         <StackPanel>
                             <!-- The average day's dashed line named at the right, as on Reports. -->
                             <DockPanel Margin="0,0,0,10">
@@ -317,7 +322,7 @@
                                 </StackPanel>
                                 <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
                             </DockPanel>
-                            <ctl:DailyBars x:Name="AppBars" ctl:Roomy.Height="170" Days="{Binding SelectedChart}" />
+                            <ctl:DailyBars x:Name="AppBars" ctl:Roomy.Height="170" Days="{Binding SelectedChart}" Panel.ZIndex="1" Rich="{Binding ColumnTip, Mode=OneTime}" Lit="{Binding LitColumns}" Live="{Binding LiveRefresh}" />
                         </StackPanel>
                     </ctl:SmoothBorder>
 
@@ -326,23 +331,48 @@
                             <TextBlock Text="{ctl:T 'Recent sessions'}" Style="{StaticResource H2}" Margin="0,0,0,10" />
                             <!-- When, how long, how warm: the last two are as wide as their widest (the same on every row), and
                                  the time has the rest. Two set widths cut the time off on a small window with room to spare beside it. -->
-                            <ItemsControl ItemsSource="{Binding SelectedSessions}" Grid.IsSharedSizeScope="True">
+                            <!-- The list scrolls in its own box; only the rows in view are built. The pointer on a row lights its hours in the
+                                 graph, and an hour of the graph lights its rows (1.24.0). -->
+                            <ItemsControl ItemsSource="{Binding SessionLines}" Grid.IsSharedSizeScope="True" Focusable="False" Margin="-8,0,0,0" MaxHeight="316" AutomationProperties.Name="{ctl:T 'Recent sessions'}"
+                                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True">
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer Style="{StaticResource CardScroll}" Padding="0" CanContentScroll="True" ctl:WheelChain.Enabled="True">
+                                            <ItemsPresenter />
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="0,5">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="SessionLength" />
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="SessionHeat" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Style="{StaticResource Body}" TextTrimming="CharacterEllipsis">
-                                                <Run Text="{Binding Start, Converter={StaticResource TimeFormat}, ConverterParameter='ddd d MMM, h:mm tt', Mode=OneWay}" /><Run Text=" – " Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding End, Converter={StaticResource TimeFormat}, ConverterParameter='h:mm tt', Mode=OneWay}" />
-                                            </TextBlock>
-                                            <TextBlock Grid.Column="1" Text="{Binding ActiveSec, Converter={StaticResource Duration}}" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="16,0,0,0" MinWidth="52" />
-                                            <TextBlock Grid.Column="2" Style="{StaticResource Muted}" HorizontalAlignment="Right" Margin="22,0,0,0">
-                                                <Run Text="CPU" /> <Run Text="{Binding CpuTempMax, Converter={StaticResource TempShort}, Mode=OneWay}" Foreground="{Binding CpuTempMax, Converter={StaticResource TempBrush}}" /><Run Text="   GPU" /> <Run Text="{Binding GpuTempMax, Converter={StaticResource TempShort}, Mode=OneWay}" Foreground="{Binding GpuTempMax, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
-                                            </TextBlock>
-                                        </Grid>
+                                        <Border CornerRadius="{x:Static ctl:Corner.Field}" Padding="8,5" MouseEnter="Session_Enter" MouseLeave="Session_Leave">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="Transparent" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsLit}" Value="True"><Setter Property="Background" Value="{DynamicResource Surface2Brush}" /></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="SessionLength" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="SessionHeat" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Style="{StaticResource Body}" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding Info.Start, Converter={StaticResource TimeFormat}, ConverterParameter='ddd d MMM, h:mm tt', Mode=OneWay}" /><Run Text=" – " Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding Info.End, Converter={StaticResource TimeFormat}, ConverterParameter='h:mm tt', Mode=OneWay}" />
+                                                </TextBlock>
+                                                <TextBlock Grid.Column="1" Text="{Binding Info.ActiveSec, Converter={StaticResource Duration}}" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="16,0,0,0" MinWidth="52" />
+                                                <TextBlock Grid.Column="2" Style="{StaticResource Muted}" HorizontalAlignment="Right" Margin="22,0,0,0">
+                                                    <Run Text="CPU" /> <Run Text="{Binding Info.CpuTempMax, Converter={StaticResource TempShort}, Mode=OneWay}" Foreground="{Binding Info.CpuTempMax, Converter={StaticResource TempBrush}}" /><Run Text="   GPU" /> <Run Text="{Binding Info.GpuTempMax, Converter={StaticResource TempShort}, Mode=OneWay}" Foreground="{Binding Info.GpuTempMax, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
+                                                </TextBlock>
+                                            </Grid>
+                                        </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

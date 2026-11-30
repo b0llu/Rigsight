@@ -12,9 +12,14 @@ namespace Rigsight.Controls;
 /// stutters an hour (plays with frame data), and whether it opens (a play with frame data, or a week). A play's own RAM
 /// (MB, its average and highest over the hours it touched) for the hover.
 /// </summary>
-/// <remarks><see cref="SoundCuts"/>: how many times the sound cut out in it (see SoundDropouts.OfApp), said in its hover when any.</remarks>
+/// <remarks>
+/// <see cref="SoundCuts"/>: how many times the sound cut out in it (see SoundDropouts.OfApp), said in its hover when any.
+/// <see cref="Stutters"/>: how many there were (its marker's count), null without frames. <see cref="Rich"/>: its hover, made
+/// when first shown (1.24.0). <see cref="GpuMax"/>, <see cref="Ended"/> and <see cref="EndedWarm"/> are for it.
+/// </remarks>
 public sealed record RunsPoint(DateTime At, DateTime End, double ActiveSec, double Fps, double? Low, double? StuttersAnHour, int Plays, bool IsWeek,
-    bool CanOpen, bool PowerCut, double? Gpu, double? Watts, double? MemAvg = null, double? MemMax = null, HoverNote? Cause = null, int SoundCuts = 0);
+    bool CanOpen, bool PowerCut, double? Gpu, double? Watts, double? MemAvg = null, double? MemMax = null, HoverNote? Cause = null, int SoundCuts = 0,
+    int? Stutters = null, Func<RichTip>? Rich = null, double? GpuMax = null, string? Ended = null, bool EndedWarm = false);
 
 /// <summary>A driver or the game updated: a flag on a dashed line at its time.</summary>
 public sealed record RunsMark(DateTime Time, string Label, string Title);
@@ -30,16 +35,14 @@ public sealed record RunsMinute(DateTime At, double? Fps, double? Low, int Stutt
 public sealed record RunsStretch(DateTime From, DateTime To, string ColorKey, bool Picked);
 
 /// <summary>
-/// The Games page's "How it runs" as one chart (approved mock-up "How it runs, as one chart", 2026-10-27): the plays over
-/// the range picked, or one play a minute at a time, in frames a second on the same scale. Solid line the average, dashed
-/// the 1% low, the band between them most frames, amber bars along the bottom the stutters (one a play, as tall as its
-/// stutters an hour; one tick a stutter inside a play). Switching to a play zooms into its dot, and back out again.
-/// Updates are flags with their name beside them only where it fits. The hover finds the nearest point anywhere up and
-/// down the chart, so a thin bar never has to be hit.
-/// With <see cref="Slots"/> (12 plays or fewer in the range, approved mock-up "One game's page", 2026-11-14) each play gets
-/// an evenly spaced slot named by its date instead of its place in time: its average over its 1% low as two dots joined
-/// by a bar, both numbers by them, the updates as flags between the slots they came between, and a gap of a week or more
-/// said in days. Plays on dates that are far apart otherwise used a tenth of a 30-day axis and drew no 1% low at all.
+/// The Games page's "How it runs" as one chart (approved mock-ups "How it runs, as one chart", 2026-10-27, and "A game's page,
+/// for 1.24", 2026-11-29): the plays over the range picked, or one play a minute at a time, in frames a second on the same
+/// scale. Over a range, one mark a play (a week past two months): a filled dot for its average and a hollow one for its 1% low
+/// with a thin line between, nothing joining separate plays, and its stutters as a count under it. The days start at the first
+/// play, the empty ones before it said once as "No plays"; plays on the same day stand apart so each can be picked. Over weeks,
+/// three or more without a play are said too. Inside a play: solid line the average, dashed the 1% low, the band between them
+/// most frames, an amber tick a stutter. Switching to a play zooms into its dot, and back out again (at once with Windows'
+/// animations off). Updates are flags with their name beside them only where it fits.
 /// </summary>
 public sealed class RunsChart : FrameworkElement
 {
@@ -63,7 +66,6 @@ public sealed class RunsChart : FrameworkElement
     public static readonly DependencyProperty MinutesProperty = Register<IReadOnlyList<RunsMinute>?>(nameof(Minutes), null);
     public static readonly DependencyProperty StuttersProperty = Register<IReadOnlyList<Stutter>?>(nameof(Stutters), null);
     public static readonly DependencyProperty PlayStartProperty = Register<DateTime?>(nameof(PlayStart), null);
-    public static readonly DependencyProperty SlotsProperty = Register(nameof(Slots), false);
     public static readonly DependencyProperty StretchesProperty = Register<IReadOnlyList<RunsStretch>?>(nameof(Stretches), null);
     public static readonly DependencyProperty ShowPlayProperty = DependencyProperty.Register(nameof(ShowPlay), typeof(bool), typeof(RunsChart),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender, (d, e) => ((RunsChart)d).ZoomTo((bool)e.NewValue)));
@@ -84,13 +86,11 @@ public sealed class RunsChart : FrameworkElement
     public IReadOnlyList<Stutter>? Stutters { get => (IReadOnlyList<Stutter>?)GetValue(StuttersProperty); set => SetValue(StuttersProperty, value); }
     public DateTime? PlayStart { get => (DateTime?)GetValue(PlayStartProperty); set => SetValue(PlayStartProperty, value); }
     public bool ShowPlay { get => (bool)GetValue(ShowPlayProperty); set => SetValue(ShowPlayProperty, value); }
-    /// <summary>The plays (never weeks) each in its own slot, named by date (see the class summary).</summary>
-    public bool Slots { get => (bool)GetValue(SlotsProperty); set => SetValue(SlotsProperty, value); }
     /// <summary>The play's stretches, lit over its minutes (see <see cref="RunsStretch"/>).</summary>
     public IReadOnlyList<RunsStretch>? Stretches { get => (IReadOnlyList<RunsStretch>?)GetValue(StretchesProperty); set => SetValue(StretchesProperty, value); }
     private double Zoom => (double)GetValue(ZoomProperty);
 
-    /// <summary>A play with frame data, or a week, was clicked.</summary>
+    /// <summary>A play, or a week, was clicked.</summary>
     public event Action<RunsPoint>? Opened;
 
     private int _hover = -1, _hoverMinute = -1, _hoverMark = -1;
@@ -112,8 +112,13 @@ public sealed class RunsChart : FrameworkElement
     private void ZoomTo(bool play)
     {
         _hover = _hoverMinute = _hoverMark = -1;
-        if (!IsLoaded) { SetValue(ZoomProperty, play ? 1.0 : 0.0); return; }
-        BeginAnimation(ZoomProperty, new DoubleAnimation(play ? 1 : 0, TimeSpan.FromMilliseconds(420)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        if (!IsLoaded || !SystemParameters.ClientAreaAnimation)
+        {
+            BeginAnimation(ZoomProperty, null);
+            SetValue(ZoomProperty, play ? 1.0 : 0.0);
+            return;
+        }
+        BeginAnimation(ZoomProperty, new DoubleAnimation(play ? 1 : 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -211,49 +216,99 @@ public sealed class RunsChart : FrameworkElement
         return clamp ? Math.Clamp(x, Left + 28, width - Right - 28) : x;
     }
 
-    /// <summary>The most plays drawn one to a slot; past this the plays go on dates (the line and its band read well then).</summary>
-    public const int MostSlots = 12;
+    // ── Where the plays stand ──
 
-    /// <summary>A gap between plays that's said in days, between their slots.</summary>
-    public const int GapDays = 7;
+    /// <summary>The "No plays" box before the first play, and the space after it.</summary>
+    private const double LeadWidth = 116, LeadGap = 10;
+
+    /// <summary>The least space between two marks, so each can be picked.</summary>
+    internal const double MarkGap = 13;
+
+    /// <summary>Weeks in a row without a play that are said as "No plays" over a long range.</summary>
+    internal const int GapWeeks = 3;
 
     /// <summary>
-    /// The slots' names, one a play, for slots <paramref name="slotWidth"/> wide: its weekday and date where there's room,
-    /// else the date, else just the day of the month (the first slot and a new month keep the month). A second play on the
-    /// same day says its time where there's room, else a dot.
+    /// The days of a range with plays (never weeks): whole days from the first play's (<see cref="Lead"/>: the empty ones before
+    /// it are one "No plays" box), each <see cref="DayWidth"/> wide from <see cref="X0"/>.
     /// </summary>
-    internal static List<string> SlotDays(IReadOnlyList<RunsPoint> pts, double slotWidth)
+    internal readonly record struct DayAxis(DateTime Start, int Days, bool Lead, double X0, double DayWidth)
     {
-        var list = new List<string>();
-        for (int i = 0; i < pts.Count; i++)
+        public double X(DateTime t) => X0 + (t - Start).TotalDays * DayWidth;
+
+        public static DayAxis Of(IReadOnlyList<RunsPoint> pts, DateTime from, DateTime to, double width)
         {
-            var at = pts[i].At;
-            bool sameDay = i > 0 && pts[i - 1].At.Date == at.Date;
-            list.Add(sameDay ? (slotWidth >= 60 ? TimeText.At(at, "h:mm tt") : "·")
-                : slotWidth >= 84 ? at.ToString("ddd d MMM")
-                : slotWidth >= 46 || i == 0 || pts[i - 1].At.Month != at.Month ? at.ToString("d MMM")
-                : at.Day.ToString(System.Globalization.CultureInfo.CurrentCulture));
+            var start = from.Date;
+            var end = to.TimeOfDay == TimeSpan.Zero && to > from ? to : to.Date.AddDays(1);
+            var first = pts.Count > 0 ? pts.Min(p => p.At).Date : start;
+            // A play that began before the range and ran into it stands on the range's first day.
+            bool lead = first > start;
+            var a = lead ? first : start;
+            int days = Math.Max(1, (int)Math.Round((end - a).TotalDays));
+            double x0 = Left + (lead ? LeadWidth + LeadGap : 0);
+            return new DayAxis(a, days, lead, x0, Math.Max(1, (width - Right - x0) / days));
         }
-        return list;
     }
 
-    /// <summary>The gaps of <see cref="GapDays"/> days or more between one play's end and the next one's start: the slot after it and the whole days.</summary>
-    internal static List<(int After, int Days)> SlotGaps(IReadOnlyList<RunsPoint> pts)
+    /// <summary>
+    /// Where each play's mark stands (oldest first): its day's middle, the plays of one day beside each other, and none closer
+    /// than <see cref="MarkGap"/> to the one before where the plays leave room (else as far apart as they can be).
+    /// </summary>
+    internal static List<double> MarkXs(IReadOnlyList<DateTime> at, DayAxis axis, double right)
     {
-        var gaps = new List<(int, int)>();
-        for (int i = 1; i < pts.Count; i++)
+        var xs = new List<double>(at.Count);
+        for (int i = 0; i < at.Count;)
         {
-            int days = (int)Math.Round((pts[i].At - pts[i - 1].End).TotalDays);
-            if (days >= GapDays) gaps.Add((i, days));
+            int day = Math.Max(0, (int)Math.Floor((at[i].Date - axis.Start).TotalDays)), j = i;
+            while (j < at.Count && Math.Max(0, (int)Math.Floor((at[j].Date - axis.Start).TotalDays)) == day) j++;
+            int n = j - i;
+            double off = Math.Max(MarkGap, Math.Min(18, axis.DayWidth / (n + 0.4)));
+            for (int k = 0; k < n; k++) xs.Add(axis.X0 + (day + 0.5) * axis.DayWidth + (k - (n - 1) / 2.0) * off);
+            i = j;
         }
+        double gap = Math.Min(MarkGap, (right - axis.X0) / Math.Max(1, at.Count));
+        double lo = axis.X0 + gap / 2, hi = right - gap / 2;
+        for (int i = 0; i < xs.Count; i++) xs[i] = Math.Max(xs[i], i == 0 ? lo : xs[i - 1] + gap);
+        for (int i = xs.Count - 1; i >= 0; i--) xs[i] = Math.Min(xs[i], i == xs.Count - 1 ? hi : xs[i + 1] - gap);
+        return xs;
+    }
+
+    /// <summary>
+    /// The stretches of a long range without a play for <see cref="GapWeeks"/> weeks or more, between the weeks that had one
+    /// (and before the first, after the last).
+    /// </summary>
+    internal static List<(DateTime From, DateTime To)> WeekGaps(IReadOnlyList<RunsPoint> weeks, DateTime from, DateTime to)
+    {
+        var gaps = new List<(DateTime, DateTime)>();
+        var at = from;
+        foreach (var w in weeks.OrderBy(w => w.End))
+        {
+            var start = w.End.AddDays(-7);
+            if ((start - at).TotalDays >= GapWeeks * 7) gaps.Add((at, start));
+            if (w.End > at) at = w.End;
+        }
+        if ((to - at).TotalDays >= GapWeeks * 7) gaps.Add((at, to));
         return gaps;
     }
 
-    /// <summary>Where an update's flag stands among the slots: between the plays it came between, or at an edge.</summary>
-    internal static double SlotMarkX(IReadOnlyList<RunsPoint> pts, IReadOnlyList<double> xs, DateTime time, double width)
+    /// <summary>Whether the chart says "No plays" anywhere over these points: the key names it only then.</summary>
+    internal static bool SaysNoPlays(IReadOnlyList<RunsPoint> pts, DateTime from, DateTime to) =>
+        pts.Count > 0 && (pts.Any(p => p.IsWeek) ? WeekGaps(pts, from, to).Count > 0 : pts.Min(p => p.At).Date > from.Date);
+
+    /// <summary>
+    /// The lane (0 or 1) of each stutter count under the plays, so no two run into each other: the first lane with room after
+    /// the one before in it, -1 where neither has (a small mark there instead; the hover says the count).
+    /// </summary>
+    internal static List<int> Lanes(IReadOnlyList<(double X, double Width)> counts)
     {
-        int k = pts.Count(p => p.At < time);
-        return k <= 0 ? Left + 3 : k >= pts.Count ? width - Right - 3 : (xs[k - 1] + xs[k]) / 2;
+        var ends = new[] { double.MinValue, double.MinValue };
+        var lanes = new List<int>(counts.Count);
+        foreach (var (x, w) in counts)
+        {
+            int lane = x - w / 2 >= ends[0] + 2 ? 0 : x - w / 2 >= ends[1] + 2 ? 1 : -1;
+            if (lane >= 0) ends[lane] = x + w / 2;
+            lanes.Add(lane);
+        }
+        return lanes;
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -264,17 +319,37 @@ public sealed class RunsChart : FrameworkElement
         dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h)));
         try { Draw(dc, w, h); }
         finally { dc.Pop(); }
-        // A minute's rich hover, outside the clip: beside its minute, up over the heading when it says a lot.
-        if (_rich is { } rich) RichHover.Draw(dc, this, rich.Tip, rich.Bar, new Rect(0, -RiseAbove, w, h + RiseAbove));
+        // The rich hover, outside the clip: beside its mark or minute, up over the figures and the heading when it says a lot.
+        if (_rich is { } rich) RichHover.Draw(dc, this, rich.Tip, rich.Bar, new Rect(0, -RiseAbove, w, h + RiseAbove + ReachBelow));
     }
 
-    /// <summary>How far a minute's rich hover may rise above the chart: over its heading, inside its card.</summary>
-    private const double RiseAbove = 56;
+    /// <summary>How far a rich hover may rise above the chart (over the figures and the heading of its card) and reach below it (over the key).</summary>
+    private const double RiseAbove = 140, ReachBelow = 44;
 
     // The rich hover to draw over everything this time (set while drawing), and the one made for the minute under the
     // pointer, kept while it stays there.
     private (RichTip Tip, Rect Bar)? _rich;
     private (IReadOnlyList<RunsMinute>? Minutes, int Index, RichTip? Tip) _tip;
+    private (RunsPoint? Point, RichTip? Tip) _pointTip;
+
+    // Where nothing was played (as Power's days not recorded).
+    private static Brush? _hatch;
+    private static int _hatchTheme = -1;
+
+    private static Brush Hatch()
+    {
+        if (_hatch is not null && _hatchTheme == Services.ThemeManager.Version) return _hatch;
+        _hatchTheme = Services.ThemeManager.Version;
+        var group = new DrawingGroup();
+        using (var g = group.Open())
+        {
+            g.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 6, 6));
+            g.DrawRectangle(ChartPaint.Brush(ChartPaint.Res("FaintColor", 0x6B), 0.22), null, new Rect(0, 0, 2.5, 6));
+        }
+        var brush = new DrawingBrush(group) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 6, 6), ViewportUnits = BrushMappingMode.Absolute, Transform = new RotateTransform(45) };
+        brush.Freeze();
+        return _hatch = brush;
+    }
 
     private void Draw(DrawingContext dc, double w, double h)
     {
@@ -291,7 +366,24 @@ public sealed class RunsChart : FrameworkElement
         double hi = Math.Ceiling(values.Max() * 1.08 / 10) * 10;
         double lo = Math.Max(0, Math.Floor(values.Min() * 0.85 / 10) * 10);
         if (hi - lo < 20) hi = lo + 20;
-        double railBase = h - Bottom, plotBottom = railBase - Rail;
+        // The plays' stutter counts stand in a lane of their own under the plot (two where they'd run into each other).
+        bool weekly = pts.Any(p => p.IsWeek);
+        var axis = DayAxis.Of(pts, From, To, w);
+        double from = From.Ticks, to = Math.Max(To.Ticks, From.Ticks + TimeSpan.TicksPerHour);
+        // Weeks too start at the first one played, where nothing was played for a while before it.
+        var weekFrom = weekly && pts.Min(p => p.End).AddDays(-7) is var firstWeek && (firstWeek - From).TotalDays >= GapWeeks * 7 ? firstWeek : From;
+        bool weekLead = weekly && weekFrom > From;
+        double weekX0 = Left + (weekLead ? LeadWidth + LeadGap : 0);
+        if (weekLead) (from, to) = (weekFrom.Ticks, Math.Max(to, weekFrom.Ticks + TimeSpan.TicksPerHour));
+        double X(DateTime t) => weekly ? weekX0 + (t.Ticks - from) / (to - from) * (w - weekX0 - Right) : axis.X(t);
+        _xs.AddRange(weekly ? pts.Select(p => Math.Min(X(p.At), w - Right - 4)) : MarkXs([.. pts.Select(p => p.At)], axis, w - Right));
+        var counted = Enumerable.Range(0, pts.Count).Where(i => pts[i].Stutters is not null).ToList();
+        double CountWidth(int i) => ChartPaint.Width(this, $"{pts[i].Stutters:N0}", weekly ? 10 : 10.5, ChartPaint.Label, true) + (weekly ? 0 : 10);
+        var lanes = Lanes([.. counted.Select(i => (_xs[i], CountWidth(i)))]);
+        bool twoLanes = lanes.Contains(1);
+        double laneRoom = counted.Count == 0 ? 4 : twoLanes ? 44 : 26;
+        // Zooming between the two, the plot's bottom goes with them, so a play's line lands where its dot was.
+        double railBase = h - Bottom, plotBottom = railBase - (laneRoom + (Rail - laneRoom) * Zoom);
         double Y(double v) => Top + (hi - v) * (plotBottom - Top) / (hi - lo);
 
         var grid = new Pen(ChartPaint.Grid, 1);
@@ -302,16 +394,11 @@ public sealed class RunsChart : FrameworkElement
             ChartPaint.Text(dc, this, $"{v:0}", new Point(Left - 8, y), 11, ChartPaint.Label, ChartPaint.Align.Right);
         }
         ChartPaint.Text(dc, this, "fps", new Point(Left - 8, Top - 14), 11, ChartPaint.Label, ChartPaint.Align.Right);
-        dc.DrawLine(grid, new Point(Left, Math.Round(railBase) + 0.5), new Point(w - Right, Math.Round(railBase) + 0.5));
+        if (Zoom >= 0.5) dc.DrawLine(grid, new Point(Left, Math.Round(railBase) + 0.5), new Point(w - Right, Math.Round(railBase) + 0.5));
 
         var accent = ChartPaint.Fps;
         var hole = ChartPaint.Brush(ChartPaint.Res("SurfaceColor", 0x11));
         var warm = ChartPaint.Warm;
-        double from = From.Ticks, to = Math.Max(To.Ticks, From.Ticks + TimeSpan.TicksPerHour);
-        double X(DateTime t) => Left + (t.Ticks - from) / (to - from) * (w - Left - Right);
-        bool slots = Slots && pts.Count > 0 && pts.All(p => !p.IsWeek);
-        double slotW = slots ? (w - Left - Right) / pts.Count : 0;
-        for (int i = 0; i < pts.Count; i++) _xs.Add(slots ? Left + (i + 0.5) * slotW : X(pts[i].At));
 
         // Where the zoom grows from: the play's own dot (or the right edge when it's outside the range).
         int origin = PlayStart is { } start ? pts.ToList().FindIndex(p => !p.IsWeek && p.At == start) : -1;
@@ -352,30 +439,24 @@ public sealed class RunsChart : FrameworkElement
             if (pts.Count == 0)
             {
                 ChartPaint.Text(dc, this, Lang.T("No plays with a frame rate in this range"), new Point((Left + w - Right) / 2, (Top + plotBottom) / 2), 12.5, ChartPaint.Muted, ChartPaint.Align.Center);
+                DateLabels();
+                return;
             }
-            if (slots) { DrawSlots(); return; }
-            // The lines break where nothing was played (2026-10-27: a line straight from the 21st to the 26th read as
-            // plays in between): more than two days between plays, or a week without any.
-            var gap = TimeSpan.FromDays(pts.Any(p => p.IsWeek) ? 8 : 2);
-            foreach (var run in Runs(pts.Count, i => pts[i].At, gap))
+            // Every other day faintly shaded, and where nothing was played said, not left blank.
+            if (!weekly && axis.DayWidth >= 8)
             {
-                var withLow = run.Where(i => pts[i].Low is not null).ToList();
-                if (withLow.Count >= 2)
-                {
-                    Band(withLow.Select(i => new Point(_xs[i], Y(pts[i].Fps))).ToList(), withLow.Select(i => new Point(_xs[i], Y(pts[i].Low!.Value))).ToList());
-                    Line(withLow.Select(i => new Point(_xs[i], Y(pts[i].Low!.Value))).ToList(), new Pen(ChartPaint.Muted, 1.6) { DashStyle = new DashStyle([3, 2.5], 0) });
-                }
-                // A play with no close neighbour still shows its 1% low: a short bar down to a small ring (it drew no
-                // 1% low at all with plays more than two days apart, 2026-11-14).
-                else if (withLow.Count == 1)
-                {
-                    int i = withLow[0];
-                    var top = new Point(_xs[i], Y(pts[i].Fps));
-                    var low = new Point(_xs[i], Y(pts[i].Low!.Value));
-                    dc.DrawLine(new Pen(ChartPaint.Brush(accent.Color, 0.35), 3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, top, low);
-                    dc.DrawEllipse(hole, new Pen(ChartPaint.Muted, 1.6), low, 3, 3);
-                }
-                Line(run.Select(i => new Point(_xs[i], Y(pts[i].Fps))).ToList(), new Pen(accent, 2.2));
+                var shade = ChartPaint.Brush(ChartPaint.Res("TextColor", 0xFF), 0.016);
+                for (int k = 1; k < axis.Days; k += 2) dc.DrawRectangle(shade, null, new Rect(axis.X0 + k * axis.DayWidth, Top, axis.DayWidth, plotBottom - Top));
+            }
+            if (weekly)
+            {
+                foreach (var (a, b) in WeekGaps(pts, weekFrom, To)) NoPlays(Math.Max(weekX0, X(a)), Math.Min(w - Right, X(b)), null);
+                if (weekLead) NoPlays(Left, Left + LeadWidth, LeadDays(weekFrom.AddDays(-1)));
+            }
+            else if (axis.Lead)
+            {
+                var last = axis.Start.AddDays(-1);
+                NoPlays(Left, Left + LeadWidth, LeadDays(last));
             }
 
             // Updates: a flag on its dashed line; its name beside it only where it fits before the next one.
@@ -384,39 +465,101 @@ public sealed class RunsChart : FrameworkElement
             for (int k = 0; k < marks.Count; k++)
                 Flag(X(marks[k].Time), marks[k], k + 1 < marks.Count ? X(marks[k + 1].Time) - 10 : w - Right, ref free);
 
-            // Stutters, one bar a play (or week) with frame data, as tall as its stutters an hour; then the dots.
-            double barW = pts.Any(p => p.IsWeek) ? Math.Clamp((w - Left - Right) / Math.Max(1, pts.Count) / 2, 4, 10) : 6;
-            for (int i = 0; i < pts.Count; i++)
-                if (pts[i].StuttersAnHour is double rate)
-                {
-                    double bh = 3 + Math.Min(1, rate / 400) * (Rail - 2);
-                    dc.DrawRoundedRectangle(warm, null, new Rect(_xs[i] - barW / 2, railBase - bh, barW, bh), 1, 1);
-                }
-            var ring = new Pen(ChartPaint.Brush(accent.Color, 0.5), 1.5);
-            var cut = new Pen(ChartPaint.Muted, 2);
+            // The mark pointed at: its column lit, down to its count.
+            if (_hover >= 0 && _hover < pts.Count && _hoverMark < 0 && Zoom <= 0.001) RichHover.Lit(dc, ColumnOf(_hover));
+
+            // One mark a play or week: its average over its 1% low, a thin line between.
+            var line = new Pen(ChartPaint.Brush(accent.Color, 0.5), 2);
+            line.Freeze();
+            var ring = new Pen(accent, 2);
             for (int i = 0; i < pts.Count; i++)
             {
                 var c = new Point(_xs[i], Y(pts[i].Fps));
-                if (pts[i].CanOpen && !pts[i].IsWeek) dc.DrawEllipse(null, ring, c, 7, 7);
-                if (pts[i].PowerCut) dc.DrawEllipse(hole, cut, c, 4.5, 4.5);
-                else { double r = pts[i].IsWeek ? 2.8 : 3.2; dc.DrawEllipse(accent, new Pen(hole, 1.5), c, r, r); }
+                double r = weekly ? 4 : 5;
+                if (pts[i].Low is double low)
+                {
+                    var l = new Point(_xs[i], Y(low));
+                    dc.DrawLine(line, c, l);
+                    dc.DrawEllipse(hole, ring, l, r - 1, r - 1);
+                }
+                dc.DrawEllipse(accent, null, c, r, r);
             }
+            for (int k = 0; k < counted.Count; k++) CountMark(counted[k], lanes[k]);
             DateLabels();
+        }
+
+        // A stutter count under its play: in a small amber box (grey for none), plain for a week; a short mark where there's no room.
+        void CountMark(int i, int lane)
+        {
+            int n = pts[i].Stutters ?? 0;
+            double y = plotBottom + 13 + Math.Max(0, lane) * 18;
+            if (lane < 0)
+            {
+                if (n > 0) dc.DrawRoundedRectangle(warm, null, new Rect(_xs[i] - 1.5, plotBottom + 8, 3, 9), 1, 1);
+                return;
+            }
+            var ink = n == 0 ? ChartPaint.Muted : warm;
+            if (!weekly)
+            {
+                double bw = CountWidth(i);
+                dc.DrawRoundedRectangle(n == 0 ? ChartPaint.Track : ChartPaint.Brush(warm.Color, 0.16), null, new Rect(_xs[i] - bw / 2, y - 8, bw, 16), 5, 5);
+            }
+            ChartPaint.Text(dc, this, $"{n:N0}", new Point(_xs[i], y), weekly ? 10 : 10.5, ink, ChartPaint.Align.Center, bold: true);
+        }
+
+        // The days before the first play: both ends, or over a long range (where the years would differ) only the last.
+        string LeadDays(DateTime last) => last.Date == From.Date ? $"{last:d MMM}" : (last - From).TotalDays > 200 ? Lang.T($"Until {last:d MMM}") : Lang.T($"{From:d MMM} to {last:d MMM}");
+
+        // Where nothing was played: hatched, said in the middle where it fits.
+        void NoPlays(double x1, double x2, string? when)
+        {
+            if (x2 - x1 < 4) return;
+            var box = new Rect(x1, Top, x2 - x1, plotBottom - Top);
+            dc.DrawRoundedRectangle(Hatch(), null, box, 6, 6);
+            string said = Lang.T("No plays");
+            double tw = Math.Max(ChartPaint.Width(this, said, 12, ChartPaint.Muted, true), when is null ? 0 : ChartPaint.Width(this, when, 11, ChartPaint.Label)) + 16;
+            if (tw > box.Width - 4) return;
+            double cx = (x1 + x2) / 2, cy = (box.Top + box.Bottom) / 2, th = when is null ? 22 : 42;
+            dc.DrawRoundedRectangle(hole, null, new Rect(cx - tw / 2, cy - th / 2, tw, th), 6, 6);
+            ChartPaint.Text(dc, this, said, new Point(cx, when is null ? cy : cy - 8), 12, ChartPaint.Muted, ChartPaint.Align.Center, bold: true);
+            if (when is not null) ChartPaint.Text(dc, this, when, new Point(cx, cy + 10), 11, ChartPaint.Label, ChartPaint.Align.Center);
+        }
+
+        // The column a play or week takes the pointer in: up to 34 px, less beside a neighbour.
+        Rect ColumnOf(int i)
+        {
+            double left = i > 0 ? Math.Min(17, (_xs[i] - _xs[i - 1]) / 2) : 17, right = i < _xs.Count - 1 ? Math.Min(17, (_xs[i + 1] - _xs[i]) / 2) : 17;
+            return new Rect(_xs[i] - left, Top - 4, left + right, railBase - Top + 4);
         }
 
         void DateLabels()
         {
-            foreach (var (at, text) in DateTicks(From, To, w, t => ChartPaint.Width(this, t, 11, ChartPaint.Label)))
-                ChartPaint.Text(dc, this, text, new Point(DateX(at, From, To, w), h - 6), 11, ChartPaint.Label, ChartPaint.Align.Center);
+            if (weekly || pts.Count == 0)
+            {
+                double shift = weekX0 - Left;
+                foreach (var (at, text) in DateTicks(weekFrom, To, w - shift, t => ChartPaint.Width(this, t, 11, ChartPaint.Label)))
+                    ChartPaint.Text(dc, this, text, new Point(shift + DateX(at, weekFrom, To, w - shift), h - 6), 11, ChartPaint.Label, ChartPaint.Align.Center);
+                return;
+            }
+            // Days counted back from the last: every one, or every 2nd, 5th or 7th.
+            double dw = axis.DayWidth;
+            int step = dw >= 46 ? 1 : dw >= 24 ? 2 : dw >= 12 ? 5 : 7;
+            for (int k = (axis.Days - 1) % step; k < axis.Days; k += step)
+            {
+                var day = axis.Start.AddDays(k);
+                double x = axis.X0 + (k + 0.5) * dw;
+                if (x < Left + 14) continue;
+                ChartPaint.Text(dc, this, day.ToString(dw >= 78 ? "ddd d MMM" : "d MMM"), new Point(Math.Min(x, w - Right - 16), h - 6), 11, ChartPaint.Label, ChartPaint.Align.Center);
+            }
         }
 
-        List<RunsMark> MarksShown() => [.. (Marks ?? []).Where(m => m.Time >= From && m.Time <= To).OrderBy(m => m.Time)];
+        List<RunsMark> MarksShown() => [.. (Marks ?? []).Where(m => m.Time >= (weekly ? weekFrom : axis.Start) && m.Time <= To).OrderBy(m => m.Time)];
 
         // An update: a flag on its dashed line at x; its name beside it only where it fits before the next one (next).
         void Flag(double at, RunsMark mark, double next, ref double free)
         {
             double x = Math.Round(at) + 0.5;
-            dc.DrawLine(new Pen(ChartPaint.Brush(accent.Color, 0.7), 1) { DashStyle = new DashStyle([3, 3], 0) }, new Point(x, Top - 8), new Point(x, railBase));
+            dc.DrawLine(new Pen(ChartPaint.Brush(accent.Color, 0.45), 1) { DashStyle = new DashStyle([3, 3], 0) }, new Point(x, Top - 8), new Point(x, plotBottom));
             var diamond = new StreamGeometry();
             using (var g = diamond.Open())
             {
@@ -436,57 +579,6 @@ public sealed class RunsChart : FrameworkElement
                 free = x + 8 + ft.Width + 6;
             }
             _flags.Add((hit, mark));
-        }
-
-        // A slot a play (approved mock-up, 2026-11-14): every other slot faintly shaded, the updates between the slots they
-        // came between, a long gap said in days, then each play's 1% low and average with their numbers, and its date.
-        void DrawSlots()
-        {
-            var shade = ChartPaint.Brush(ChartPaint.Res("TextColor", 0xFF), 0.015);
-            for (int i = 1; i < pts.Count; i += 2) dc.DrawRectangle(shade, null, new Rect(Left + i * slotW, Top, slotW, railBase - Top));
-
-            var marks = MarksShown();
-            var mx = marks.Select(m => SlotMarkX(pts, _xs, m.Time, w)).ToList();
-            double free = double.MinValue;
-            for (int k = 0; k < marks.Count; k++) Flag(mx[k], marks[k], k + 1 < marks.Count ? mx[k + 1] - 10 : w - Right, ref free);
-
-            var dotted = new Pen(ChartPaint.Grid, 1) { DashStyle = new DashStyle([1, 4], 0) };
-            foreach (var (after, days) in SlotGaps(pts))
-            {
-                double x = (_xs[after - 1] + _xs[after]) / 2;
-                if (!mx.Any(v => Math.Abs(v - x) < 2)) dc.DrawLine(dotted, new Point(x, Top), new Point(x, railBase));
-                string text = Lang.T($"{days} days");
-                double tw = ChartPaint.Width(this, text, 10.5, ChartPaint.Label) + 10;
-                dc.DrawRoundedRectangle(ChartPaint.Track, null, new Rect(x - tw / 2, railBase - 9, tw, 16), 8, 8);
-                ChartPaint.Text(dc, this, text, new Point(x, railBase - 1), 10.5, ChartPaint.Label, ChartPaint.Align.Center);
-            }
-
-            bool numbers = slotW >= 34;
-            var names = SlotDays(pts, slotW);
-            var ring = new Pen(ChartPaint.Brush(accent.Color, 0.5), 1.5);
-            var bar = new Pen(ChartPaint.Brush(accent.Color, 0.38), 4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            for (int i = 0; i < pts.Count; i++)
-            {
-                var p = pts[i];
-                double x = _xs[i], ya = Y(p.Fps);
-                if (p.StuttersAnHour is double rate)
-                {
-                    double bh = 3 + Math.Min(1, rate / 400) * (Rail - 2);
-                    dc.DrawRoundedRectangle(warm, null, new Rect(x - 3, railBase - bh, 6, bh), 1, 1);
-                }
-                if (p.Low is double low)
-                {
-                    double yl = Y(low);
-                    dc.DrawLine(bar, new Point(x, ya), new Point(x, yl));
-                    dc.DrawEllipse(hole, new Pen(ChartPaint.Muted, 1.7), new Point(x, yl), 3.6, 3.6);
-                    if (numbers) ChartPaint.Text(dc, this, $"{low:0}", new Point(x, yl + 12), 11, ChartPaint.Muted, ChartPaint.Align.Center);
-                }
-                if (p.CanOpen) dc.DrawEllipse(null, ring, new Point(x, ya), 8.5, 8.5);
-                if (p.PowerCut) dc.DrawEllipse(hole, new Pen(ChartPaint.Muted, 2), new Point(x, ya), 4.8, 4.8);
-                else dc.DrawEllipse(accent, new Pen(hole, 1.5), new Point(x, ya), 4.6, 4.6);
-                if (numbers) ChartPaint.Text(dc, this, $"{p.Fps:0}", new Point(x, ya - (p.CanOpen ? 17 : 14)), 11, accent, ChartPaint.Align.Center, bold: true);
-                ChartPaint.Text(dc, this, names[i], new Point(x, h - 6), 11, ChartPaint.Label, ChartPaint.Align.Center);
-            }
         }
 
         void DrawPlay()
@@ -536,32 +628,13 @@ public sealed class RunsChart : FrameworkElement
 
         void HoverPoint(RunsPoint p, double x0)
         {
-            double x = Math.Round(x0) + 0.5;
-            // A slot lights up whole; on dates, a line marks the play.
-            if (slots) dc.DrawRectangle(ChartPaint.Brush(ChartPaint.Res("TextColor", 0xFF), 0.05), null, new Rect(Left + _hover * slotW, Top, slotW, railBase - Top));
-            else dc.DrawLine(new Pen(ChartPaint.Cursor, 1), new Point(x, Top), new Point(x, railBase));
-            // Grouped (the user, 2026-11-20: the list of eight lines read cramped): when, the average as the big figure,
-            // the rest as label and value pairs, an update just before with its dot, and what a click does.
-            string title = p.IsWeek ? Lang.T($"Week of {p.End.AddDays(-7):d MMM}") : Lang.T($"{p.At:ddd d MMM}");
-            string sub = p.IsWeek ? (p.Plays == 1 ? Lang.T("1 play") : Lang.T($"{p.Plays} plays"))
-                : p.PowerCut ? Lang.T($"{p.At:h:mm tt} to {p.End:h:mm tt} · {Units.Duration(p.ActiveSec)} · ended by a power cut")
-                : Lang.T($"{p.At:h:mm tt} to {p.End:h:mm tt} · {Units.Duration(p.ActiveSec)}");
-            var facts = new List<ChartPaint.HoverFact>();
-            if (p.Low is double low) facts.Add(new(Lang.T("1% low"), Lang.T($"{low:0} fps")));
-            if (p.StuttersAnHour is double rate) facts.Add(rate < 0.5 ? new(Lang.T("Stutters"), Lang.T("None")) : new(Lang.T("Stutters"), Lang.T($"{rate:0} an hour"), warm));
-            if (p.Gpu is double gpu && !p.IsWeek) facts.Add(new("GPU", Units.TempShort(gpu) + (p.Watts is double watts ? $" · {watts:0} W" : "")));
-            // The game's own RAM in this play, as Every play shows it.
-            if (p.MemAvg is double mem && !p.IsWeek)
-                facts.Add(new("RAM", p.MemMax is double most ? Lang.T($"{Units.Megabytes(mem)}, peak {Units.Megabytes(most)}") : Units.Megabytes(mem)));
-            // The sound cutting out during it (approved mock-up board 7), only when it did.
-            if (SoundFact(p.SoundCuts, minute: false, warm) is { } sound) facts.Add(sound);
-            // An update shortly before: what may explain a change.
-            string? mark = (Marks ?? []).Where(m => m.Time <= p.End && m.Time > p.At.AddDays(-7)).MaxBy(m => m.Time) is { } m
-                ? Lang.T($"{m.Time:d MMM}: {m.Title}") : null;
-            string? foot = p.CanOpen ? p.IsWeek ? Lang.T("Click to see this week") : Lang.T("Click to see this play") : null;
-            double r = slots ? 5.2 : 4;
-            dc.DrawEllipse(accent, new Pen(hole, 1.5), new Point(x0, Y(p.Fps)), r, r);
-            ChartPaint.GroupedBox(dc, this, title, sub, Lang.T($"{p.Fps:0} fps"), Lang.T("average"), accent, facts, mark, foot, new Point(x, Y(p.Fps) - 10), bounds, above: true, note: p.IsWeek ? null : p.Cause);
+            if (p.Rich is null) return;
+            if (!(ReferenceEquals(_pointTip.Point, p) && _pointTip.Tip is { } tip))
+            {
+                tip = p.Rich();
+                _pointTip = (p, tip);
+            }
+            _rich = (tip, ColumnOf(_hover));
         }
 
         void HoverMinute(RunsMinute m, double x0)

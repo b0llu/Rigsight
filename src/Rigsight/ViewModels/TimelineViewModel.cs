@@ -12,6 +12,9 @@ namespace Rigsight.ViewModels;
 public sealed record TimelineFilter(string Key, string Name, int Count)
 {
     public string Label => $"{Name} ({Count:N0})";
+
+    /// <summary>The kind's colour, as a square before its name; null for a list that isn't one kind.</summary>
+    public string? Brush => TimelineKinds.BrushOf(Key);
 }
 
 /// <summary>A kind of line ticked or not under the page's Fold list: two or more of it on a day fold into one line.</summary>
@@ -49,6 +52,17 @@ public sealed partial class TimelineEntry : ObservableObject
 
     /// <summary>Drivers, Windows and hardware stand out: they're what a PC-wide problem usually comes from.</summary>
     public bool IsKey { get; init; }
+
+    /// <summary>A change that can move the whole PC (see <see cref="TimelineKinds.IsBig"/>): on a soft panel, its icon in a coloured square.</summary>
+    public bool IsBig { get; init; }
+
+    /// <summary>Under a big change with no versions ("New in this PC").</summary>
+    public string? BigNote { get; init; }
+    public bool HasBigNote => BigNote is { Length: > 0 };
+    public bool HasVersions => VersionTo.Length > 0;
+
+    /// <summary>A quiet line (about RigSight's background agent): its text in the muted grey.</summary>
+    public bool IsQuiet { get; init; }
 
     /// <summary>The palette brush for the line: text for a change, warm or hot for a problem.</summary>
     public string Brush { get; init; } = "TextBrush";
@@ -119,7 +133,7 @@ public sealed partial class TimelineEntry : ObservableObject
     public bool CanOpen => IsDelay || IsProblem || GameKey is not null || DriverKey is not null;
 
     /// <summary>What a screen reader says for a folded line: its title and its grey part.</summary>
-    public string SpokenName => Detail is { Length: > 0 } d ? $"{Title}, {d}" : Title;
+    public string SpokenName => HasVersions ? SpokenDriver : Detail is { Length: > 0 } d ? $"{Title}, {d}" : Title;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToggleText))]
@@ -152,7 +166,7 @@ public sealed record ResultPair(string Label, string Before, string After, strin
 }
 
 /// <summary>A day on the timeline with everything that happened on it, newest first.</summary>
-public sealed class TimelineDay
+public sealed partial class TimelineDay : ObservableObject
 {
     public DateTime Day { get; init; }
     public string Title { get; init; } = "";
@@ -162,8 +176,12 @@ public sealed class TimelineDay
     public string? Month { get; init; }
     public List<TimelineEntry> Entries { get; init; } = [];
 
-    /// <summary>The dot on the line: blue for changes, red for a day (or a month) with only problems.</summary>
+    /// <summary>The dot on the line, in the colour of what matters most that day (see <see cref="TimelineKinds.NodeOf"/>), larger for a problem or a big change.</summary>
     public string NodeBrush { get; init; } = "CpuBrush";
+    public bool NodeBig { get; init; }
+
+    /// <summary>Its day in the calendar is under the pointer.</summary>
+    [ObservableProperty] private bool _isLit;
 
     /// <summary>Not a day: a whole month in one row (grouped by month), a line for each kind of change in it.</summary>
     public bool IsSummary { get; init; }
@@ -186,14 +204,20 @@ public sealed partial class CalendarCell(DateTime? day) : ObservableObject
 
     [ObservableProperty] private bool _hasAny;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DotBrush))]
-    private bool _onlyProblems;
+    [ObservableProperty] private bool _onlyProblems;
+
+    /// <summary>Its dots' palette brushes, up to three (see <see cref="TimelineKinds.DotsOf"/>).</summary>
+    [ObservableProperty] private IReadOnlyList<string> _dots = [];
+
+    /// <summary>The day at the top of the list: outlined.</summary>
+    [ObservableProperty] private bool _inView;
+
+    /// <summary>Its day in the list is under the pointer.</summary>
+    [ObservableProperty] private bool _isHovered;
 
     [ObservableProperty] private bool _isToday;
     [ObservableProperty] private string? _tip;
 
-    public string DotBrush => OnlyProblems ? "HotBrush" : "CpuBrush";
 }
 
 /// <summary>A month in the calendar's year view, with how much happened in it.</summary>
@@ -246,6 +270,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     [
         ("sound", Lang.Key("Sound cut-outs")), ("apps", Lang.Key("App updates")), ("games", Lang.Key("Game updates")),
         ("problems", Lang.Key("Repeated problems")), ("delays", Lang.Key("Driver delays")), ("marks", Lang.Key("Problems you marked")),
+        ("agent", Lang.Key("Background agent")),
     ];
 
     /// <summary>
@@ -325,6 +350,9 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     }
 
     [ObservableProperty] private string _countText = "";
+
+    /// <summary>Beside the dates while searching: how many match ("3 changes match").</summary>
+    [ObservableProperty] private string _matchText = "";
     [ObservableProperty] private string _emptyText = "";
     [ObservableProperty] private bool _isEmpty;
     [ObservableProperty] private List<NowFact> _now = [];
@@ -359,6 +387,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// <param name="onlyIfChanged">The minute refresh: leave the page alone unless something new was recorded.</param>
     public async Task LoadAsync(bool onlyIfChanged = false)
     {
+        if (Period is not null) await Period.SetFreshPeriodAsync();
         if (await reports.TimelineAsync() is { } data) Apply(data, onlyIfChanged);
     }
 
@@ -416,7 +445,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// </summary>
     internal const string MarkedKey = "marked", DelaysKey = "delays";
 
-    private static bool IsMarked(TimelineMark m) => !m.Sound && m.Delay is null;
+    private static bool IsMarked(TimelineMark m) => m is { Sound: false, Delay: null, Agent: null };
 
     private static readonly (string Key, string Name, ChangeKind[] Kinds)[] Kinds =
     [
@@ -438,16 +467,29 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// <summary>Works everything out again for the data, the filter and the grouping.</summary>
     private void Rebuild(bool keepPlace)
     {
+        // The period picked on either tab (none without one, as in a test): the list and the counts are its own, the
+        // calendar shows every day there is, and a search looks through the whole history.
+        var words = Core.TextMatch.Words(Search);
+        _bounds = Period?.ShownPeriod;
+        bool whole = _bounds is null || words.Length > 0;
+        bool In(DateTime t) => whole || t >= _bounds!.Value.From && t < _bounds.Value.To;
+        var inChanges = whole ? _changes : [.. _changes.Where(c => In(c.Time))];
+        var inProblems = whole ? _problems : [.. _problems.Where(p => In(p.Time))];
+        var inMarks = whole ? _marks : [.. _marks.Where(m => In(m.Time))];
+        int inResults = _results.Values.Count(r => r.Changes.Any(c => In(c.Time)));
+
         // The kinds there are, with their counts; the one picked stays picked.
         string key = Filter?.Key ?? "all";
-        var filters = new List<TimelineFilter> { new("all", Lang.T("Everything"), _changes.Count) };
+        // It counts changes, like the kinds under it; with none, the problems and marks listed ("Everything (0)" over two rows).
+        int listed = inChanges.Count > 0 ? inChanges.Count : inProblems.Count + inMarks.Count;
+        var filters = new List<TimelineFilter> { new("all", Lang.T("Everything"), listed) };
         // Only when a change made something better or worse: an empty "Before and after" would be a block for its own sake.
-        if (_results.Count > 0 || key == ResultsKey) filters.Add(new(ResultsKey, Lang.T("Before and after"), _results.Count));
+        if (inResults > 0 || key == ResultsKey) filters.Add(new(ResultsKey, Lang.T("Before and after"), inResults));
         // Only when there are some, like "Before and after".
-        int marked = _marks.Count(IsMarked), delays = _marks.Count(m => m.Delay is not null);
+        int marked = inMarks.Count(IsMarked), delays = inMarks.Count(m => m.Delay is not null);
         if (marked > 0 || key == MarkedKey) filters.Add(new(MarkedKey, Lang.T("Problems you marked"), marked));
         if (delays > 0 || key == DelaysKey) filters.Add(new(DelaysKey, Lang.T("Driver delays"), delays));
-        filters.AddRange(Kinds.Select(k => new TimelineFilter(k.Key, Lang.T(k.Name), _changes.Count(c => k.Kinds.Contains(c.Kind)))).Where(f => f.Count > 0 || f.Key == key));
+        filters.AddRange(Kinds.Select(k => new TimelineFilter(k.Key, Lang.T(k.Name), inChanges.Count(c => k.Kinds.Contains(c.Kind)))).Where(f => f.Count > 0 || f.Key == key));
         // The same kinds and counts (only the filter or the grouping changed): the dropdown keeps its list.
         if (!filters.SequenceEqual(Filters) || Filter is null)
         {
@@ -460,29 +502,29 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         bool all = Filter.Key == "all";
         var kinds = Kinds.FirstOrDefault(k => k.Key == Filter.Key).Kinds;
         bool marksOnly = Filter.Key is MarkedKey or DelaysKey;
-        var changes = all ? _changes
+        List<SystemChange> Of(List<SystemChange> from) => all ? from
             : marksOnly ? []
-            : Filter.Key == ResultsKey ? [.. _changes.Where(c => _results.TryGetValue(c.Time.Date, out var r) && r.Changes.Contains(c))]
-            : [.. _changes.Where(c => kinds.Contains(c.Kind))];
+            : Filter.Key == ResultsKey ? [.. from.Where(c => _results.TryGetValue(c.Time.Date, out var r) && r.Changes.Contains(c))]
+            : [.. from.Where(c => kinds.Contains(c.Kind))];
+        List<TimelineMark> MarksOf(List<TimelineMark> from) => all ? from
+            : Filter.Key == MarkedKey ? [.. from.Where(IsMarked)]
+            : Filter.Key == DelaysKey ? [.. from.Where(m => m.Delay is not null)] : [];
+        var changes = Of(inChanges);
         // Problems, and the ones marked from the tray, are context for everything together; a list of one kind is just that
         // kind. A mark is never a change: it has no filter of its own, as problems have none.
-        var problems = all ? _problems : [];
-        var marks = all ? _marks
-            : Filter.Key == MarkedKey ? [.. _marks.Where(IsMarked)]
-            : Filter.Key == DelaysKey ? [.. _marks.Where(m => m.Delay is not null)] : [];
-        var words = Core.TextMatch.Words(Search);
+        var problems = all ? inProblems : [];
+        var marks = MarksOf(inMarks);
         if (words.Length > 0)
         {
             // Found by the words as saved or as shown (searching in Spanish finds "actualizado").
-            changes = [.. changes.Where(c => Core.TextMatch.Has(words, c.Title, c.Was, c.Now) || Core.TextMatch.Has(words, c.Shown) || Core.TextMatch.Has(words, ShownOf(c)))];
+            changes = [.. changes.Where(c => Core.TextMatch.Has(words, c.Title, c.Was, c.Now, c.UpdateTitle) || Core.TextMatch.Has(words, c.Shown) || Core.TextMatch.Has(words, ShownOf(c)))];
             problems = [.. problems.Where(p => Core.TextMatch.Has(words, p.Title))];
             marks = [.. marks.Where(m => Core.TextMatch.Has(words, m.Text, m.Note))];
         }
 
-        _onDay = [];
-        foreach (var c in changes) DayOf(c.Time.Date).Changes.Add(c);
-        foreach (var p in problems) DayOf(p.Time.Date).Problems.Add(p);
-        foreach (var m in marks) DayOf(m.Time.Date).Marks.Add(m);
+        _onDay = ByDay(changes, problems, marks);
+        // The calendar's days: every one there is of the kind picked, the period's or not (a click on one widens it).
+        _calendarDays = _bounds is null || words.Length > 0 ? _onDay : ByDay(Of(_changes), all ? _problems : [], MarksOf(_marks));
         // By month: a row a month with everything that happened in it; otherwise a row a day.
         _byMonth = Grouping == "Month";
         _byDay = !_byMonth ? _onDay : _onDay.GroupBy(d => new DateTime(d.Key.Year, d.Key.Month, 1)).ToDictionary(g => g.Key,
@@ -494,7 +536,9 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         AddDays(shown);
 
         IsEmpty = _dayOrder.Count == 0;
-        EmptyText = words.Length > 0 ? Lang.T("Nothing matches") : all ? Lang.T("No changes yet") : Lang.T("Nothing of this kind has changed");
+        EmptyText = words.Length > 0 ? Lang.T("Nothing matches")
+            : Period is { } period ? (all ? Lang.T($"No changes {period.ShownWords}") : Lang.T($"Nothing of this kind changed {period.ShownWords}"))
+            : all ? Lang.T("No changes yet") : Lang.T("Nothing of this kind has changed");
         int count = changes.Count;
         DateTime since = count == 0 ? default : changes.Min(c => c.Time);
         CountText = count == 0 ? ""
@@ -503,14 +547,28 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
 
         if (!keepPlace)
         {
-            CalendarMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+            // A period further back: the calendar on the newest month in it.
+            var at = _bounds is not null && Days.Count > 0 ? Days[0].Day : DateTime.Today;
+            CalendarMonth = new DateTime(at.Year, at.Month, 1);
             IsYearView = false;
+            _topDay = Days.Count > 0 && !_byMonth ? Days[0].Day : null;
             JumpRequested?.Invoke(null);
         }
+        OnPropertyChanged(nameof(Since));
+        MatchText = words.Length > 0 ? CountText : "";
         BuildCalendar();
 
-        (List<SystemChange> Changes, List<TimelineProblem> Problems, List<TimelineMark> Marks) DayOf(DateTime day) =>
-            _onDay.TryGetValue(day, out var d) ? d : _onDay[day] = ([], [], []);
+        static Dictionary<DateTime, (List<SystemChange> Changes, List<TimelineProblem> Problems, List<TimelineMark> Marks)> ByDay(
+            List<SystemChange> changes, List<TimelineProblem> problems, List<TimelineMark> marks)
+        {
+            var days = new Dictionary<DateTime, (List<SystemChange> Changes, List<TimelineProblem> Problems, List<TimelineMark> Marks)>();
+            (List<SystemChange> Changes, List<TimelineProblem> Problems, List<TimelineMark> Marks) DayOf(DateTime day) =>
+                days.TryGetValue(day, out var d) ? d : days[day] = ([], [], []);
+            foreach (var c in changes) DayOf(c.Time.Date).Changes.Add(c);
+            foreach (var p in problems) DayOf(p.Time.Date).Problems.Add(p);
+            foreach (var m in marks) DayOf(m.Time.Date).Marks.Add(m);
+            return days;
+        }
     }
 
     public bool HasMore => Days.Count < _dayOrder.Count;
@@ -559,10 +617,12 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         var sound = marks.Where(m => m.Sound && !(m.Note is { Length: > 0 })).ToList();
         var delays = marks.Where(m => m.Delay is not null).ToList();
         var marked = marks.Where(IsMarked).ToList();
+        var agent = marks.Where(m => m.Agent is not null).ToList();
+        bool foldAgent = Folds("agent", agent.Count);
         bool foldSound = Folds("sound", sound.Count), foldDelays = Folds("delays", delays.Count), foldMarked = Folds("marks", marked.Count);
         foreach (var m in marks)
         {
-            if (foldSound && sound.Contains(m) || foldDelays && m.Delay is not null || foldMarked && IsMarked(m)) continue;
+            if (foldSound && sound.Contains(m) || foldDelays && m.Delay is not null || foldMarked && IsMarked(m) || foldAgent && m.Agent is not null) continue;
             entries.Add((m.Time, MarkEntry(m, TimeText.Time(m.Time))));
         }
         if (foldSound)
@@ -583,6 +643,10 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         if (foldMarked)
             entries.Add(Folded(day, "marks", MarkIcon, "PurpleBrush", Lang.T($"{marked.Count} problems marked"), Span(marked.Select(m => m.Time)),
                 [.. marked.Select(m => (m.Time, new TimelineEntry { TimeText = TimeText.Time(m.Time), IconBrush = "PurpleBrush", Title = m.Text, Detail = m.Detail }))]));
+
+        if (foldAgent)
+            entries.Add(Folded(day, "agent", AgentIcon(agent.Any(m => m.Agent == AgentLineKind.Crash) ? AgentLineKind.Crash : agent[0].Agent), "FaintBrush", AgentTitle(agent), Span(agent.Select(m => m.Time)),
+                [.. agent.Select(m => (m.Time, new TimelineEntry { TimeText = TimeText.Time(m.Time), IconBrush = "FaintBrush", Title = m.Text, Detail = m.Detail }))], "MutedBrush"));
 
         // The same kind of problem several times in a day: one line when Repeated problems is ticked, each opening as its
         // own case; otherwise each one its own line.
@@ -607,7 +671,8 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         // What a day's big changes made better or worse goes under the one that names it (a graphics driver before a Windows update).
         var result = _results.GetValueOrDefault(day);
         var under = result?.Changes.FirstOrDefault(changes.Contains);
-        var apps = changes.Where(c => c.Kind == ChangeKind.AppUpdated && c != under).ToList();
+        // One that went back wasn't updated: its own line, never one of "3 apps updated".
+        var apps = changes.Where(c => c.Kind == ChangeKind.AppUpdated && c != under && !WentBack(c)).ToList();
         var games = changes.Where(c => c.Kind == ChangeKind.GameUpdated && c != under).ToList();
         bool foldApps = Folds("apps", apps.Count), foldGames = Folds("games", games.Count);
         foreach (var c in changes)
@@ -618,21 +683,22 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             entries.Add((c.Time, entry));
         }
         if (foldApps)
-            entries.Add(Folded(day, "apps", IconOf(ChangeKind.AppUpdated), "MutedBrush", Lang.T($"{apps.Count} apps updated"),
+            entries.Add(Folded(day, "apps", IconOf(ChangeKind.AppUpdated), TimelineKinds.BrushOf(ChangeKind.AppUpdated), Lang.T($"{apps.Count} apps updated"),
                 string.Join(", ", apps.OrderByDescending(c => c.Time).Select(NameOf)), [.. apps.Select(c => (c.Time, EntryOf(c)))]));
         if (foldGames)
-            entries.Add(Folded(day, "games", IconOf(ChangeKind.GameUpdated), "MutedBrush", Lang.T($"{games.Count} game updates"),
+            entries.Add(Folded(day, "games", IconOf(ChangeKind.GameUpdated), TimelineKinds.BrushOf(ChangeKind.GameUpdated), Lang.T($"{games.Count} game updates"),
                 string.Join(", ", games.GroupBy(NameOf).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Count() > 1 ? $"{g.Key} ×{g.Count()}" : g.Key)),
                 [.. games.Select(c => (c.Time, EntryOf(c)))]));
 
         int ago = (int)(DateTime.Today - day).TotalDays;
+        var node = TimelineKinds.NodeOf(changes, problems, marks);
         return new TimelineDay
         {
             Day = day,
             Title = ago switch { 0 => Lang.T("Today"), 1 => Lang.T("Yesterday"), _ => day.ToString("dddd d") },
             SubTitle = ago <= 1 ? day.ToString("dddd, d MMMM") : "",
             Month = newMonth ? TimeText.At(day, "MMMM yyyy").ToUpper(CultureInfo.CurrentCulture) : null,
-            NodeBrush = NodeOf(changes, problems, marks),
+            NodeBrush = node.Brush, NodeBig = node.Big,
             // Newest first; a drive's space is the whole day's (dated at its midnight) and comes last.
             Entries = [.. entries.OrderByDescending(e => e.At).Select(e => e.Entry)],
         };
@@ -660,6 +726,9 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
 
     // "7-Zip (x64) updated to 26.01" is "7-Zip (x64)" in the folded line.
     private static string NameOf(SystemChange c) => c.Title.Split(" updated")[0];
+
+    /// <summary>An app back on a lower version (an app update whose title says it went back, see Inventory.Diff).</summary>
+    private static bool WentBack(SystemChange c) => c.Kind == ChangeKind.AppUpdated && c.Title.Contains(" went back to ", StringComparison.Ordinal);
 
     /// <summary>A month's lines, in this order under its problems: what a PC-wide problem usually comes from first.</summary>
     /// <remarks>
@@ -706,7 +775,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         }
         // The problems marked from the tray: one is its own line; more fold into one, each with its date on request. The
         // stretches of sound dropouts the same, apart: "Sound cut out 23 times", each stretch with its date and time.
-        var marked = marks.Where(m => !m.Sound && m.Delay is null).ToList();
+        var marked = marks.Where(IsMarked).ToList();
         if (marked.Count == 1) entries.Add(MarkEntry(marked[0], Span([marked[0].Time])));
         else if (marked.Count > 1)
         {
@@ -731,6 +800,15 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
                 ShowText = Lang.T("Show all"), HideText = Lang.T("Hide"), IsExpanded = _expanded.Contains((month, "delays")),
             });
         }
+        var agent = marks.Where(m => m.Agent is not null).OrderByDescending(m => m.Time).ToList();
+        if (agent.Count == 1) entries.Add(MarkEntry(agent[0], Span([agent[0].Time])));
+        else if (agent.Count > 1)
+            entries.Add(new TimelineEntry
+            {
+                Key = "agent", TimeText = Span(agent.Select(m => m.Time)), Icon = AgentIcon(agent.Any(m => m.Agent == AgentLineKind.Crash) ? AgentLineKind.Crash : agent[0].Agent), IconBrush = "FaintBrush", Brush = "MutedBrush", Title = AgentTitle(agent),
+                Children = [.. agent.Select(m => new TimelineEntry { Title = m.Text, Detail = TimeText.At(m.Time, "d MMM, h:mm tt") })],
+                ShowText = Lang.T("Show all"), HideText = Lang.T("Hide"), IsExpanded = _expanded.Contains((month, "agent")),
+            });
         // A stretch with a possible cause keeps its own line, as by day (approved mock-up, 2026-11-25).
         foreach (var noted in marks.Where(m => m.Sound && m.Note is { Length: > 0 }).OrderByDescending(m => m.Time))
             entries.Add(MarkEntry(noted, Span([noted.Time])));
@@ -760,7 +838,9 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
                 own.Result = withResult[c];
                 entries.Add(own);
             }
-            var of = changes.Where(c => kinds.Contains(c.Kind) && !withResult.ContainsKey(c)).OrderByDescending(c => c.Time).ToList();
+            foreach (var c in changes.Where(c => kinds.Contains(c.Kind) && !withResult.ContainsKey(c) && WentBack(c)).OrderByDescending(c => c.Time))
+                entries.Add(EntryOf(c, Span([c.Time])));
+            var of = changes.Where(c => kinds.Contains(c.Kind) && !withResult.ContainsKey(c) && !WentBack(c)).OrderByDescending(c => c.Time).ToList();
             if (of.Count == 0) continue;
             if (of.Count == 1)
             {
@@ -777,16 +857,17 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             int more = names.Count - shown;
             entries.Add(new TimelineEntry
             {
-                Key = key, TimeText = Span(of.Select(c => c.Time)), Icon = IconOf(of[0].Kind), Title = Lang.F(many, of.Count), IsKey = of[0].IsSystemLevel,
+                Key = key, TimeText = Span(of.Select(c => c.Time)), Icon = IconOf(of[0].Kind), IconBrush = TimelineKinds.BrushOf(of[0].Kind), Title = Lang.F(many, of.Count), IsKey = of[0].IsSystemLevel,
                 Detail = more > 0 ? Lang.T($"{list} and {more} more") : list,
                 Children = [.. of.Select(c => MonthDriverChild(c) ?? new TimelineEntry { Title = c.Shown, Detail = c.Was is null ? $"{c.Time:d MMM}" : Lang.T($"{c.Time:d MMM} · was {c.Was}"), GameKey = GameKeyOf(c) })],
                 ShowText = Lang.T("Show all"), HideText = Lang.T("Hide"), IsExpanded = _expanded.Contains((month, key)),
             });
         }
+        var node = TimelineKinds.NodeOf(changes, problems, marks);
         return new TimelineDay
         {
             Day = month, IsSummary = true, Title = month.ToString("MMMM"), Month = newYear ? month.ToString("yyyy") : null,
-            NodeBrush = NodeOf(changes, problems, marks), Entries = entries,
+            NodeBrush = node.Brush, NodeBig = node.Big, Entries = entries,
         };
 
         // The days they fell on: "9 Sep", or "3–20 Sep".
@@ -798,31 +879,59 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     }
 
     /// <param name="when">Said in place of its time of day (under a month: its date).</param>
-    private TimelineEntry EntryOf(SystemChange c, string? when = null) => DriverEntryOf(c, when ?? TimeOf(c), TipOf(c)) ?? new()
+    private TimelineEntry EntryOf(SystemChange c, string? when = null)
     {
-        TimeText = when ?? TimeOf(c),
-        TimeTip = TipOf(c),
-        Icon = IconOf(c.Kind),
-        Title = c.Shown,
-        // An app just installed has no "before": its version is the detail.
-        Detail = c.Kind == ChangeKind.AppInstalled ? c.Now : c.Detail,
-        GameKey = GameKeyOf(c),
-        IsKey = c.IsSystemLevel,
-    };
+        if (DriverEntryOf(c, when ?? TimeOf(c), TipOf(c)) is { } driver) return driver;
+        // The versions stand beside the title, the part that changed the brightest (an app just installed has only its own).
+        var versions = TimelineKinds.Versions(c);
+        bool installed = c.Kind == ChangeKind.AppInstalled;
+        bool big = TimelineKinds.IsBig(c);
+        return new()
+        {
+            TimeText = when ?? TimeOf(c),
+            TimeTip = TipOf(c),
+            Icon = IconOf(c.Kind),
+            IconBrush = TimelineKinds.BrushOf(c.Kind),
+            Title = versions?.Title ?? c.Shown,
+            VersionFrom = versions?.From ?? "", VersionTo = versions?.To ?? (installed ? c.Now ?? "" : ""),
+            Detail = versions is not null || installed ? null : c.Detail,
+            Note = c.UpdateTitle,
+            GameKey = GameKeyOf(c),
+            IsKey = c.IsSystemLevel,
+            IsBig = big,
+            BigNote = big && versions is null && c.Kind == ChangeKind.Hardware && c.Title.Contains(" added: ", StringComparison.Ordinal) ? Lang.T("New in this PC") : null,
+        };
+    }
 
     /// <summary>
     /// A problem marked from the tray: its flag in purple, and what the look back found, as it was saved. A stretch of
     /// sound dropouts: a warm speaker, its time beside the title and its possible cause under it.
     /// </summary>
-    private static TimelineEntry MarkEntry(TimelineMark m, string when) => m.Sound
+    private static TimelineEntry MarkEntry(TimelineMark m, string when) => m.Agent is { } agent
+        ? new() { TimeText = when, Icon = AgentIcon(agent), IconBrush = "FaintBrush", Brush = "MutedBrush", Title = m.Text, Detail = m.Detail, IsQuiet = true }
+        : m.Sound
         ? new() { TimeText = when, Icon = SoundIcon, IconBrush = "WarmBrush", Title = m.Text, Detail = m.Detail, Note = m.Note }
         : m.Delay is not null
             ? new() { TimeText = when, Icon = DelayIcon, IconBrush = "PurpleBrush", Title = m.Text, Detail = m.Detail, Delay = m.Delay }
             : new() { TimeText = when, Icon = MarkIcon, IconBrush = "PurpleBrush", Title = m.Text, Note = m.Detail };
 
-    /// <summary>The dot on the line: blue for changes, red for problems only, purple for marked problems only, warm for sound dropouts only.</summary>
-    private static string NodeOf(List<SystemChange> changes, List<TimelineProblem> problems, List<TimelineMark> marks) =>
-        changes.Count > 0 ? "CpuBrush" : problems.Count > 0 ? "HotBrush" : marks.Any(m => !m.Sound) ? "PurpleBrush" : "WarmBrush";
+    /// <summary>A line about RigSight's background agent: crashed, quit, updated, started again, recording again.</summary>
+    private static string AgentIcon(AgentLineKind? kind) => kind switch
+    {
+        AgentLineKind.Crash => ProblemIcon,
+        AgentLineKind.Stopped => "\uE7E8",
+        AgentLineKind.Update => "\uE895",
+        AgentLineKind.Restart => "\uE72C",
+        _ => "\uE768",
+    };
+
+    /// <summary>Several of them as one: how many times it crashed, where it did, else how many lines there are.</summary>
+    private static string AgentTitle(List<TimelineMark> agent)
+    {
+        int crashes = agent.Count(m => m.Agent == AgentLineKind.Crash);
+        return crashes > 1 ? Lang.T($"RigSight's background agent crashed {crashes} times")
+            : crashes == 1 ? Lang.T("RigSight's background agent crashed") : Lang.T($"RigSight's background agent stopped or started {agent.Count} times");
+    }
 
     /// <summary>The game a game update opens on the Games page (null for any other change).</summary>
     private static string? GameKeyOf(SystemChange c) =>
@@ -848,7 +957,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// <summary>A time of the same day, or with its day when the check before was on an earlier one (the PC was off overnight).</summary>
     private static string Moment(DateTime t, DateTime sameDayAs) => t.Date == sameDayAs.Date ? t.ToString(TimeText.Fit("h:mm tt")) : t.ToString(TimeText.Fit("ddd d MMM, h:mm tt"));
 
-    private static string IconOf(ChangeKind kind) => kind switch
+    internal static string IconOf(ChangeKind kind) => kind switch
     {
         ChangeKind.Driver => "",
         ChangeKind.WindowsUpdate or ChangeKind.Windows => "",
@@ -915,7 +1024,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     [ObservableProperty] private bool _canGoBack;
     [ObservableProperty] private bool _canGoForward;
 
-    private DateTime FirstMonth => _dayOrder.Count > 0 ? new DateTime(_dayOrder[^1].Year, _dayOrder[^1].Month, 1) : ThisMonth;
+    private DateTime FirstMonth => _calendarDays.Count > 0 && _calendarDays.Keys.Min() is var first ? new DateTime(first.Year, first.Month, 1) : ThisMonth;
     private static DateTime ThisMonth => new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
     private void BuildCalendar()
@@ -927,7 +1036,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             CalendarMonths = [.. Enumerable.Range(1, 12).Select(i =>
             {
                 var month = new DateTime(m.Year, i, 1);
-                int n = _onDay.Where(d => d.Key.Year == m.Year && d.Key.Month == i).Sum(d => d.Value.Changes.Count + d.Value.Problems.Count + d.Value.Marks.Count);
+                int n = _calendarDays.Where(d => d.Key.Year == m.Year && d.Key.Month == i).Sum(d => d.Value.Changes.Count + d.Value.Problems.Count + d.Value.Marks.Count);
                 return new CalendarMonthCell(month, n, month == m);
             })];
             CanGoBack = m.Year > FirstMonth.Year;
@@ -957,10 +1066,12 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         foreach (var cell in cells)
         {
             if (cell.Day is not { } d) continue;
-            _onDay.TryGetValue(d, out var day);
+            _calendarDays.TryGetValue(d, out var day);
             cell.IsToday = d == DateTime.Today;
             cell.HasAny = day.Changes is not null;
             cell.OnlyProblems = day.Changes is { Count: 0 } && day.Problems.Count > 0;
+            cell.Dots = day.Changes is null ? [] : Models.Kept.Or(cell.Dots, TimelineKinds.DotsOf(day.Changes, day.Problems, day.Marks));
+            cell.InView = d == _topDay && day.Changes is not null;
             if (day.Changes is null)
             {
                 cell.Tip = null;
@@ -968,7 +1079,8 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             }
             // Hovering a day says what's on it.
             var lines = day.Problems.GroupBy(p => p.Kind).Select(g => g.Count() == 1 ? g.First().Title : CrashesViewModel.KindCount(g.Key, g.Count()))
-                .Concat(Marked(day.Marks.Where(m => !m.Sound && m.Delay is null).ToList()))
+                .Concat(Marked(day.Marks.Where(IsMarked).ToList()))
+                .Concat(day.Marks.Where(m => m.Agent is not null).ToList() is { Count: > 0 } agent ? [agent.Count == 1 ? agent[0].Text : AgentTitle(agent)] : [])
                 .Concat(Delays(day.Marks.Where(m => m.Delay is not null).ToList()))
                 .Concat(Sound(day.Marks.Where(m => m.Sound).ToList()))
                 .Concat(day.Changes.OrderByDescending(c => c.IsSystemLevel).Take(5).Select(ShownOf)).ToList();
@@ -1028,6 +1140,12 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// building down to it first.</summary>
     public void JumpTo(DateTime day)
     {
+        // A day outside the period picked widens it (a link from another page, a day clicked in the calendar).
+        if (Period is { } period && _calendarDays.Keys.Where(d => d <= day.Date).DefaultIfEmpty(day.Date).Max() is var target && (_bounds is not { } b || target < b.From.Date || target >= b.To))
+        {
+            period.WidenTo(target);
+            if (_bounds != period.ShownPeriod) Rebuild(keepPlace: false);
+        }
         int index = _dayOrder.FindIndex(d => d <= day);
         if (index < 0) return;
         if (index >= Days.Count) AddDays(index - Days.Count + PageSize);
@@ -1037,6 +1155,11 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// <summary>The list was scrolled: the calendar follows the month being read.</summary>
     public void OnTopDay(DateTime day)
     {
+        if (!_byMonth && _topDay != day)
+        {
+            _topDay = day;
+            foreach (var cell in CalendarCells) cell.InView = cell.Day == day && cell.HasAny;
+        }
         var month = new DateTime(day.Year, day.Month, 1);
         if (IsYearView || month == CalendarMonth) return;
         CalendarMonth = month;

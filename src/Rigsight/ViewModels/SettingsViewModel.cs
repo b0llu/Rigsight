@@ -393,7 +393,7 @@ public sealed partial class SettingsViewModel(SettingsModel settings, AgentClien
     /// <summary>What the agent isn't reading and why (from its hello).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SensorPausedText), nameof(SensorSkippedText), nameof(SensorsNeedAttention), nameof(AttentionSection), nameof(ShowPausedGotIt),
-        nameof(DriverTitle), nameof(DriverText), nameof(DriverButtonText), nameof(IsInstallingDriver), nameof(ShowDriverNotNow))]
+        nameof(DriverTitle), nameof(DriverText), nameof(DriverButtonText), nameof(IsInstallingDriver), nameof(ShowDriverNotNow), nameof(ShowDriverDownload), nameof(SettingsPointed), nameof(ShowSensorsDot))]
     private SensorStatus? _sensorStatus;
 
     /// <summary>The programs' notice has a part not acknowledged yet: offer "Got it" next to it.</summary>
@@ -479,6 +479,7 @@ public sealed partial class SettingsViewModel(SettingsModel settings, AgentClien
     {
         "missing" => Lang.T("The PawnIO driver isn't installed"),
         "stopped" => Lang.T("The PawnIO driver isn't running"),
+        "blocked" => Lang.T("Windows has blocked the PawnIO driver"),
         _ => null,
     };
 
@@ -488,17 +489,27 @@ public sealed partial class SettingsViewModel(SettingsModel settings, AgentClien
     {
         (null, _) => null,
         (_, "installing") => Lang.T("Installing it. This can take a minute or two."),
-        ("missing", "failed" or "no-winget") => Lang.T("It couldn't be installed from here. Download it, install it, and the CPU's temperature and power show up by themselves."),
+        ("missing", "failed") => Lang.T("It couldn't be installed from here. Try again, or download and install it, and the CPU's temperature and power show up by themselves."),
+        ("missing", "no-winget") => Lang.T("It couldn't be installed from here. Download it, install it, and the CPU's temperature and power show up by themselves."),
+        ("blocked", _) => Lang.T("The CPU's temperature and power are read through it. Windows refused to load it, so restarting or installing it again won't bring it back."),
         ("missing", _) => Lang.T("The CPU's temperature and power are read through it."),
         _ => Lang.T("The CPU's temperature and power are read through it. Restarting your PC or installing PawnIO again usually brings it back."),
     };
 
     /// <summary>"Install" has the agent fetch it; once that has failed, or when it is installed but not running, the button opens its site.</summary>
-    public string DriverButtonText => DriverOpensSite(SensorStatus) ? Lang.T("Download") : Lang.T("Install");
+    public string DriverButtonText => DriverOpensSite(SensorStatus) ? Lang.T("Download") : SensorStatus?.DriverInstall == "failed" ? Lang.T("Try again") : Lang.T("Install");
 
-    internal static bool DriverOpensSite(SensorStatus? status) => status?.Driver == "stopped" || status?.DriverInstall is "failed" or "no-winget";
+    /// <summary>A failed install can be tried again from here (offline at the time, say); only no winget, or a driver that is
+    /// there but stopped or blocked, sends people to the site.</summary>
+    internal static bool DriverOpensSite(SensorStatus? status) => status?.Driver is "stopped" or "blocked" || status?.DriverInstall is "no-winget";
+
+    /// <summary>After a failed install, its site beside Try again.</summary>
+    public bool ShowDriverDownload => SensorStatus is { Driver: "missing", DriverInstall: "failed" };
 
     public bool IsInstallingDriver => SensorStatus?.DriverInstall == "installing";
+
+    /// <summary>The settings card's own outline: what's left out or went wrong there; the driver's is the status card's (1.24).</summary>
+    public bool SettingsPointed => NoticeParts(SensorStatus).Where(p => p != DriverPart).Any(p => !SeenParts(S.SensorNoticeSeen).Contains(p));
 
     /// <summary>Someone who doesn't want the driver says so once: the notice stays, Settings stops being pointed at.</summary>
     public bool ShowDriverNotNow => DriverTitle is not null && !IsInstallingDriver && !SeenParts(S.SensorNoticeSeen).Contains(DriverPart);
@@ -515,6 +526,18 @@ public sealed partial class SettingsViewModel(SettingsModel settings, AgentClien
             if (client.IsConnected) client.SendCommand("install-driver");
             return;
         }
+        OpenDriverSite();
+    }
+
+    [RelayCommand]
+    private void DownloadDriver()
+    {
+        AcknowledgeDriver();
+        OpenDriverSite();
+    }
+
+    private void OpenDriverSite()
+    {
         try
         {
             OpenInBrowser(Core.PawnIoDriver.Site);

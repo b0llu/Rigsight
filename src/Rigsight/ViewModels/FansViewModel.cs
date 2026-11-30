@@ -73,6 +73,37 @@ public sealed record FanDetail(
     /// <summary>Said above the facts when the fan's speed setting changed during the period (they are of the setting since).</summary>
     public string SettingNote { get; init; } = "";
     public bool HasSettingNote => SettingNote.Length > 0;
+
+    // ── 1.24 (approved mock-up) ──
+
+    /// <summary>The "Follows" band across the card, over the four facts.</summary>
+    public FanBand? Band { get; init; }
+
+    /// <summary>The four facts under the band, the same four for every fan.</summary>
+    public IReadOnlyList<FanFact> Four { get; init; } = [];
+
+    /// <summary>Beside its range today: its usual speed ("usually 1,765 RPM, the 30 days before"); empty with none.</summary>
+    public string UsualLine { get; init; } = "";
+
+    /// <summary>The two charts' height: 220, or 170 on a day a card's fans never turned.</summary>
+    public double ChartHeight { get; init; } = 220;
+
+    /// <summary>On the day's chart when the fans stood still most of it: "Stood still until 6:52 PM, the GPU under 50°".</summary>
+    public string StillLine { get; init; } = "";
+    public bool HasStillLine => StillLine.Length > 0;
+
+    /// <summary>On the curve's chart before the chip has warmed: "The curve fills in once the GPU warms past 50°."</summary>
+    public string CurveWaits { get; init; } = "";
+
+    /// <summary>Where it ran faster than its usual curve at the same heat, marked on the curve and said under it.</summary>
+    public Core.Reports.FasterStretch? Faster { get; init; }
+    public string FasterLine { get; init; } = "";
+    public bool HasFaster => FasterLine.Length > 0;
+
+    /// <summary>The curve's legend, and its hover's grey line ("GPU temperature, today").</summary>
+    public string DotsLabel { get; init; } = "";
+    public string CurveSub { get; init; } = "";
+    public bool HasUsual => Line.Count >= 2 && !IsSteady;
 }
 
 /// <summary>
@@ -123,7 +154,7 @@ public sealed partial class FanCard : ObservableObject
     /// <summary>The speed now: a card's fans averaged (they turn together), one fan's as it reads.</summary>
     public double? Value => FanList.Speed(Sensors.Select(x => x.Value));
 
-    public string ValueText => Units.Format(SensorKind.Fan, Value);
+    public string ValueText => Rpm(Value);
 
     /// <summary>This row's lines on the chart (one per fan): live readings, today's minutes before them.</summary>
     public IReadOnlyList<ChartSeries> Series { get; }
@@ -185,7 +216,7 @@ public sealed partial class FanCard : ObservableObject
         : "";
 
     public bool HasFastest => Facts?.Fastest is not null;
-    public string FastestText => Facts?.Fastest is { } p ? Units.Format(SensorKind.Fan, p.Rpm) : "—";
+    public string FastestText => Facts?.Fastest is { } p ? Rpm(p.Rpm) : "—";
 
     /// <summary>The state now, from the row's speed and the temperature of the chip it follows; the speed shown moves too.</summary>
     internal void UpdateState(double? cpuTemp, double? gpuTemp)
@@ -350,7 +381,7 @@ public sealed partial class FansViewModel : ObservableObject
     {
         var facts = new List<FactRow>
         {
-            new(IsYear ? Lang.T("Average speed") : Lang.T("Quiet time"), QuietText, QuietNote),
+            new(IsYear ? Lang.T("Average speed") : Lang.T("Silent time"), QuietText, QuietNote),
             new(Lang.T("Made them work hardest"), HardestApp, HardestNote),
             new(Lang.T("Fastest"), FastestText, FastestNote),
         };
@@ -362,6 +393,13 @@ public sealed partial class FansViewModel : ObservableObject
 
     public LiveData Live { get; }
 
+    /// <summary>Goes to another page, and the sidebar's "Restart with admin" or "Start agent" (set by the shell).</summary>
+    public Action<string>? GoTo { get; set; }
+    public System.Windows.Input.ICommand? RestartWithAdmin { get; set; }
+
+    /// <summary>RigSight's background agent isn't running (and isn't on its way), told by the shell.</summary>
+    [ObservableProperty] private bool _agentMissing;
+
     /// <summary>The rows, in the list's order (graphics cards, coolers, then the motherboard's headers).</summary>
     public ObservableCollection<FanCard> Fans { get; } = [];
 
@@ -371,19 +409,128 @@ public sealed partial class FansViewModel : ObservableObject
     private FanCard? _selected;
 
     public IReadOnlyList<ChartSeries> ChartSeries => Selected?.Series ?? [];
+
+    // The period's minutes and apps, for the day chart's hover.
+    private Dictionary<long, SystemMinute> _chartMinutes = [];
+    private Dictionary<long, AppRow> _chartApps = [];
+
+    /// <summary>What was in front over a stretch of the day chart (its ends in Unix milliseconds).</summary>
+    public Func<long, long, Controls.HeatWho?> ChartWho => (from, to) =>
+    {
+        var front = HeatWhoReader.FrontOf(StretchOf(from, to), id => _chartApps.TryGetValue(id, out var a)
+            ? (NameOf(a, _settings.Current), a.Path, CategoryOf(a, _settings.Current) == Core.Settings.AppCategory.Game) : null);
+        return front.Count == 0 ? null : new Controls.HeatWho(front, Timed: to - from >= 30 * 60_000);
+    };
+
+    /// <summary>The heat the picked fan follows, under its speed in that hover: the GPU's for a GPU's fans, else the CPU's.</summary>
+    public Func<long, IReadOnlyList<(string Name, string Value)>> ChartAlso => at =>
+    {
+        bool gpu = Selected?.IsGpu == true;
+        double? heat = _chartMinutes.TryGetValue(at / 60_000 * 60, out var m) ? gpu ? m.GpuTemp : m.CpuTemp : null;
+        return [(gpu ? "GPU" : "CPU", Units.TempShort(heat))];
+    };
+
+    private IEnumerable<SystemMinute> StretchOf(long fromMs, long toMs)
+    {
+        for (long ts = fromMs / 60_000 * 60; ts * 1000 < toMs; ts += 60)
+            if (_chartMinutes.TryGetValue(ts, out var m)) yield return m;
+    }
     public bool HasSelection => Selected is not null;
+
+    /// <summary>No fan is read now: the first tile says so instead of "All OK".</summary>
+    [ObservableProperty] private bool _statusUnread;
 
     /// <summary>Headers on the board that have never spun (nothing plugged in), left out.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EmptyHeadersText))]
     private int _emptyHeaders;
 
+    /// <summary>Under the list: "4 empty fan headers on the motherboard" (the tile above says it short).</summary>
     public string EmptyHeadersText => EmptyHeaders switch
     {
         0 => "",
-        1 => Lang.T("1 fan header free"),
-        var n => Lang.T($"{n} fan headers free"),
+        1 => Lang.T("1 empty fan header on the motherboard"),
+        var n => Lang.T($"{n} empty fan headers on the motherboard"),
     };
+
+    private string EmptyHeadersShort => EmptyHeaders == 1 ? Lang.T("1 empty fan header") : Lang.T($"{EmptyHeaders} empty fan headers");
+
+    // ── No admin rights, no sensors, no agent (1.24) ──
+
+    /// <summary>The motherboard's fans aren't read for want of admin rights: said in their place in the list, with Restart with admin.</summary>
+    public bool BoardNeedsAdmin => HasFans && (Live.AgentWithoutAdmin || Live.StandardAccount) && Fans.All(f => f.IsGpu);
+    public bool CanRestart => BoardNeedsAdmin && Live.AgentWithoutAdmin;
+
+    private string? BoardLeftTo => LeftTo("Motherboard");
+    private string? HubsLeftTo => LeftTo("Fan hubs");
+    private string? LeftTo(string part) => Live.SensorStatus?.Paused.FirstOrDefault(p => p.Part == part)?.Because is { Count: > 0 } by ? Wording.JoinAnd([.. by]) : null;
+    private bool BoardSkipped => Live.SensorStatus is { SafeMode: true } or { StoppedForMemory: true };
+    private bool NoDriver => Live.SensorStatus?.Driver is { Length: > 0 };
+    private bool HasBoardFans => Fans.Any(f => !f.IsGpu && f.Sensor.HardwareType != "Cooler");
+
+    /// <summary>
+    /// Fans this PC has that aren't read, and why, said in their place in the list: the motherboard's (no admin rights,
+    /// left to a program that controls them, skipped after a problem, no driver) or a fan hub's. Without it a PC with nine
+    /// fans showed two and not a word about the rest (a user's PC, 2026-11-29).
+    /// </summary>
+    public string BoardNote => !HasFans || HasBoardFans ? ""
+        : BoardNeedsAdmin ? Lang.T("Motherboard fans need admin rights")
+        : BoardLeftTo is { } app ? Lang.T($"Motherboard fans are left to {app}")
+        : BoardSkipped ? Lang.T("Motherboard fans are skipped after a problem")
+        : NoDriver ? Lang.T("Motherboard fans need the sensor driver") : "";
+    public string HubNote => HasFans && HubsLeftTo is { } app ? Lang.T($"Fan hubs are left to {app}") : "";
+    public bool HasBoardNote => BoardNote.Length > 0;
+    public bool HasHubNote => HubNote.Length > 0;
+    public bool HasNotes => HasBoardNote || HasHubNote;
+    /// <summary>Why they aren't read is decided in Settings, Sensors.</summary>
+    public bool BoardInSettings => HasBoardNote && !BoardNeedsAdmin;
+
+    [RelayCommand] private void OpenSensorSettings() => OpenSettings?.Invoke();
+    /// <summary>Opens Settings on its Sensors tab (set by the shell).</summary>
+    public Action? OpenSettings { get; set; }
+
+    /// <summary>Why there's no fan to show: the agent not running, no admin rights, or no fan sensor to read though there are.</summary>
+    public string NoFansTitle => AgentMissing ? Lang.T("RigSight's background agent isn't running")
+        : Live.StandardAccount || Live.AgentWithoutAdmin ? Lang.T("Fan speeds need admin rights")
+        : BoardLeftTo is { } app ? Lang.T($"Fans are left to {app}")
+        : BoardSkipped ? Lang.T("Fans are skipped after a problem")
+        : NoDriver ? Lang.T("Fan speeds need the sensor driver")
+        : HubsLeftTo is { } hubs ? Lang.T($"Fans are left to {hubs}")
+        : _laptop ? Lang.T("This laptop doesn't report its fan speeds") : Lang.T("This PC doesn't report its fan speeds");
+    public string NoFansText => AgentMissing ? Lang.T("Fan speeds show once it starts again.")
+        : Live.StandardAccount ? Lang.T("Most PCs share them only with an app that has admin rights, which this account can't give.")
+        : Live.AgentWithoutAdmin ? Lang.T("Most motherboards share them only with an app that has admin rights.")
+        : BoardLeftTo is not null ? Lang.T("It controls the motherboard's fans, so RigSight doesn't read them while it runs. You can change that in the sensor settings.")
+        : BoardSkipped ? Lang.T("Reading the motherboard went wrong last time. You can try again in the sensor settings.")
+        : NoDriver ? Lang.T("Most motherboards share them only through it. The sensor settings say what's wrong.")
+        : HubsLeftTo is not null ? Lang.T("It controls your fan hub, so RigSight doesn't read the fans on it while it runs. You can change that in the sensor settings.")
+        : Lang.T("RigSight has admin rights and found no fan sensor to read.");
+    public bool NoFansStart => AgentMissing;
+    public bool NoFansRestart => !AgentMissing && Live.AgentWithoutAdmin;
+    public bool NoFansSettings => !AgentMissing && !Live.AgentWithoutAdmin && !Live.StandardAccount && (BoardLeftTo is not null || BoardSkipped || NoDriver || HubsLeftTo is not null);
+    public bool NoFansTemps => !AgentMissing && !Live.AgentWithoutAdmin && !Live.StandardAccount && !NoFansSettings;
+    private bool _laptop, _laptopAsked;
+
+    partial void OnAgentMissingChanged(bool value) => NoFansChanged();
+
+    private void NoFansChanged()
+    {
+        foreach (var name in new[] { nameof(NoFansTitle), nameof(NoFansText), nameof(NoFansStart), nameof(NoFansRestart), nameof(NoFansTemps), nameof(BoardNeedsAdmin), nameof(CanRestart),
+                     nameof(BoardNote), nameof(HasBoardNote), nameof(BoardInSettings), nameof(HubNote), nameof(HasHubNote), nameof(HasNotes), nameof(NoFansSettings) })
+            OnPropertyChanged(name);
+    }
+
+    // Laptop or desktop, from the PC itself: asked once, only when there's no fan to show.
+    private async Task AskLaptopAsync()
+    {
+        if (_laptopAsked) return;
+        _laptopAsked = true;
+        _laptop = await Task.Run(() => Core.Ai.DeviceType.Line().StartsWith("Device type: Laptop", StringComparison.Ordinal));
+        NoFansChanged();
+    }
+
+    [RelayCommand]
+    private void OpenTemperatures() => GoTo?.Invoke("temperatures");
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowNoFans), nameof(ShowLoading))]
@@ -402,7 +549,9 @@ public sealed partial class FansViewModel : ObservableObject
     [ObservableProperty] private string _statusNote = "";
 
     /// <summary>How long a graphics card's fans stood still (a year: their average speed, as days are kept).</summary>
-    [ObservableProperty] private string _quietLabel = Lang.T("QUIET TIME");
+    [ObservableProperty] private string _quietLabel = Lang.T("SILENT TIME");
+    /// <summary>Its icon: sound off, or (a year's average speed) the gauge the fastest has.</summary>
+    [ObservableProperty] private string _quietGlyph = "\uE74F";
     [ObservableProperty] private string _quietText = "—";
     [ObservableProperty] private string _quietNote = "";
 
@@ -455,11 +604,12 @@ public sealed partial class FansViewModel : ObservableObject
     [ObservableProperty] private string _wearAgainst = "";
 
     /// <summary>Every fan's weeks, read once a day (they change by the week).</summary>
-    private (DateTime Day, List<Core.Reports.WearRow> Rows)? _fanWear;
+    private (DateTime Day, List<Core.Reports.WearRow> Rows, Dictionary<string, Core.Reports.WearRow> Set)? _fanWear;
 
     private async Task LoadWearAsync(int id, IReadOnlyList<FanCard> cards, IReadOnlyDictionary<string, long> bySensor)
     {
-        if (_fanWear?.Day != DateTime.Today && await _reports.FanWearAsync() is { } rows) _fanWear = (DateTime.Today, rows);
+        if (_fanWear?.Day != DateTime.Today && await _reports.FanWearAsync() is { } rows)
+            _fanWear = (DateTime.Today, rows, await _reports.QueryAsync((db, _) => Core.Reports.SetSpeedWear.Fans(db, DateTime.Today)) ?? []);
         if (id != _load || _fanWear is not { } wear) return;
         var byId = wear.Rows.ToDictionary(r => r.Part);
         var fans = new List<WearTiles.FanWear>();
@@ -468,8 +618,11 @@ public sealed partial class FansViewModel : ObservableObject
             // A card's fans together: the one with the most weeks speaks for them (they turn as one).
             var mine = card.Sensors.Select(x => bySensor.TryGetValue(x.Id, out var f) && byId.TryGetValue($"fan:{f}", out var r) ? r : null)
                 .OfType<Core.Reports.WearRow>().MaxBy(r => r.History.Count);
+            // At a set speed it's compared with itself at that speed (1.24): its heat says nothing about it.
+            bool atSet = !card.IsGroup && mine is null or { State: Core.Reports.WearState.TooSoon } && bySensor.TryGetValue(card.Sensor.Id, out var setId) && wear.Set.ContainsKey($"fan:{setId}");
+            if (atSet) mine = wear.Set[$"fan:{bySensor[card.Sensor.Id]}"];
             if (mine is null) continue;
-            fans.Add(new WearTiles.FanWear(card.Title, card.IsGroup, mine, card.Series.Count > 0 ? card.Series[0].Brush : (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("MutedBrush")));
+            fans.Add(new WearTiles.FanWear(card.Title, card.IsGroup, mine, card.Series.Count > 0 ? card.Series[0].Brush : (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("MutedBrush"), atSet));
         }
         WearRows = WearTiles.Fans(fans);
         WearAgainst = WearTiles.Against(fans.Where(f => f.Wear.State is Core.Reports.WearState.Moved or Core.Reports.WearState.Steady).Select(f => f.Wear.ThenDate).Where(d => d is not null).Min());
@@ -477,6 +630,11 @@ public sealed partial class FansViewModel : ObservableObject
 
     private void OnLiveChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(LiveData.AgentWithoutAdmin) or nameof(LiveData.StandardAccount) or nameof(LiveData.SensorStatus))
+        {
+            NoFansChanged();
+            if (Loaded) Summarise();
+        }
         if (e.PropertyName == nameof(LiveData.ReadingsPending))
         {
             OnPropertyChanged(nameof(ShowNoFans));
@@ -484,6 +642,14 @@ public sealed partial class FansViewModel : ObservableObject
         }
         if (e.PropertyName != nameof(LiveData.Tick)) return;
         foreach (var f in Fans) f.UpdateState(Live.CpuTemp?.Value, Live.GpuTemp?.Value);
+        if (Loaded && StatusUnread != (IncludesToday && Fans.Count > 0 && Fans.All(f => f.State == FanState.NoReading))) Summarise();
+        Selected?.MoveLive(Live.CpuTemp?.Value, Live.GpuTemp?.Value); // its band and last minute, the picked fan only
+    }
+
+    partial void OnSelectedChanged(FanCard? value)
+    {
+        value?.Picked();
+        value?.MoveLive(Live.CpuTemp?.Value, Live.GpuTemp?.Value);
     }
 
     public async Task RefreshAsync()
@@ -553,7 +719,7 @@ public sealed partial class FansViewModel : ObservableObject
         // same rows (FanList).
         var sensors = Live.AllSensors.Where(x => x.Kind == SensorKind.Fan).ToList();
         bool HasSpun(SensorItem x) => x.Value >= FanCard.MinSpinRpm || x.Max >= FanCard.MinSpinRpm || bySensor.TryGetValue(x.Id, out var f) && spun.Contains(f);
-        var rows = FanList.Rows(sensors, x => x.HardwareType, x => x.HardwareName, HasSpun);
+        var rows = FanList.Rows(sensors, x => x.HardwareType, x => x.HardwareName, HasSpun, hasCard: Live.Gpus.Any(g => !g.Integrated));
         int empty = sensors.Count(x => !FanList.IsGpu(x.HardwareType) && !HasSpun(x));
 
         var shown = new List<FanCard>();
@@ -588,12 +754,25 @@ public sealed partial class FansViewModel : ObservableObject
             var curveDays = history.CurveDays.Where(c => ids.Contains(c.Fan) && (changed is null || TimeUtil.FromUnix(c.Day).Date >= changed)).ToList();
             // Worked out off the window's thread (a day of minutes for each fan: a tenth of a second for a PC with five).
             var current = fans.Select(Current).ToList();
+            double? known = IsDay && card.IsGpu ? await SilentAsync(card, fans, from) : null;
+            if (id != _load) return;
+            var words = (Day: IsDay, Now: IncludesToday);
             var detail = IsYear ? YearOf(card, curveDays, fanDays, apps, s, from, to)
-                : await Task.Run(() => DetailOf(card, current, minutes, curveDays, fanDays, apps, s, from, to, changed));
+                : await Task.Run(() => DetailOf(card, current, minutes, curveDays, fanDays, apps, s, from, to, changed, known, words.Day, words.Now));
             if (id != _load) return;
             card.Detail = detail;
             card.UpdateState(Live.CpuTemp?.Value, Live.GpuTemp?.Value);
             shown.Add(card);
+        }
+
+        // Integrated graphics' reading (no card in the PC), and two graphics cards: each under its own name.
+        var cards = shown.Where(c => c.IsGpu).ToList();
+        bool regroup = false;
+        foreach (var c in cards)
+        {
+            string place = FanList.OnIntegrated(c.Sensor.HardwareType, c.Sensor.HardwareName) ? Lang.T("Integrated graphics") : cards.Count > 1 ? c.Sensor.HardwareName : "GPU";
+            regroup |= c.Place != place;
+            c.Place = place;
         }
 
         // A board with two fan chips (each with its own "Fan #1"…): the second chip's fans under a heading of their own.
@@ -601,7 +780,6 @@ public sealed partial class FansViewModel : ObservableObject
         // The board's own fans: neither a card's nor a cooler's (the heading is in the person's language, so not compared).
         static bool OnBoard(FanCard c) => !c.IsGpu && c.Sensor.HardwareType != "Cooler";
         var chips = shown.Where(OnBoard).Select(c => c.Sensor.HardwareName).Distinct().ToList();
-        bool regroup = false;
         foreach (var c in shown.Where(OnBoard))
         {
             string place = chips.IndexOf(c.Sensor.HardwareName) is > 0 and var i ? Lang.T($"Motherboard (chip {i + 1})") : Lang.T("Motherboard");
@@ -619,6 +797,8 @@ public sealed partial class FansViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowLoading));
         }
         EmptyHeaders = empty;
+        NoFansChanged();
+        if (!HasFans) _ = AskLaptopAsync();
         Summarise();
         // The rows as the levels see them (a card's fans together), each against its range; worked out off the window's thread.
         var levelRows = shown.Select(c => new LevelRow(c.Title, [.. c.Sensors.Select(x => bySensor.TryGetValue(x.Id, out var f) ? f : -1).Where(f => f >= 0)], c.IsGpu)).ToList();
@@ -631,31 +811,70 @@ public sealed partial class FansViewModel : ObservableObject
         else SummariseToday(run, minutes, apps, s);
         Selected = picked is not null && Fans.Contains(picked) ? picked : Fans.FirstOrDefault();
         OnPropertyChanged(nameof(ChartSeries));
+        _chartMinutes = minutes;
+        _chartApps = apps;
+        OnPropertyChanged(nameof(ChartWho));
+        OnPropertyChanged(nameof(ChartAlso));
         await LoadWearAsync(id, shown, bySensor);
         if (id != _load) return;
         _loadedPast = IncludesToday || Unit == ReportRange.Custom ? null : (Unit, from);
         Loaded = true;
     }
 
+    // Where a card's fans start, from the 7 days before the day shown: on a day they never turned nothing of it says so.
+    private readonly Dictionary<(FanCard Card, DateTime Day), double?> _silentBefore = [];
+
+    private async Task<double?> SilentAsync(FanCard card, IReadOnlyList<SensorItem> fans, DateTime day)
+    {
+        if (_silentBefore.TryGetValue((card, day), out var found)) return found;
+        var week = await _reports.FanHistoryAsync(day.AddDays(-7), day.AddDays(-7), day);
+        double? silent = week is null ? null : await Task.Run(() =>
+        {
+            var sensors = fans.Select(f => f.Id).ToHashSet();
+            var ids = week.Fans.Where(f => sensors.Contains(f.Sensor)).Select(f => f.Id).ToHashSet();
+            var temps = week.System.Where(m => m.GpuTemp is not null).GroupBy(m => m.Ts).ToDictionary(g => g.Key, g => g.First().GpuTemp!.Value);
+            return SilentOf(week.Minutes.Where(m => ids.Contains(m.Fan) && temps.ContainsKey(m.Ts)).GroupBy(m => m.Ts).Select(g => new System.Windows.Point(temps[g.Key], g.Average(m => (double)m.RpmAvg))).ToList());
+        });
+        _silentBefore[(card, day)] = silent;
+        return silent;
+    }
+
+    /// <summary>
+    /// Where a fan stands still: up to the warmest degree at which it was seen still in most minutes (not beyond: with no
+    /// minutes between that and where it turns, where it starts isn't known), when it turned above that. Null when not known.
+    /// </summary>
+    internal static double? SilentOf(IReadOnlyList<System.Windows.Point> points)
+    {
+        if (!points.Any(p => p.Y < FanCard.MinSpinRpm)) return null;
+        var bins = points.GroupBy(p => (int)Math.Floor(p.X)).Where(g => g.Count() >= 3)
+            .Select(g => (T: g.Key, Turning: g.Count(p => p.Y >= FanCard.MinSpinRpm) / (double)g.Count())).OrderBy(b => b.T).ToList();
+        int lastStill = bins.FindLastIndex(b => b.Turning < 0.5);
+        return lastStill >= 0 && lastStill < bins.Count - 1 ? bins[lastStill].T + 1 : null;
+    }
+
     /// <summary>The row of answers at the top, from the rows as they now stand.</summary>
     private void Summarise()
     {
         int needs = Fans.Count(f => f.NeedsLook), total = Fans.Sum(f => f.Sensors.Count);
+        // The agent stopped, or none of them read: nothing says they're OK now.
+        StatusUnread = IncludesToday && Fans.Count > 0 && Fans.All(f => f.State == FanState.NoReading);
         StatusOk = needs == 0;
-        StatusText = needs == 0 ? Lang.T("All OK") : needs == 1 ? Lang.T("1 needs a look") : Lang.T($"{needs} need a look");
-        StatusNote = (total == 1 ? Lang.T("1 fan") : Lang.T($"{total} fans")) + (EmptyHeaders > 0 ? $" · {EmptyHeadersText}" : "");
+        StatusText = needs == 0 && StatusUnread ? Lang.T("No reading") : needs == 0 ? Lang.T("All OK") : needs == 1 ? Lang.T("1 needs a look") : Lang.T($"{needs} need a look");
+        StatusNote = HasBoardNote && Fans.All(f => f.IsGpu) ? total == 1 ? Lang.T("1 GPU fan · motherboard fans not read") : Lang.T($"{total} GPU fans · motherboard fans not read")
+            : (total == 1 ? Lang.T("1 fan") : Lang.T($"{total} fans")) + (EmptyHeaders > 0 ? $" · {EmptyHeadersShort}" : "");
 
         var card = Fans.FirstOrDefault(f => f.IsGpu);
+        QuietGlyph = IsYear ? "\uEC4A" : "\uE74F";
         if (IsYear)
         {
             // Kept by the day: how fast the card's fans ran on average instead of how long they stood still.
             QuietLabel = Lang.T("AVERAGE SPEED");
-            QuietText = card?.Detail?.AverageRpm is double avg ? Units.Format(SensorKind.Fan, avg) : "—";
+            QuietText = card?.Detail?.AverageRpm is double avg ? FanCard.Rpm(avg) : "—";
             QuietNote = card is null ? "" : Lang.T("GPU fans, across every day of the 12 months");
         }
         else
         {
-            QuietLabel = Lang.T("QUIET TIME");
+            QuietLabel = Lang.T("SILENT TIME");
             QuietText = card?.Facts is { StoppedMinutes: > 0 } q ? Units.Duration(q.StoppedMinutes * 60) : card is null ? "—" : Lang.T("None");
             QuietNote = card is null ? Lang.T("No GPU fans reported") : card.Facts is { StoppedMinutes: > 0 } ? Lang.T("GPU fans stood still while the GPU was cool") : Lang.T("GPU fans turned the whole time");
         }
@@ -668,7 +887,7 @@ public sealed partial class FansViewModel : ObservableObject
             : IsDay && IncludesToday ? Lang.T("No game or app has warmed them up for long today") : Lang.T("Nothing warmed them up for long");
 
         var fastest = Fans.Where(f => f.Detail?.FastestRpm is not null).MaxBy(f => f.Detail!.FastestRpm);
-        FastestText = fastest is null ? "—" : Units.Format(SensorKind.Fan, fastest.Detail!.FastestRpm);
+        FastestText = fastest is null ? "—" : FanCard.Rpm(fastest.Detail!.FastestRpm);
         FastestNote = fastest is null ? "" : fastest.Detail!.FastestWhen.Length > 0 ? $"{fastest.Title} · {fastest.Detail.FastestWhen}" : fastest.Title;
     }
 
@@ -1004,7 +1223,7 @@ public sealed partial class FansViewModel : ObservableObject
     /// changed: the minutes and daily curves given are from then on, and the days before it are another setting's.</param>
     internal static FanDetail DetailOf(FanCard card, IReadOnlyList<List<FanMinute>> fans, IReadOnlyDictionary<long, SystemMinute> minutes,
         List<FanCurveDay> curveDays, List<FanDay> days, IReadOnlyDictionary<long, AppRow> apps, Core.Settings.RigsightSettings s, DateTime from, DateTime to,
-        DateTime? changed = null)
+        DateTime? changed = null, double? silentBefore = null, bool day = true, bool now = true)
     {
         var facts = card.Facts;
         var follows = facts?.Follows ?? FanFollows.Unknown;
@@ -1027,14 +1246,7 @@ public sealed partial class FansViewModel : ObservableObject
 
         // Where it stands still: up to the warmest degree at which it was seen still in most minutes (not beyond: with no
         // minutes between that and where it turns, where it starts isn't known), when it turned above that.
-        double? silent = null;
-        if (points.Any(p => p.Y < FanCard.MinSpinRpm))
-        {
-            var bins = points.GroupBy(p => (int)Math.Floor(p.X)).Where(g => g.Count() >= 3)
-                .Select(g => (T: g.Key, Turning: g.Count(p => p.Y >= FanCard.MinSpinRpm) / (double)g.Count())).OrderBy(b => b.T).ToList();
-            int lastStill = bins.FindLastIndex(b => b.Turning < 0.5);
-            if (lastStill >= 0 && lastStill < bins.Count - 1) silent = bins[lastStill].T + 1;
-        }
+        double? silent = SilentOf(points);
 
         // Its usual curve: the month before today under steady load (any app), or a set speed's level across the chart.
         var turning = speed.Values.Where(v => v >= FanCard.MinSpinRpm).ToList();
@@ -1068,7 +1280,7 @@ public sealed partial class FansViewModel : ObservableObject
         // A fan at a set speed turns the same whatever runs: no list for it.
         var ordered = steady ? [] : candidates.OrderByDescending(a => a.Rpm).Take(5).ToList();
         double topRpm = ordered.Select(a => a.Rpm).DefaultIfEmpty(1).Max();
-        var rows = ordered.Select(a => new FanAppRow(a.Name, Units.Format(SensorKind.Fan, a.Rpm), topRpm > 0 ? 100 * a.Rpm / topRpm : 0,
+        var rows = ordered.Select(a => new FanAppRow(a.Name, a.Rpm < FanCard.MinSpinRpm ? Lang.T("Still") : FanCard.Rpm(a.Rpm), topRpm > 0 ? 100 * a.Rpm / topRpm : 0,
             !steady && a.Rpm < topRpm * 0.25)).ToList();
 
         // Each day of the period (a week's, a month's speed chart): its average and fastest (a card's fans together).
@@ -1098,11 +1310,11 @@ public sealed partial class FansViewModel : ObservableObject
         // Three more facts. Every fan: its average while turning. A fan on a curve: its average speed while its chip works
         // hard, and (a card's zero-rpm fans) how often they started up; a set speed: its range, and its usual speed the 30
         // days before (a slower fan shows there first).
-        string Rpm(double? v) => Units.Format(SensorKind.Fan, v);
+        string Rpm(double? v) => FanCard.Rpm(v);
         var more = new List<FanFact>
         {
             new(Lang.T("Average while spinning"), turning.Count > 0 ? Rpm(turning.Average()) : "—",
-                turning.Count > 0 ? Lang.T($"Over {Units.Duration(turning.Count * 60)} of turning") : Lang.T("It didn't turn")),
+                turning.Count > 0 ? Lang.T($"Over {Units.Duration(turning.Count * 60)} of turning") : Lang.T("Stood still")),
         };
         // Usual: under the setting it's on. Days of an earlier one aren't its usual any more.
         bool newSetting = changed > from.AddDays(-UsualDays);
@@ -1138,6 +1350,57 @@ public sealed partial class FansViewModel : ObservableObject
             else more.Add(usualFact);
         }
 
+        // ── 1.24: the band, the same four facts for every fan, and what the charts say of themselves ──
+        double? starts0 = silent ?? silentBefore;
+        double range = turning.Count > 0 ? Math.Round(100 * (turning.Max() - turning.Min()) / turning.Average()) : 0;
+        var band = follows switch
+        {
+            FanFollows.Gpu => new FanBand(FanBandKind.Gpu, Lang.T("Your GPU's heat"), starts0 is double at0 ? Lang.T($"Silent below about {Units.TempShort(at0)}, faster as it warms.") : Lang.T("Faster as it warms."), 30, 80, starts0),
+            FanFollows.Cpu => new FanBand(FanBandKind.Cpu, Lang.T("Your CPU's heat"), starts0 is double at1 ? Lang.T($"Silent below about {Units.TempShort(at1)}, faster as it warms.") : Lang.T("Faster as it warms."), 30, 80, starts0),
+            FanFollows.Steady when turning.Count > 0 => new FanBand(FanBandKind.Set, Lang.T("A set speed"),
+                range < 1 ? Lang.T($"About {FanCard.Rpm(turning.Average())} whatever the heat.") : Lang.T($"About {FanCard.Rpm(turning.Average())} whatever the heat, within {range:0}%."), turning.Min(), turning.Max()),
+            FanFollows.Varies => new FanBand(FanBandKind.None, Lang.T("Its own curve"), Lang.T("Not clearly with your CPU or GPU."), 0, 1),
+            FanFollows.Steady => new FanBand(FanBandKind.None, Lang.T("A set speed"), Lang.T("Whatever the heat."), 0, 1),
+            _ => new FanBand(FanBandKind.None, Lang.T("Not known yet"), Lang.T("Needs an hour of turning."), 0, 1),
+        };
+        string notTurned = day && now ? Lang.T("Stood still today") : Lang.T("Stood still");
+        var worked = speed.Where(x => minutes.TryGetValue(x.Key, out var m)
+                && (onGpu ? m.GpuLoad >= LoadBands.GpuHeavyLoad : m.CpuLoad >= LoadBands.CpuHeavyLoad) && x.Value >= FanCard.MinSpinRpm).Select(x => x.Value).ToList();
+        var four = new List<FanFact>
+        {
+            new(Lang.T("Stood still"), still, stillNote),
+            new(Lang.T("Fastest"), facts?.Fastest is { } top0 ? FanCard.Rpm(top0.Rpm) : "—", facts?.Fastest is null ? notTurned : card.FastestLine),
+            new(Lang.T("Average while spinning"), turning.Count > 0 ? FanCard.Rpm(turning.Average()) : "—", turning.Count > 0 ? Lang.T($"Over {Units.Duration(turning.Count * 60)} of turning") : notTurned),
+            new(Lang.T("Under heavy load"), worked.Count >= 5 ? FanCard.Rpm(worked.Average()) : "—",
+                worked.Count < 5 ? onGpu ? Lang.T("The GPU didn't work hard for long") : Lang.T("The CPU didn't work hard for long")
+                : steady && Math.Abs(worked.Average() - turning.Average()) <= turning.Average() * 0.02 ? Lang.T("The same as at rest")
+                : onGpu ? Lang.T("While the GPU worked hard") : Lang.T("While the CPU worked hard")),
+        };
+        // Its usual speed beside its range (a set speed and a fan that never stops had it as a fact).
+        string usualLine = usualN == 0 || card.IsGpu && speed.Values.Any(v => v < FanCard.MinSpinRpm) ? ""
+            : newSetting ? Lang.T($"usually {FanCard.Rpm(usual.Sum(d => d.RpmSum) / usualN)} since its setting changed on {changed:d MMM}")
+            : Lang.T($"usually {FanCard.Rpm(usual.Sum(d => d.RpmSum) / usualN)}, the {UsualDays} days before");
+        // A day stood still for most of it: the stretch is named on its chart.
+        string stillLine = "";
+        if (day && card.IsGpu && speed.Count > 0)
+        {
+            var inOrder = speed.OrderBy(x => x.Key).ToList();
+            int first = inOrder.FindIndex(x => x.Value >= FanCard.MinSpinRpm);
+            string chip = starts0 is double under ? Lang.T($", the GPU under {Units.TempShort(under)}") : "";
+            if (first < 0) stillLine = (now ? Lang.T("Stood still all day so far") : Lang.T("Stood still all day")) + chip;
+            else if (first > inOrder.Count * 0.7 && TimeUtil.FromUnix(inOrder[first].Key) is var started)
+                stillLine = Lang.T($"Stood still until {TimeText.Time(started)}") + chip;
+        }
+        // Faster than its usual curve at the same heat: steady heavy minutes only, as the usual curve is made of.
+        Core.Reports.FasterStretch? faster = null;
+        if (!steady && line.Count >= 2)
+        {
+            var (gpuHard, cpuHard) = FanCurves.Steady(minutes.Values.OrderBy(m => m.Ts));
+            faster = FanFaster.Find(speed.Where(x => (onGpu ? gpuHard : cpuHard).Contains(x.Key) && minutes.TryGetValue(x.Key, out var m) && (onGpu ? m.GpuTemp : m.CpuTemp) is not null)
+                .Select(x => ((onGpu ? minutes[x.Key].GpuTemp : minutes[x.Key].CpuTemp)!.Value, x.Value)), [.. line.Select(p => (p.X, p.Y))]);
+        }
+        string chipName = onGpu ? "GPU" : "CPU";
+
         // Headings in the page's caption style (capitals).
         string firstLabel = card.IsGpu && follows == FanFollows.Gpu && silent is not null ? Lang.T("Starts spinning") : Lang.T("Follows");
         return new FanDetail(followsValue, followsNote, still, stillNote, thirdLabel, thirdValue, thirdNote,
@@ -1149,6 +1412,16 @@ public sealed partial class FansViewModel : ObservableObject
             AverageRpm = turning.Count > 0 ? speed.Values.Average() : null,
             FastestRpm = facts?.Fastest?.Rpm,
             FastestWhen = card.FastestLine,
+            Band = band,
+            Four = four,
+            UsualLine = usualLine,
+            ChartHeight = day && card.IsGpu && turning.Count == 0 ? 170 : 220,
+            StillLine = stillLine,
+            CurveWaits = card.IsGpu && turning.Count == 0 && points.Count > 0 && starts0 is double past ? Lang.T($"The curve fills in once the GPU warms past {Units.TempShort(past)}.") : "",
+            Faster = faster,
+            FasterLine = faster is { } ft ? Lang.T($"Faster than usual at {Units.TempShort(ft.From)} to {Units.TempShort(ft.To)}, {FanCard.Rpm(ft.Rpm)} against {ft.Usual:N0}.") : "",
+            DotsLabel = day ? now ? Lang.T("Today") : Lang.T("This day") : Lang.T("These days"),
+            CurveSub = day && now ? Lang.T($"{chipName} temperature, today") : Lang.T($"{chipName} temperature"),
             SettingNote = changed > from ? Lang.T($"Its speed setting changed on {changed:ddd d MMM}. These are its speeds since then.") : "",
         };
     }
@@ -1179,7 +1452,7 @@ public sealed partial class FansViewModel : ObservableObject
             .Select(g => (Name: NameOf(apps[g.Key], s), Rpm: g.Sum(c => c.RpmSum) / g.Sum(c => c.N))).ToList();
         var ordered = steady ? [] : candidates.OrderByDescending(a => a.Rpm).Take(5).ToList();
         double topRpm = ordered.Select(a => a.Rpm).DefaultIfEmpty(1).Max();
-        var rows = ordered.Select(a => new FanAppRow(a.Name, Units.Format(SensorKind.Fan, a.Rpm), topRpm > 0 ? 100 * a.Rpm / topRpm : 0, a.Rpm < topRpm * 0.25)).ToList();
+        var rows = ordered.Select(a => new FanAppRow(a.Name, a.Rpm < FanCard.MinSpinRpm ? Lang.T("Still") : FanCard.Rpm(a.Rpm), topRpm > 0 ? 100 * a.Rpm / topRpm : 0, a.Rpm < topRpm * 0.25)).ToList();
 
         // Each month: its average and fastest.
         var months = Enumerable.Range(0, 12).Select(i => from.AddMonths(i)).Where(m => m < to).ToList();
@@ -1220,7 +1493,7 @@ public sealed partial class FansViewModel : ObservableObject
 
         // Three more for a year: its average speed in games (the temperature it spent most time at), the days it has, and
         // how its speed at the same heat (a set speed: its speed) changed from the first month with data to the last.
-        string Rpm(double? v) => Units.Format(SensorKind.Fan, v);
+        string Rpm(double? v) => FanCard.Rpm(v);
         var busiest = bins.Count > 0 ? bins.MaxBy(b => b.N) : default;
         var change = (steady ? bars : trend).Where(b => b.Average is not null).ToList();
         string changeValue = "—", changeNote = Lang.T("Needs two months of it");
@@ -1246,6 +1519,11 @@ public sealed partial class FansViewModel : ObservableObject
             card.IsGroup ? Lang.T("WHAT MADE THEM SPIN") : Lang.T("WHAT MADE IT SPIN"), rows, "", steady, bars)
         {
             StillLabel = Lang.T("Average"),
+            Band = new FanBand(follows switch { FanFollows.Gpu => FanBandKind.Gpu, FanFollows.Cpu => FanBandKind.Cpu, _ => FanBandKind.None }, followsValue, followsNote + ".", 30, 80),
+            // The band says what it follows, so five are left: the days recorded are said under its average.
+            Four = [facts[1] with { Note = Lang.T($"Over {facts[4].Value} days recorded") }, facts[2], facts[3], facts[5]],
+            DotsLabel = Lang.T("These 12 months"),
+            CurveSub = onGpu ? Lang.T("GPU temperature") : Lang.T("CPU temperature"),
             Facts = facts,
             Monthly = true,
             Trend = trend,

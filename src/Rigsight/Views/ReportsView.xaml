@@ -201,16 +201,27 @@
                         <!-- The dashed line's name at the right, as the Temperatures card's key (2026-11-06, the user's pick: on
                              the line it found no free spot when every day was near the average, and sat on a bar). -->
                         <DockPanel Margin="0,0,0,12">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                            <!-- An hour on with nothing in use, and one not recorded, named only where one is drawn (1.24.0). -->
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"
                                         Visibility="{Binding Key, ElementName=ActiveBars, Converter={StaticResource Vis}}">
                                 <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="5 4" VerticalAlignment="Center" Margin="0,1,7,0" />
                                 <TextBlock Text="{Binding Key, ElementName=ActiveBars}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"
+                                        Visibility="{Binding HasGaps, ElementName=ActiveBars, Converter={StaticResource Vis}}">
+                                <Rectangle Width="11" Height="11" RadiusX="2" RadiusY="2" Stroke="{DynamicResource FaintBrush}" StrokeThickness="1" StrokeDashArray="3 2" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="{ctl:T 'Not recorded'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                                        Visibility="{Binding HasIdle, ElementName=ActiveBars, Converter={StaticResource Vis}}">
+                                <Border Width="12" Height="3" CornerRadius="{x:Static ctl:Corner.Hairline}" Background="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="0,1,7,0" />
+                                <TextBlock Text="{ctl:T 'On, nothing in use'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
                             </StackPanel>
                             <TextBlock Text="{Binding BarsTitleShown}" Style="{StaticResource H2}" VerticalAlignment="Center" />
                         </DockPanel>
                         <ctl:DailyBars x:Name="ActiveBars" ctl:Roomy.Height="220" Days="{Binding Report.Days}" Only="{Binding PickedKinds}" ShowTemps="False"
                                        Usual="{Binding Report.UsualHours}" UsualName="{Binding UsualHoursName}" UsualDay="{Binding Report.UsualDay}"
-                                       Linked="{Binding Hovered, ElementName=TempBars}" />
+                                       ShowIdle="True" Gaps="{Binding Gaps}" Live="{Binding LiveRefresh}" Linked="{Binding Hovered, ElementName=TempBars}" />
                     </StackPanel>
                 </ctl:SmoothBorder>
 
@@ -233,9 +244,14 @@
                                 </Grid>
                                 <TextBlock Text="{ctl:T 'Lowest to highest, line at the average'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
                             </StackPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0"
+                                        Visibility="{Binding HasGaps, ElementName=ActiveBars, Converter={StaticResource Vis}}">
+                                <Rectangle Width="11" Height="11" RadiusX="2" RadiusY="2" Stroke="{DynamicResource FaintBrush}" StrokeThickness="1" StrokeDashArray="3 2" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="{ctl:T 'Not recorded'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
+                            </StackPanel>
                             <TextBlock Text="{Binding TempsTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
                         </DockPanel>
-                        <ctl:PeriodTemps x:Name="TempBars" ctl:Roomy.Height="200" Days="{Binding Report.Days}" Linked="{Binding Hovered, ElementName=ActiveBars}" />
+                        <ctl:PeriodTemps x:Name="TempBars" ctl:Roomy.Height="200" Days="{Binding Report.Days}" Gaps="{Binding Gaps}" Linked="{Binding Hovered, ElementName=ActiveBars}" />
                     </StackPanel>
                 </ctl:SmoothBorder>
 
@@ -314,7 +330,7 @@
                     <ctl:SmoothBorder Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="{Binding InsightsTitle}" Style="{StaticResource H2}" Margin="0,0,0,8" />
-                            <ItemsControl ItemsSource="{Binding ShownInsights}">
+                            <ItemsControl ItemsSource="{Binding TopInsights}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <HeaderedContentControl Style="{StaticResource IconRow}" Margin="0,6" Padding="14,0,0,0" ToolTip="{Binding DetailOrNull}">
@@ -329,6 +345,9 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <!-- The rest, in its hover: the card says the strongest few. -->
+                            <TextBlock Text="{Binding MoreInsightsText}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Body}" HorizontalAlignment="Left" Margin="44,4,0,2"
+                                       Background="Transparent" ctl:RichTips.Make="{Binding MoreInsightsTip, Mode=OneTime}" Visibility="{Binding HasMoreInsights, Converter={StaticResource Vis}}" />
                         </StackPanel>
                     </ctl:SmoothBorder>
                     <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
@@ -444,9 +463,9 @@
                         <DockPanel Margin="0,0,0,6">
                             <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" VerticalAlignment="Center"
                                     Command="{Binding GoCommand}" CommandParameter="timeline"
-                                    AutomationProperties.Name="{ctl:T 'Open the Timeline'}">
+                                    AutomationProperties.Name="{ctl:T 'Open Changes'}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{ctl:T 'Timeline'}" />
+                                    <TextBlock Text="{ctl:T 'Changes'}" />
                                     <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Margin="8,0,0,0" />
                                 </StackPanel>
                             </Button>
@@ -499,9 +518,12 @@
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Visibility="{Binding TopSessions.Count, Converter={StaticResource Vis}}">
                     <StackPanel>
                         <TextBlock Text="{ctl:T 'Longest sessions'}" Style="{StaticResource H2}" Margin="0,0,0,10" />
-                        <ItemsControl ItemsSource="{Binding TopSessions}">
+                        <ItemsControl x:Name="Sessions" ItemsSource="{Binding TopSessions}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
+                                    <Grid>
+                                    <!-- Lit while the pointer is on an hour of the graphs it ran in (1.24.0). -->
+                                    <Border x:Name="Lit" Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Button}" Margin="-8,0" Visibility="Hidden" IsHitTestVisible="False" />
                                     <!-- A game's session opens the game on the Games page: the rest of its plays. -->
                                     <Button Style="{StaticResource FlatRowButton}" IsEnabled="{Binding IsGame}" Margin="-8,0" Padding="0"
                                             Command="{Binding DataContext.OpenGameRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Exe}">
@@ -531,6 +553,7 @@
                                         </TextBlock>
                                     </Grid>
                                     </Button>
+                                    </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

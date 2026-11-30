@@ -76,6 +76,72 @@ public sealed partial class SensorItem : ObservableObject
 
     [ObservableProperty] private bool _isHidden;
 
+    /// <summary>It has no value because of something that keeps its whole part from being read (its group says what); its row is left out.</summary>
+    public bool IsUnread { get; set; }
+
+    /// <summary>The agent has gone: it isn't that the sensor gives nothing, nothing is being read.</summary>
+    public bool IsStopped
+    {
+        get => _isStopped;
+        set
+        {
+            if (_isStopped == value) return;
+            _isStopped = value;
+            OnPropertyChanged(nameof(Reading));
+            OnPropertyChanged(nameof(HasNoReading));
+        }
+    }
+    private bool _isStopped;
+
+    /// <summary>
+    /// Its reading on All sensors, in words where it gives none (1.24): a dash beside a real "0 RPM" read as the same
+    /// thing. A dash only before its first reading and once the agent has gone.
+    /// </summary>
+    public string Reading => HasNoReading ? Core.Wording.NoReading : FormattedValue;
+    public bool HasNoReading => Value is null && !IsStopped && Version > 0;
+
+    /// <summary>The colour of its part (a theme brush's name), for its bar in "Right now".</summary>
+    public string PartBrush => HardwareNode.PartBrushOf(HardwareType);
+
+    /// <summary>How far it has to move for its figure to light (in its own unit, °C): the clocks, voltages and counters move every second and never do.</summary>
+    public double LitStep => Kind switch
+    {
+        SensorKind.Temperature => 2,
+        SensorKind.Load => 12,
+        SensorKind.Fan => 150,
+        SensorKind.Control => 8,
+        SensorKind.Power => 20,
+        _ => double.NaN,
+    };
+
+    /// <summary>Its row's hover: now, today's lowest and highest, the average, and the last minute; null with no reading.</summary>
+    public Controls.RichTip? RichTip()
+    {
+        if (Value is null) return null;
+        var facts = new List<Controls.RichFact>
+        {
+            new(Lang.T("Lowest today"), FormattedMin), new(Lang.T("Highest today"), FormattedMax),
+            new(Lang.T("Average since opened"), FormattedAverage),
+        };
+        double low = double.MaxValue, high = double.MinValue;
+        for (int i = History.IndexAtOrAfter(History.LastTime - 60_000); i < History.Count; i++)
+        {
+            double v = History.ValueAt(i);
+            if (double.IsNaN(v)) continue;
+            (low, high) = (Math.Min(low, v), Math.Max(high, v));
+        }
+        if (low <= high)
+        {
+            string lo = Units.Format(Kind, low), hi = Units.Format(Kind, high);
+            facts.Add(new(Lang.T("Last minute"), lo == hi ? lo : Lang.T($"{lo} to {hi}"), Wide: Kind is SensorKind.Clock or SensorKind.Throughput));
+        }
+        return new Controls.RichTip(Label)
+        {
+            Sub = string.IsNullOrWhiteSpace(CustomLabel) ? HardwareShown : $"{SensorWords.Show(Name)} · {HardwareShown}",
+            Big = FormattedValue, BigWord = Lang.T("now"), Facts = facts, Foot = Lang.T("Click the name to rename it"),
+        };
+    }
+
     /// <summary>The one just jumped to from the pane beside the All sensors list: its row is lit until another is.</summary>
     [ObservableProperty] private bool _isSelected;
 
@@ -203,7 +269,11 @@ public sealed partial class SensorItem : ObservableObject
         // was told of nine changes at every reading, and redid every binding of them each time.
         Said(ref _saidMin, FormattedMin, nameof(FormattedMin));
         Said(ref _saidMax, FormattedMax, nameof(FormattedMax));
-        Said(ref _saidValue, FormattedValue, nameof(FormattedValue));
+        if (Said(ref _saidValue, FormattedValue, nameof(FormattedValue)))
+        {
+            OnPropertyChanged(nameof(Reading));
+            OnPropertyChanged(nameof(HasNoReading));
+        }
         // Pages that work things out from the short figure (a drive's health) hear of every new reading, as before.
         if (!Said(ref _saidShort, ShortValue, nameof(ShortValue)) && moved) OnPropertyChanged(nameof(ShortValue));
         Said(ref _saidAverage, FormattedAverage, nameof(FormattedAverage));
@@ -216,6 +286,12 @@ public sealed partial class SensorItem : ObservableObject
         }
         if (Kind == SensorKind.Battery) OnPropertyChanged(nameof(BatteryTrend));
         Version++;
+        // Its first word may be that there is none: "No reading" shows from then on.
+        if (Version == 1 && v is null)
+        {
+            OnPropertyChanged(nameof(Reading));
+            OnPropertyChanged(nameof(HasNoReading));
+        }
     }
 
     // The words last said for each figure (null: not said yet, or to be said again after RefreshFormatting).

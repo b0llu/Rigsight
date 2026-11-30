@@ -100,7 +100,7 @@ public sealed class PowerChart : FanChartBase
         if (HoverX is double hx && hx >= plot.Left && hx <= plot.Right)
         {
             int i = Math.Clamp((int)((hx - plot.Left) / slotW), 0, slots.Count - 1);
-            if (!lines && slots[i].Rich is { } rich && (slots[i].Cpu is not null || slots[i].Gpu is not null))
+            if (slots[i].Rich is { } rich)
             {
                 // A day's own hover (1.22.0): its column lit, the box beside it, inside the chart.
                 var column = new Rect(plot.Left + slotW * i + 2, plot.Top, Math.Max(1, slotW - 4), plot.Height);

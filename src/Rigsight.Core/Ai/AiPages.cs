@@ -34,7 +34,7 @@ public static class AiPages
         new(Processes, Lang.Key("Processes"), Lang.Key("What's running right now and what it's using"), 0, ["get_running_now"]),
         new(Reports, Lang.Key("Reports"), Lang.Key("Summaries of any day, week or month, energy used included"), 1, ["get_report", "get_on_times", "get_moment"]),
         new(Games, Lang.Key("Games"), Lang.Key("Your games, every play, frame rates and what held them back"), 1, ["list_games", "get_game"]),
-        new(Timeline, Lang.Key("Timeline"), Lang.Key("Windows updates, driver and setting changes, and what changed after"), 2, ["get_changes"]),
+        new(Timeline, Lang.Key("Changes"), Lang.Key("Windows updates, driver and setting changes, and what changed after"), 2, ["get_changes"]),
         new(Apps, Lang.Key("Apps"), Lang.Key("How much you use each app and how heavy it is"), 2, ["get_apps"]),
         new(Network, Lang.Key("Network"), Lang.Key("Internet use for each app, drops, and whether it's the PC or the line"), 2, ["get_network"]),
         new(Fans, Lang.Key("Fans"), Lang.Key("Fan speeds, how they respond to heat, and fans wearing out"), 2, ["get_fans"]),

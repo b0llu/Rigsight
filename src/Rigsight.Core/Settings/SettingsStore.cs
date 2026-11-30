@@ -115,7 +115,7 @@ public static class SettingsStore
     public static RigsightSettings Deserialize(string json) =>
         Normalize(JsonSerializer.Deserialize(json, SettingsJson.Default.RigsightSettings) ?? new RigsightSettings());
 
-    private const int CurrentVersion = 13;
+    private const int CurrentVersion = 14;
 
     /// <summary>
     /// Settings RigSight once had and took away. Fields this version doesn't know are kept (a newer RigSight's, see each
@@ -240,6 +240,9 @@ public static class SettingsStore
         // v12 (1.3): a graph is drawn beside the number unless its reading asks for it behind; before, every graph was
         // behind. Applied below, once the looks are read (the user: "make sure we dont change the users already setup readings").
         bool graphsWereBehind = s.SettingsVersion is > 0 and < 12;
+        // v14 (1.24): the taskbar's words are its own. A short name given on All sensors was the taskbar's word too: each
+        // reading in the taskbar that shows one now keeps it as its label. Applied below, once the readings are read.
+        bool namesWereWords = s.SettingsVersion < 14;
         // Never lowered: a file from a newer RigSight read by an older one keeps its number, so its one-time steps don't
         // run a second time once the newer one is back (v13 would put back built-in widgets someone had removed).
         s.SettingsVersion = Math.Max(s.SettingsVersion, CurrentVersion);
@@ -261,6 +264,7 @@ public static class SettingsStore
         s.Sidebar.Groups = Filled(s.Sidebar.Groups);
         s.Sidebar.Names = Filled(s.Sidebar.Names);
         s.Sidebar.HeadingNames = Filled(s.Sidebar.HeadingNames);
+        s.Sidebar.Tabs = Filled(s.Sidebar.Tabs);
         s.Sidebar.HiddenHeadings ??= [];
         s.Sidebar.Chosen ??= [];
         s.Sidebar.CardsLater ??= [];
@@ -372,6 +376,15 @@ public static class SettingsStore
         s.TrayGrayOf = new Dictionary<string, bool>((s.TrayGrayOf ?? []).Where(kv => !string.IsNullOrWhiteSpace(kv.Key)));
         s.TrayTilesOf = new Dictionary<string, bool>((s.TrayTilesOf ?? []).Where(kv => !string.IsNullOrWhiteSpace(kv.Key)));
         s.TrayLetters = [.. (s.TrayLetters ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct()];
+        // 1.24: each reading's own label, for the readings in the taskbar only (removed from it, its label goes with it). As
+        // typed while it's being typed (a space at the end may be half a label): only an empty or too long one is put right.
+        s.TrayWords = new Dictionary<string, string>((s.TrayWords ?? []).Where(kv => s.TraySensors.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+            .Select(kv => KeyValuePair.Create(kv.Key, TrayParts.CutLabel(kv.Value))));
+        s.TrayWordsBefore = [.. (s.TrayWordsBefore ?? []).Where(id => id is not null && s.TrayWords.ContainsKey(id)).Distinct()];
+        if (namesWereWords)
+            foreach (var id in s.TraySensors)
+                if (s.SensorLabels.GetValueOrDefault(id)?.Trim() is { Length: > 0 and <= TrayParts.MaxShortLabel } name && s.TrayWords.TryAdd(id, name))
+                    s.TrayWordsBefore.Add(id);
         s.TrayGraphsBehind = [.. (s.TrayGraphsBehind ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct()];
         s.MutedCrashApps = [.. (s.MutedCrashApps ?? []).Where(e => !string.IsNullOrWhiteSpace(e)).Distinct(StringComparer.OrdinalIgnoreCase)];
 

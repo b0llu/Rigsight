@@ -21,13 +21,17 @@ public partial class WidgetsView : UserControl
     public WidgetsView()
     {
         InitializeComponent();
+        // The picked widget's picture is live while the page is seen.
+        _ticker = new Controls.ShownTicker(this, () => _vm?.Tick(), () => _vm?.StopLive());
+        IsVisibleChanged += (_, _) => TabShown();
         DataContextChanged += (_, _) => Watch(DataContext as WidgetsViewModel);
         Loaded += (_, _) =>
         {
             Watch(DataContext as WidgetsViewModel);
             WatchWindow(true);
             if (_vm is null) return;
-            _vm.PageShown = true;
+            _vm.PageShown = IsVisible;
+            if (!IsVisible) return;
             _vm.LoadMap();
             _vm.Editor?.Resume();
         };
@@ -50,6 +54,29 @@ public partial class WidgetsView : UserControl
         PreviewMouseDown += (_, e) => KeepTyped(e.OriginalSource as DependencyObject);
     }
 
+    private readonly Controls.ShownTicker _ticker;
+
+    /// <summary>The picked widget's picture is being drawn each second (for tests).</summary>
+    internal bool Live => _ticker.Running;
+
+    /// <summary>
+    /// The page as a tab: another tab picked doesn't unload it, so what Loaded and Unloaded do is done here too (the editor's
+    /// picture stops being drawn, the map isn't kept up, a shortcut stops waiting for its keys).
+    /// </summary>
+    private void TabShown()
+    {
+        if (!IsLoaded || _vm is null || _vm.PageShown == IsVisible) return;
+        _vm.PageShown = IsVisible;
+        if (IsVisible)
+        {
+            _vm.LoadMap();
+            _vm.Editor?.Resume();
+            return;
+        }
+        _vm.Editor?.Pause();
+        _vm.Recording = null;
+    }
+
     private Window? _window;
 
     /// <summary>Minimizing doesn't unload the page: the open editor's picture stops being drawn until the window is back.</summary>
@@ -63,7 +90,7 @@ public partial class WidgetsView : UserControl
     private void Window_StateChanged(object? sender, EventArgs e)
     {
         if (_vm?.Editor is not { } editor || sender is not Window window) return;
-        if (window.WindowState == WindowState.Minimized) editor.Pause();
+        if (window.WindowState == WindowState.Minimized || !IsVisible) editor.Pause();
         else editor.Resume();
     }
 

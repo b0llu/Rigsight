@@ -69,8 +69,9 @@ public sealed partial class NetworkViewModel
     {
         bool on = PingChecksOn;
         var servers = on ? line?.Servers : null;
-        RouterMs = on && line?.LanMs is int lan ? $"{lan} ms" : "—";
-        ProviderMs = on && line?.IspMs is int isp ? $"{isp} ms" : on && line is { ProviderFound: false } ? Lang.T("No answer") : "—";
+        // Not asked at all is "—", asked and not answered yet the spinner beside it (see RouterChecking), never the same.
+        RouterMs = on && line?.LanMs is int lan ? $"{lan} ms" : RouterChecking ? "" : "—";
+        ProviderMs = on && line?.IspMs is int isp ? $"{isp} ms" : on && line is { ProviderFound: false } ? Lang.T("No answer") : ProviderChecking ? "" : "—";
         RouterTip = Lang.T("Your router, the first stop out of this PC");
         ProviderTip = line is { ProviderFound: false } ? Lang.T("Your internet provider's first router didn't answer, so only the home side is checked")
             : Lang.T("Your internet provider's first router, where the internet starts");
@@ -120,6 +121,7 @@ public sealed partial class NetworkViewModel
         {
             (FarUsual, FarLost, FarMsWarm, FarLosing) = ("", "", false, false);
             RestText = !on ? ""
+                : RouterChecking || LineState == LineState.NotChecked ? ""
                 : !HasLive ? Lang.T("Only your router and your provider, since RigSight is running without admin rights.")
                 : _settings?.Current.Tracking.ServerPings != false ? Lang.T("No games or calls online.")
                 : "";

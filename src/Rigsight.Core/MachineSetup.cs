@@ -58,6 +58,34 @@ public static class MachineSetup
         return false;
     }
 
+    /// <summary>
+    /// Whether an account that isn't an administrator may write to <paramref name="folder"/>: an allow rule giving Users,
+    /// Authenticated Users, Everyone or the signed-in session (INTERACTIVE) the right to write, change or replace files.
+    /// Unknown (the rules can't be read) counts as yes, the safe answer for what it guards.
+    /// </summary>
+    public static bool OthersCanWrite(string folder)
+    {
+        try
+        {
+            var rules = new DirectoryInfo(folder).GetAccessControl().GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier));
+            var others = new[] { System.Security.Principal.WellKnownSidType.BuiltinUsersSid, System.Security.Principal.WellKnownSidType.AuthenticatedUserSid,
+                System.Security.Principal.WellKnownSidType.WorldSid, System.Security.Principal.WellKnownSidType.InteractiveSid }
+                .Select(t => new System.Security.Principal.SecurityIdentifier(t, null)).ToHashSet();
+            const System.Security.AccessControl.FileSystemRights writes = System.Security.AccessControl.FileSystemRights.WriteData
+                | System.Security.AccessControl.FileSystemRights.AppendData | System.Security.AccessControl.FileSystemRights.Delete
+                | System.Security.AccessControl.FileSystemRights.ChangePermissions | System.Security.AccessControl.FileSystemRights.TakeOwnership;
+            foreach (System.Security.AccessControl.FileSystemAccessRule rule in rules)
+                if (rule.AccessControlType == System.Security.AccessControl.AccessControlType.Allow && rule.IdentityReference is System.Security.Principal.SecurityIdentifier sid
+                    && others.Contains(sid) && (rule.FileSystemRights & writes) != 0)
+                    return true;
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or PlatformNotSupportedException)
+        {
+            return true;
+        }
+    }
+
     /// <summary>Admin only. Starts <paramref name="agentExe"/> at every sign-in on this PC, or stops doing so.</summary>
     public static void SetEveryone(bool on, string agentExe)
     {

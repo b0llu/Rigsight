@@ -68,6 +68,9 @@ public sealed partial class CrashGroup : ObservableObject
 
     [ObservableProperty] private bool _isMuted;
 
+    /// <summary>The chart's day under the pointer has this row's problem: its edge is lit.</summary>
+    [ObservableProperty] private bool _isLit;
+
     /// <summary>Briefly true after "Copy report", to confirm it worked.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CopyText))]

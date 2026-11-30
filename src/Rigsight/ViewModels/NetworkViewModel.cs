@@ -62,7 +62,11 @@ public sealed partial class NetAppRow : ObservableObject
 }
 
 /// <summary>A colour of the chart and what it stands for.</summary>
-public sealed record NetLegend(string BrushKey, string Text, double Opacity = 1);
+public sealed record NetLegend(string BrushKey, string Text, double Opacity = 1)
+{
+    /// <summary>Drawn hatched, as on the internet strip.</summary>
+    public bool Hatched { get; init; }
+}
 
 /// <summary>One app in the graph's hover box: its colour on the chart, its icon, name and what it used.</summary>
 public sealed record NetHoverRow(string BrushKey, string? Path, string Name, string Amount, bool Muted = false)
@@ -177,7 +181,7 @@ public sealed record NetHappeningRow(bool IsHeader, string Text)
 }
 
 /// <summary>How the line is right now, in the Right now card's words.</summary>
-public enum LineState { Checking, Good, Slow, Losing, Offline }
+public enum LineState { Checking, Good, Slow, Losing, Offline, NotChecked }
 
 /// <summary>
 /// The Network page: right now (the speeds and the last minute, how the line is, every app using it), then the
@@ -205,10 +209,13 @@ public sealed partial class NetworkViewModel : ObservableObject
     private (DateTime From, DateTime To) Period => Controls.PeriodPicker.Bounds(Unit, Anchor, CustomFrom, CustomTo);
     public bool IsDay => Unit == ReportRange.Day;
     public bool IncludesToday => Period.To > DateTime.Today && Period.From <= DateTime.Today;
-    public string RangeNote => Controls.PeriodPicker.Span(Unit, Anchor, CustomFrom, CustomTo);
+    // A custom range of hours counts whole hours, as its graph does (1.24).
+    public string RangeNote => Controls.PeriodPicker.Span(Unit, Anchor, CustomFrom, CustomTo) is { Length: > 0 } span && Unit == ReportRange.Custom
+        && (CustomFrom.TimeOfDay != TimeSpan.Zero || CustomTo.TimeOfDay != TimeSpan.Zero) ? Lang.T($"{span}, counted in whole hours")
+        : Controls.PeriodPicker.Span(Unit, Anchor, CustomFrom, CustomTo);
 
     /// <summary>The bars are months: a year, or a long custom range (see <see cref="NetReport.Monthly"/>).</summary>
-    private bool Monthly => _report?.Monthly ?? Monthly;
+    private bool Monthly => _report?.Monthly ?? Unit == ReportRange.Year;
 
     // A custom range (2026-11-24: every page that looks back has one): read once both ends are set.
     partial void OnCustomFromChanged(DateTime value) => CustomChanged();
@@ -404,25 +411,17 @@ public sealed partial class NetworkViewModel : ObservableObject
         HasLive = net is not null;
         Stalled = net?.Stalled == true;
         UpdateLine(Live.Line);
-        if (net is null) return;
+        NoLiveText = Live.AgentHere ? Lang.T("Each app's internet use is read while RigSight runs with admin rights.")
+            : Lang.T("RigSight's background agent isn't running, so nothing is read right now.");
+        NoLiveAppsText = Live.AgentHere ? Lang.T("Each app's speed shows here while RigSight runs with admin rights.") : "";
+        if (net is null)
+        {
+            NotLive();
+            return;
+        }
         DownNow = Units.Speed(net.Down);
         UpNow = Units.Speed(net.Up);
-        // Rows kept where they are when the same apps stay busy (no flicker each second), re-made when they change.
-        // The busiest first, so with many the one moving most stays on top (the list scrolls inside the card).
-        var apps = net.Apps.Where(a => a.Down + a.Up >= 1024).OrderByDescending(a => a.Down + a.Up).ToList();
-        if (!apps.Select(a => a.Exe).SequenceEqual(UsingNow.Select(r => r.Exe)))
-        {
-            UsingNow.Clear();
-            foreach (var a in apps) UsingNow.Add(new NetLiveRow { Exe = a.Exe });
-        }
-        for (int i = 0; i < apps.Count; i++)
-        {
-            var (row, a) = (UsingNow[i], apps[i]);
-            row.Name = a.Name;
-            row.Path = a.Path;
-            row.DownText = Units.Speed(a.Down);
-            row.UpText = Units.Speed(a.Up);
-        }
+        FillUsing(net);
         NobodyNow = UsingNow.Count == 0;
         UsingNowTitle = UsingNow.Count >= 2 ? Lang.T("USING IT NOW") + " · " + Lang.T($"{UsingNow.Count} APPS") : Lang.T("USING IT NOW");
         UpdateServers(Live.Line); // the rows just made get their ping now, not at the next tick
@@ -442,7 +441,7 @@ public sealed partial class NetworkViewModel : ObservableObject
         JitterNow = line?.Jitter is int j ? $"{j} ms" : "—";
         LostNow = line is null ? "—" : $"{line.LostPercent:0.#}%";
         PingTip = line is null ? "" : line.ProviderFound ? Lang.T("To your internet provider's first router") : Lang.T("To your router (your provider's didn't answer)");
-        (LineState, LineWords) = LineNow(line, _online, _usualPing, PingChecksOn);
+        SetLine(line);
         UpdateServers(line);
     }
 
@@ -470,7 +469,7 @@ public sealed partial class NetworkViewModel : ObservableObject
         ConnectedBy = c?.Kind ?? Lang.T("None");
         Vpn = c?.Vpn ?? Lang.T("Off");
         _online = online;
-        (LineState, LineWords) = LineNow(PingChecksOn ? Live.Line : null, _online, _usualPing, PingChecksOn);
+        SetLine(PingChecksOn ? Live.Line : null);
     }
 
     // ── The period's line of figures ──
@@ -616,7 +615,7 @@ public sealed partial class NetworkViewModel : ObservableObject
             PingNoteTitle = Lang.T($"Ping wasn't checked {PeriodWord}");
             PingNoteBody = r.PingSince is { } since && since >= Period.To
                 ? Lang.T($"It was first checked on {since:d MMM yyyy}.")
-                : r.PingSince is null ? Lang.T("Ping hasn't been checked on this PC yet.") : Lang.T("Your PC was off, or RigSight wasn't running.");
+                : r.PingSince is null ? Lang.T("Ping hasn't been checked on this PC yet.") : Lang.T("Your PC was off, or RigSight's background agent wasn't running.");
         }
     }
 
@@ -730,8 +729,15 @@ public sealed partial class NetworkViewModel : ObservableObject
             ? unitWord switch { "hour" => Lang.T("Click again to let go of this hour"), "month" => Lang.T("Click again to let go of this month"), _ => Lang.T("Click again to let go of this day") }
             : unitWord switch { "hour" => Lang.T("Click to see this hour's apps"), "month" => Lang.T("Click to see this month's apps"), _ => Lang.T("Click to see this day's apps") };
         string footer = b.Total == 0 ? "" : Monthly ? click : click + " · " + Lang.T("drag across to zoom in");
+        if (!IsPingView && Cut is double cut && b.Total > cut)
+            footer = (unitWord switch
+            {
+                "hour" => Lang.T($"Its bar is cut at {Units.Data((long)cut)} so the other hours stay readable."),
+                "month" => Lang.T($"Its bar is cut at {Units.Data((long)cut)} so the other months stay readable."),
+                _ => Lang.T($"Its bar is cut at {Units.Data((long)cut)} so the other days stay readable."),
+            }) + "\n" + footer;
         if (IsPingView) return PingHover(b, title, footer);
-        string? missing = b.UnrecordedMinutes >= NetBarsChart.MinUnrecorded ? Lang.T($"Not recorded for {Units.Duration(b.UnrecordedMinutes * 60)}") : null;
+        string? missing = GapText(b, end) ?? (b.UnrecordedMinutes >= NetBarsChart.MinUnrecorded ? Lang.T($"Not recorded for {Units.Duration(b.UnrecordedMinutes * 60)}") : null);
         var drops = _report?.Drops.Where(d => TimeUtil.FromUnix(d.Start) < end && TimeUtil.FromUnix(d.End) > b.Start).ToList() ?? [];
         string? drop = drops.Count == 0 ? null : drops.Count == 1
             ? Lang.T($"Your internet was down for {DropWords.Long(drops[0].Seconds)}, from {TimeText.At(TimeUtil.FromUnix(drops[0].Start), "h:mm tt")}")
@@ -912,8 +918,13 @@ public sealed partial class NetworkViewModel : ObservableObject
         {
             var (pf, pt) = Period;
             string when = PeriodWord;
+            // With admin rights the trace itself stalled (issue #13's case): blaming admin rights would send people the wrong way.
+            // A trace that stopped says since when and why (1.24).
+            var gaps = await _reports.TraceGapsAsync(TraceGap.Net, TimeUtil.ToUnix(pf), TimeUtil.ToUnix(pt));
             string why = await _reports.EmptyWhyAsync(pf, pt, when,
-                pcWasOn: Lang.T($"Your PC was on {when}, but its internet use wasn't recorded, because that needs admin rights."));
+                pcWasOn: StalledWords(gaps) is { } stalled ? stalled : Services.TryActions.AgentIsAdmin()
+                    ? Lang.T($"Your PC was on {when}, but its internet use wasn't recorded.")
+                    : Lang.T($"Your PC was on {when}, but its internet use wasn't recorded, because that needs admin rights."));
             if (id != _load) return;
             EmptyText = why;
         }
@@ -927,11 +938,23 @@ public sealed partial class NetworkViewModel : ObservableObject
         await ReadConnectionAsync();
     }
 
+    /// <summary>
+    /// Why a period the PC was on has nothing: the record stopped, since when while it still is, or that Windows stopped passing
+    /// it on. Null when no stop is known.
+    /// </summary>
+    private string? StalledWords(List<TraceGap> gaps)
+    {
+        if (IncludesToday && Live.Net is { Stalled: true, StalledSince: long since })
+            return Lang.T($"Not recorded since {GapWords.Since(TimeUtil.FromUnix(since), DateTime.Now)}, when Windows stopped passing it on. Restarting your PC should bring it back.");
+        return gaps.Count == 0 ? null : Lang.T($"Your PC was on {PeriodWord}, but its internet use wasn't recorded, because Windows stopped passing it on.");
+    }
+
     private void Fill(NetReport? r)
     {
         HasData = r is { HasData: true };
         OnPropertyChanged(nameof(ShowEmpty));
         OnPropertyChanged(nameof(ResetText));
+        Gap = r is { HasData: true } ? GapWords.Line(r.Stalled, DateTime.Now) : null;
         if (r is null || !r.HasData)
         {
             Apps.Clear();
@@ -982,15 +1005,7 @@ public sealed partial class NetworkViewModel : ObservableObject
             : away >= 1 << 20 ? Lang.T($"{Units.Data(away)} while you were away") : Lang.T("Nothing while you were away");
         (CompareChip, CompareText) = Compare(r, r.To > DateTime.Now);
         NoDrops = r.Drops.Count == 0;
-        long downFor = r.Drops.Sum(d => d.End - d.Start);
-        ConnectionText = (r.Drops.Count > 0, r.Line) switch
-        {
-            (true, { } ln) => stopped ? Lang.T($"Down for {Units.DurationExact(downFor)} in all · usual ping {ln.Usual} ms until checks were paused")
-                : Lang.T($"Down for {Units.DurationExact(downFor)} in all · usual ping {ln.Usual} ms"),
-            (true, null) => Lang.T($"Down for {Units.DurationExact(downFor)} in all"),
-            (false, { } ln) => stopped ? Lang.T($"Usual ping {ln.Usual} ms until checks were paused") : Lang.T($"Usual ping {ln.Usual} ms"),
-            _ => Lang.T("Ping wasn't checked"),
-        };
+        (ConnectionTitle, ConnectionText) = Connection(r, stopped);
         Drops = Models.Kept.Or(Drops, [.. r.Drops.Select(d => new NetDropSpan(TimeUtil.FromUnix(d.Start), TimeUtil.FromUnix(d.End)))]);
 
         // The graph.
@@ -1011,6 +1026,7 @@ public sealed partial class NetworkViewModel : ObservableObject
 
         FillApps();
         FillHappenings();
+        ColourUsing();
     }
 
     /// <summary>The colours' names next to the graph's title: the apps with their own (or in front and background), or the ping's marks.</summary>
@@ -1029,6 +1045,7 @@ public sealed partial class NetworkViewModel : ObservableObject
                     .Where(l => l.Name is not null).Select(l => new NetLegend(l.Key, l.Name!)),
                new(NetBarsChart.OtherBrushKey, Lang.T("Every other app"))];
         if (!IsPingView && Bins.Any(b => b.UnrecordedMinutes >= NetBarsChart.MinUnrecorded)) legend = [.. legend, new NetLegend("MutedBrush", Lang.T("Not recorded"), 0.7)];
+        if (Link.Any(c => c.ShortGap)) legend = [.. legend, new NetLegend("MutedBrush", Lang.T("Short gap"), 0.8) { Hatched = true }];
         // The internet strip's colours, in both views (none while the Ping view's note stands in for the graph).
         if (Link.Count > 0 && !(IsPingView && ShowPingNote))
             legend = [.. legend, new NetLegend("GoodBrush", Lang.T("Internet up"), 0.5), .. Link.Any(c => c.State == NetLinkState.Dropped) ? [new NetLegend("WarmBrush", Lang.T("Dropped"))] : Array.Empty<NetLegend>()];

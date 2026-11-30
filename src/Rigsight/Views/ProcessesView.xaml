@@ -61,6 +61,14 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="FigGpu" TargetType="TextBlock" BasedOn="{StaticResource Fig}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DataContext.SortKey, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Gpu">
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="FigLoad" TargetType="TextBlock" BasedOn="{StaticResource Fig}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding DataContext.SortKey, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Load">
@@ -80,11 +88,19 @@
             <Setter Property="Fill" Value="{DynamicResource StrokeBrush}" />
         </Style>
 
-        <!-- A chart in an opened app's box: its caption, the chart, and the words under it. -->
+        <!-- The words under an opened app's charts. -->
         <Style x:Key="AxisWord" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Caption}" />
             <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
         </Style>
+
+        <!-- A fact on an opened app's black bar: its name in small capitals over its figure. -->
+        <DataTemplate x:Key="FactTile">
+            <StackPanel Margin="8,7" ToolTip="{Binding Tip}" Background="Transparent">
+                <TextBlock Text="{Binding Label}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="Bold" Foreground="{DynamicResource FaintBrush}" />
+                <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.BodyPlus}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
+            </StackPanel>
+        </DataTemplate>
 
         <!-- A column heading: a button that sorts. Its arrow says which way on the column sorted by; the rest show theirs
              under the pointer only (five ↕ in a row made the line busy). -->
@@ -101,12 +117,14 @@
                     <ControlTemplate TargetType="Button">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
                             <TextBlock Text="{Binding Label}" FontSize="{x:Static ctl:TextSize.Caption}" FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}" />
-                            <TextBlock x:Name="Arrow" Text="{Binding Arrow}" FontSize="{x:Static ctl:TextSize.Caption}" Margin="5,0,0,0" Foreground="{DynamicResource FaintBrush}" Opacity="0" />
+                            <!-- Out of the way until it shows: the label ends where its column's figures do. -->
+                            <TextBlock x:Name="Arrow" Text="{Binding Arrow}" FontSize="{x:Static ctl:TextSize.Caption}" Margin="4,0,-12,0" Foreground="{DynamicResource FaintBrush}" Opacity="0" />
                         </StackPanel>
                         <ControlTemplate.Triggers>
                             <DataTrigger Binding="{Binding IsActive}" Value="True">
                                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                                 <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                <Setter TargetName="Arrow" Property="Margin" Value="5,0,0,0" />
                                 <Setter TargetName="Arrow" Property="Opacity" Value="1" />
                             </DataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -119,229 +137,178 @@
             </Setter>
         </Style>
 
-        <!-- What opens under an app's row: one lighter box of what is on record about it (its facts, where its memory
-             is, its memory through today), then each of its processes under their own heading. Built only for an app
-             that is open (see the row's template), so the other rows stay as light as they were. -->
+        <!-- What opens under an app's row (1.24): one card. Its facts of today in one row on the black bar, the period picker
+             over the two charts it changes, and its processes in three columns under them, with no panel or lines of their
+             own. Built only for an app that is open (see the row's template), so the other rows stay as light as they were. -->
         <DataTemplate x:Key="OpenedApp">
-            <StackPanel>
-                <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Margin="10,2,10,4" Padding="16,13,16,14">
-                    <StackPanel>
-                        <DockPanel>
-                            <!-- The history is being read: the line says what it can meanwhile. -->
-                            <ctl:Spinner DockPanel.Dock="Right" Late="True" Margin="12,0,0,0" VerticalAlignment="Top"
-                                         Visibility="{Binding History.IsLoading, Converter={StaticResource Vis}, FallbackValue=Collapsed}" />
-                            <!-- Both charts and the CPU time fact over today or the days before, once CPU time is on record. -->
-                            <Border x:Name="PeriodHost" DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" Background="{DynamicResource SurfaceBrush}" Margin="12,-4,0,0" VerticalAlignment="Top"
-                                    Visibility="{Binding History.HasCpu, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Today'}"
-                                                 IsChecked="{Binding History.Period, Converter={StaticResource Equals}, ConverterParameter=Today}" />
-                                    <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Last 7 days'}"
-                                                 IsChecked="{Binding History.Period, Converter={StaticResource Equals}, ConverterParameter=Week}" />
-                                    <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Last 30 days'}"
-                                                 IsChecked="{Binding History.Period, Converter={StaticResource Equals}, ConverterParameter=Month}" />
-                                    <!-- Custom (1.22.0): the same day calendar as the other pages, beside the segments; picked only once
-                                         its days are, so a group of its own (the others stay lit while the calendar is open). -->
-                                    <RadioButton Style="{StaticResource Segment}" Content="{ctl:T Custom}" GroupName="{Binding Exe, StringFormat='custom-{0}'}" Click="Custom_Click"
-                                                 IsChecked="{Binding History.Period, Converter={StaticResource Equals}, ConverterParameter=Custom, Mode=OneWay}" />
-                                    <Popup x:Name="RangePopup" PlacementTarget="{Binding ElementName=PeriodHost}" Placement="Custom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                                        <ctl:SmoothBorder Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
-                                                          CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10" Margin="0,0,8,8">
-                                            <Border.Effect>
-                                                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
-                                            </Border.Effect>
-                                            <StackPanel>
-                                                <Calendar x:Name="Cal" SelectionMode="SingleRange" FirstDayOfWeek="Monday" AutomationProperties.Name="{ctl:T 'Days to show'}" />
-                                                <TextBlock x:Name="RangeHint" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="8,2,8,4" />
-                                            </StackPanel>
-                                        </ctl:SmoothBorder>
-                                    </Popup>
+            <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Margin="10,2,10,10" Padding="16,14,16,16">
+                <StackPanel>
+                    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="6"
+                            Visibility="{Binding History.Facts.Count, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                        <ItemsControl ItemsSource="{Binding History.Facts}" Focusable="False" ItemTemplate="{StaticResource FactTile}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><ctl:FactBar /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </Border>
+
+                    <!-- Today or the days before, for both charts, once CPU time is on record; days being read turn beside it. -->
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0" Visibility="{Binding History.HasCpu, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                        <Border x:Name="PeriodHost" Style="{StaticResource SegmentHost}" Background="{DynamicResource SurfaceBrush}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Today'}"
+                                             IsChecked="{Binding History.Period, Converter={StaticResource Equals}, ConverterParameter=Today}" />
+                                <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Last 7 days'}"
+                                             IsChecked="{Binding History.Period, Converter={StaticResource Equals}, ConverterParameter=Week}" />
+                                <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Last 30 days'}"
+                                             IsChecked="{Binding History.Period, Converter={StaticResource Equals}, ConverterParameter=Month}" />
+                                <!-- Custom (1.22.0): the same day calendar as the other pages, beside the segments; picked only once
+                                     its days are, so a group of its own (the others stay lit while the calendar is open). -->
+                                <RadioButton Style="{StaticResource Segment}" Content="{ctl:T Custom}" GroupName="{Binding Exe, StringFormat='custom-{0}'}" Click="Custom_Click"
+                                             IsChecked="{Binding History.Period, Converter={StaticResource Equals}, ConverterParameter=Custom, Mode=OneWay}" />
+                                <Popup x:Name="RangePopup" PlacementTarget="{Binding ElementName=PeriodHost}" Placement="Custom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                    <ctl:SmoothBorder Background="{DynamicResource Surface2Brush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+                                                      CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10" Margin="0,0,8,8">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="Black" />
+                                        </Border.Effect>
+                                        <StackPanel>
+                                            <Calendar x:Name="Cal" SelectionMode="SingleRange" FirstDayOfWeek="Monday" AutomationProperties.Name="{ctl:T 'Days to show'}" />
+                                            <TextBlock x:Name="RangeHint" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="8,2,8,4" />
+                                        </StackPanel>
+                                    </ctl:SmoothBorder>
+                                </Popup>
+                            </StackPanel>
+                        </Border>
+                        <ctl:Spinner Late="True" Margin="14,0,0,0" VerticalAlignment="Center" Visibility="{Binding History.IsLoading, Converter={StaticResource Vis}, FallbackValue=Collapsed}" />
+                    </StackPanel>
+
+                    <!-- Its first read: the charts' place is kept, so nothing under it jumps when they come. -->
+                    <Grid Height="190" Visibility="{Binding History.ShowChartsLoading, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                        <ctl:Spinner Late="True" Width="24" Height="24" StrokeThickness="3" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- CPU and memory side by side, the same size whatever the app is made of. -->
+                    <Grid x:Name="Charts" Margin="0,12,0,0" Visibility="{Binding History.ShowCharts, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="36" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="Cpu" Visibility="{Binding History.HasCpuChart, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                            <!-- The caption, and at its right the figure now, as the row above says it; over days, what they add up to. -->
+                            <DockPanel Margin="0,0,0,6">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding History.HasCpuNow, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                                    <TextBlock ctl:LiveText.Text="{Binding CpuText}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="{ctl:T now}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="4,0,0,0" />
                                 </StackPanel>
-                            </Border>
-                            <ItemsControl ItemsSource="{Binding History.Facts}" Focusable="False">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Background="Transparent" ToolTip="{Binding History.CpuTotalTip}"
+                                            Visibility="{Binding History.HasCpuTotal, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                                    <TextBlock Text="{Binding History.CpuTotal}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="{ctl:T 'in all'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="4,0,0,0" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding History.CpuCaption}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <ctl:HourLine Height="96" Values="{Binding History.CpuValues}" Usual="{Binding History.CpuUsual}" Rich="{Binding History.CpuRich}" Tips="{Binding History.CpuTips}"
+                                          Bars="{Binding History.IsDays}" Stroke="{DynamicResource CpuBrush}" Scale="{Binding History.CpuScale}" />
+                            <DockPanel Margin="0,4,0,0">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding History.AxisTo}" Style="{StaticResource AxisWord}" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding History.AxisFrom}" Style="{StaticResource AxisWord}" />
+                                <TextBlock Text="{ctl:T 'Dashed line is its usual'}" Style="{StaticResource AxisWord}" HorizontalAlignment="Center"
+                                           Visibility="{Binding History.CpuUsual, Converter={StaticResource Vis}, FallbackValue=Collapsed}" />
+                            </DockPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="Today" Grid.Column="2" Visibility="{Binding History.HasChart, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                            <DockPanel Margin="0,0,0,6">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding History.HasMemNow, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                                    <TextBlock ctl:LiveText.Text="{Binding MemText}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="{ctl:T now}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="4,0,0,0" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding History.MemCaption}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <ctl:HourLine Height="96" Values="{Binding History.MemValues}" Usual="{Binding History.MemUsual}" Rich="{Binding History.MemRich}" Tips="{Binding History.MemTips}"
+                                          Bars="{Binding History.IsDays}" Stroke="{DynamicResource PurpleBrush}" Scale="Megabytes" />
+                            <DockPanel Margin="0,4,0,0">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding History.AxisTo}" Style="{StaticResource AxisWord}" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding History.AxisFrom}" Style="{StaticResource AxisWord}" />
+                                <TextBlock Text="{ctl:T 'Dashed line is its usual'}" Style="{StaticResource AxisWord}" HorizontalAlignment="Center"
+                                           Visibility="{Binding History.MemUsual, Converter={StaticResource Vis}, FallbackValue=Collapsed}" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Its processes, where it has more than one: how many, where its memory is as a thin bar, and each of them,
+                         the heaviest first. 24 fit without scrolling. -->
+                    <StackPanel x:Name="Processes" Margin="0,26,0,0" Visibility="{Binding ShowProcesses, Converter={StaticResource Vis}}">
+                        <DockPanel Height="30">
+                            <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Memory and CPU'}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CountCaption}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <ctl:PartsBar x:Name="Split" Height="4" Parts="{Binding Shares}" Says="True" Visibility="{Binding HasShares, Converter={StaticResource Vis}}" />
+                        <ScrollViewer x:Name="ProcessBox" MaxHeight="208" Margin="-8,9,-8,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                                      ctl:WheelChain.Enabled="True">
+                            <ItemsControl ItemsSource="{Binding Children}" Focusable="False" KeyboardNavigation.TabNavigation="Once">
+                                <ItemsControl.Style>
+                                    <Style TargetType="ItemsControl">
+                                        <Setter Property="Margin" Value="8,0" />
+                                        <!-- The bar stands clear of the last column's figures. -->
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" Value="Visible">
+                                                <Setter Property="Margin" Value="8,0,20,0" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ItemsControl.Style>
                                 <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    <ItemsPanelTemplate><ctl:ProcColumns /></ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,26,4" ToolTip="{Binding Tip}">
-                                            <Run Text="{Binding Label, Mode=OneWay}" /> <Run Text="{Binding Value, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" />
-                                        </TextBlock>
+                                        <!-- A click, a right-click or Enter opens its menu; its hover says the files it reads and writes. -->
+                                        <ctl:SpokenBorder x:Name="Line" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Field}" Margin="-8,0" Padding="8,0" Cursor="Hand"
+                                                Focusable="True" FocusVisualStyle="{x:Null}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Label, StringFormat={ctl:T 'Actions for {0}'}}"
+                                                MouseLeftButtonUp="Process_Click" MouseRightButtonUp="Process_Click" KeyDown="Process_KeyDown">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="17" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="62" />
+                                                    <ColumnDefinition Width="51" />
+                                                </Grid.ColumnDefinitions>
+                                                <Rectangle Width="6" Height="6" RadiusX="2" RadiusY="2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,2,0,0"
+                                                           Fill="{Binding KindBrush, Converter={StaticResource ResourceBrush}}" />
+                                                <TextBlock Grid.Column="1" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis"><Run Text="{Binding Label, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Pid, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" /></TextBlock>
+                                                <TextBlock Grid.Column="2" Text="{Binding MemText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="ProcCpu" Grid.Column="3" Text="{Binding CpuCell}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                <ctl:Spinner Grid.Column="3" Width="12" Height="12" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                             Visibility="{Binding IsEnding, Converter={StaticResource Vis}}" />
+                                            </Grid>
+                                        </ctl:SpokenBorder>
+                                        <DataTemplate.Triggers>
+                                            <Trigger SourceName="Line" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                            </Trigger>
+                                            <Trigger SourceName="Line" Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                            </Trigger>
+                                            <!-- Its menu is open. -->
+                                            <Trigger SourceName="Line" Property="Tag" Value="menu">
+                                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding IsEnding}" Value="True">
+                                                <Setter TargetName="Line" Property="Opacity" Value="0.5" />
+                                                <Setter TargetName="Line" Property="IsHitTestVisible" Value="False" />
+                                                <Setter TargetName="ProcCpu" Property="Visibility" Value="Hidden" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </DockPanel>
-                        <!-- Where its memory is, then CPU and memory at 280 each (approved mock-up). With nothing to split, the two
-                             charts share the whole row: no empty half beside them. -->
-                        <Grid x:Name="Drawn" Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition>
-                                    <ColumnDefinition.Style>
-                                        <Style TargetType="ColumnDefinition">
-                                            <Setter Property="Width" Value="*" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasShares}" Value="False"><Setter Property="Width" Value="0" /></DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </ColumnDefinition.Style>
-                                </ColumnDefinition>
-                                <ColumnDefinition>
-                                    <ColumnDefinition.Style>
-                                        <Style TargetType="ColumnDefinition">
-                                            <Setter Property="Width" Value="Auto" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasShares}" Value="False"><Setter Property="Width" Value="*" /></DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </ColumnDefinition.Style>
-                                </ColumnDefinition>
-                            </Grid.ColumnDefinitions>
-                            <Grid.Resources>
-                                <Style x:Key="ChartColumn" TargetType="StackPanel">
-                                    <Setter Property="Width" Value="280" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasShares}" Value="False"><Setter Property="Width" Value="NaN" /></DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Grid.Resources>
-                            <Grid x:Name="Charts" Grid.Column="1">
-                                <Grid.Style>
-                                    <Style TargetType="Grid">
-                                        <Setter Property="Margin" Value="36,0,0,0" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HasShares}" Value="False"><Setter Property="Margin" Value="0" /></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Grid.Style>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="36" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel x:Name="Cpu" Style="{StaticResource ChartColumn}"
-                                            Visibility="{Binding History.HasCpuChart, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
-                                    <!-- The caption, and the figure now at its right (approved mock-up, 2026-11-16). -->
-                                    <DockPanel Margin="0,0,0,6">
-                                        <TextBlock DockPanel.Dock="Right" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}"
-                                                   Visibility="{Binding History.HasCpuNow, Converter={StaticResource Vis}, FallbackValue=Collapsed}"><Run Text="{Binding History.CpuNow, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" " /><Run Text="{ctl:T now}" /></TextBlock>
-                                        <TextBlock Text="{Binding History.CpuCaption}" Style="{StaticResource Caption}" />
-                                    </DockPanel>
-                                    <ctl:HourLine Height="56" Values="{Binding History.CpuValues}" Usual="{Binding History.CpuUsual}" Tips="{Binding History.CpuTips}"
-                                                  Bars="{Binding History.IsDays}" Stroke="{DynamicResource CpuBrush}" Scale="{Binding History.CpuScale}" />
-                                    <DockPanel Margin="0,4,0,0">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding History.AxisTo}" Style="{StaticResource AxisWord}" />
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding History.AxisFrom}" Style="{StaticResource AxisWord}" />
-                                        <TextBlock Text="{ctl:T 'Dashed line is its usual'}" Style="{StaticResource AxisWord}" HorizontalAlignment="Center"
-                                                   Visibility="{Binding History.CpuUsual, Converter={StaticResource Vis}, FallbackValue=Collapsed}" />
-                                    </DockPanel>
-                                </StackPanel>
-                                <StackPanel x:Name="Today" Grid.Column="2" Style="{StaticResource ChartColumn}"
-                                            Visibility="{Binding History.HasChart, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
-                                    <DockPanel Margin="0,0,0,6">
-                                        <TextBlock DockPanel.Dock="Right" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}"
-                                                   Visibility="{Binding History.HasMemNow, Converter={StaticResource Vis}, FallbackValue=Collapsed}"><Run Text="{Binding History.MemNow, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" " /><Run Text="{ctl:T now}" /></TextBlock>
-                                        <TextBlock Text="{Binding History.MemCaption}" Style="{StaticResource Caption}" />
-                                    </DockPanel>
-                                    <ctl:HourLine Height="56" Values="{Binding History.MemValues}" Usual="{Binding History.MemUsual}" Tips="{Binding History.MemTips}"
-                                                  Bars="{Binding History.IsDays}" Scale="Megabytes" />
-                                    <DockPanel Margin="0,4,0,0">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding History.AxisTo}" Style="{StaticResource AxisWord}" />
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding History.AxisFrom}" Style="{StaticResource AxisWord}" />
-                                        <TextBlock Text="{ctl:T 'Dashed line is its usual'}" Style="{StaticResource AxisWord}" HorizontalAlignment="Center"
-                                                   Visibility="{Binding History.MemUsual, Converter={StaticResource Vis}, FallbackValue=Collapsed}" />
-                                    </DockPanel>
-                                </StackPanel>
-                            </Grid>
-                            <StackPanel x:Name="Split" Visibility="{Binding HasShares, Converter={StaticResource Vis}}">
-                                <TextBlock Text="{ctl:T 'WHERE ITS MEMORY IS'}" Style="{StaticResource Caption}" Margin="0,0,0,9" />
-                                <ctl:PartsBar Height="8" Parts="{Binding Shares}" />
-                                <ItemsControl ItemsSource="{Binding Shares}" Focusable="False" Margin="0,10,0,0">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,26,4">
-                                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" VerticalAlignment="Center" Margin="0,1,8,0"
-                                                           Fill="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
-                                                <TextBlock FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}">
-                                                    <Run Text="{Binding Name, Mode=OneWay}" /> <Run Text="{Binding Text, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" />
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Grid>
+                        </ScrollViewer>
                     </StackPanel>
-                </Border>
-
-                <!-- The list is set apart from the box by its own heading. -->
-                <TextBlock Text="{Binding CountCaption}" Style="{StaticResource Caption}" Margin="46,8,0,4"
-                           Visibility="{Binding ShowChildren, Converter={StaticResource Vis}}" />
-                <ItemsControl ItemsSource="{Binding Children}" Focusable="False" Visibility="{Binding ShowChildren, Converter={StaticResource Vis}}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border x:Name="Line" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Field}" Padding="10,5" MouseRightButtonUp="Process_RightClick">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="132" />
-                                        <ColumnDefinition Width="96" />
-                                        <ColumnDefinition Width="76" />
-                                        <ColumnDefinition Width="104" />
-                                        <ColumnDefinition Width="104" />
-                                        <ColumnDefinition Width="120" />
-                                        <ColumnDefinition Width="36" />
-                                    </Grid.ColumnDefinitions>
-                                    <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="36,1,0,0"
-                                               Fill="{Binding KindBrush, Converter={StaticResource ResourceBrush}}"
-                                               Visibility="{Binding HasKind, Converter={StaticResource Vis}}" />
-                                    <TextBlock Grid.ColumnSpan="2" Margin="54,0,16,0" Style="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}">
-                                        <Run Text="{Binding Label, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding PidText, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" />
-                                    </TextBlock>
-                                    <TextBlock Grid.Column="2" Text="{Binding MemText}" Style="{StaticResource FigMemory}" />
-                                    <TextBlock Grid.Column="3" Text="{Binding CpuCell}" Style="{StaticResource FigCpu}" />
-                                    <TextBlock Grid.Column="5" Text="{Binding DiskCell}" Style="{StaticResource FigDisk}" />
-                                    <Grid Grid.Column="7" Width="28" Height="24" HorizontalAlignment="Right">
-                                        <Button x:Name="More" Style="{StaticResource IconButton}" Height="24" Click="ProcessMore_Click" Visibility="Hidden"
-                                                ToolTip="{ctl:T 'More'}" AutomationProperties.Name="{Binding Label, StringFormat={ctl:T 'Actions for {0}'}}">
-                                            <TextBlock Text="&#xE712;" />
-                                        </Button>
-                                        <ctl:Spinner HorizontalAlignment="Center" Visibility="{Binding IsEnding, Converter={StaticResource Vis}}" />
-                                    </Grid>
-                                </Grid>
-                            </Border>
-                            <DataTemplate.Triggers>
-                                <Trigger SourceName="Line" Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Line" Property="Background" Value="{DynamicResource Surface2Brush}" />
-                                    <Setter TargetName="More" Property="Visibility" Value="Visible" />
-                                </Trigger>
-                                <DataTrigger Binding="{Binding IsEnding}" Value="True">
-                                    <Setter TargetName="Line" Property="Opacity" Value="0.5" />
-                                    <Setter TargetName="More" Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                            </DataTemplate.Triggers>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
-            <DataTemplate.Triggers>
-                <!-- Nothing to split (most apps): the charts move to the left, where the split would be. -->
-                <DataTrigger Binding="{Binding HasShares}" Value="False">
-                    <Setter TargetName="Charts" Property="DockPanel.Dock" Value="Left" />
-                    <Setter TargetName="Charts" Property="Margin" Value="0" />
-                </DataTrigger>
-                <!-- Nothing to draw: the facts alone, without the gap under them. -->
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding HasShares}" Value="False" />
-                        <Condition Binding="{Binding History.HasChart, FallbackValue=False}" Value="False" />
-                        <Condition Binding="{Binding History.HasCpuChart, FallbackValue=False}" Value="False" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter TargetName="Drawn" Property="Visibility" Value="Collapsed" />
-                </MultiDataTrigger>
-            </DataTemplate.Triggers>
+                </StackPanel>
+            </Border>
         </DataTemplate>
     </UserControl.Resources>
 
@@ -394,9 +361,10 @@
                                         <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,7,0" Fill="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
                                         <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" />
                                     </StackPanel>
-                                    <TextBlock Margin="0,6,0,0" TextTrimming="CharacterEllipsis">
-                                        <Run Text="{Binding Value, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text="  " /><Run Text="{Binding Note, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                                    </TextBlock>
+                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                        <TextBlock ctl:LiveText.Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="7,0,0,4" />
+                                    </StackPanel>
                                     <TextBlock Text="{Binding Most}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                                     <!-- Across the whole foot of the tile, edge to edge (the margins undo the card's padding), and stretched
                                          over the readings there are: a page just opened showed a squiggle in one corner. -->
@@ -417,19 +385,25 @@
                             <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" Content="{ctl:T 'Only apps with a window open'}" FontSize="{x:Static ctl:TextSize.Detail}" IsChecked="{Binding OnlyWindowed}" />
                             <TextBox DockPanel.Dock="Right" Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search apps…'}" Width="220" Margin="0,-4,18,-4" VerticalAlignment="Center"
                                      AutomationProperties.Name="{ctl:T 'Search the running apps'}" ctl:Debounce.Text="{Binding Search}" />
-                            <TextBlock Text="{ctl:T 'Running now'}" Style="{StaticResource H2}" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{ctl:T 'Running now'}" Style="{StaticResource H2}" />
+                                <!-- The agent has gone: nothing moves, and since when. -->
+                                <TextBlock Text="{Binding Live.StoppedText}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="14,1,0,0"
+                                           ToolTip="{ctl:T 'RigSight\'s background agent isn\'t running.'}" Visibility="{Binding Live.StoppedText, Converter={StaticResource Vis}}" />
+                            </StackPanel>
                         </DockPanel>
                         <!-- Its right edge is set in the code-behind, to where the rows' figures end: the list's scrollbar takes
                              room from the rows that a fixed margin here could only guess at. -->
                         <Grid x:Name="LiveHead" DockPanel.Dock="Top" Margin="10,0,18,9">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="132" />
-                                <ColumnDefinition Width="96" />
-                                <ColumnDefinition Width="76" />
-                                <ColumnDefinition Width="104" />
-                                <ColumnDefinition Width="104" />
-                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="{Binding CategoryWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                <ColumnDefinition Width="92" />
+                                <ColumnDefinition Width="70" />
+                                <ColumnDefinition Width="70" />
+                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="112" />
                                 <ColumnDefinition Width="36" />
                             </Grid.ColumnDefinitions>
                             <Button Style="{StaticResource SortHead}" DataContext="{Binding NameHeading}" HorizontalAlignment="Left" Margin="54,0,0,0" />
@@ -437,9 +411,16 @@
                             <TextBlock Grid.Column="1" Text="{ctl:T 'CATEGORY'}" FontSize="{x:Static ctl:TextSize.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" />
                             <Button Grid.Column="2" Style="{StaticResource SortHead}" DataContext="{Binding MemoryHeading}" />
                             <Button Grid.Column="3" Style="{StaticResource SortHead}" DataContext="{Binding CpuHeading}" />
-                            <Button Grid.Column="4" Style="{StaticResource SortHead}" DataContext="{Binding InternetHeading}" />
-                            <Button Grid.Column="5" Style="{StaticResource SortHead}" DataContext="{Binding DiskHeading}" />
-                            <Button Grid.Column="6" Style="{StaticResource SortHead}" DataContext="{Binding LoadHeading}" />
+                            <Border Grid.Column="4" Background="Transparent" ToolTipOpening="Gpu_TipOpening" ToolTipService.InitialShowDelay="200" ToolTipService.ShowDuration="60000">
+                                <Border.ToolTip><ctl:RichToolTip x:Name="GpuTip" /></Border.ToolTip>
+                                <Button Style="{StaticResource SortHead}" DataContext="{Binding GpuHeading}" />
+                            </Border>
+                            <Button Grid.Column="5" Style="{StaticResource SortHead}" DataContext="{Binding InternetHeading}" />
+                            <Border Grid.Column="6" Background="Transparent" ToolTipService.InitialShowDelay="200" ToolTipService.ShowDuration="60000">
+                                <Border.ToolTip><ctl:RichToolTip Tip="{Binding FilesTip}" /></Border.ToolTip>
+                                <Button Style="{StaticResource SortHead}" DataContext="{Binding DiskHeading}" />
+                            </Border>
+                            <Button Grid.Column="7" Style="{StaticResource SortHead}" DataContext="{Binding LoadHeading}" />
                         </Grid>
                         <!-- A rule between the headings and the rows: the first row's name sat right under "APP". -->
                         <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource StrokeBrush}" Margin="0,0,8,6" />
@@ -451,7 +432,7 @@
                                          Visibility="{Binding Live.AppsPending, Converter={StaticResource Vis}}" />
                             <!-- Click an app for its processes; right-click it, or its dots, for its menu; Ctrl+click picks several. -->
                             <ListBox x:Name="LiveList" Style="{StaticResource PlainList}" ItemContainerStyle="{StaticResource ProcItem}" ItemsSource="{Binding Apps}"
-                                     SelectionMode="Extended" VirtualizingPanel.IsVirtualizing="True" KeyDown="List_KeyDown" AutomationProperties.Name="{ctl:T 'Running apps'}">
+                                     SelectionMode="Extended" VirtualizingPanel.IsVirtualizing="True" KeyDown="List_KeyDown" SelectionChanged="List_SelectionChanged" AutomationProperties.Name="{ctl:T 'Running apps'}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel x:Name="Root" Margin="0,0,8,0">
@@ -459,12 +440,13 @@
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="132" />
-                                                        <ColumnDefinition Width="96" />
-                                                        <ColumnDefinition Width="76" />
-                                                        <ColumnDefinition Width="104" />
-                                                        <ColumnDefinition Width="104" />
-                                                        <ColumnDefinition Width="120" />
+                                                        <ColumnDefinition Width="{Binding CategoryWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                                        <ColumnDefinition Width="92" />
+                                                        <ColumnDefinition Width="70" />
+                                                        <ColumnDefinition Width="70" />
+                                                        <ColumnDefinition Width="100" />
+                                                        <ColumnDefinition Width="100" />
+                                                        <ColumnDefinition Width="112" />
                                                         <ColumnDefinition Width="36" />
                                                     </Grid.ColumnDefinitions>
                                                     <DockPanel>
@@ -482,7 +464,7 @@
                                                         </StackPanel>
                                                     </DockPanel>
                                                     <!-- Its kind: a dot in the kind's colour (as the Timeline colours kinds) and its name in grey. Changed from the row's menu. -->
-                                                    <Border Grid.Column="1" Style="{StaticResource Chip}" Background="{DynamicResource HoverBrush}" Margin="0,0,8,0"
+                                                    <Border Grid.Column="1" ClipToBounds="True" Style="{StaticResource Chip}" Background="{DynamicResource HoverBrush}" Margin="0,0,8,0"
                                                             Visibility="{Binding Category, Converter={StaticResource Vis}}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,6,0" Fill="{Binding Category, Converter={StaticResource CategoryBrush}}" />
@@ -490,12 +472,15 @@
                                                                        Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
                                                         </StackPanel>
                                                     </Border>
-                                                    <TextBlock Grid.Column="2" Text="{Binding MemText}" Style="{StaticResource FigMemory}" />
-                                                    <TextBlock Grid.Column="3" Text="{Binding CpuCell}" Style="{StaticResource FigCpu}" />
-                                                    <TextBlock Grid.Column="4" Text="{Binding NetCell}" Style="{StaticResource FigInternet}" />
-                                                    <TextBlock Grid.Column="5" Text="{Binding DiskCell}" Style="{StaticResource FigDisk}" />
+                                                    <!-- Each figure glides to its new reading, and lights for a moment when it jumps (1.24): 200 MB, 8 points
+                                                         of the CPU, 15 of the GPU, 500 KB/s of internet, 1 MB/s of files. -->
+                                                    <TextBlock Grid.Column="2" ctl:LiveText.Text="{Binding MemText}" ctl:LitCell.Step="200" ctl:LitCell.Value="{Binding MemMB}" Style="{StaticResource FigMemory}" />
+                                                    <TextBlock Grid.Column="3" ctl:LiveText.Text="{Binding CpuCell}" ctl:LitCell.Step="8" ctl:LitCell.Value="{Binding Cpu}" Style="{StaticResource FigCpu}" />
+                                                    <TextBlock Grid.Column="4" ctl:LiveText.Text="{Binding GpuCell}" ctl:LitCell.Step="15" ctl:LitCell.Value="{Binding GpuRank}" Style="{StaticResource FigGpu}" />
+                                                    <TextBlock Grid.Column="5" ctl:LiveText.Text="{Binding NetCell}" ctl:LitCell.Step="512000" ctl:LitCell.Value="{Binding Net}" Style="{StaticResource FigInternet}" />
+                                                    <TextBlock Grid.Column="6" ctl:LiveText.Text="{Binding DiskCell}" ctl:LitCell.Step="1048576" ctl:LitCell.Value="{Binding Disk}" Style="{StaticResource FigDisk}" />
                                                     <!-- Its load today: the word and its three steps, and what it comes from under the pointer. -->
-                                                    <StackPanel Grid.Column="6" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Background="Transparent"
+                                                    <StackPanel Grid.Column="7" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Background="Transparent"
                                                                 ToolTip="{Binding LoadTip}">
                                                         <TextBlock Text="{Binding LoadText}" Style="{StaticResource FigLoad}" />
                                                         <StackPanel x:Name="Steps" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
@@ -505,7 +490,7 @@
                                                         </StackPanel>
                                                     </StackPanel>
                                                     <!-- The dots show on the row under the pointer, picked, or reached with the keyboard; a spinner in their place while it is being ended. -->
-                                                    <Grid Grid.Column="7" Width="28" Height="28" HorizontalAlignment="Right">
+                                                    <Grid Grid.Column="8" Width="28" Height="28" HorizontalAlignment="Right">
                                                         <Button x:Name="More" Style="{StaticResource IconButton}" Click="AppMore_Click" Visibility="Hidden"
                                                                 ToolTip="{ctl:T 'More'}" AutomationProperties.Name="{Binding Name, StringFormat={ctl:T 'Actions for {0}'}}">
                                                             <TextBlock Text="&#xE712;" />
@@ -553,6 +538,15 @@
                                                 <Setter TargetName="Head" Property="Background" Value="{DynamicResource HoverBrush}" />
                                                 <Setter TargetName="More" Property="Visibility" Value="Visible" />
                                             </DataTrigger>
+                                            <!-- An opened app's row has no shade of its own: the row and its card are one (1.24). Picked with others, it
+                                                 shows that it is. -->
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsExpanded}" Value="True" />
+                                                    <Condition Binding="{Binding DataContext.SeveralPicked, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter TargetName="Head" Property="Background" Value="Transparent" />
+                                            </MultiDataTrigger>
                                             <DataTrigger Binding="{Binding IsEnding}" Value="True">
                                                 <Setter TargetName="Root" Property="Opacity" Value="0.5" />
                                                 <Setter TargetName="More" Property="Visibility" Value="Collapsed" />
@@ -567,7 +561,7 @@
             </Grid>
         </ScrollViewer>
 
-        <!-- What just happened ("Ended Discord · 1.1 GB freed"), at the bottom of the page for a moment. -->
+        <!-- What just happened ("Ended Discord, which was using 1.1 GB"), at the bottom of the page for a moment. -->
         <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" Padding="16,10" CornerRadius="{x:Static ctl:Corner.Control}" IsHitTestVisible="False"
                 Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                 Visibility="{Binding Message, Converter={StaticResource Vis}}">

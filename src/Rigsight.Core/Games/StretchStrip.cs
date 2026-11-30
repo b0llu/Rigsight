@@ -13,13 +13,17 @@ public sealed record StripTick(double At, string Label);
 /// <summary>
 /// The strip of an opened stretch (1.23.0, approved mock-up "1b · An opened stretch, round 2"): the stretch's own minutes,
 /// from the start of its first stutter's minute to the end of its last one's (as the play's chart lights it), each stutter
-/// a spike as tall as its frame on a scale to <see cref="Headroom"/> times the longest, the stretch's usual frame (the middle
+/// a spike as tall as its frame on a scale in steps of <see cref="Step"/> to the longest, at most <see cref="Cap"/> (a longer one
+/// is cut there with a mark and its figure, 1.24.0), the stretch's usual frame (the middle
 /// of its stutters' own usual frames) as a dashed line, and clock marks every minute (fewer on a long stretch).
 /// </summary>
 public sealed record StretchStrip(long FromMs, double Seconds, IReadOnlyList<StripSpike> Spikes, double Typical, double Top, IReadOnlyList<StripTick> Ticks)
 {
-    /// <summary>The scale's top over the longest frame, so the longest spike doesn't touch the strip's top.</summary>
-    public const double Headroom = 1.08;
+    /// <summary>The scale's steps (ms), and its most: one frame of 1.5 s left every other stutter a hair tall.</summary>
+    public const double Step = 50, Cap = 200;
+
+    /// <summary>A frame past the scale: its spike is cut at the top with a mark, its figure beside it.</summary>
+    public bool IsCut(double ms) => ms > Top;
 
     /// <summary>The steps between clock marks, minutes: the smallest that gives at most <see cref="MostSteps"/> of them.</summary>
     private static readonly int[] Steps = [1, 3, 5, 10, 15, 30, 60, 120];
@@ -34,7 +38,7 @@ public sealed record StretchStrip(long FromMs, double Seconds, IReadOnlyList<Str
         var spikes = each.Select((o, i) => new StripSpike(i, Math.Clamp((o.AtMs - start) / 1000.0, 0, seconds), o.Ms, o.UsualMs)).ToList();
         double typical = Median(each.Select(o => o.UsualMs).Where(u => u > 0));
         double longest = each.Count == 0 ? 0 : each.Max(o => o.Ms);
-        double top = Math.Max(1, Math.Max(longest, typical) * Headroom);
+        double top = Math.Clamp(Math.Ceiling(Math.Max(longest, typical * 2) / Step) * Step, Step, Cap);
         return new StretchStrip(start, seconds, spikes, typical, top, Marks(start, seconds));
     }
 
@@ -81,7 +85,7 @@ public sealed record StretchStrip(long FromMs, double Seconds, IReadOnlyList<Str
         double bestD = double.MaxValue;
         for (int i = 0; i < Spikes.Count; i++)
         {
-            double d = Math.Abs(Spikes[i].At - at) * pxPerSecond - Spikes[i].Ms * 0.02;
+            double d = Math.Abs(Spikes[i].At - at) * pxPerSecond - Math.Min(Spikes[i].Ms, Cap) * 0.02;
             if (d < bestD) { bestD = d; best = i; }
         }
         return best;

@@ -16,6 +16,18 @@ internal static class DiskCounters
     {
         long total = 0;
         bool any = false;
+        foreach (var (read, write) in Each(disks).Values)
+        {
+            total += read + write;
+            any = true;
+        }
+        return any ? total : null;
+    }
+
+    /// <summary>Each drive's bytes read and written since Windows started, by its number; one that can't be read is left out.</summary>
+    public static Dictionary<int, (long Read, long Write)> Each(IEnumerable<int> disks)
+    {
+        var each = new Dictionary<int, (long, long)>();
         var buffer = new byte[88]; // DISK_PERFORMANCE
         foreach (int disk in disks)
         {
@@ -24,15 +36,14 @@ internal static class DiskCounters
                 using var handle = CreateFile($@"\\.\PhysicalDrive{disk}", 0, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
                 if (handle.IsInvalid || !DeviceIoControl(handle, IoctlDiskPerformance, IntPtr.Zero, 0, buffer, buffer.Length, out int got, IntPtr.Zero) || got < 16)
                     continue;
-                total += BitConverter.ToInt64(buffer, 0) + BitConverter.ToInt64(buffer, 8); // BytesRead, BytesWritten
-                any = true;
+                each[disk] = (BitConverter.ToInt64(buffer, 0), BitConverter.ToInt64(buffer, 8)); // BytesRead, BytesWritten
             }
             catch
             {
                 // A drive that was just unplugged: the others still count.
             }
         }
-        return any ? total : null;
+        return each;
     }
 
     private const uint IoctlDiskPerformance = 0x70020, FileShareReadWrite = 3, OpenExisting = 3;

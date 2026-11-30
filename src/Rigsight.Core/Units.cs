@@ -43,7 +43,8 @@ public static class Units
             SensorKind.Power => $"{v:0.0} W",
             SensorKind.Voltage => $"{v:0.000} V",
             SensorKind.Current => $"{v:0.00} A",
-            SensorKind.Fan => $"{v:0} RPM",
+            // A fan can't turn backwards: a hair under 0 is 0, never "-0".
+            SensorKind.Fan => $"{Math.Max(0, v):0} RPM",
             SensorKind.Flow => $"{v:0.0} L/h",
             SensorKind.Data => DataGb(v),
             SensorKind.SmallData => $"{v:0} MB",

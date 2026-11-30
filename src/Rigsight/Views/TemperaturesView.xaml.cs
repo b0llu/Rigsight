@@ -9,6 +9,7 @@ namespace Rigsight.Views;
 public partial class TemperaturesView : UserControl
 {
     private LiveData? _live;
+    private bool _shown;
 
     public TemperaturesView()
     {
@@ -22,14 +23,29 @@ public partial class TemperaturesView : UserControl
         DataContextChanged += (_, _) => Watch(DataContext as LiveData);
         Unloaded += (_, _) => Watch(null);
         Loaded += (_, _) => Watch(DataContext as LiveData);
+        // The cards are worked out only while the page is on screen (a minimised window's pages aren't visible either).
+        IsVisibleChanged += (_, _) => Show(IsVisible);
+        if (IsVisible) Show(true);
+    }
+
+    private void Show(bool on)
+    {
+        _shown = on;
+        _live?.SetTemperaturesShown(on);
     }
 
     private void Watch(LiveData? live)
     {
         if (_live == live) return;
-        if (_live is not null) _live.ChartRangeEditRequested -= OpenRangeEditor;
+        if (_live is not null)
+        {
+            _live.ChartRangeEditRequested -= OpenRangeEditor;
+            _live.SetTemperaturesShown(false);
+        }
         _live = live;
-        if (_live is not null) _live.ChartRangeEditRequested += OpenRangeEditor;
+        if (_live is null) return;
+        _live.ChartRangeEditRequested += OpenRangeEditor;
+        _live.SetTemperaturesShown(_shown);
     }
 
     private long _menuClosedAt;

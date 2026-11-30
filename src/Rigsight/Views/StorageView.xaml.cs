@@ -25,6 +25,8 @@ public partial class StorageView : UserControl
             if (e.NewValue is StorageViewModel vm) { vm.ScanDone += ShowScanner; vm.ReviewRequested += ShowScanner; vm.DriveOpened += ToTop; }
         };
         InsideList.LayoutUpdated += (_, _) => FitInsideBox();
+        InsideBox.ScrollChanged += (_, _) => KeepInsideHead();
+        InsideBox.SizeChanged += (_, _) => KeepInsideHead();
         // The drive's own readings: their headings keep clear of the list's scroll bar while it shows, so each heading
         // stays over its column (the user, 2026-11-14: "alignment not proper below the table header").
         ReadingsBox.ScrollChanged += (_, _) => KeepHeadOverColumns();
@@ -44,6 +46,19 @@ public partial class StorageView : UserControl
         UseRangePopup.PlacementTarget = (button.Parent as FrameworkElement)?.Parent as FrameworkElement ?? button;
         _useCalendar ??= new DayRangeCalendar(UseRangePopup, UseCal, UseRangeHint, () => DataContext as StorageViewModel);
         _useCalendar.Open();
+    }
+
+    // A drive's reads and writes: the hover's box is made while it's open, and not shown with nothing read.
+    private void Now_Opening(object sender, ToolTipEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not Models.DriveNowRow now) return;
+        now.TipOpen = true;
+        if (now.Tip is null) e.Handled = true;
+    }
+
+    private void Now_Closing(object sender, ToolTipEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is Models.DriveNowRow now) now.TipOpen = false;
     }
 
     /// <summary>A drive opened or closed: the page starts at its top.</summary>
@@ -68,6 +83,12 @@ public partial class StorageView : UserControl
             height += i < StorageViewModel.MaxInsideRows ? row.ActualHeight : Math.Min(row.ActualHeight, 64) / 2;
         }
         if (Math.Abs(InsideBox.MaxHeight - height) > 0.5) InsideBox.MaxHeight = height;
+    }
+
+    private void KeepInsideHead()
+    {
+        double bar = InsideBox.ComputedVerticalScrollBarVisibility == Visibility.Visible ? Math.Max(0, InsideBox.ActualWidth - InsideList.ActualWidth) : 0;
+        if (Math.Abs(InsideHead.Margin.Right - bar) > 0.5) InsideHead.Margin = new Thickness(0, 0, bar, 0);
     }
 
     private void KeepHeadOverColumns()

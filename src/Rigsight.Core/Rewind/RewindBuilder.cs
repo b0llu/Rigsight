@@ -57,7 +57,9 @@ public static class RewindBuilder
 
         // Each day from the daily totals: over three months the report adds history up by month, not by day.
         int dayCount = (int)Math.Round((to - from).TotalDays);
-        var dayUse = db.GetDayUse(TimeUtil.ToUnix(from), TimeUtil.ToUnix(to)).ToDictionary(d => TimeUtil.FromUnix(d.Day).Date);
+        // Grouped by date, not keyed straight: a time-zone change can leave two rows on one date in an older history.
+        var dayUse = db.GetDayUse(TimeUtil.ToUnix(from), TimeUtil.ToUnix(to)).GroupBy(d => TimeUtil.FromUnix(d.Day).Date)
+            .ToDictionary(g => g.Key, g => g.MaxBy(d => d.OnSec));
         f.DayHours = [.. Enumerable.Range(0, dayCount).Select(k => dayUse.TryGetValue(from.AddDays(k).Date, out var d) ? d.ActiveSec / 3600 : 0)];
         var used = dayUse.Values.Where(d => d.OnSec > 0).ToList();
         f.DaysOn = used.Count;

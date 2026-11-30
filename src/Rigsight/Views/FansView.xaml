@@ -70,18 +70,32 @@
                 <TextBlock Text="{Binding RangeNote}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="30,0,0,0" VerticalAlignment="Center" />
             </StackPanel>
 
-            <TextBlock TextWrapping="Wrap" Visibility="{Binding ShowNoFans, Converter={StaticResource Vis}}">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
-                        <Setter Property="Text" Value="{ctl:T 'No fan speeds reported. Most motherboards share them only when RigSight runs with admin rights.'}" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Live.StandardAccount}" Value="True">
-                                <Setter Property="Text" Value="{ctl:T 'Fan speeds need admin rights on this PC.'}" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
+            <!-- No fan to show: one plain block saying why. With admin rights already it never points at them (the user check, 2026-11-28). -->
+            <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding ShowNoFans, Converter={StaticResource Vis}}">
+                <DockPanel Margin="0,4">
+                    <Grid DockPanel.Dock="Left" Width="36" Height="36" Margin="0,0,16,0" VerticalAlignment="Top">
+                        <ctl:TintSquare Radius="9" Ink="{DynamicResource MutedBrush}" />
+                        <ContentControl Content="{StaticResource FanIcon}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Focusable="False" />
+                    </Grid>
+                    <StackPanel>
+                        <TextBlock Text="{Binding NoFansTitle}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding NoFansText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                        <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Content="{ctl:T 'Restart with admin'}" Command="{Binding RestartWithAdmin}"
+                                Visibility="{Binding NoFansRestart, Converter={StaticResource Vis}}" />
+                        <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Content="{ctl:T 'Start agent'}" Command="{Binding RestartWithAdmin}"
+                                Visibility="{Binding NoFansStart, Converter={StaticResource Vis}}" />
+                        <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Content="{ctl:T 'Sensor settings'}" Command="{Binding OpenSensorSettingsCommand}"
+                                Visibility="{Binding NoFansSettings, Converter={StaticResource Vis}}" />
+                        <Button Style="{StaticResource CardLink}" HorizontalAlignment="Left" Margin="-9,10,0,0" Command="{Binding OpenTemperaturesCommand}"
+                                Visibility="{Binding NoFansTemps, Converter={StaticResource Vis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{ctl:T 'Open Temperatures'}" />
+                                <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Margin="8,0,0,0" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </DockPanel>
+            </ctl:SmoothBorder>
             <ctl:Spinner Late="True" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" Margin="0,150,0,0"
                          Visibility="{Binding ShowLoading, Converter={StaticResource Vis}}" />
 
@@ -90,12 +104,23 @@
                 <UniformGrid Rows="1" Margin="-9,0,-9,18">
                     <Border Style="{StaticResource TileBox}">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T FANS}" Style="{StaticResource Caption}" />
-                            <TextBlock Text="{Binding StatusText}">
+                            <DockPanel Height="20">
+                                <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,8,0">
+                                    <ctl:TintSquare Ink="{Binding Foreground, ElementName=FansStatus}" />
+                                    <Viewbox Width="12" Height="12">
+                                        <ContentControl Content="{StaticResource FanIcon}" Foreground="{Binding Foreground, ElementName=FansStatus}" Focusable="False" />
+                                    </Viewbox>
+                                </Grid>
+                                <TextBlock Text="{ctl:T FANS}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock x:Name="FansStatus" Text="{Binding StatusText}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource TileBig}">
                                         <Setter Property="Foreground" Value="{DynamicResource GoodBrush}" />
                                         <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StatusUnread}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding StatusOk}" Value="False">
                                                 <Setter Property="Foreground" Value="{DynamicResource WarmBrush}" />
                                             </DataTrigger>
@@ -108,21 +133,30 @@
                     </Border>
                     <Border Style="{StaticResource TileBox}">
                         <StackPanel>
-                            <TextBlock Text="{Binding QuietLabel}" Style="{StaticResource Caption}" />
+                            <DockPanel Height="20">
+                                <ctl:TintSquare DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,8,0" Glyph="{Binding QuietGlyph}" Ink="{DynamicResource PurpleBrush}" />
+                                <TextBlock Text="{Binding QuietLabel}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                            </DockPanel>
                             <TextBlock Text="{Binding QuietText}" Style="{StaticResource TileBig}" />
                             <TextBlock Text="{Binding QuietNote}" Style="{StaticResource TileNote}" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource TileBox}">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T 'MADE THEM WORK HARDEST'}" Style="{StaticResource Caption}" />
+                            <DockPanel Height="20">
+                                <ctl:TintSquare DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,8,0" Glyph="&#xE7FC;" Ink="{DynamicResource GpuBrush}" />
+                                <TextBlock Text="{ctl:T 'MADE THEM WORK HARDEST'}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                            </DockPanel>
                             <TextBlock Text="{Binding HardestApp}" Style="{StaticResource TileBig}" ctl:TrimmedText.ToolTip="True" />
                             <TextBlock Text="{Binding HardestNote}" Style="{StaticResource TileNote}" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource TileBox}">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T FASTEST}" Style="{StaticResource Caption}" />
+                            <DockPanel Height="20">
+                                <ctl:TintSquare DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,8,0" Glyph="&#xEC4A;" Ink="{DynamicResource CpuBrush}" />
+                                <TextBlock Text="{ctl:T FASTEST}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                            </DockPanel>
                             <TextBlock Text="{Binding FastestText}" Style="{StaticResource TileBig}" />
                             <TextBlock Text="{Binding FastestNote}" Style="{StaticResource TileNote}" />
                         </StackPanel>
@@ -142,6 +176,23 @@
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Bottom" Text="{Binding EmptyHeadersText}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap"
                                        Margin="10,8,10,0" Visibility="{Binding EmptyHeadersText, Converter={StaticResource Vis}}" />
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <!-- The list takes the card's height (and scrolls in it); with the motherboard's note under it, only its rows'. -->
+                                    <RowDefinition>
+                                        <RowDefinition.Style>
+                                            <Style TargetType="RowDefinition">
+                                                <Setter Property="Height" Value="*" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasNotes}" Value="True">
+                                                        <Setter Property="Height" Value="Auto" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </RowDefinition.Style>
+                                    </RowDefinition>
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
                             <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding Source={StaticResource Grouped}}"
                                      SelectedItem="{Binding Selected}" AutomationProperties.Name="{ctl:T Fans}">
                                 <ListBox.GroupStyle>
@@ -166,7 +217,7 @@
                                                 <TextBlock Text="{Binding Title}" Style="{StaticResource Body}" />
                                                 <TextBlock x:Name="Note" Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" Margin="0,2,0,0" />
                                             </StackPanel>
-                                            <TextBlock Grid.Column="2" Text="{Binding ValueText}" Style="{StaticResource Body}" FontWeight="SemiBold"
+                                            <TextBlock Grid.Column="2" ctl:LiveText.Text="{Binding ValueText}" Style="{StaticResource Body}" FontWeight="SemiBold"
                                                        VerticalAlignment="Center" Margin="10,0,0,0" />
                                         </Grid>
                                         <DataTemplate.Triggers>
@@ -177,6 +228,37 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
+                            <!-- The motherboard's fans or a hub's, not read: why, said in their place (1.24). -->
+                            <StackPanel Grid.Row="1">
+                            <StackPanel Margin="0,4,0,0" Visibility="{Binding HasBoardNote, Converter={StaticResource Vis}}">
+                                <TextBlock Text="{ctl:T Motherboard}" Style="{StaticResource Caption}" Margin="10,10,0,6" />
+                                <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="12">
+                                    <DockPanel>
+                                        <ctl:TintSquare DockPanel.Dock="Left" Width="30" Height="30" GlyphSize="13" Radius="8" Margin="0,0,12,0" VerticalAlignment="Top" Glyph="&#xE83D;" Ink="{DynamicResource CpuBrush}" />
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding BoardNote}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                            <Button Style="{StaticResource GhostButton}" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{ctl:T 'Restart with admin'}" Command="{Binding RestartWithAdmin}"
+                                                    Visibility="{Binding CanRestart, Converter={StaticResource Vis}}" />
+                                            <Button Style="{StaticResource GhostButton}" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{ctl:T 'Sensor settings'}" Command="{Binding OpenSensorSettingsCommand}"
+                                                    Visibility="{Binding BoardInSettings, Converter={StaticResource Vis}}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Margin="0,4,0,0" Visibility="{Binding HasHubNote, Converter={StaticResource Vis}}">
+                                <TextBlock Text="{ctl:T 'Fan hubs'}" Style="{StaticResource Caption}" Margin="10,10,0,6" />
+                                <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="12">
+                                    <DockPanel>
+                                        <ctl:TintSquare DockPanel.Dock="Left" Width="30" Height="30" GlyphSize="13" Radius="8" Margin="0,0,12,0" VerticalAlignment="Top" Glyph="&#xE83D;" Ink="{DynamicResource CpuBrush}" />
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding HubNote}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                            <Button Style="{StaticResource GhostButton}" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{ctl:T 'Sensor settings'}" Command="{Binding OpenSensorSettingsCommand}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                            </StackPanel>
+                            </Grid>
                         </DockPanel>
                     </ctl:SmoothBorder>
 
@@ -227,9 +309,19 @@
                             </DockPanel>
                             <TextBlock Text="{Binding Place}" Style="{StaticResource Caption}" Margin="0,2,0,12" />
 
-                            <TextBlock Text="{Binding ValueText}" FontSize="{x:Static ctl:TextSize.HeroLarge}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                            <TextBlock Text="{Binding Sensor.MinMaxText}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" Margin="0,2,0,0"
-                                       ToolTip="{ctl:T 'Slowest and fastest today'}" Visibility="{Binding IsGroup, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                            <DockPanel>
+                            <!-- Its last minute, the picked fan only (1.24). -->
+                            <StackPanel DockPanel.Dock="Right" Width="240" VerticalAlignment="Bottom" Margin="20,0,0,0">
+                                <ctl:Sparkline Height="44" Source="{Binding Trend}" WindowSeconds="60" Minimum="{Binding TrendLow}" Maximum="{Binding TrendHigh}" Stroke="{Binding Series[0].Brush}"
+                                               Version="{Binding DataContext.Live.Tick, ElementName=Page}" AutomationProperties.Name="{ctl:T 'Its speed over the last minute'}" />
+                                <TextBlock Text="{ctl:T 'Last minute'}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Right" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Bottom">
+                            <TextBlock ctl:LiveText.Text="{Binding ValueText}" FontSize="{x:Static ctl:TextSize.HeroLarge}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                       ToolTip="{ctl:T 'Slowest and fastest today'}" Visibility="{Binding IsGroup, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                <Run Text="{Binding RangeToday, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Detail.UsualLine, Mode=OneWay}" />
+                            </TextBlock>
                             <!-- A card's fans, each with its speed. -->
                             <ItemsControl ItemsSource="{Binding Series}" Margin="0,6,0,0" Visibility="{Binding IsGroup, Converter={StaticResource Vis}}">
                                 <ItemsControl.ItemsPanel>
@@ -242,11 +334,27 @@
                                         <StackPanel Orientation="Horizontal" Margin="0,0,20,0">
                                             <Ellipse Width="8" Height="8" Fill="{Binding Brush}" VerticalAlignment="Center" />
                                             <TextBlock Text="{Binding Sensor.DisplayName}" Margin="8,0,6,0" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                                            <TextBlock Text="{Binding Sensor.FormattedValue}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                            <TextBlock ctl:LiveText.Text="{Binding Sensor.Value, Converter={x:Static views:RpmText.Instance}}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <TextBlock Text="{Binding Detail.UsualLine}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" Margin="0,4,0,0" TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsGroup}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Detail.UsualLine}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            </StackPanel>
+                            </DockPanel>
 
                             <!-- The period's warning about this fan, as the insights put it. -->
                             <Border CornerRadius="{x:Static ctl:Corner.Control}" Padding="12,10" Margin="0,14,0,0" Visibility="{Binding HasAlert, Converter={StaticResource Vis}}">
@@ -271,11 +379,49 @@
                             <TextBlock Text="{Binding Detail.SettingNote}" FontSize="{x:Static ctl:TextSize.Detail}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,14,0,0"
                                        Visibility="{Binding Detail.HasSettingNote, Converter={StaticResource Vis}, FallbackValue=Collapsed}" />
 
-                            <!-- Six facts, two rows of three. -->
-                            <ItemsControl ItemsSource="{Binding Detail.Facts}" Margin="-5,12,-5,0" Focusable="False">
+                            <!-- What it follows, across the card, with its scale and where it is on it now (1.24). -->
+                            <Grid Margin="0,16,0,0">
+                                <Border CornerRadius="{x:Static ctl:Corner.Control}" Background="{Binding BandBrush, Converter={StaticResource ResourceBrush}}" Opacity="0.09" />
+                                <Border CornerRadius="{x:Static ctl:Corner.Control}" BorderThickness="1" BorderBrush="{Binding BandBrush, Converter={StaticResource ResourceBrush}}" Opacity="0.22" />
+                                <Grid Margin="16,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <!-- The scale: 300 wide, and never more than half where the card is narrow; no room with no scale. -->
+                                        <ColumnDefinition MaxWidth="320">
+                                            <ColumnDefinition.Style>
+                                                <Style TargetType="ColumnDefinition">
+                                                    <Setter Property="Width" Value="*" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasScale}" Value="False">
+                                                            <Setter Property="Width" Value="0" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ColumnDefinition.Style>
+                                        </ColumnDefinition>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Width="36" Height="36" Margin="0,0,16,0" VerticalAlignment="Center">
+                                        <ctl:TintSquare Radius="9" Ink="{Binding BandBrush, Converter={StaticResource ResourceBrush}}" />
+                                        <ContentControl Content="{StaticResource FanIcon}" Foreground="{Binding BandBrush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center" Focusable="False" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{ctl:T Follows}" Style="{StaticResource TileNote}" />
+                                        <TextBlock Text="{Binding Detail.Band.Title}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,1,0,0" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Detail.Band.Note}" Style="{StaticResource TileNote}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <ctl:FanScale Grid.Column="2" Margin="20,0,0,0" VerticalAlignment="Center" Brush="{Binding BandBrush, Converter={StaticResource ResourceBrush}}"
+                                                  Low="{Binding ScaleLow}" High="{Binding ScaleHigh}" FillFrom="{Binding FillFrom}" FillTo="{Binding FillTo}" HasMark="{Binding HasSilent}" IsRange="{Binding IsRange}"
+                                                  LowText="{Binding LowText}" HighText="{Binding HighText}" MarkText="{Binding SilentText}" Now="{Binding ScaleNow}" NowText="{Binding ScaleNowText}"
+                                                  Visibility="{Binding HasScale, Converter={StaticResource Vis}}" />
+                                </Grid>
+                            </Grid>
+
+                            <!-- Four facts, the same four for every fan. -->
+                            <ItemsControl ItemsSource="{Binding Detail.Four}" Margin="-5,5,-5,-5" Focusable="False">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <UniformGrid Columns="3" />
+                                        <UniformGrid Columns="4" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
@@ -330,10 +476,24 @@
                                 </StackPanel>
                                 <TextBlock Text="{ctl:T 'SPEED THROUGH THE DAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
                             </DockPanel>
-                            <ctl:LineChart x:Name="SpeedChart" CanZoom="True" ctl:Roomy.Height="220" Kind="{x:Static core:SensorKind.Fan}" WindowSeconds="0"
+                            <Grid Height="{Binding Detail.ChartHeight, FallbackValue=220}">
+                            <ctl:LineChart x:Name="SpeedChart" CanZoom="True" FitFan="True" Kind="{x:Static core:SensorKind.Fan}" WindowSeconds="0"
                                            Day="{Binding DataContext.DayOfChart, ElementName=Page}"
-                                           Series="{Binding DataContext.ChartSeries, ElementName=Page}"
+                                           Series="{Binding DataContext.ChartSeries, ElementName=Page}" Who="{Binding DataContext.ChartWho, ElementName=Page}" Also="{Binding DataContext.ChartAlso, ElementName=Page}"
                                            Version="{Binding DataContext.Live.Tick, ElementName=Page}" />
+                            <!-- Most of the day still: the stretch named on it (not on a zoomed part). -->
+                            <TextBlock Text="{Binding Detail.StillLine}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="44,0,0,32" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsZoomed, ElementName=SpeedChart}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            </Grid>
                         </StackPanel>
                         <StackPanel Visibility="{Binding DataContext.IsDay, ElementName=Page, Converter={StaticResource Vis}, ConverterParameter=Invert}">
                             <DockPanel Margin="0,0,0,10">
@@ -346,22 +506,34 @@
                                 <TextBlock>
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                                            <Setter Property="Text" Value="SPEED EACH DAY" />
+                                            <Setter Property="Text" Value="{ctl:T 'SPEED EACH DAY'}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Detail.Monthly}" Value="True">
-                                                    <Setter Property="Text" Value="SPEED EACH MONTH" />
+                                                    <Setter Property="Text" Value="{ctl:T 'SPEED EACH MONTH'}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
                             </DockPanel>
-                            <ctl:FanDaysChart ctl:Roomy.Height="220" Days="{Binding Detail.Days}" Monthly="{Binding Detail.Monthly}" Brush="{Binding Series[0].Brush}" />
+                            <ctl:FanDaysChart Height="220" Panel.ZIndex="1" Days="{Binding Detail.Days}" Monthly="{Binding Detail.Monthly}" Brush="{Binding Series[0].Brush}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="{Binding Detail.CurveTitle}" Style="{StaticResource Caption}" Margin="0,0,0,10" />
-                            <ctl:FanCurveChart ctl:Roomy.Height="220" Dots="{Binding Detail.Dots}" Bins="{Binding Detail.Bins}" Line="{Binding Detail.Line}" LineLabel="{Binding Detail.LineLabel}" EmptyText="{Binding DataContext.CurveEmptyText, ElementName=Page}"
+                            <DockPanel Margin="0,0,0,10">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Ellipse Width="6" Height="6" Fill="{Binding Series[0].Brush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Detail.DotsLabel}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
+                                    <StackPanel Orientation="Horizontal" Margin="14,0,0,0" Visibility="{Binding Detail.HasUsual, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                                        <Line X1="0" X2="14" Y1="0" Y2="0" Stroke="{DynamicResource FaintBrush}" StrokeThickness="1.5" StrokeDashArray="3 2" VerticalAlignment="Center" />
+                                        <TextBlock Text="{ctl:T 'Your usual'}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Detail.CurveTitle}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <ctl:FanCurveChart Height="{Binding Detail.ChartHeight, FallbackValue=220}" Panel.ZIndex="1" Sub="{Binding Detail.CurveSub}" WaitText="{Binding Detail.CurveWaits}" Faster="{Binding Detail.Faster}" Steady="{Binding Detail.IsSteady}" Dots="{Binding Detail.Dots}" Bins="{Binding Detail.Bins}" Line="{Binding Detail.Line}" LineLabel="{Binding Detail.LineLabel}" EmptyText="{Binding DataContext.CurveEmptyText, ElementName=Page}"
                                                SilentBelow="{Binding Detail.SilentBelow}" Brush="{Binding Series[0].Brush}" />
+                            <TextBlock Text="{Binding Detail.FasterLine}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource CpuBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Visibility="{Binding Detail.HasFaster, Converter={StaticResource Vis}, FallbackValue=Collapsed}" />
                         </StackPanel>
                     </Grid>
                 </ctl:SmoothBorder>
@@ -504,6 +676,10 @@
                                         </HeaderedContentControl>
                                     </Border>
                                     <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Tone}" Value="Loud">
+                                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource PinkBrush}" />
+                                            <Setter TargetName="IconBack" Property="Background" Value="{DynamicResource PinkBrush}" />
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding IsFan}" Value="True">
                                             <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed" />
                                             <Setter TargetName="Fan" Property="Visibility" Value="Visible" />
@@ -515,8 +691,8 @@
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Tone}" Value="Still">
                                             <Setter TargetName="Glyph" Property="Text" Value="&#xE74F;" />
-                                            <Setter TargetName="Glyph" Property="Opacity" Value="0.75" />
-                                            <Setter TargetName="IconBack" Property="Opacity" Value="0.09" />
+                                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource PurpleBrush}" />
+                                            <Setter TargetName="IconBack" Property="Background" Value="{DynamicResource PurpleBrush}" />
                                         </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>

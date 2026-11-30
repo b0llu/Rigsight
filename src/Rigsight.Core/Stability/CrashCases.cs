@@ -45,7 +45,7 @@ public static class CrashCases
         {
             context.TryGetValue(e.Id, out var ctx);
             byExe.TryGetValue(e.AppExe, out var app);
-            string? name = string.IsNullOrEmpty(e.AppExe) ? null : NameOf(e.AppExe);
+            string? name = string.IsNullOrEmpty(e.AppExe) ? null : CrashExplainer.OwnName(e.AppExe, settings) ?? NameOf(e.AppExe);
             string? front = ctx?.FrontApp is long id && byId.TryGetValue(id, out var frontRow) ? NameOf(frontRow.Exe) : null;
             var days = rest.Where(d => d.Day < e.Ts && d.Day >= e.Ts - (RestDays + 1) * 86400L).ToList();
             int minutes = days.Sum(d => d.N);

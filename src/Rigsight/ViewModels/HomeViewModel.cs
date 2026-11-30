@@ -61,13 +61,16 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TodayTopApps), nameof(TodayTopMax), nameof(TodayInsights), nameof(DashboardInsights), nameof(HasTodayData), nameof(ShowLearning),
-        nameof(TodayInternet), nameof(TodayInternetLine), nameof(ShowNoInsights))]
+        nameof(TodayInternet), nameof(TodayInternetLine), nameof(ShowNoInsights), nameof(StandOutSoon), nameof(ShowNothingOut))]
     private Report? _today;
 
     /// <summary>What was downloaded today, and by what mostly ("Mostly Google Chrome"); a dash before anything is.</summary>
     public string TodayInternet => Today?.Net is { Down: > 0 } net ? Units.Data(net.Down) : "—";
-    public string TodayInternetLine => Today is null ? "" : Today.Net is { Down: > 0 } net
-        ? net.Apps.MaxBy(a => a.Use.Down) is { } top && top.Use.Down >= net.Down * 0.4 ? Lang.T($"Mostly {top.Name}") : Lang.T("Downloaded")
+    public string TodayInternetLine => Today is null ? ""
+        // Windows stopped sending it: the total is until then, not today's (1.24).
+        : Live.InternetSince is { } until ? Lang.T($"Until {AgentWords.Clock(until, DateTime.Now)}, not recorded since")
+        : Today.Net is { Down: > 0 } net
+        ? net.StalledSeconds >= Core.GapWords.LeastSeconds ? Lang.T($"{Units.Duration(net.StalledSeconds)} not recorded") : net.Apps.MaxBy(a => a.Use.Down) is { } top && top.Use.Down >= net.Down * 0.4 ? Lang.T($"Mostly {top.Name}") : Lang.T("Downloaded")
         : Lang.T("Nothing downloaded yet");
 
     /// <summary>"Learning your day" only once history has loaded and really has no apps yet.</summary>
@@ -100,7 +103,7 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
     private static List<AppStat> TopApps(Report? r, int count = 3) => HomeCards.TopApps(r, count);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLearning), nameof(ShowRecapEmpty), nameof(ShowNoInsights), nameof(ShowNoChanges))]
+    [NotifyPropertyChangedFor(nameof(ShowLearning), nameof(ShowRecapEmpty), nameof(ShowNoInsights), nameof(ShowNoChanges), nameof(StandOutSoon), nameof(ShowNothingOut))]
     private bool _loaded;
 
     // What a card says when it has nothing, only once the history has been read: until then it shows that it's loading.
@@ -230,6 +233,8 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
         RecapPeriod.LastWeek => Lang.T("A week's active time, most-used apps and highlights show here once a full week is on record."),
         RecapPeriod.LastMonth => Lang.T("A month's active time, most-used apps and highlights show here once a full month is on record."),
         RecapPeriod.LastYear => Lang.T("A year's active time, most-used apps and highlights show here once a full year is on record."),
+        // A new install: the first day it recorded is today.
+        _ when _firstDay is null || _firstDay == DateTime.Today => Lang.T("Your first recap shows here tomorrow."),
         _ => Lang.T("A day's active time, most-used apps and highlights show here once a full day is on record."),
     };
 
@@ -303,6 +308,14 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
 
     private readonly Dictionary<RecapPeriod, Report?> _recaps = [];
     private DateTime _recapsFor;
+
+    /// <summary>History was cleared: the recaps read before it say days that are gone, so they're read again.</summary>
+    public void OnHistoryCleared()
+    {
+        _recapsFor = default;
+        _recaps.Clear();
+        _ = LoadRecapAsync();
+    }
     private int _recapLoad;
 
     /// <summary>
@@ -343,6 +356,7 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
         OnPropertyChanged(nameof(Greeting));
         OnPropertyChanged(nameof(DateText));
         Today = await reports.BuildAsync(ReportRange.Day, DateTime.Today);
+        TilesFromHistory();
         StartLine = await reports.QueryAsync((db, _) => Core.Startup.StartupReport.HomeInsight(db, DateTime.Now));
         await LoadCardsAsync();
         if (_recapsFor != DateTime.Today)
@@ -366,6 +380,9 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
         _firstDay = await reports.FirstDayAsync();
         Periods = PeriodsFor(_firstDay, DateTime.Today);
         OnPropertyChanged(nameof(RecapDays));
+        OnPropertyChanged(nameof(RecapEmptyText));
+        OnPropertyChanged(nameof(StandOutSoon));
+        OnPropertyChanged(nameof(ShowNothingOut));
         if (!Periods.Contains(Period)) Period = RecapPeriod.Yesterday;
         await LoadRecapAsync();
         YesterdayChanged();
@@ -446,7 +463,7 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
         var worse = WorseLine(results, now.Date);
         if (worse is not null && changeLines.Any(l => l.ChangeDay == worse.ChangeDay)) worse = null;
         Changes = Kept.Or(Changes, changeLines);
-        _allHealth = HealthLines(Today, read?.Problems ?? [], read?.Mains ?? 0, Live.Drives, HomeCards.Fullest(), worse, read?.MainsLikely, read?.Wear);
+        _allHealth = HealthLines(Today, read?.Problems ?? [], read?.Mains ?? 0, Live.Drives, HomeCards.Fullest(), worse, read?.MainsLikely, read?.Wear, Gaps(read));
         SplitHidden();
     }
 
@@ -514,6 +531,8 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
     private void OpenLine(HomeLine line)
     {
         if (line.ChangeDay is { } day) OpenChange?.Invoke(day);
+        else if (line.Opens == InsightOpens.YourUsual) ShowUsual?.Invoke();
+        else if (line.Opens == InsightOpens.Sensors) OpenSensors?.Invoke();
         else if (line.Opens != InsightOpens.None) Open?.Invoke(OpenOf(line.Opens, line.Key, Today) with { Game = line.Game });
     }
 
@@ -541,7 +560,7 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
             var end = to.TimeOfDay == TimeSpan.Zero ? to : to.Date.AddDays(1);
             (range, from, to) = (ReportRange.Custom, end.AddDays(-7), end);
         }
-        return new HomeOpen(opens, range, from, to, key is "pc-problems" or "usual-problems" or "usual-power");
+        return new HomeOpen(opens, range, from, to, key is "pc-problems" or "usual-problems" or "usual-power" or "power-cuts");
     }
 
     /// <summary>The latest <paramref name="count"/> changes, newest first, each with its icon, its colour and what <paramref name="detail"/> says under it.</summary>
@@ -575,12 +594,12 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
     /// change itself is in "What changed lately", and saying it twice here would be the same fact again.
     /// </summary>
     /// <param name="mainsLikely">Of <paramref name="mains"/>, the likely power cuts (the rest were possibly the power); null: all of them.</param>
-    internal static List<HomeLine> HealthLines(Report? today, IReadOnlyCollection<CrashKind> problems, int mains, IEnumerable<DriveSummary> drives, string? fullest, HomeLine? worseChange, int? mainsLikely = null, Insight? wear = null)
+    internal static List<HomeLine> HealthLines(Report? today, IReadOnlyCollection<CrashKind> problems, int mains, IEnumerable<DriveSummary> drives, string? fullest, HomeLine? worseChange, int? mainsLikely = null, Insight? wear = null, HealthGaps? gaps = null)
     {
         // The lines and their order are worked out in Core (HomeCards), where the widgets' PC health tile reads them too.
-        var parts = HomeCards.Health(today, problems, mains, [.. drives.Select(d => new DriveCheck(d.Name, d.HasHealth, d.HealthReason is not null))], fullest, mainsLikely, wear);
+        var parts = HomeCards.Health(today, problems, mains, [.. drives.Select(d => new DriveCheck(d.Name, d.HasHealth, d.HealthReason is not null))], fullest, mainsLikely, wear, gaps);
         var lines = parts.Select(i => new HomeLine(i.Icon, InsightBrushConverter.KeyOf(i), i.Line)
-            { TextBrush = HomeCards.NeedsLook(i) ? "WarmBrush" : null, Opens = i.Opens, Key = i.Key, Game = i.Game }).ToList();
+            { TextBrush = HomeCards.NeedsLook(i) ? "WarmBrush" : HomeCards.IsGrey(i) ? "MutedBrush" : null, Opens = i.Opens, Key = i.Key, Game = i.Game }).ToList();
         return HomeCards.HealthOrder(lines, worseChange, HomeCards.HeatSaid(parts), l => l.TextBrush == "WarmBrush");
     }
 

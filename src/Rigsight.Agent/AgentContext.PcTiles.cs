@@ -116,7 +116,8 @@ internal sealed partial class AgentContext
         var facts = _facts is { } f && (f.Holds & PcNeeds.Fans) != 0 ? f : null;
         double? Rpm(SensorMeta s) => _fansRead.TryGetValue(s.Id, out var r) ? r.Rpm : null;
         var rows = FanList.Rows(fans, x => x.Hw.Type, x => x.Hw.Name,
-            x => Rpm(x.Sensor) >= FanList.MinSpinRpm || _fansSpun.Contains(x.Sensor.Id) || facts?.FansSpun.Contains(x.Sensor.Id) == true);
+            x => Rpm(x.Sensor) >= FanList.MinSpinRpm || _fansSpun.Contains(x.Sensor.Id) || facts?.FansSpun.Contains(x.Sensor.Id) == true,
+            hasCard: _sensors.Schema.Any(h => FanList.IsGpu(h.Type) && !KeySensors.LooksIntegrated(h.Type, h.Name)));
         // None to list before the records are read: a fan that spun yesterday may yet be one, so not "none" yet.
         if (rows.Count == 0 && fans.Count > 0 && facts is null) return null;
         return [.. rows.Select(r => new FanNow(FanList.Title(r.Count, settings.SensorLabels.GetValueOrDefault(r[0].Sensor.Id) ?? SensorWords.Show(r[0].Sensor.Name)),

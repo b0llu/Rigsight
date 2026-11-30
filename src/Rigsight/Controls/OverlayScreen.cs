@@ -22,7 +22,33 @@ public sealed class OverlayScreen : FrameworkElement
     public static readonly DependencyProperty PreviewProperty = DependencyProperty.Register(
         nameof(Preview), typeof(ImageSource), typeof(OverlayScreen), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>The overlay's size setting: the preview is drawn at twice size 1.</summary>
+    /// <summary>The overlay's size at size M (device-independent pixels); empty: half its preview's pixels, or a guess with none.</summary>
+    public static readonly DependencyProperty PreviewSizeProperty = DependencyProperty.Register(
+        nameof(PreviewSize), typeof(Size), typeof(OverlayScreen), new FrameworkPropertyMetadata(Size.Empty, FrameworkPropertyMetadataOptions.AffectsRender));
+    public Size PreviewSize { get => (Size)GetValue(PreviewSizeProperty); set => SetValue(PreviewSizeProperty, value); }
+
+    /// <summary>The screen has a game on it (else the desktop).</summary>
+    public static readonly DependencyProperty InGameProperty = DependencyProperty.Register(
+        nameof(InGame), typeof(bool), typeof(OverlayScreen), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+    public bool InGame { get => (bool)GetValue(InGameProperty); set => SetValue(InGameProperty, value); }
+
+    /// <summary>In the overlay's place while it would show nothing.</summary>
+    public static readonly DependencyProperty EmptyWordProperty = DependencyProperty.Register(
+        nameof(EmptyWord), typeof(string), typeof(OverlayScreen), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
+    public string EmptyWord { get => (string)GetValue(EmptyWordProperty); set => SetValue(EmptyWordProperty, value); }
+
+    /// <summary>In the middle of the picture in place of the overlay (the agent isn't running).</summary>
+    public static readonly DependencyProperty MessageProperty = DependencyProperty.Register(
+        nameof(Message), typeof(string), typeof(OverlayScreen), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
+    public string Message { get => (string)GetValue(MessageProperty); set => SetValue(MessageProperty, value); }
+
+    /// <summary>
+    /// Told how many pixels (of this picture, before the screen's scale) each of the overlay's own at size M takes here, as it
+    /// changes, so the overlay is drawn at just that.
+    /// </summary>
+    public event Action<double>? Magnified;
+
+    /// <summary>The overlay's size setting.</summary>
     public static readonly DependencyProperty OverlayScaleProperty = DependencyProperty.Register(
         nameof(OverlayScale), typeof(double), typeof(OverlayScreen), new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
@@ -50,6 +76,11 @@ public sealed class OverlayScreen : FrameworkElement
     private static readonly Brush ScreenBrush = Frozen(new LinearGradientBrush(
         [new GradientStop(Color.FromRgb(0x3A, 0x2F, 0x4F), 0), new GradientStop(Color.FromRgb(0x1E, 0x3B, 0x45), 0.55), new GradientStop(Color.FromRgb(0x40, 0x37, 0x2A), 1)],
         new Point(0, 0), new Point(1, 1)));
+    private static readonly Brush GameBrush = Frozen(new LinearGradientBrush(
+        [new GradientStop(Color.FromRgb(0x1B, 0x26, 0x35), 0), new GradientStop(Color.FromRgb(0x2C, 0x3C, 0x4C), 0.4), new GradientStop(Color.FromRgb(0x3A, 0x3A, 0x38), 0.52),
+         new GradientStop(Color.FromRgb(0x27, 0x24, 0x1F), 0.53), new GradientStop(Color.FromRgb(0x1A, 0x17, 0x14), 1)],
+        new Point(0, 0), new Point(0, 1)));
+    private static readonly Brush PanelBrush = Frozen(new SolidColorBrush(Color.FromArgb(150, 8, 10, 14)));
     private static readonly Brush DotBrush = Frozen(new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)));
     private static readonly Brush DotOnBrush = Frozen(new SolidColorBrush(Colors.White));
     private static readonly Pen GuidePen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(140, 255, 255, 255)), 1) { DashStyle = new DashStyle([4, 4], 0) });
@@ -85,7 +116,8 @@ public sealed class OverlayScreen : FrameworkElement
     private double Factor => ActualWidth / ScreenWidth;
 
     /// <summary>The overlay's size on the real screen (device-independent pixels).</summary>
-    private Size OverlaySize => Preview is BitmapSource b
+    private Size OverlaySize => PreviewSize is { IsEmpty: false, Width: > 0 } s ? new Size(s.Width * OverlayScale, s.Height * OverlayScale)
+        : Preview is BitmapSource b
         ? new Size(b.PixelWidth / 2.0 * OverlayScale, b.PixelHeight / 2.0 * OverlayScale)
         : new Size(220 * OverlayScale, 110 * OverlayScale);
 
@@ -107,7 +139,15 @@ public sealed class OverlayScreen : FrameworkElement
         var bounds = new Rect(RenderSize);
         var screenShape = new RectangleGeometry(bounds, 12, 12);
         dc.PushClip(screenShape);
-        dc.DrawRectangle(ScreenBrush, null, bounds);
+        dc.DrawRectangle(InGame ? GameBrush : ScreenBrush, null, bounds);
+
+        if (Message.Length > 0)
+        {
+            var text = Words(Message, 13, bounds.Width - 32);
+            dc.DrawText(text, new Point((bounds.Width - text.Width) / 2, (bounds.Height - text.Height) / 2));
+            dc.Pop();
+            return;
+        }
 
         var box = Box();
 
@@ -125,11 +165,58 @@ public sealed class OverlayScreen : FrameworkElement
             if (_snappedY) dc.DrawLine(GuidePen, new Point(0, SnapLine(box.Top, box.Bottom, bounds.Height)), new Point(bounds.Width, SnapLine(box.Top, box.Bottom, bounds.Height)));
         }
 
-        if (Preview is { } preview) dc.DrawImage(preview, box);
-        else dc.DrawRoundedRectangle(DotBrush, null, box, 6, 6);
+        if (Preview is { } preview) dc.DrawImage(preview, OnPixels(preview, box));
+        else
+        {
+            dc.DrawRoundedRectangle(PanelBrush, null, box, 6, 6);
+            if (EmptyWord.Length > 0 && box.Width > 30)
+            {
+                var text = Words(EmptyWord, 12.5, box.Width - 8);
+                dc.DrawText(text, new Point(box.X + (box.Width - text.Width) / 2, box.Y + (box.Height - text.Height) / 2));
+            }
+        }
+        TellMagnified(box);
         if (IsMouseOver || _dragAt is not null || IsKeyboardFocused) dc.DrawRectangle(null, OutlinePen, box);
         dc.Pop();
     }
+
+    private FormattedText Words(string words, double size, double width) =>
+        new(words, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), size, WordBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip)
+        { MaxTextWidth = Math.Max(1, width), MaxLineCount = 2, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Left };
+
+    private static readonly Brush WordBrush = Frozen(new SolidColorBrush(Color.FromArgb(190, 255, 255, 255)));
+
+    /// <summary>Where the picture goes: on whole pixels, at its own size, when it was drawn for this size (else stretched to the box).</summary>
+    private Rect OnPixels(ImageSource preview, Rect box)
+    {
+        if (preview is not BitmapSource b || PreviewSize.IsEmpty || _pagePixels <= 0) return box;
+        double w = b.PixelWidth / _pagePixels, h = b.PixelHeight / _pagePixels;
+        if (Math.Abs(w - box.Width) > 4 || Math.Abs(h - box.Height) > 4) return box;
+        double x = Math.Round(box.X * _pagePixels) / _pagePixels, y = Math.Round(box.Y * _pagePixels) / _pagePixels;
+        return new Rect(x, y, w, h);
+    }
+
+    private double _pagePixels;
+    private double _told;
+
+    /// <summary>The page's real pixels to each of this picture's units (the screen's scale times the page's zoom), as the page last said.</summary>
+    public double PagePixels
+    {
+        get => _pagePixels;
+        set { if (Math.Abs(value - _pagePixels) > 0.001) { _pagePixels = value; InvalidateVisual(); } }
+    }
+
+    private void TellMagnified(Rect box)
+    {
+        if (PreviewSize.IsEmpty || PreviewSize.Width <= 0) return;
+        double each = box.Width / PreviewSize.Width;
+        if (Math.Abs(each - _told) < 0.002) return;
+        _told = each;
+        Dispatcher.BeginInvoke(() => Magnified?.Invoke(each));
+    }
+
+    /// <summary>How many of this picture's units each of the overlay's own at size M takes, as last told.</summary>
+    public double Each => _told;
 
     /// <summary>Which of the box's edges or middle a snap guide goes through: the one nearest a third of the picture.</summary>
     private static double SnapLine(double start, double end, double length)
@@ -151,11 +238,32 @@ public sealed class OverlayScreen : FrameworkElement
     /// <summary>Drawn at least this tall (its pixels), so a small overlay (one line) can be seen and grabbed.</summary>
     private const double MinBoxHeight = 22;
 
+    /// <summary>Its numbers are drawn at least this tall (its pixels) where there's room, so the readings can be read (1.24, approved mock-up).</summary>
+    private const double ReadableText = 12.5, OverlayText = 15;
+
+    /// <summary>The biggest size offered (3XL), which the picture keeps room for.</summary>
+    private const double MostScale = 2.5;
+
     /// <summary>
-    /// The overlay on the picture. A small one is drawn larger, grown from the point it hangs from (its corner, edge
-    /// middle or centre, as the real one grows), so that point, and so where it goes, stays exact. How much it grows is
-    /// worked out at size M, so S to 3XL keep their sizes against each other (worked out at its own size, every size of
-    /// one line came out the same 22 px: the user, 2026-11-09, "I don't see the size changing").
+    /// How much larger than to scale the overlay is drawn on the picture, so its readings can be read. Worked out at size M,
+    /// so S to 3XL keep their sizes against each other (worked out at its own size, every size of one line came out the same
+    /// 22 px: the user, 2026-11-09, "I don't see the size changing"); a long one grows less at the bigger sizes, so it
+    /// still ends inside the picture, each size larger than the one before.
+    /// </summary>
+    internal static double Grow(double widthAtM, double heightAtM, double scale, double factor, double width, double height)
+    {
+        double w = Math.Max(widthAtM * factor, 0.1), h = Math.Max(heightAtM * factor, 0.1);
+        double wanted = Math.Max(MinBoxHeight / h, ReadableText / (OverlayText * Math.Max(factor, 0.01)));
+        double atM = Math.Clamp(Math.Min(wanted, Math.Min(0.6 * width / w, 0.6 * height / h)), 1, 8);
+        double room = Math.Min(0.96 * width / (w * atM), 0.96 * height / (h * atM));
+        double steps = room >= MostScale ? 1 : Math.Max(0, Math.Log(Math.Max(room, 1)) / Math.Log(MostScale));
+        return Math.Max(1, atM * (scale > 1 ? Math.Pow(scale, steps - 1) : 1));
+    }
+
+    /// <summary>
+    /// The overlay on the picture, drawn larger than to scale (see <see cref="Grow"/>) from the point that keeps it as far
+    /// along the screen as the real one is: at an edge it's at that edge, in the middle in the middle, and it moves
+    /// smoothly between (grown from one of its nine anchors, it jumped as a drag passed from one to the next).
     /// </summary>
     internal Rect Box()
     {
@@ -163,19 +271,28 @@ public sealed class OverlayScreen : FrameworkElement
         var at = _dragAt ?? TopLeft(Spot);
         var size = OverlaySize;
         var real = new Rect(at.X * f, at.Y * f, size.Width * f, size.Height * f);
-        double atM = real.Height / Math.Max(OverlayScale, 0.1);
-        double grow = Math.Clamp(MinBoxHeight / Math.Max(atM, 1), 1, 4);
+        double scale = Math.Max(OverlayScale, 0.1);
+        double grow = Grow(size.Width / scale, size.Height / scale, scale, f, ActualWidth, ActualHeight);
         if (grow <= 1) return real;
-        int anchor = _dragAt is { } p
-            ? OverlayPlacement.FromPosition(p.X, p.Y, ScreenWidth, ScreenHeight, size.Width, size.Height, Gap).Anchor
-            : Spot.Anchor;
-        double fx = OverlayPlacement.Column(anchor) / 2.0, fy = OverlayPlacement.Row(anchor) / 2.0;
         double w = real.Width * grow, h = real.Height * grow;
-        return new Rect(real.X + real.Width * fx - w * fx, real.Y + real.Height * fy - h * fy, w, h);
+        return new Rect(real.X - (w - real.Width) * Along(at.X, ScreenWidth, size.Width), real.Y - (h - real.Height) * Along(at.Y, ScreenHeight, size.Height), w, h);
+    }
+
+    /// <summary>How far along the screen something is, 0 at its start to 1 at its end.</summary>
+    private static double Along(double at, double screen, double size) => screen - size <= 1 ? 0 : Math.Clamp(at / (screen - size), 0, 1);
+
+    /// <summary>A move on the picture in real screen pixels: the overlay drawn larger has less of the picture to cross, and stays under the pointer.</summary>
+    private Vector RealMove(Vector moved)
+    {
+        var (box, size) = (Box(), OverlaySize);
+        static double Each(double picture, double shown, double screen, double real) =>
+            picture - shown > 1 && screen - real > 1 ? (screen - real) / (picture - shown) : screen / Math.Max(picture, 1);
+        return new Vector(moved.X * Each(ActualWidth, box.Width, ScreenWidth, size.Width), moved.Y * Each(ActualHeight, box.Height, ScreenHeight, size.Height));
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
+        if (Message.Length > 0) return;
         Focus();
         var p = e.GetPosition(this);
         if (Box().Contains(p))
@@ -200,9 +317,9 @@ public sealed class OverlayScreen : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         var p = e.GetPosition(this);
-        Cursor = _dragFrom is not null || Box().Contains(p) ? Cursors.SizeAll : Cursors.Arrow;
+        Cursor = _dragFrom is not null || Message.Length == 0 && Box().Contains(p) ? Cursors.SizeAll : Cursors.Arrow;
         if (_dragFrom is not { } from) { InvalidateVisual(); return; }
-        _dragAt = Dragged(_dragStart, (p - from) / Factor);
+        _dragAt = Dragged(_dragStart, RealMove(p - from));
         InvalidateVisual();
     }
 

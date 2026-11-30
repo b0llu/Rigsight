@@ -277,7 +277,10 @@ internal sealed class SensorHost
         Ids = ids;
         _indexById = indexById;
         IsTemperature = [.. _sensors.Select(s => s.SensorType == SensorType.Temperature)];
-        _fans = [.. Enumerable.Range(0, _sensors.Count).Where(i => _sensors[i].SensorType == SensorType.Fan)];
+        // Integrated graphics' fan reading isn't kept beside a graphics card (see FanList.OnIntegrated); All sensors still lists it.
+        static bool Integrated(IHardware hw) => Core.Reports.FanList.OnIntegrated(hw.HardwareType.ToString(), hw.Name);
+        bool card = _sensorHardware.Any(hw => IsGpu(hw) && !Integrated(hw));
+        _fans = [.. Enumerable.Range(0, _sensors.Count).Where(i => _sensors[i].SensorType == SensorType.Fan && !(card && Integrated(_sensorHardware[i])))];
         _fanHardware.Clear();
         foreach (int i in _fans) _fanHardware.Add(_sensorHardware[i]);
         MapFastFans();
@@ -575,8 +578,29 @@ internal sealed class SensorHost
         return sensor.Value;
     }
 
-    /// <summary>This agent has no admin rights, so nothing is read through the driver: an agent with them reads as it always did.</summary>
-    private static readonly bool NoDriverAccess = Account.Kind != AccountKind.Admin;
+    /// <summary>
+    /// Nothing is read through the driver: this agent has no admin rights, or it has them but the PawnIO driver is missing,
+    /// stopped or blocked (Memory integrity). Either way the CPU's clock and power then read 0, which must not be kept as a
+    /// reading (the user check, 2026-11-28: an elevated agent without the driver recorded 0 W and 0 MHz). The driver's
+    /// state is asked at most once a minute.
+    /// </summary>
+    private static bool NoDriverAccess
+    {
+        get
+        {
+            if (Account.Kind != AccountKind.Admin) return true;
+            long now = Environment.TickCount64;
+            if (_driverCheckedAt == 0 || now - _driverCheckedAt > 60_000)
+            {
+                _driverCheckedAt = now;
+                try { _driverOk = PawnIoDriver.Installed && PawnIoDriver.Running() == PawnIoDriver.State.Running; }
+                catch (Exception) { _driverOk = true; }
+            }
+            return !_driverOk;
+        }
+    }
+    private static bool _driverOk = true;
+    private static long _driverCheckedAt;
 
     public double? Read(string key)
     {
@@ -889,4 +913,6 @@ internal readonly record struct KeyValues
     /// <summary>The battery's charge, 0 to 100, and whether the PC is running on it; both null on a PC without one.</summary>
     public int? Battery { get; init; }
     public bool? OnBattery { get; init; }
+    /// <summary>What the battery is giving right now (W), on the battery only; null where it doesn't say (1.24).</summary>
+    public double? BatteryDraw { get; init; }
 }

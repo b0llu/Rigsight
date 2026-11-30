@@ -307,7 +307,12 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.ThreadException += (_, e) => Log.Error("agent", e.Exception);
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("agent", (Exception)e.ExceptionObject);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            Log.Error("agent", (Exception)e.ExceptionObject);
+            // Its own record of its runs says so too (1.24): a crash inside .NET itself never gets here, and Windows' log has that one.
+            Core.Stability.AgentRuns.Ended(RigsightPaths.DataDir, DateTime.Now, Core.Stability.AgentEnd.Crashed);
+        };
 
         // Should the agent ever crash, Windows starts it again (only one that had run for a minute, so never round and round).
         try { RegisterApplicationRestart(CrashRestartLine(args, TestDataDir), RestartNoPatch | RestartNoReboot); } catch (Exception ex) { Log.Error("agent", ex); }

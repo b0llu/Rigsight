@@ -74,6 +74,11 @@ public sealed class Sparkline : FrameworkElement
     public bool FitToData { get => (bool)GetValue(FitToDataProperty); set => SetValue(FitToDataProperty, value); }
     public double? Maximum { get => (double?)GetValue(MaximumProperty); set => SetValue(MaximumProperty, value); }
 
+    /// <summary>A quieter line (All sensors, 1.24): thinner, with no shade under it and a dot on the newest reading.</summary>
+    public static readonly DependencyProperty QuietProperty = DependencyProperty.Register(
+        nameof(Quiet), typeof(bool), typeof(Sparkline), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((Sparkline)d)._pen = null));
+    public bool Quiet { get => (bool)GetValue(QuietProperty); set => SetValue(QuietProperty, value); }
+
     /// <summary>What the line measures, for the reading shown under the pointer (none: the number as it is).</summary>
     public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
         nameof(Kind), typeof(SensorKind?), typeof(Sparkline), new PropertyMetadata(null));
@@ -214,15 +219,21 @@ public sealed class Sparkline : FrameworkElement
         var (line, area) = geometry.Value;
 
         var color = Stroke is SolidColorBrush s ? s.Color : Colors.DeepSkyBlue;
-        _fill ??= ChartGeometry.FadeFill(color, 0.28);
+        if (!Quiet) _fill ??= ChartGeometry.FadeFill(color, 0.28);
         dc.PushClip(FootRadius > 0 ? Foot(RenderSize, FootRadius) : new RectangleGeometry(new Rect(RenderSize)));
-        dc.DrawGeometry(_fill, null, area);
+        if (!Quiet) dc.DrawGeometry(_fill, null, area);
         if (_pen is null || _pen.Brush != Stroke)
         {
-            _pen = new Pen(Stroke, 1.6) { LineJoin = PenLineJoin.Round };
+            _pen = new Pen(Stroke, Quiet ? 1.25 : 1.6) { LineJoin = PenLineJoin.Round };
             _pen.Freeze();
         }
         dc.DrawGeometry(null, _pen, line);
+
+        if (Quiet && buffer.ValueAt(buffer.Count - 1) is var last && !double.IsNaN(last))
+        {
+            double y = plot.Bottom - (last - lo) / (hi - lo) * plot.Height;
+            dc.DrawEllipse(Stroke, null, new Point(ActualWidth - 2.2, Math.Clamp(y, plot.Top + 2, plot.Bottom - 2)), 2.2, 2.2);
+        }
 
         // Under the pointer: a dot on the line (the reading beside it is the tip, see ShowTip).
         if (HoverIndex() is >= 0 and var i)

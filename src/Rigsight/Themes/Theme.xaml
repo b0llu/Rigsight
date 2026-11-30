@@ -364,8 +364,7 @@
          that shows wear: the part's icon, one statement (amber when it moved), a grey detail, and a bar a week with that
          week's text on hover. -->
     <DataTemplate x:Key="WearTileRowTemplate">
-        <!-- A line between rows, none above the first or under the last (mock-up 2026-11-14). -->
-        <Border x:Name="Row" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" Padding="0,12">
+        <Border Padding="0,12">
             <DockPanel>
                 <ctl:WearBars DockPanel.Dock="Right" Width="84" Height="32" Margin="14,2,0,0" VerticalAlignment="Top"
                               Weeks="{Binding Weeks}" Base="{Binding Base}" MinSpan="{Binding MinSpan}" Fill="{Binding Fill}" LastFill="{Binding LastFill}" Tips="{Binding Tips}"
@@ -389,11 +388,6 @@
                 </HeaderedContentControl>
             </DockPanel>
         </Border>
-        <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
-                <Setter TargetName="Row" Property="BorderThickness" Value="0" />
-            </DataTrigger>
-        </DataTemplate.Triggers>
     </DataTemplate>
 
     <Style x:Key="AppIcon" TargetType="Image">
@@ -1169,6 +1163,101 @@
         </Style.Triggers>
     </Style>
 
+    <!-- A tab of a page made of tabs (Crashes & Changes, CPU & GPU, On screen), as Settings' tabs: its name with the accent
+         under it while picked, bold then. The row never shifts as another is picked: the bold name always holds its room. -->
+    <Style x:Key="PageTab" TargetType="RadioButton">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Lead}" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid>
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8,8,0,0" Padding="14,9,14,11">
+                            <StackPanel Orientation="Horizontal">
+                                <Grid>
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Visibility="Hidden" />
+                                    <TextBlock x:Name="Name" Text="{Binding Title}" Foreground="{TemplateBinding Foreground}" />
+                                </Grid>
+                                <TextBlock Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                           Visibility="{Binding Note, Converter={StaticResource Vis}}" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="Line" Height="2" CornerRadius="{x:Static ctl:Corner.Hairline}" Margin="14,0,14,-1" VerticalAlignment="Bottom"
+                                Background="{DynamicResource AccentBrush}" Visibility="Collapsed" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2Brush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Name" Property="FontWeight" Value="SemiBold" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- The top of a page made of tabs: the title (and the line under it where it stays), the tab's own buttons, the tabs. -->
+    <Style TargetType="ctl:PageHeader">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ctl:PageHeader">
+                    <StackPanel>
+                        <DockPanel MinHeight="35">
+                            <ContentPresenter DockPanel.Dock="Right" VerticalAlignment="Top" Margin="16,0,0,0" />
+                            <StackPanel>
+                                <TextBlock x:Name="Head" Style="{StaticResource H1}" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Text>
+                                        <PriorityBinding>
+                                            <Binding Path="(ctl:PageHeader.Tabs).Title" RelativeSource="{RelativeSource TemplatedParent}" />
+                                            <Binding Path="Title" RelativeSource="{RelativeSource TemplatedParent}" />
+                                        </PriorityBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                                <TextBlock x:Name="Sub" Text="{TemplateBinding Subtitle}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                        <Border x:Name="Row" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Margin="0,12,0,0" Visibility="Collapsed">
+                            <DockPanel>
+                                <TextBlock x:Name="RowNote" DockPanel.Dock="Right" Text="{TemplateBinding Note}" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" Margin="16,0,0,2" />
+                                <ItemsControl ItemsSource="{Binding (ctl:PageHeader.Tabs).Items, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False" Margin="-14,0,0,0" HorizontalAlignment="Left">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <!-- No group: the views not on screen would all count as one, and uncheck each other's tabs. Which one is picked comes from the page. -->
+                                            <RadioButton Style="{StaticResource PageTab}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                         ToolTip="{Binding Tip}" ToolTipService.InitialShowDelay="600" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Tip, TargetNullValue=''}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Subtitle" Value=""><Setter TargetName="Sub" Property="Visibility" Value="Collapsed" /></Trigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding (ctl:PageHeader.Tabs).ShowTabs, RelativeSource={RelativeSource Self}}" Value="True" />
+                                <Condition Binding="{Binding KeepSubtitle, RelativeSource={RelativeSource Self}}" Value="False" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Sub" Property="Visibility" Value="Collapsed" />
+                        </MultiDataTrigger>
+                        <DataTrigger Binding="{Binding (ctl:PageHeader.Tabs).ShowTabs, RelativeSource={RelativeSource Self}}" Value="True">
+                            <Setter TargetName="Row" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- One setting as a row (SettingRow): its icon in the icon box, its name and a line under it, its control on the right.
          The icon and text as every icon row is (IconRow); a row under another in the same card has a line above it. -->
     <Style TargetType="ctl:SettingRow">
@@ -1441,7 +1530,7 @@
     </Style>
     <Style x:Key="FlatRowButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Focusable" Value="False" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Template">
             <Setter.Value>

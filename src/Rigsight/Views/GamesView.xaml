@@ -447,12 +447,13 @@
                      bound on every first visit of the library (2026-11-13). Its named parts are found when it loads (Game_Loaded). -->
                 <ctl:LazyTab Shown="{Binding IsGame}"><ctl:LazyTab.Body><DataTemplate>
                 <StackPanel Loaded="Game_Loaded">
-                    <Grid Height="300" ClipToBounds="True">
+                    <!-- A fifth shorter since 1.24.0 (issue #18, "a bit cluttery"): two plain figures, the longest play in About this game. -->
+                    <Grid Height="236" ClipToBounds="True">
                         <Image Source="{Binding GameBanner}" Stretch="UniformToFill" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
-                        <Border Style="{StaticResource IconTile}" Width="150" Height="150" CornerRadius="34" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,44,28,0"
+                        <Border Style="{StaticResource IconTile}" Width="118" Height="118" CornerRadius="28" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,56,28,0"
                                 Visibility="{Binding GameHasBanner, Converter={StaticResource Vis}, ConverterParameter=Invert}">
                             <Grid>
-                                <Image Source="{Binding GameIcon}" Width="108" Height="108" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <Image Source="{Binding GameIcon}" Width="84" Height="84" RenderOptions.BitmapScalingMode="HighQuality" />
                                 <TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S64}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
                                            Visibility="{Binding GameIcon, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                             </Grid>
@@ -495,19 +496,26 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
-                                    <StackPanel Orientation="Horizontal" Visibility="{Binding OpenedLive, Converter={StaticResource Vis}}">
-                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource GoodBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                                        <TextBlock Text="{ctl:T 'PLAYING NOW · '}" Style="{StaticResource Eyebrow}" />
-                                    </StackPanel>
+                                    <TextBlock Text="{ctl:T 'PLAYING NOW · '}" Style="{StaticResource Eyebrow}" Visibility="{Binding OpenedLive, Converter={StaticResource Vis}}" />
                                     <TextBlock Text="{Binding GameEyebrow}" Style="{StaticResource Eyebrow}" />
                                 </StackPanel>
-                                <Image Source="{Binding GameLogo}" MaxHeight="92" MaxWidth="360" HorizontalAlignment="Left" Margin="0,10,0,10" Stretch="Uniform"
+                                <Image Source="{Binding GameLogo}" MaxHeight="62" MaxWidth="300" HorizontalAlignment="Left" Margin="0,8,0,10" Stretch="Uniform"
                                        RenderOptions.BitmapScalingMode="HighQuality" Visibility="{Binding GameHasLogo, Converter={StaticResource Vis}}" />
-                                <TextBlock Text="{Binding GameName}" FontSize="{x:Static ctl:TextSize.JumboLarge}" FontWeight="Bold" Margin="0,8,0,10" TextTrimming="CharacterEllipsis"
+                                <TextBlock Text="{Binding GameName}" FontSize="{x:Static ctl:TextSize.Jumbo}" FontWeight="Bold" Margin="0,6,0,8" TextTrimming="CharacterEllipsis"
                                            Visibility="{Binding GameHasLogo, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                                <ItemsControl ItemsSource="{Binding GamePills}" ItemTemplate="{StaticResource PillTemplate}">
-                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl ItemsSource="{Binding BannerFigures}" Focusable="False">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,34,0">
+                                                <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" />
+                                                <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0" />
+                                                <TextBlock Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                                <TextBlock Text="{Binding BannerNote}" Style="{StaticResource Muted}" Visibility="{Binding BannerNote, Converter={StaticResource Vis}}" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
                                 <Button Style="{StaticResource PlayButton}" Command="{Binding PlayCommand}" Margin="0,0,10,0"
@@ -516,9 +524,6 @@
                                         <StackPanel Orientation="Horizontal" Visibility="{Binding OpenedNotRunning, Converter={StaticResource Vis}}"><TextBlock Text="&#xE768;" Style="{StaticResource Icon}" Margin="0,0,9,0" Foreground="{DynamicResource OnFpsBrush}" /><TextBlock Text="{ctl:T 'Play'}" /></StackPanel>
                                         <TextBlock Text="{ctl:T 'Running'}" Visibility="{Binding OpenedLive, Converter={StaticResource Vis}}" />
                                     </Grid>
-                                </Button>
-                                <Button Style="{StaticResource HeroButton}" Command="{Binding OpenFolderCommand}" Margin="0,0,10,0" Visibility="{Binding GameHasFolder, Converter={StaticResource Vis}}">
-                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE838;" Style="{StaticResource Icon}" Margin="0,0,8,0" /><TextBlock Text="{ctl:T 'Open game folder'}" /></StackPanel>
                                 </Button>
                                 <Button Style="{StaticResource DangerIconButton}" Background="{DynamicResource Surface2Brush}" Command="{Binding UninstallCommand}" Width="40" Height="40" ToolTip="{Binding UninstallTip}" AutomationProperties.Name="{Binding UninstallTip}"
                                         Visibility="{Binding GameInstalled, Converter={StaticResource Vis}}" IsEnabled="{Binding OpenedNotRunning}">
@@ -534,14 +539,15 @@
                     </Grid>
 
                     <StackPanel Margin="28,22,28,30">
-                        <!-- How it runs, as one chart (approved mock-up, 2026-10-27): the plays over the range picked, or one play a
-                             minute at a time, on the same scale; the numbers beside it follow what's shown. -->
-                        <ctl:SmoothBorder Style="{StaticResource Card}">
+                        <!-- How it runs, as one chart (approved mock-ups, 2026-10-27 and 2026-11-29): the plays over the range picked, or one
+                             play a minute at a time, on the same scale; one strip of figures over it says what's shown. Above the
+                             cards under it: a tall hover reaches over their top. -->
+                        <ctl:SmoothBorder x:Name="RunsCard" Style="{StaticResource Card}" Panel.ZIndex="1">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,12">
                                     <TextBlock DockPanel.Dock="Left" Text="{ctl:T 'How it runs'}" Style="{StaticResource H2}" VerticalAlignment="Center" />
                                     <Border DockPanel.Dock="Left" Style="{StaticResource SegmentHost}" Margin="14,0,0,0" VerticalAlignment="Center"
-                                            Visibility="{Binding HasFramePlays, Converter={StaticResource Vis}}">
+                                            Visibility="{Binding ShowRunsSwitch, Converter={StaticResource Vis}}">
                                         <StackPanel Orientation="Horizontal">
                                             <RadioButton Style="{StaticResource Segment}" GroupName="RunsView" Content="{ctl:T 'All plays'}" IsChecked="{Binding ShowPlaysChart, Mode=OneWay}" Command="{Binding ShowPlaysCommand}" />
                                             <RadioButton Style="{StaticResource Segment}" GroupName="RunsView" Content="{Binding FramesViewName}" IsChecked="{Binding FramesView, Mode=OneWay}" Command="{Binding ShowFramesCommand}" />
@@ -550,9 +556,16 @@
                                     <!-- The range, as on Temperatures: the arrows step back by its own length, the label opens the menu. In a
                                          play the same control steps from play to play. -->
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                Visibility="{Binding HasFps, Converter={StaticResource Vis}}">
-                                        <Button Style="{StaticResource AiButtonSmall}" Content="{ctl:T 'Explain this chart'}" CommandParameter="{Binding RunsAsk}" Margin="0,0,10,0"
-                                                VerticalAlignment="Center" AutomationProperties.Name="{ctl:T 'Explain this chart'}" />
+                                                Visibility="{Binding ShowRunsFigures, Converter={StaticResource Vis}}">
+                                        <!-- A play opened from Every play: back to the same place in the list (issue #18). -->
+                                        <Button Style="{StaticResource QuietLink}" Command="{Binding BackToPlaysCommand}" Margin="0,0,14,0" VerticalAlignment="Center"
+                                                AutomationProperties.Name="{ctl:T 'Back to Every play'}" Visibility="{Binding OpenedFromList, Converter={StaticResource Vis}}">
+                                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72B;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Margin="0,0,7,0" VerticalAlignment="Center" /><TextBlock Text="{ctl:T 'Back to Every play'}" VerticalAlignment="Center" /></StackPanel>
+                                        </Button>
+                                        <Border VerticalAlignment="Center" Visibility="{Binding ShowRunsChart, Converter={StaticResource Vis}}">
+                                            <Button Style="{StaticResource AiButtonSmall}" Content="{ctl:T 'Explain this chart'}" CommandParameter="{Binding RunsAsk}" Margin="0,0,10,0"
+                                                    VerticalAlignment="Center" AutomationProperties.Name="{ctl:T 'Explain this chart'}" />
+                                        </Border>
                                         <ctl:DatePager x:Name="RunsPager" Label="{Binding RunsLabel}" CanGoPrevious="{Binding CanRunsPrevious}" CanGoNext="{Binding CanRunsNext}"
                                                        PreviousCommand="{Binding RunsPreviousCommand}" NextCommand="{Binding RunsNextCommand}" LabelText="{ctl:T 'Pick a range'}"
                                                        Pickable="{Binding ShowPlaysChart}" />
@@ -612,47 +625,33 @@
                                         </Popup>
                                     </StackPanel>
                                 </DockPanel>
-                                <Grid Visibility="{Binding HasFps, Converter={StaticResource Vis}}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="190" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <!-- What the numbers are for: the range, or the play. -->
-                                        <TextBlock Text="{Binding RunsScope}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,0,0,12" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{ctl:T 'AVERAGE'}" Style="{StaticResource Caption}" />
-                                        <TextBlock FontSize="{x:Static ctl:TextSize.Jumbo}" FontWeight="SemiBold"><Run Text="{Binding FpsAvg, Mode=OneWay}" /><Run Text=" fps" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
-                                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                                            <TextBlock Text="{ctl:T '1% LOW'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
-                                            <TextBlock Text="&#xE946;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{DynamicResource FaintBrush}" Margin="6,0,0,0" VerticalAlignment="Center" Cursor="Help" ToolTipService.InitialShowDelay="150"
-                                                       ToolTip="{ctl:T 'The frame rate of the slowest 1 frame in 100. Close to the average means smooth; far below it, you feel it.'}" />
-                                        </StackPanel>
-                                        <TextBlock FontSize="{x:Static ctl:TextSize.Jumbo}" FontWeight="SemiBold"><Run Text="{Binding FpsLow, Mode=OneWay}" /><Run Text=" fps" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
-                                        <!-- From the frames: how smooth, in place of the update line. -->
-                                        <StackPanel Margin="0,14,0,0" Visibility="{Binding HasSmooth, Converter={StaticResource Vis}}">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{ctl:T 'SMOOTHNESS'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
-                                                <TextBlock Text="&#xE946;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{DynamicResource FaintBrush}" Margin="6,0,0,0" VerticalAlignment="Center" Cursor="Help" ToolTipService.InitialShowDelay="150"
-                                                           ToolTip="{ctl:T 'Counted from every frame. A stutter is one frame at least 2.5 times as long as the ones before it, a hitch you feel.'}" />
-                                            </StackPanel>
-                                            <TextBlock Text="{Binding SmoothVerdict}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Margin="0,4,0,0" />
-                                            <TextBlock Text="{Binding SmoothDetail}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding SmoothFrom}" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,4,0,0" MinHeight="16" />
-                                        </StackPanel>
-                                        <StackPanel Visibility="{Binding ShowSinceUpdate, Converter={StaticResource Vis}}">
-                                            <TextBlock Text="{ctl:T 'SINCE THE LAST UPDATE'}" Style="{StaticResource Caption}" Margin="0,14,0,0" />
-                                            <TextBlock Text="{Binding SinceUpdate}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Margin="0,4,0,0" />
-                                            <TextBlock Text="{Binding UpdatedNote}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                    <Grid Grid.Column="1" Margin="20,0,0,0">
-                                        <ctl:RunsChart x:Name="Runs" Points="{Binding RunsPoints}" Marks="{Binding RunsMarks}" From="{Binding RunsFrom}" To="{Binding RunsTo}"
-                                                       Minutes="{Binding PlayMinutes}" Stutters="{Binding PlayStutters}" PlayStart="{Binding PlayStart}" ShowPlay="{Binding FramesView}"
-                                                       Slots="{Binding RunsSlots}" Stretches="{Binding ChartStretches}" />
-                                    </Grid>
-                                </Grid>
+                                <!-- One strip of figures: the range's, or the opened play's. Cells of one width, so nothing moves as they change. -->
+                                <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Tile}" Padding="0,12" Margin="0,0,0,14"
+                                        Visibility="{Binding ShowRunsFigures, Converter={StaticResource Vis}}">
+                                    <ItemsControl ItemsSource="{Binding Figures}" Focusable="False" MinHeight="74">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="18,0,14,0">
+                                                    <WrapPanel>
+                                                        <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                        <TextBlock Text="&#xE946;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{DynamicResource FaintBrush}" Margin="6,0,0,0" VerticalAlignment="Center" Cursor="Help"
+                                                                   ToolTipService.InitialShowDelay="150" ToolTip="{Binding Info}" Visibility="{Binding HasInfo, Converter={StaticResource Vis}}" />
+                                                    </WrapPanel>
+                                                    <TextBlock FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"><Run Text="{Binding Value, Mode=OneWay}" /><Run Text=" " FontSize="{x:Static ctl:TextSize.Small}" /><Run Text="{Binding Unit, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Detail}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
+                                                    <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding HasSub, Converter={StaticResource Vis}}"><Run Text="{Binding Sub, Mode=OneWay}" /><Run Text="{Binding TagJoin, Mode=OneWay}" /><Run Text="{Binding Tag, Mode=OneWay}" FontWeight="SemiBold" Foreground="{Binding TagBrush, Converter={StaticResource ResourceBrush}}" /></TextBlock>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Border>
+                                <!-- A play whose frames weren't kept: its figures above, and why there's no chart. -->
+                                <TextBlock Text="{Binding PlayNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="{Binding ShowPlayNote, Converter={StaticResource Vis}}" />
+                                <ctl:RunsChart x:Name="Runs" Panel.ZIndex="1" Points="{Binding RunsPoints}" Marks="{Binding RunsMarks}" From="{Binding RunsFrom}" To="{Binding RunsTo}"
+                                               Minutes="{Binding PlayMinutes}" Stutters="{Binding PlayStutters}" PlayStart="{Binding PlayStart}" ShowPlay="{Binding FramesView}"
+                                               Stretches="{Binding ChartStretches}" Visibility="{Binding ShowRunsChart, Converter={StaticResource Vis}}" />
                                 <!-- The key, under the chart from where it starts: the play's own items only where they mean something. -->
-                                <DockPanel Margin="254,10,0,0" Visibility="{Binding HasFps, Converter={StaticResource Vis}}">
+                                <DockPanel Margin="0,10,0,0" Visibility="{Binding ShowRunsChart, Converter={StaticResource Vis}}">
                                 <!-- An opened play: its hours on the Latency page, In games (issue #15). -->
                                 <Button DockPanel.Dock="Right" Style="{StaticResource ActionButton}" Content="{ctl:T 'See this play on Latency'}" Command="{Binding SeeOnLatencyCommand}"
                                         FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" Margin="12,-4,0,-4"
@@ -667,22 +666,37 @@
                                     </WrapPanel.Resources>
                                     <Ellipse Width="9" Height="9" Fill="{DynamicResource FpsBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                     <TextBlock Text="{ctl:T 'Average FPS'}" />
-                                    <!-- The 1% low as the chart draws it: a dashed line on dates, a ring in the slots. -->
+                                    <!-- The 1% low as the chart draws it: a hollow dot a play, a dashed line inside one. -->
                                     <Line X1="0" X2="14" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="2" StrokeDashArray="1.5 1.2" VerticalAlignment="Center" Margin="0,0,6,0"
-                                          Visibility="{Binding LineKey, Converter={StaticResource Vis}}" />
-                                    <Ellipse Width="8" Height="8" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.7" Fill="{DynamicResource SurfaceBrush}" VerticalAlignment="Center" Margin="0,0,6,0"
-                                             Visibility="{Binding SlotKey, Converter={StaticResource Vis}}" />
+                                          Visibility="{Binding FramesView, Converter={StaticResource Vis}}" />
+                                    <Ellipse Width="9" Height="9" Stroke="{DynamicResource FpsBrush}" StrokeThickness="2" Fill="{DynamicResource SurfaceBrush}" VerticalAlignment="Center" Margin="0,0,6,0"
+                                             Visibility="{Binding ShowPlaysChart, Converter={StaticResource Vis}}" />
                                     <TextBlock Text="{ctl:T '1% low'}" />
-                                    <Border Width="3" Height="10" CornerRadius="{x:Static ctl:Corner.Hairline}" Background="{DynamicResource WarmBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{ctl:T 'Stutters'}" />
+                                    <StackPanel Orientation="Horizontal" Visibility="{Binding ShowStutterKey, Converter={StaticResource Vis}}">
+                                        <Border Width="3" Height="10" CornerRadius="{x:Static ctl:Corner.Hairline}" Background="{DynamicResource WarmBrush}" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                Visibility="{Binding FramesView, Converter={StaticResource Vis}}" />
+                                        <Border Background="{DynamicResource WarmSoftBrush}" CornerRadius="{x:Static ctl:Corner.Small}" Padding="5,0,5,1" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                Visibility="{Binding ShowPlaysChart, Converter={StaticResource Vis}}">
+                                            <TextBlock Text="12" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="Bold" Foreground="{DynamicResource WarmBrush}" Margin="0" />
+                                        </Border>
+                                        <TextBlock Text="{Binding StutterKey}" />
+                                    </StackPanel>
                                     <StackPanel Orientation="Horizontal" Visibility="{Binding ShowPlaysChart, Converter={StaticResource Vis}}">
-                                        <Grid Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding ShowRingKey, Converter={StaticResource Vis}}">
-                                            <Ellipse Stroke="{DynamicResource FpsBrush}" StrokeThickness="1.5" Opacity="0.55" />
-                                            <Ellipse Width="5" Height="5" Fill="{DynamicResource FpsBrush}" />
-                                        </Grid>
-                                        <TextBlock Text="{ctl:T 'Has frame data, click to open'}" Visibility="{Binding ShowRingKey, Converter={StaticResource Vis}}" />
                                         <Path Data="M5,0 L10,5 L5,10 L0,5 Z" Fill="{DynamicResource FpsMarkTextBrush}" Width="10" Height="10" Margin="0,0,6,0" VerticalAlignment="Center" />
                                         <TextBlock Text="{ctl:T 'Driver or game update'}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Visibility="{Binding ShowNoPlaysKey, Converter={StaticResource Vis}}">
+                                        <Border Width="14" Height="10" CornerRadius="{x:Static ctl:Corner.Hairline}" Margin="0,0,6,0" VerticalAlignment="Center">
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="4,4" MappingMode="Absolute" SpreadMethod="Repeat">
+                                                    <GradientStop Offset="0" Color="{DynamicResource FaintColor}" />
+                                                    <GradientStop Offset="0.35" Color="{DynamicResource FaintColor}" />
+                                                    <GradientStop Offset="0.35" Color="{DynamicResource SurfaceColor}" />
+                                                    <GradientStop Offset="1" Color="{DynamicResource SurfaceColor}" />
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                        </Border>
+                                        <TextBlock Text="{ctl:T 'No plays'}" />
                                     </StackPanel>
                                 </WrapPanel>
                                 </DockPanel>
@@ -698,6 +712,16 @@
                                         <TextBlock Text="{ctl:T 'Where it stuttered'}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" />
                                     </DockPanel>
                                     <TextBlock Text="{Binding StutterWhy}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" TextWrapping="Wrap" Margin="0,4,0,6" />
+                                    <!-- The play's possible cause, one line, its reasons in the hover; or, quietly, which case it was. -->
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Background="Transparent" Margin="0,2,0,8" DataContext="{Binding CauseLine}"
+                                                ctl:RichTips.Make="{Binding Tip}" Visibility="{Binding Converter={StaticResource Vis}}">
+                                        <Border Width="22" Height="22" CornerRadius="{x:Static ctl:Corner.Small}" Background="{Binding Back, Converter={StaticResource ResourceBrush}}">
+                                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{Binding Ink, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <TextBlock FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" Margin="9,0,0,0"><Run Text="{Binding Text, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text="  " /><Run Text="{Binding File, Mode=OneWay}" Foreground="{DynamicResource FaintBrush}" /></TextBlock>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding DevicesNote}" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                               Visibility="{Binding HasDevicesNote, Converter={StaticResource Vis}}" />
                                     <!-- A play from before the seconds around each stutter were kept: said once, before the stretches, as a quiet line
                                          (not a box at the foot, which read as an error). -->
                                     <TextBlock Text="{Binding StretchNote}" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" Margin="0,-2,0,8"
@@ -708,7 +732,8 @@
                                                 <StackPanel>
                                                     <!-- One quiet line per stretch, across the card (the approved mock-up, and ChatGPT's review of the first build
                                                          on 2026-11-28): no coloured rail, no shade at rest (only on hover, it opens), the count right after the
-                                                         time, what was seen as plain lines under it. -->
+                                                         time. Since 1.24.0 (issue #18, less clutter) what was seen is at most two short chips, the two that stood
+                                                         out most, every figure in their hovers. -->
                                                     <Button Command="{Binding DataContext.PickStretchCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                                                             AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding CountText}" Cursor="Hand" Margin="0,0,0,2"
                                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
@@ -729,13 +754,18 @@
                                                                         </TextBlock>
                                                                         <StackPanel Grid.Column="1">
                                                                             <TextBlock FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"><Run Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="{Binding Into, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" /><Run Text=" · " Foreground="{DynamicResource MutedBrush}" /><Run Text="{Binding CountText, Mode=OneWay}" FontWeight="SemiBold" /></TextBlock>
-                                                                            <ItemsControl ItemsSource="{Binding Seen}" Focusable="False" Margin="0,2,0,0">
+                                                                            <ItemsControl ItemsSource="{Binding Chips}" Focusable="False" Margin="0,4,0,0">
+                                                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                                                 <ItemsControl.ItemTemplate>
                                                                                     <DataTemplate>
-                                                                                        <TextBlock ctl:Bolds.Text="{Binding Text}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                                                                        <Border Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Chip}" Padding="8,3" Margin="0,2,6,2" ctl:RichTips.Make="{Binding Tip}">
+                                                                                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}"><Run Text="{Binding Label, Mode=OneWay}" /><Run Text="{Binding Join, Mode=OneWay}" /><Run Text="{Binding Value, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /></TextBlock>
+                                                                                        </Border>
                                                                                     </DataTemplate>
                                                                                 </ItemsControl.ItemTemplate>
                                                                             </ItemsControl>
+                                                                            <TextBlock Text="{Binding NoChips}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" HorizontalAlignment="Left" ctl:RichTips.Make="{Binding NoChipsTip}"
+                                                                                       Visibility="{Binding HasNoChips, Converter={StaticResource Vis}}" />
                                                                         </StackPanel>
                                                                     </Grid>
                                                                 </Border>
@@ -789,14 +819,17 @@
                                                             <TextBlock Text="{ctl:T 'LONGEST FIRST'}" Style="{StaticResource Caption}" Margin="0,14,0,6" />
                                                             <Grid Margin="8,2,8,4" Visibility="{Binding HasAround, Converter={StaticResource Vis}}">
                                                                 <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="150" />
-                                                                    <ColumnDefinition Width="136" />
-                                                                    <ColumnDefinition Width="186" />
-                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="118" />
+                                                                    <ColumnDefinition Width="112" />
+                                                                    <ColumnDefinition Width="*" MaxWidth="150" />
+                                                                    <ColumnDefinition Width="1.9*" MaxWidth="280" />
+                                                                    <ColumnDefinition Width="1.6*" />
                                                                 </Grid.ColumnDefinitions>
                                                                 <TextBlock Text="{ctl:T 'WHEN'}" Style="{StaticResource Caption}" />
                                                                 <TextBlock Grid.Column="1" Text="{ctl:T 'FRAME'}" Style="{StaticResource Caption}" Margin="16,0,0,0" />
-                                                                <TextBlock Grid.Column="3" Text="{ctl:T 'AROUND IT'}" Style="{StaticResource Caption}" Margin="16,0,0,0" />
+                                                                <TextBlock Grid.Column="3" Text="{ctl:T 'DRIVER ACTIVITY'}" Style="{StaticResource Caption}" Margin="16,0,0,0" HorizontalAlignment="Left" Cursor="Help" ToolTipService.InitialShowDelay="150"
+                                                                           ToolTip="{ctl:T 'The driver with the most time on the CPU inside the stutter\'s frame. It was seen during the stutter, which isn\'t proof it caused it. Most driver time is far shorter than the frame it sits in.'}" />
+                                                                <TextBlock Grid.Column="4" Text="{ctl:T 'AROUND IT'}" Style="{StaticResource Caption}" Margin="16,0,0,0" />
                                                             </Grid>
                                                             <ItemsControl x:Name="StutterList" ItemsSource="{Binding Rows}" Focusable="False" MaxHeight="420" AutomationProperties.Name="{ctl:T 'Stutters'}"
                                                                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
@@ -852,10 +885,11 @@
                                                                         <Border Style="{StaticResource PickedStutter}" Padding="6.5,5.5">
                                                                             <Grid>
                                                                                 <Grid.ColumnDefinitions>
-                                                                                    <ColumnDefinition Width="150" />
-                                                                                    <ColumnDefinition Width="136" />
-                                                                                    <ColumnDefinition Width="186" />
-                                                                                    <ColumnDefinition Width="*" />
+                                                                                    <ColumnDefinition Width="118" />
+                                                                                    <ColumnDefinition Width="112" />
+                                                                                    <ColumnDefinition Width="*" MaxWidth="150" />
+                                                                                    <ColumnDefinition Width="1.9*" MaxWidth="280" />
+                                                                                    <ColumnDefinition Width="1.6*" />
                                                                                 </Grid.ColumnDefinitions>
                                                                                 <StackPanel VerticalAlignment="Center">
                                                                                     <TextBlock Text="{Binding Time}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" />
@@ -867,7 +901,21 @@
                                                                                 </StackPanel>
                                                                                 <ContentPresenter Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{StaticResource StutterBar}" />
                                                                                 <!-- Around it: only the readings that stood out for this one stutter. -->
-                                                                                <WrapPanel Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center">
+                                                                                <!-- The driver in its frame: the part, its time, and whether that's far too short to matter (issue #18). -->
+                                                                                <Grid Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center">
+                                                                                    <DockPanel Visibility="{Binding Driver.Has, Converter={StaticResource Vis}}">
+                                                                                        <Border Width="22" Height="22" CornerRadius="{x:Static ctl:Corner.Small}" Background="{Binding Driver.Back, Converter={StaticResource ResourceBrush}}" VerticalAlignment="Center">
+                                                                                            <TextBlock Text="{Binding Driver.Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{Binding Driver.Ink, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                                        </Border>
+                                                                                        <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
+                                                                                            <TextBlock Text="{Binding Driver.Who}" FontSize="{x:Static ctl:TextSize.Detail}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" MaxWidth="228" HorizontalAlignment="Left" ctl:TrimmedText.ToolTip="True" />
+                                                                                            <TextBlock Text="{Binding Driver.Ms}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" />
+                                                                                        </StackPanel>
+                                                                                    </DockPanel>
+                                                                                    <TextBlock Text="{Binding Driver.None}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                                                               Visibility="{Binding Driver.None, Converter={StaticResource Vis}}" />
+                                                                                </Grid>
+                                                                                <WrapPanel Grid.Column="4" Margin="16,0,0,0" VerticalAlignment="Center">
                                                                                     <ItemsControl ItemsSource="{Binding Chips}" Focusable="False">
                                                                                         <ItemsControl.ItemsPanel>
                                                                                             <ItemsPanelTemplate>
@@ -877,15 +925,12 @@
                                                                                         <ItemsControl.ItemTemplate>
                                                                                             <DataTemplate>
                                                                                                 <Border Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Chip}" Padding="8,3" Margin="0,2,6,2">
-                                                                                                    <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}"><Run Text="{Binding Label, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Value, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /></TextBlock>
+                                                                                                    <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}"><Run Text="{Binding Shown, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Value, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /></TextBlock>
                                                                                                 </Border>
                                                                                             </DataTemplate>
                                                                                         </ItemsControl.ItemTemplate>
                                                                                     </ItemsControl>
-                                                                                    <Border Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Chip}" Padding="8,3" Margin="0,2,6,2"
-                                                                                            Visibility="{Binding HasNote, Converter={StaticResource Vis}}">
-                                                                                        <TextBlock Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                                                                                    </Border>
+                                                                                    <TextBlock Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Visibility="{Binding HasNote, Converter={StaticResource Vis}}" />
                                                                                 </WrapPanel>
                                                                             </Grid>
                                                                         </Border>
@@ -944,12 +989,12 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <TextBlock Text="{Binding DevicesNote}" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                               Visibility="{Binding HasDevicesNote, Converter={StaticResource Vis}}" />
                                 </StackPanel>
-                                <StackPanel Visibility="{Binding HasFps, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                <StackPanel Visibility="{Binding ShowNoFps, Converter={StaticResource Vis}}">
                                     <TextBlock Text="{Binding FpsEmpty}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <Button Style="{StaticResource GhostButton}" Content="{ctl:T 'Restart with admin'}" Command="{Binding RestartWithAdmin}" Margin="0,0,10,0"
+                                                Visibility="{Binding CanRestartAdmin, Converter={StaticResource Vis}}" />
                                         <Button Style="{StaticResource GhostButton}" Content="{ctl:T 'Start RivaTuner'}" Command="{Binding StartRtssCommand}" Margin="0,0,10,0"
                                                 Visibility="{Binding CanStartRtss, Converter={StaticResource Vis}}" />
                                         <Button Style="{StaticResource GhostButton}" Content="{ctl:T 'Install RivaTuner'}" Command="{Binding InstallRtssCommand}" Margin="0,0,10,0"
@@ -960,68 +1005,64 @@
                             </StackPanel>
                         </ctl:SmoothBorder>
 
-                        <!-- Problems: only what happened, as tiles across the page, the power cut in grey; with none the card
-                             isn't there (approved mock-up, 2026-11-14). -->
+                        <!-- Problems: only what happened, one line a kind with its days, the power cut in grey; with none the card isn't
+                             there (approved mock-ups, 2026-11-14 and 2026-11-29). -->
                         <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Visibility="{Binding HasProblems, Converter={StaticResource Vis}}">
                             <StackPanel>
-                                <TextBlock Text="{Binding ProblemsTitle}" Style="{StaticResource H2}" Margin="0,0,0,12" TextTrimming="CharacterEllipsis" />
-                                <ItemsControl ItemsSource="{Binding Problems}" Focusable="False" Margin="0,0,-12,0">
-                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <TextBlock Text="{Binding ProblemsTitle}" Style="{StaticResource H2}" Margin="0,0,0,8" TextTrimming="CharacterEllipsis" />
+                                <ItemsControl ItemsSource="{Binding Problems}" Focusable="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Tile}" Padding="14,12" Margin="0,0,12,0">
-                                                <HeaderedContentControl Style="{StaticResource IconRow}" Padding="12,0,0,0">
-                                                    <HeaderedContentControl.Header>
-                                                        <Border Width="34" Height="34">
-                                                            <Border.Style>
-                                                                <Style TargetType="Border" BasedOn="{StaticResource IconBox}">
-                                                                    <Setter Property="Background" Value="{DynamicResource WarmSoftBrush}" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding Grey}" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}" /></DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Border.Style>
-                                                            <TextBlock Text="{Binding Glyph}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource WarmBrush}" />
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding Grey}" Value="True"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                        </Border>
-                                                    </HeaderedContentControl.Header>
-                                                    <StackPanel>
-                                                        <!-- The count in amber (grey for a power cut) inside its whole sentence. -->
-                                                        <TextBlock FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" TextWrapping="Wrap">
-                                                            <Run Text="{Binding Lead, Mode=OneWay}" /><Run Text="{Binding Count, Mode=OneWay}">
-                                                                <Run.Style>
-                                                                    <Style TargetType="Run">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource WarmBrush}" />
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding Grey}" Value="True"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Run.Style>
-                                                            </Run><Run Text="{Binding Trail, Mode=OneWay}" />
-                                                        </TextBlock>
-                                                        <TextBlock Text="{Binding Days}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,2,0,0" TextWrapping="Wrap"
-                                                                   Visibility="{Binding HasDays, Converter={StaticResource Vis}}" />
-                                                    </StackPanel>
-                                                </HeaderedContentControl>
-                                            </Border>
+                                            <DockPanel Margin="0,5">
+                                                <Border Width="26" Height="26">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border" BasedOn="{StaticResource IconBox}">
+                                                            <Setter Property="Background" Value="{DynamicResource WarmSoftBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Grey}" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}" /></DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{Binding Glyph}" FontSize="{x:Static ctl:IconSize.S12}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                                                <Setter Property="Foreground" Value="{DynamicResource WarmBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Grey}" Value="True"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Border>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Days}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" Margin="14,0,0,0" />
+                                                <!-- The count in amber (grey for a power cut) inside its whole sentence. -->
+                                                <TextBlock FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                    <Run Text="{Binding Lead, Mode=OneWay}" /><Run Text="{Binding Count, Mode=OneWay}">
+                                                        <Run.Style>
+                                                            <Style TargetType="Run">
+                                                                <Setter Property="Foreground" Value="{DynamicResource WarmBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Grey}" Value="True"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Run.Style>
+                                                    </Run><Run Text="{Binding Trail, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </DockPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <!-- What to try under a game that crashed more than once (1.21.0). -->
-                                <ContentControl Content="{Binding ProblemsTry}" Focusable="False" IsTabStop="False" Margin="0,14,0,0" Visibility="{Binding ProblemsTry, Converter={StaticResource Vis}}" />
+                                <!-- What to try under a game that crashed more than once (1.21.0): plain rows here, no box inside the card. -->
+                                <ContentControl Content="{Binding ProblemsTry}" Focusable="False" IsTabStop="False" Margin="0,10,0,0" Visibility="{Binding ProblemsTry, Converter={StaticResource Vis}}">
+                                    <ContentControl.ContentTemplate>
+                                        <DataTemplate><ctl:WhatToTryBlock Plain="True" /></DataTemplate>
+                                    </ContentControl.ContentTemplate>
+                                </ContentControl>
                             </StackPanel>
                         </ctl:SmoothBorder>
 
-                        <!-- Every play -->
-                        <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Visibility="{Binding Rows.Count, Converter={StaticResource Vis}}">
+                        <!-- Every play: each row is one button that opens its play in How it runs (issue #18). -->
+                        <ctl:SmoothBorder x:Name="EveryPlayCard" Style="{StaticResource Card}" Margin="0,18,0,0" Visibility="{Binding Rows.Count, Converter={StaticResource Vis}}">
                             <StackPanel Grid.IsSharedSizeScope="True">
                                 <DockPanel Margin="0,0,0,10">
                                     <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Breaks under 15 minutes are joined; a shut-off always ends a play'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
@@ -1030,26 +1071,32 @@
                                 <Grid Margin="6,0,6,6">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="1.4*" />
-                                        <ColumnDefinition Width="70" />
+                                        <ColumnDefinition Width="76" />
                                         <ColumnDefinition Width="120" />
                                         <ColumnDefinition Width="0.9*" />
-                                        <ColumnDefinition Width="70" />
-                                        <ColumnDefinition Width="112" />
+                                        <ColumnDefinition Width="132" />
+                                        <ColumnDefinition Width="128" />
+                                        <ColumnDefinition Width="16" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{ctl:T 'WHEN'}" Style="{StaticResource Caption}" />
-                                    <TextBlock Grid.Column="1" Text="{ctl:T 'PLAYED'}" Style="{StaticResource Caption}" />
-                                    <TextBlock Grid.Column="2" Text="{ctl:T 'FPS · 1% LOW'}" Style="{StaticResource Caption}" />
-                                    <TextBlock Grid.Column="3" Text="GPU" Style="{StaticResource Caption}" />
-                                    <TextBlock Grid.Column="4" Text="{ctl:T 'GPU POWER'}" Style="{StaticResource Caption}" />
-                                    <TextBlock Grid.Column="5" Text="RAM" Style="{StaticResource Caption}" />
+                                    <TextBlock Text="{ctl:T 'WHEN'}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" />
+                                    <TextBlock Grid.Column="1" Text="{ctl:T 'PLAYED'}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" />
+                                    <TextBlock Grid.Column="2" Text="{ctl:T 'FPS · 1% LOW'}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" />
+                                    <TextBlock Grid.Column="3" Text="{ctl:T 'GPU, AVERAGE'}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" />
+                                    <TextBlock Grid.Column="4" Text="{ctl:T 'GPU POWER, AVERAGE'}" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,10,0" />
+                                    <TextBlock Grid.Column="5" Text="{ctl:T 'RAM, AVERAGE'}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" />
                                 </Grid>
-                                <ScrollViewer Style="{StaticResource CardScroll}" ctl:Roomy.MaxHeight="400" ctl:WheelChain.Enabled="True">
+                                <ScrollViewer x:Name="PlaysScroll" Style="{StaticResource CardScroll}" ctl:Roomy.MaxHeight="400" ctl:WheelChain.Enabled="True">
                                     <ItemsControl ItemsSource="{Binding Rows}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <Grid>
                                                     <!-- A play -->
-                                                    <Border Padding="6,9" Visibility="{Binding IsPlay, Converter={StaticResource Vis}}">
+                                                    <Button Style="{StaticResource FlatRowButton}" Focusable="True" Padding="0" Foreground="{DynamicResource TextBrush}" Command="{Binding DataContext.OpenPlayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                            AutomationProperties.Name="{Binding Day}" AutomationProperties.HelpText="{Binding Times}" Visibility="{Binding IsPlay, Converter={StaticResource Vis}}">
+                                                    <Grid>
+                                                    <!-- Open in How it runs: outlined. -->
+                                                    <Border BorderBrush="{DynamicResource FaintBrush}" BorderThickness="1.5" CornerRadius="{x:Static ctl:Corner.Button}" Visibility="{Binding IsOpen, Converter={StaticResource Vis}}" />
+                                                    <Border Padding="6,9">
                                                         <Border.Style>
                                                             <Style TargetType="Border" BasedOn="{StaticResource KvLine}">
                                                                 <Style.Triggers>
@@ -1060,11 +1107,12 @@
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="1.4*" />
-                                                                <ColumnDefinition Width="70" />
+                                                                <ColumnDefinition Width="76" />
                                                                 <ColumnDefinition Width="120" />
                                                                 <ColumnDefinition Width="0.9*" />
-                                                                <ColumnDefinition Width="70" />
-                                                                <ColumnDefinition Width="112" />
+                                                                <ColumnDefinition Width="132" />
+                                                                <ColumnDefinition Width="128" />
+                                                                <ColumnDefinition Width="16" />
                                                             </Grid.ColumnDefinitions>
                                                             <StackPanel VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding Day}" FontWeight="Medium" />
@@ -1130,8 +1178,11 @@
                                                             </TextBlock>
                                                             <TextBlock Grid.Column="5" Text="{ctl:T 'Not recorded'}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"
                                                                        Visibility="{Binding Ram, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                                            <TextBlock Grid.Column="6" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                                         </Grid>
                                                     </Border>
+                                                    </Grid>
+                                                    </Button>
                                                     <!-- A change between plays: blue for drivers, Windows and fans; amber for the game's own update. -->
                                                     <Border CornerRadius="{x:Static ctl:Corner.Field}" Padding="6,7" Margin="0,2" BorderThickness="1" Visibility="{Binding IsChange, Converter={StaticResource Vis}}">
                                                         <Border.Style>
@@ -1139,7 +1190,7 @@
                                                                 <Setter Property="Background" Value="{DynamicResource FpsNoteBrush}" />
                                                                 <Setter Property="BorderBrush" Value="{DynamicResource FpsNoteStrokeBrush}" />
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsGameUpdate}" Value="True"><Setter Property="Background" Value="#16110A" /><Setter Property="BorderBrush" Value="#3A2C12" /></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsGameUpdate}" Value="True"><Setter Property="Background" Value="{DynamicResource WarmSoftBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource WarmSoftBrush}" /></DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Border.Style>

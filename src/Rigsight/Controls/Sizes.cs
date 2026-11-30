@@ -60,6 +60,8 @@ public static class TextSize
     public const double JumboLarge = 36;
     /// <summary>46: the number in the middle of a gauge (Memory, Temperatures).</summary>
     public const double Gauge = 46;
+    /// <summary>54: the number alone in a gauge, nothing said under it inside the ring (Temperatures, 1.24).</summary>
+    public const double GaugeAlone = 54;
 }
 
 /// <summary>

@@ -17,6 +17,18 @@ public static class StartupWords
     /// <summary>A part's name: 0 before Windows, 1 Windows starting, 2 getting ready after sign-in.</summary>
     public static string Part(int part) => part switch { 0 => BeforeWindows, 1 => WindowsStarting, _ => AfterSignIn };
 
+    /// <summary>What a part covers, in the legend's hover.</summary>
+    public static string PartCovers(int part) => part switch
+    {
+        0 => Lang.T("From pressing the power button until Windows begins to load"),
+        1 => Lang.T("From Windows beginning to load until the sign-in screen is ready"),
+        _ => Lang.T("From signing in until the apps that start with Windows have opened"),
+    };
+
+    /// <summary>The amber line over the chart: "Wed 25 Nov, 7:52 AM took 1m 56s, 27s longer than your usual 1m 24s to 1m 29s". Null for a start that isn't longer.</summary>
+    public static string? SlowLine(StartView s, DateTime today) => s is { Longer: true, Measure: double m, Usual: { } u }
+        ? Lang.T($"{When(s.Time, today)} took {Length(m)}, {Length(m - u.Hi)} longer than your usual {Range(u)}") : null;
+
     /// <summary>The kind, in a hover's grey line.</summary>
     public static string Kind(StartKind kind) => kind switch
     {

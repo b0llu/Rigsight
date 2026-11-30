@@ -6,10 +6,20 @@ using Rigsight.Core.Settings;
 namespace Rigsight.Core.Games;
 
 /// <summary>What an observation is about, for its icon and colour on the page.</summary>
-public enum StutterSeenKind { Spread, Nothing, GameDisk, PcDisk, GpuMemory, GpuBusy, CpuBusy, OtherApp, Memory, Device }
+public enum StutterSeenKind { Spread, Nothing, GameDisk, PcDisk, GpuMemory, GpuBusy, CpuBusy, OtherApp, Memory, Device, GpuTemp }
 
 /// <summary>One thing seen around a group of stutters, as a count (never a cause). <see cref="Text"/> marks its figures **like this**.</summary>
-public sealed record StutterSeen(StutterSeenKind Kind, string Text, long? App = null);
+/// <remarks>
+/// Since 1.24.0 also as a short chip, "GPU memory nearly full" with "19 of 23" (or a figure, where it isn't a count), and
+/// in <see cref="Hits"/> of <see cref="Of"/> of the group's stutters (0 of 0 where it isn't a count).
+/// </remarks>
+public sealed record StutterSeen(StutterSeenKind Kind, string Text, long? App = null)
+{
+    public string Short { get; init; } = "";
+    public string Value { get; init; } = "";
+    public int Hits { get; init; }
+    public int Of { get; init; }
+}
 
 /// <summary>
 /// A stretch of a play where its stutters bunched up (or, <see cref="Spread"/>, the rest of them), with up to two things
@@ -20,12 +30,28 @@ public sealed record StutterStretch(long FromMs, long ToMs, int Count, bool Spre
     /// <summary>How far into the play it came: "22 to 37 minutes in" (empty for the spread stutters).</summary>
     public string Into { get; init; } = "";
 
+    /// <summary>The spread stutters' pace, "about one every 9 minutes"; empty for a stretch, or for one stutter.</summary>
+    public string Every { get; init; } = "";
+
     /// <summary>Its stutters one by one, the longest first (1.23.0, the stretch opened).</summary>
     public IReadOnlyList<StutterOne> Each { get; init; } = [];
+
+    /// <summary>
+    /// Everything seen around its stutters (1.24.0), not only the first two of <see cref="Seen"/>, the GPU's temperature
+    /// against the rest of the play last: the chips take the two that stood out most (<see cref="Chips"/>), their hovers say the rest.
+    /// </summary>
+    public IReadOnlyList<StutterSeen> All { get; init; } = [];
+
+    /// <summary>The at most two things that stood out most, as chips: those at the most of its stutters first.</summary>
+    public IReadOnlyList<StutterSeen> Chips => [.. All.Where(s => s.Short.Length > 0).OrderByDescending(s => s.Of > 0 ? s.Hits / (double)s.Of : 0).Take(2)];
 }
 
 /// <summary>A reading that stood out around one stutter, for its chip: "Crimson Desert using the disk" with **212 MB/s**.</summary>
-public sealed record StutterChip(StutterSeenKind Kind, string Label, string Value, long? App = null);
+/// <param name="Short">The same in a word or two, for the list's narrow "around it" column ("Game disk").</param>
+public sealed record StutterChip(StutterSeenKind Kind, string Label, string Value, long? App = null, string Short = "")
+{
+    public string Shown => Short.Length > 0 ? Short : Label;
+}
 
 /// <summary>
 /// One stutter of a stretch (1.23.0, approved mock-up "1 · Games, each stutter in a stretch"): when, how long its frame
@@ -40,6 +66,10 @@ public sealed record StutterOne(long AtMs, double Ms, double UsualMs, IReadOnlyL
     /// same figures the stretch's minute lines use; empty where nothing did, null on a play read around each stutter.
     /// </summary>
     public IReadOnlyList<StutterChip>? InMinute { get; init; }
+
+    /// <summary>The driver with the most time inside its frame and how much (µs), where that was recorded (1.24.0, see <see cref="Stutter.Drv"/>).</summary>
+    public string? Drv { get; init; }
+    public int DrvUs { get; init; }
 }
 
 /// <summary>
@@ -61,7 +91,10 @@ public sealed record StutterReport(string Headline, bool BySeconds, string? OldN
     public string Grain => BySeconds ? Lang.T("READ AROUND EACH STUTTER") : Lang.T("READ BY THE MINUTE");
 
     /// <summary>Beside the panel's heading (approved mock-up "1 · Games, each stutter in a stretch"): which readings these are.</summary>
-    public string GrainLine => BySeconds ? Lang.T("Read in the seconds around each stutter") : Lang.T("Read by the minute");
+    public string GrainLine => BySeconds ? EitherSide : Lang.T("Read by the minute");
+
+    /// <summary>The window around a stutter in words (StutterSnaps.AroundMs either side).</summary>
+    public static string EitherSide => Lang.T($"Read {StutterSnaps.AroundMs / 1000.0:0.#} seconds either side of each stutter");
 
     /// <summary>The stretch a minute (Unix seconds) falls in, or null (spread stutters are no stretch).</summary>
     public StutterStretch? StretchAt(long ts) => Stretches.FirstOrDefault(s => !s.Spread && ts * 1000 + 59_999 >= s.FromMs && ts * 1000 <= s.ToMs);
@@ -120,18 +153,20 @@ public static class StutterStretches
                 : Lang.T("This play was recorded before RigSight kept the seconds around each stutter, so these are what the whole minutes held.");
         var play = new Play(game, gameName, sorted, minutes, appMinutes, playFrom, playTo, device);
         var report = Build(play, bySeconds);
-        var ids = report.Stretches.SelectMany(s => s.Seen).Select(s => s.App).Concat(report.Minutes.Values.Select(m => m.BusyApp))
+        var ids = report.Stretches.SelectMany(s => s.Seen.Concat(s.All)).Select(s => s.App).Concat(report.Minutes.Values.Select(m => m.BusyApp))
             .Concat(report.Stretches.SelectMany(s => s.Each).SelectMany(o => (o.Around ?? []).Concat(o.InMinute ?? [])).Select(c => c.App)).OfType<long>().ToHashSet();
         var apps = ids.Count == 0 ? new Dictionary<long, (string, string?)>()
             : db.LoadApps().Where(a => ids.Contains(a.Id)).ToDictionary(a => a.Id, a => (NameOf(a, settings), a.Path));
         // The names in the words, now they're known.
         string Named(StutterSeen x) => x.App is long id && apps.TryGetValue(id, out var a) ? x.Text.Replace(AppMark, a.Item1)
             : x.Text.Replace(AppMark, x.Text.StartsWith(AppMark, StringComparison.Ordinal) ? Lang.T("An app") : Lang.T("an app"));
+        string Short(StutterSeen x) => x.Short.Replace(AppMark, x.App is long id && apps.TryGetValue(id, out var a) ? a.Item1 : Lang.T("An app"));
         string Chip(StutterChip c) => c.App is long id && apps.TryGetValue(id, out var a) ? c.Label.Replace(AppMark, a.Item1)
             : c.Label.Replace(AppMark, c.Label.StartsWith(AppMark, StringComparison.Ordinal) ? Lang.T("An app") : Lang.T("an app"));
         var stretches = report.Stretches.Select(s => s with
         {
             Seen = [.. s.Seen.Select(x => x with { Text = Named(x) })],
+            All = [.. s.All.Select(x => x with { Text = Named(x), Short = Short(x) })],
             Each = [.. s.Each.Select(o => Chips(o, Chip))],
         }).ToList();
         return report with { OldNote = note, Stretches = stretches, Apps = apps };
@@ -141,8 +176,9 @@ public static class StutterStretches
     private static StutterOne Chips(StutterOne o, Func<StutterChip, string> name)
     {
         static bool Has(IReadOnlyList<StutterChip>? chips) => chips is { Count: > 0 } && chips.Any(c => c.App is not null);
-        if (Has(o.Around)) o = o with { Around = [.. o.Around!.Select(c => c with { Label = name(c) })] };
-        if (Has(o.InMinute)) o = o with { InMinute = [.. o.InMinute!.Select(c => c with { Label = name(c) })] };
+        StutterChip Named(StutterChip c) => c with { Label = name(c), Short = name(c with { Label = c.Short }) };
+        if (Has(o.Around)) o = o with { Around = [.. o.Around!.Select(Named)] };
+        if (Has(o.InMinute)) o = o with { InMinute = [.. o.InMinute!.Select(Named)] };
         return o;
     }
 
@@ -176,6 +212,7 @@ public static class StutterStretches
                 Seen(play, group, inside, rest, bySeconds, stretch: true))
             {
                 Into = MinutesIn(times[a], times[b], play.From), Each = Ones(play, group, rest, bySeconds),
+                All = AllSeen(play, group, inside, rest, bySeconds, stretch: true),
             });
         }
         var spread = s.Where((_, i) => !inStretch[i]).ToList();
@@ -185,15 +222,20 @@ public static class StutterStretches
             var rest = play.Minutes.Keys.Where(t => !spreadMinutes.Contains(t) && !stretches.Any(x => t * 1000 + 59_999 >= x.FromMs && t * 1000 <= x.ToMs)).ToList();
             var seen = Seen(play, spread, [.. spreadMinutes.Where(play.Minutes.ContainsKey)], rest, bySeconds, stretch: false);
             double restMin = Math.Max(1, playMs / 60_000.0 - stretches.Sum(x => (x.ToMs - x.FromMs) / 60_000.0));
+            string pace = "";
             if (spread.Count >= 2)
             {
-                string every = StutterCauses.Every(restMin / spread.Count);
+                string every = pace = StutterCauses.Every(restMin / spread.Count);
                 string lead = char.ToUpper(every[0], System.Globalization.CultureInfo.CurrentCulture) + every[1..] + ".";
                 // With nothing seen, the one line says both (approved mock-up: "About one every 9 minutes. Nothing measured stood out around them.").
                 seen = seen is [{ Kind: StutterSeenKind.Nothing } nothing] ? [new(StutterSeenKind.Spread, lead + " " + nothing.Text)] : [new(StutterSeenKind.Spread, lead), .. seen];
             }
             stretches.Add(new StutterStretch(spread[0].AtMs, spread[^1].AtMs, spread.Count, true,
-                Lang.T("Spread through the play"), Count(spread.Count), seen) { Each = Ones(play, spread, rest, bySeconds) });
+                Lang.T("Spread through the play"), Count(spread.Count), seen)
+            {
+                Each = Ones(play, spread, rest, bySeconds), Every = pace,
+                All = AllSeen(play, spread, [.. spreadMinutes.Where(play.Minutes.ContainsKey)], rest, bySeconds, stretch: false),
+            });
         }
         return new StutterReport(Headline(s.Count, groups.Count, groups.Sum(g => g.To - g.From + 1)), bySeconds, null, stretches,
             MinuteReads(play, bySeconds), new Dictionary<long, (string, string?)>());
@@ -324,6 +366,38 @@ public static class StutterStretches
         return seen;
     }
 
+    /// <summary>
+    /// Everything seen around a group of stutters (1.24.0): every check <see cref="Seen"/> takes two of, then the GPU's
+    /// temperature against the rest of the play (issue #18 user check, R16), a chip of its own only when it stood out.
+    /// </summary>
+    private static List<StutterSeen> AllSeen(Play play, IReadOnlyList<Stutter> group, IReadOnlyList<long> inside, IReadOnlyList<long> rest, bool bySeconds, bool stretch)
+    {
+        var all = new List<StutterSeen>();
+        if (DeviceSeen(play, group) is { } device) all.Add(device);
+        foreach (var check in bySeconds ? SecondChecks(play, group, rest) : MinuteChecks(play, inside, rest, stretch))
+            if (check() is { } found) all.Add(found);
+        if (TempSeen(play, group, inside, rest, bySeconds) is { } temp) all.Add(temp);
+        return all;
+    }
+
+    /// <summary>From this many °C over the rest of the play the GPU's temperature stood out (as "hotter than usual" on a play's row).</summary>
+    internal const double WarmerBy = 4;
+
+    /// <summary>"The GPU was at **70° to 71°** around these stutters, against 66° on average in the rest of the play."; null without readings on both sides.</summary>
+    private static StutterSeen? TempSeen(Play play, IReadOnlyList<Stutter> group, IReadOnlyList<long> inside, IReadOnlyList<long> rest, bool bySeconds)
+    {
+        var read = (bySeconds ? group.Select(s => s.Snap?.GpuTemp) : inside.Select(t => play.Minutes.TryGetValue(t, out var m) ? m.GpuTemp : null)).OfType<double>().ToList();
+        if (read.Count == 0 || Average(play, rest, m => m.GpuTemp) is not double usual) return null;
+        string lo = Units.TempShort(read.Min()), hi = Units.TempShort(read.Max()), range = lo == hi ? lo : Lang.T($"{lo} to {hi}"), against = Units.TempShort(usual);
+        string text = !bySeconds ? Lang.T($"The GPU was at **{range}** in those minutes, against {against} on average in the rest of the play.")
+            : group.Count == 1 ? Lang.T($"The GPU was at **{range}** around it, against {against} on average in the rest of the play.")
+            : Lang.T($"The GPU was at **{range}** around these stutters, against {against} on average in the rest of the play.");
+        return new StutterSeen(StutterSeenKind.GpuTemp, text) { Short = read.Average() - usual >= WarmerBy ? Lang.T("GPU warmer") : "", Value = range };
+    }
+
+    /// <summary>A chip's count: "19 of 23", "all 23", and nothing to count for one stutter.</summary>
+    private static string CountOf(int hits, int of) => of <= 1 ? "" : hits >= of ? Lang.T($"all {of}") : Lang.T($"{hits} of {of}");
+
     /// <summary>"At **17 of these 23** stutters", "At **all 23** of these stutters", "At this stutter".</summary>
     internal static string At(int hits, int of) =>
         of == 1 ? Lang.T("At this stutter")
@@ -391,9 +465,10 @@ public static class StutterStretches
             if (!Enough(hits.Count, read.Count)) return null;
             string range = Range(hits.Select(d => d / 1e6), "0");
             string tail = usual is double u ? Against(Mbs(u)) : "";
-            return own
-                ? new(StutterSeenKind.GameDisk, Lang.T($"{At(hits.Count, k)}, {play.GameName} was using the disk at **{range} MB/s**{tail}."))
-                : new(StutterSeenKind.PcDisk, Lang.T($"{At(hits.Count, k)}, apps were using the disk at **{range} MB/s** all together{tail}."));
+            return (own
+                ? new StutterSeen(StutterSeenKind.GameDisk, Lang.T($"{At(hits.Count, k)}, {play.GameName} was using the disk at **{range} MB/s**{tail}.")) { Short = Lang.T("Game using the disk") }
+                : new StutterSeen(StutterSeenKind.PcDisk, Lang.T($"{At(hits.Count, k)}, apps were using the disk at **{range} MB/s** all together{tail}.")) { Short = Lang.T("Apps using the disk") })
+                with { Value = CountOf(hits.Count, k), Hits = hits.Count, Of = k };
         };
 
         // The GPU's memory all but full.
@@ -406,7 +481,8 @@ public static class StutterStretches
             string range = Range(hits.Select(s => s.VramMb!.Value / 1024), "0.0");
             double? usual = Average(play, rest, m => m.VramUsed is double v && m.VramTotal is > 0 ? v / m.VramTotal.Value : null);
             string tail = usual is not double u ? "" : u >= 0.9 ? Lang.T(", much as in the rest of the play") : Against(Lang.T($"{u * total:0.0} GB"));
-            return new(StutterSeenKind.GpuMemory, Lang.T($"GPU memory was at **{range} GB of {total:0} GB** {Around(hits.Count, k)}{tail}."));
+            return new(StutterSeenKind.GpuMemory, Lang.T($"GPU memory was at **{range} GB of {total:0} GB** {Around(hits.Count, k)}{tail}."))
+                { Short = Lang.T("GPU memory nearly full"), Value = CountOf(hits.Count, k), Hits = hits.Count, Of = k };
         };
 
         // Another app far busier on the CPU than it was in the rest of the play.
@@ -417,7 +493,8 @@ public static class StutterStretches
                 .GroupBy(s => s.OtherApp!.Value).MaxBy(g => g.Count());
             if (best is null || !Enough(best.Count(), snaps.Count)) return null;
             string range = Range(best.Select(s => s.OtherCpu!.Value), "0");
-            return new(StutterSeenKind.OtherApp, Lang.T($"{At(best.Count(), k)}, {AppMark} was using **{range}%** of the CPU{Against(Share(AppCpu(play, best.Key, rest)))}."), best.Key);
+            return new(StutterSeenKind.OtherApp, Lang.T($"{At(best.Count(), k)}, {AppMark} was using **{range}%** of the CPU{Against(Share(AppCpu(play, best.Key, rest)))}."), best.Key)
+                { Short = Lang.T($"{AppMark} busy"), Value = CountOf(best.Count(), k), Hits = best.Count(), Of = k };
         };
 
         // The CPU flat out, where it wasn't in the rest of the play.
@@ -432,7 +509,8 @@ public static class StutterStretches
             var hits = read.Where(s => s.Commit >= CommitFull).Select(s => s.Commit!.Value).ToList();
             if (!Enough(hits.Count, read.Count)) return null;
             if (rest.Any(t => play.Minutes.TryGetValue(t, out var m) && m.CommitPct >= CommitFull)) return null;
-            return new(StutterSeenKind.Memory, Lang.T($"{At(hits.Count, k)}, Windows had already promised **{Range(hits, "0")}%** of its memory and page file to apps."));
+            return new(StutterSeenKind.Memory, Lang.T($"{At(hits.Count, k)}, Windows had already promised **{Range(hits, "0")}%** of its memory and page file to apps."))
+                { Short = Lang.T("Memory nearly all promised"), Value = CountOf(hits.Count, k), Hits = hits.Count, Of = k };
         };
     }
 
@@ -442,7 +520,8 @@ public static class StutterStretches
         var read = snaps.Select(value).OfType<double>().ToList();
         var hits = read.Where(v => v >= flat).ToList();
         if (!Enough(hits.Count, read.Count)) return null;
-        return new(kind, Lang.T($"{At(hits.Count, k)}, the {part} was **{Range(hits, "0")}%** busy{Against(Lang.T($"{u:0}% on average"))}."));
+        return new(kind, Lang.T($"{At(hits.Count, k)}, the {part} was **{Range(hits, "0")}%** busy{Against(Lang.T($"{u:0}% on average"))}."))
+            { Short = kind == StutterSeenKind.CpuBusy ? Lang.T("CPU busy") : Lang.T("GPU busy"), Value = CountOf(hits.Count, k), Hits = hits.Count, Of = k };
     }
 
     /// <summary>The checks on whole minutes (a play from before the seconds were kept), the game's own first.</summary>
@@ -456,7 +535,8 @@ public static class StutterStretches
             if (GameDisk(play, inside) is not double d || d < 20e6) return null;
             double? usual = GameDisk(play, rest);
             if (usual is double u && d < Times * u) return null;
-            return new(StutterSeenKind.GameDisk, Lang.T($"{play.GameName} used the disk at **{d / 1e6:0} MB/s** on average {where}{(usual is double u2 ? Against(Mbs(u2)) : "")}."));
+            return new(StutterSeenKind.GameDisk, Lang.T($"{play.GameName} used the disk at **{d / 1e6:0} MB/s** on average {where}{(usual is double u2 ? Against(Mbs(u2)) : "")}."))
+                { Short = Lang.T("Game using the disk"), Value = Mbs(d) };
         };
 
         yield return () =>
@@ -464,7 +544,8 @@ public static class StutterStretches
             var full = inside.Select(t => play.Minutes.TryGetValue(t, out var m) && m.VramUsed is double v && m.VramTotal is > 0 ? (v, m.VramTotal.Value) : ((double, double)?)null)
                 .OfType<(double Used, double Total)>().ToList();
             if (full.Count == 0 || full.Average(f => f.Used / f.Total) < 0.93) return null;
-            return new(StutterSeenKind.GpuMemory, Lang.T($"GPU memory averaged **{full.Average(f => f.Used) / 1024:0.0} GB of {full.Max(f => f.Total) / 1024:0} GB** {where}."));
+            return new(StutterSeenKind.GpuMemory, Lang.T($"GPU memory averaged **{full.Average(f => f.Used) / 1024:0.0} GB of {full.Max(f => f.Total) / 1024:0} GB** {where}."))
+                { Short = Lang.T("GPU memory nearly full"), Value = Lang.T($"{full.Average(f => f.Used) / 1024:0.0} of {full.Max(f => f.Total) / 1024:0} GB") };
         };
 
         yield return () =>
@@ -475,7 +556,8 @@ public static class StutterStretches
             if (busiest.Cpu < OtherCpu) return null;
             double usual = AppCpu(play, busiest.App, rest);
             if (busiest.Cpu < Times * usual) return null;
-            return new(StutterSeenKind.OtherApp, Lang.T($"{AppMark} used **{busiest.Cpu:0}%** of the CPU on average {where}{Against(Share(usual))}."), busiest.App);
+            return new(StutterSeenKind.OtherApp, Lang.T($"{AppMark} used **{busiest.Cpu:0}%** of the CPU on average {where}{Against(Share(usual))}."), busiest.App)
+                { Short = Lang.T($"{AppMark} busy"), Value = Lang.T($"{busiest.Cpu:0}% CPU") };
         };
 
         yield return () => FlatMinutes(play, inside, rest, m => m.CpuLoad, CpuFlat, CpuRestUnder, StutterSeenKind.CpuBusy, "CPU", where);
@@ -485,7 +567,8 @@ public static class StutterStretches
         {
             var high = inside.Select(t => play.Minutes.TryGetValue(t, out var m) ? m.CommitPct : null).OfType<double>().DefaultIfEmpty(0).Max();
             if (high < CommitFull || rest.Any(t => play.Minutes.TryGetValue(t, out var m) && m.CommitPct >= CommitFull)) return null;
-            return new(StutterSeenKind.Memory, Lang.T($"Windows had promised up to **{high:0}%** of its memory and page file to apps {where}."));
+            return new(StutterSeenKind.Memory, Lang.T($"Windows had promised up to **{high:0}%** of its memory and page file to apps {where}."))
+                { Short = Lang.T("Memory nearly all promised"), Value = $"{high:0}%" };
         };
     }
 
@@ -493,7 +576,8 @@ public static class StutterStretches
         StutterSeenKind kind, string part, string where)
     {
         if (Average(play, inside, value) is not double v || v < flat || Average(play, rest, value) is not double u || u >= under) return null;
-        return new(kind, Lang.T($"The {part} was **{v:0}%** busy on average {where}{Against(Lang.T($"{u:0}%"))}."));
+        return new(kind, Lang.T($"The {part} was **{v:0}%** busy on average {where}{Against(Lang.T($"{u:0}%"))}."))
+            { Short = kind == StutterSeenKind.CpuBusy ? Lang.T("CPU busy") : Lang.T("GPU busy"), Value = $"{v:0}%" };
     }
 
     /// <summary>
@@ -506,7 +590,8 @@ public static class StutterStretches
         int floor = (int)Math.Max(DriverRules.LongUs, DriverRules.MuchLonger * device.UsualUs);
         int hits = group.Count(s => string.Equals(s.Drv, device.Part.Driver, StringComparison.OrdinalIgnoreCase) && s.DrvUs >= floor);
         if (hits < 2 || hits < StutterParts.Share * group.Count) return null;
-        return new(StutterSeenKind.Device, Lang.T($"{At(hits, group.Count)}, your {say} was using the CPU for much longer than usual."));
+        return new(StutterSeenKind.Device, Lang.T($"{At(hits, group.Count)}, your {say} was using the CPU for much longer than usual."))
+            { Short = Lang.T($"{Wording.Capital(say)} busy"), Value = CountOf(hits, group.Count), Hits = hits, Of = group.Count };
     }
 
     // ── Each stutter, the stretch opened (1.23.0) ───────────────────────
@@ -522,7 +607,7 @@ public static class StutterStretches
         if (!bySeconds)
         {
             var minute = MinuteFinder(play, rest);
-            return [.. longest.Select(s => new StutterOne(s.AtMs, s.Ms, s.UsualMs, null) { InMinute = minute(s.AtMs / 60_000 * 60) })];
+            return [.. longest.Select(s => new StutterOne(s.AtMs, s.Ms, s.UsualMs, null) { InMinute = minute(s.AtMs / 60_000 * 60), Drv = s.Drv, DrvUs = s.DrvUs })];
         }
         // The rest of the play, read once for the group.
         double? gameDisk = GameDisk(play, rest), allDisk = Average(play, rest, m => m.DiskRate);
@@ -537,25 +622,25 @@ public static class StutterStretches
         {
             var chips = new List<StutterChip>();
             if (device.Say is { } part && string.Equals(s.Drv, device.Driver, StringComparison.OrdinalIgnoreCase) && s.DrvUs >= device.Floor)
-                chips.Add(new(StutterSeenKind.Device, Lang.T($"Your {part} on the CPU"), LatencyWords.Ms(s.DrvUs)));
+                chips.Add(new(StutterSeenKind.Device, Lang.T($"Your {part} on the CPU"), LatencyWords.Ms(s.DrvUs), Short: Wording.Capital(part)));
             if (s.Snap is { } n)
             {
                 if (n.Disk is double disk && disk >= Math.Max(DiskAtLeast, Times * ((n.DiskIsGame ? gameDisk : allDisk) ?? 0)))
                     chips.Add(n.DiskIsGame
-                        ? new(StutterSeenKind.GameDisk, Lang.T($"{play.GameName} using the disk"), Mbs(disk))
-                        : new(StutterSeenKind.PcDisk, Lang.T("All apps using the disk"), Mbs(disk)));
+                        ? new(StutterSeenKind.GameDisk, Lang.T($"{play.GameName} using the disk"), Mbs(disk), Short: Lang.T("Game disk"))
+                        : new(StutterSeenKind.PcDisk, Lang.T("All apps using the disk"), Mbs(disk), Short: Lang.T("Disk")));
                 if (n.VramMb is double v && n.VramTotalMb is double total && total > 0 && v / total >= VramFull)
                     chips.Add(new(StutterSeenKind.GpuMemory, Lang.T("GPU memory"), Lang.T($"{v / 1024:0.0} of {total / 1024:0} GB")));
                 if (n.OtherApp is long app && n.OtherCpu is double share && share >= Math.Max(OtherCpu, Times * Usual(app)))
-                    chips.Add(new(StutterSeenKind.OtherApp, Lang.T($"{AppMark} using the CPU"), $"{share:0}%", app));
+                    chips.Add(new(StutterSeenKind.OtherApp, Lang.T($"{AppMark} using the CPU"), $"{share:0}%", app, Lang.T($"{AppMark} CPU")));
                 if (cpu is < CpuRestUnder && n.Cpu is double nc && nc >= CpuFlat)
                     chips.Add(new(StutterSeenKind.CpuBusy, "CPU", Lang.T($"{nc:0}% busy")));
                 if (gpu is < GpuRestUnder && n.Gpu is double ng && ng >= GpuFlat)
                     chips.Add(new(StutterSeenKind.GpuBusy, "GPU", Lang.T($"{ng:0}% busy")));
                 if (!commitFull && n.Commit is double promised && promised >= CommitFull)
-                    chips.Add(new(StutterSeenKind.Memory, Lang.T("Memory promised to apps"), $"{promised:0}%"));
+                    chips.Add(new(StutterSeenKind.Memory, Lang.T("Memory promised to apps"), $"{promised:0}%", Short: Lang.T("Memory promised")));
             }
-            list.Add(new StutterOne(s.AtMs, s.Ms, s.UsualMs, chips, s.Snap is not null || chips.Count > 0));
+            list.Add(new StutterOne(s.AtMs, s.Ms, s.UsualMs, chips, s.Snap is not null || chips.Count > 0) { Drv = s.Drv, DrvUs = s.DrvUs });
         }
         return list;
     }

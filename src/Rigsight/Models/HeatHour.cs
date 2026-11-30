@@ -10,6 +10,8 @@ public sealed record HeatHour(DateTime Hour, double? Cpu, double? Gpu, string? A
 {
     public double? CpuHigh { get; init; }
     public double? GpuHigh { get; init; }
+    /// <summary>The app's file, for its icon in the hover (1.24).</summary>
+    public string? AppPath { get; init; }
 }
 
 /// <summary>A tile of the Temperatures page's "Motherboard" (in its chip's group, <see cref="BoardChip"/>): a board sensor, with the steps its colour goes by.</summary>

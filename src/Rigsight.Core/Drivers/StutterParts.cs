@@ -31,7 +31,8 @@ public static class StutterParts
     /// <param name="Value">The bright line of the play's hover ("Your Ethernet adapter"), under <see cref="Label"/>.</param>
     /// <param name="Sentence">The quieter line under it.</param>
     /// <param name="LongestUs">Its longest burst inside a stutter's frame.</param>
-    public sealed record Cause(DriverPart Part, int UsualUs, string Line, string Label, string Value, string Sentence, int LongestUs = 0)
+    /// <param name="Matched">The stutters its bursts fell inside, of <paramref name="Total"/> checked (1.24, Latency's In games).</param>
+    public sealed record Cause(DriverPart Part, int UsualUs, string Line, string Label, string Value, string Sentence, int LongestUs = 0, int Matched = 0, int Total = 0)
     {
         /// <summary>Grey under the cause (issue #15 follow-up): "nvlddmkm.sys · longest 3.1 ms at a stutter, usually under 1.6 ms".</summary>
         public string FileLine => $"{Part.Driver} · " + Lang.T($"longest {DriverWords.Ms(LongestUs)} at a stutter, {DriverWords.Usually(UsualUs)}");
@@ -75,7 +76,7 @@ public static class StutterParts
             bestCount = matched.Count;
             string sentence = Lang.T("Right when the game stuttered, it was often using the CPU for much longer than usual.");
             best = new Cause(part, usual, Lang.T($"Possibly your {say}. Right when the game stuttered, it was often using the CPU for much longer than usual."),
-                Lang.T("Possible cause"), Lang.T($"Your {say}"), sentence, matched.Count > 0 ? group.Where(s => s.DrvUs >= floor).Max(s => s.DrvUs) : 0);
+                Lang.T("Possible cause"), Lang.T($"Your {say}"), sentence, matched.Count > 0 ? group.Where(s => s.DrvUs >= floor).Max(s => s.DrvUs) : 0, matched.Count, valid.Count);
         }
         return best;
     }

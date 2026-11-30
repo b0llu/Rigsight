@@ -24,7 +24,7 @@ public sealed partial class FirstVisitTipsViewModel(SettingsModel settings, Func
         ["games"] = (Lang.Key("Games"), Lang.Key("Each game you play, with its time, temperatures, frame rate and settings. The frame rate needs admin rights or RivaTuner.")),
         ["processes"] = (Lang.Key("Processes"), Lang.Key("What's running right now and what it's using, like Task Manager. Right-click one to ask what it is.")),
         ["crashes"] = (Lang.Key("Crashes from the last 90 days"), Lang.Key("Windows' own logs come in here within a minute. New crashes show up as they happen, with an alert at the corner of your screen.")),
-        ["timeline"] = (Lang.Key("Timeline"), Lang.Key("Everything that changed on this PC (drivers, Windows updates, BIOS, settings), with what got better or worse after.")),
+        ["timeline"] = (Lang.Key("Changes"), Lang.Key("Everything that changed on this PC (drivers, Windows updates, BIOS, settings), with what got better or worse after.")),
         ["temperatures"] = (Lang.Key("Temperatures"), Lang.Key("Every part's heat, now and over time. You get an alert when the CPU passes 85° or the GPU 83°. You can change that in Settings.")),
         ["gpu"] = (Lang.Key("GPU"), Lang.Key("What the GPU is doing right now, and each day's heat, load, power and clock, with games kept apart from everything else.")),
         ["cpu"] = (Lang.Key("CPU"), Lang.Key("Each core right now, and each day's heat, load, power and clock, with games kept apart from everything else.")),

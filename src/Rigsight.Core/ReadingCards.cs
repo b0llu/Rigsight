@@ -64,7 +64,7 @@ public static class ReadingCards
         "memory" => Lang.T("Open Memory"),
         "storage" => Lang.T("Open Storage"),
         "network" => Lang.T("Open Network"),
-        "timeline" => Lang.T("Open Timeline"),
+        "timeline" => Lang.T("Open Changes"),
         "latency" => Lang.T("Open Latency"),
         _ => Lang.T("Open All sensors"),
     };

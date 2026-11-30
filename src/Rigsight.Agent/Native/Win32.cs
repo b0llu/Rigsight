@@ -275,6 +275,10 @@ internal static partial class Win32
 
     private const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
 
+    /// <summary>Waits for Windows' next screen update.</summary>
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmFlush();
+
     /// <summary>
     /// Windows' "Animation effects" (Settings › Accessibility › Visual effects), read as the app reads it
     /// (WPF's SystemParameters.ClientAreaAnimation): off, things appear and move at once. On when it can't be read.

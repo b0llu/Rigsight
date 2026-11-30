@@ -2315,7 +2315,7 @@ public sealed partial class AskViewModel : ObservableObject
 
     private static readonly (string Page, string Name)[] StepPages =
     [
-        ("crashes", "Crashes"), ("timeline", "Timeline"), ("games", "Games"), ("reports", "Reports"), ("processes", "Processes"),
+        ("crashes", "Crashes"), ("timeline", "Changes"), ("timeline", "Timeline"), ("games", "Games"), ("reports", "Reports"), ("processes", "Processes"),
         ("memory", "Memory"), ("storage", "Storage"), ("temperatures", "Temperatures"), ("fans", "Fans"), ("network", "Network"), ("apps", "Apps"),
     ];
 
@@ -2338,7 +2338,8 @@ public sealed partial class AskViewModel : ObservableObject
                 bool cpu = Regex.IsMatch(step, @"\bby\s+cpu\b", RegexOptions.IgnoreCase);
                 return (page, cpu ? Lang.T("Open Processes by CPU") : Lang.T("Open Processes by memory"), cpu ? "cpu" : "memory");
             }
-            return (page, Lang.T($"Open {name}"), null);
+            // By the page's name now: an answer may still call Changes by its old one.
+            return (page, Lang.T($"Open {SidebarViewModel.TitleOf(page)}"), null);
         }
         return null;
     }

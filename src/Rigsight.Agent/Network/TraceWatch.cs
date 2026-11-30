@@ -41,6 +41,14 @@ internal sealed class TraceWatch
     /// page says so).</summary>
     public bool Stalled { get; private set; }
 
+    private long _lastEventsAt;
+
+    /// <summary>
+    /// While <see cref="Stalled"/>: the last check events had come in at (unix seconds), since when nothing is recorded; the
+    /// first check, when none ever came.
+    /// </summary>
+    public long? QuietSince => Stalled ? _lastEventsAt : null;
+
     /// <summary>The trace was started again: its event count starts from nothing.</summary>
     public void Restarted() => _eventsBefore = 0;
 
@@ -54,6 +62,7 @@ internal sealed class TraceWatch
     {
         _cardBefore = null;
         _quiet = 0;
+        if (_lastEventsAt == 0) _lastEventsAt = now;
         if (now < _retryAt) return TraceRemedy.None;
         switch (++_stage)
         {
@@ -77,6 +86,7 @@ internal sealed class TraceWatch
         long? moved = cardBytes - _cardBefore;
         _cardBefore = cardBytes;
 
+        if (_lastEventsAt == 0 || newEvents > 0) _lastEventsAt = now;
         if (newEvents > 0)
         {
             _quiet = 0;

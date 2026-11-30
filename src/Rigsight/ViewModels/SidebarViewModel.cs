@@ -13,15 +13,29 @@ namespace Rigsight.ViewModels;
 /// <param name="icon">An icon-font character, or "fan" for the drawn fan (see <see cref="Converters.NavIconConverter"/>).</param>
 /// <param name="home">The group it's in until the user moves it.</param>
 /// <param name="dashboard">The dashboard this is the sidebar's entry for; null for a built-in page.</param>
-public sealed partial class NavEntry(string key, string title, string icon, string home, SidebarViewModel owner, CustomPageViewModel? dashboard = null) : ObservableObject
+/// <param name="merged">The old pages it holds as tabs (Crashes &amp; Changes, CPU &amp; GPU, On screen); null for a page of its own.</param>
+public sealed partial class NavEntry(string key, string title, string icon, string home, SidebarViewModel owner, CustomPageViewModel? dashboard = null, MergedPage? merged = null) : ObservableObject
 {
     public string Key { get; } = key;
-    public string Icon { get; } = icon;
+
+    /// <summary>Its icon; a page left with one of its old pages shown has that page's.</summary>
+    public string Icon => Only is { } only ? SidebarViewModel.IconOf(only)! : icon;
+
     internal string Home { get; } = home;
     internal CustomPageViewModel? Dashboard { get; } = dashboard;
+    internal MergedPage? Merged { get; } = merged;
+
+    /// <summary>The old page it is, with the page's others hidden ("Crashes" once Changes is hidden); null otherwise.</summary>
+    internal string? Only => Merged?.Single(owner.IsHidden);
+
+    /// <summary>The page itself, or one of its tabs.</summary>
+    public bool Owns(string? page) => page == Key || (page is not null && Merged?.Owns(page) == true);
 
     /// <summary>Its own name: what it's called until renamed, and again once the typed name is cleared.</summary>
-    public string BuiltInTitle { get; } = title;
+    public string BuiltInTitle => Only is { } only ? SidebarViewModel.TitleOf(only) : title;
+
+    /// <summary>Its name is kept under this: its own key, or the only old page's left shown.</summary>
+    internal string NameKey => Only ?? Key;
 
     /// <summary>What the sidebar calls it: the user's name for it, or its own.</summary>
     public string Title => Name.Trim() is { Length: > 0 } name ? name : BuiltInTitle;
@@ -32,7 +46,7 @@ public sealed partial class NavEntry(string key, string title, string icon, stri
     /// </summary>
     public string Name
     {
-        get => Dashboard?.Name ?? owner.NameOf(Key);
+        get => Dashboard?.Name ?? owner.NameOf(NameKey);
         set => owner.Rename(this, value);
     }
 
@@ -40,7 +54,7 @@ public sealed partial class NavEntry(string key, string title, string icon, stri
     public bool CanHide => Key != "home";
 
     /// <summary>An update's new feature is here and it hasn't been opened since: a dot, and what's new as its hover.</summary>
-    public bool IsNew => owner.NewPage == Key && !IsNewPage;
+    public bool IsNew => Owns(owner.NewPage) && !IsNewPage;
     public string? NewText => IsNew ? owner.NewText : null;
 
     /// <summary>A page an update added that this person hasn't opened yet: a NEW tag, here and in All pages (mock-up 2026-11-24).</summary>
@@ -54,8 +68,8 @@ public sealed partial class NavEntry(string key, string title, string icon, stri
     /// </summary>
     [ObservableProperty] private bool _inMore;
 
-    /// <summary>What the page is for, in one line (All pages, a new page's Home card).</summary>
-    public string Description => SidebarViewModel.DescriptionOf(Key);
+    /// <summary>What the page is for, in one line (All pages, a new page's Home card); the names of its tabs for a page made of them.</summary>
+    public string Description => Merged is { } m ? string.Join(", ", m.Parts.Select(SidebarViewModel.TitleOf)) : SidebarViewModel.DescriptionOf(Key);
 
     /// <summary>Its name is being typed in the Customize pop-up (the pencil); otherwise the name shows as text.</summary>
     [ObservableProperty] private bool _isRenaming;
@@ -78,7 +92,15 @@ public sealed partial class NavEntry(string key, string title, string icon, stri
         set => owner.SetShown(this, value);
     }
 
-    internal void ShownChanged() => OnPropertyChanged(nameof(IsShown));
+    internal void ShownChanged()
+    {
+        OnPropertyChanged(nameof(IsShown));
+        // Which of its old pages are shown says what it's called.
+        if (Merged is null) return;
+        OnPropertyChanged(nameof(Icon));
+        OnPropertyChanged(nameof(BuiltInTitle));
+        NameChanged();
+    }
 
     internal void NameChanged()
     {
@@ -91,7 +113,7 @@ public sealed partial class NavEntry(string key, string title, string icon, stri
 public sealed record SidebarTile(string Icon, bool Lit);
 
 /// <summary>
-/// One group of the sidebar: the top one (no heading), DASHBOARDS, HARDWARE or ON SCREEN. A heading can be renamed and
+/// One group of the sidebar: the top one (no heading), DASHBOARDS, HARDWARE, or ON SCREEN while someone keeps pages there. A heading can be renamed and
 /// left out; without its heading a group can't fold, and its pages follow the ones above.
 /// </summary>
 /// <param name="name">The heading's own name ("Hardware"); null for the top group, which has none.</param>
@@ -240,9 +262,9 @@ public sealed class SidebarGroup(string key, string? name, SidebarViewModel owne
 }
 
 /// <summary>
-/// The sidebar's pages in their groups: your history (no heading), HARDWARE and ON SCREEN (the readouts Rigsight puts
-/// outside its window: widgets, the game overlay, taskbar readings), with DASHBOARDS (the pages the user built) between.
-/// The sidebar editor (opened from Settings) moves a page, a dashboard too, to any place in any group, renames and hides
+/// The sidebar's pages in their groups: your history (no heading) and HARDWARE, with DASHBOARDS (the pages the user built)
+/// between. ON SCREEN, the heading its three pages had before they became one page at HARDWARE's end (1.24), stays only for
+/// someone who had put other pages there, or gave it a name of their own. The sidebar editor (opened from Settings) moves a page, a dashboard too, to any place in any group, renames and hides
 /// pages and headings; DASHBOARDS, HARDWARE and ON SCREEN fold away with a click on their heading.
 /// </summary>
 public sealed partial class SidebarViewModel : ObservableObject
@@ -261,7 +283,11 @@ public sealed partial class SidebarViewModel : ObservableObject
     /// </summary>
     public static readonly IReadOnlySet<string> BasicPages = new HashSet<string> { "home", "reports", "games", "crashes", "temperatures", "storage" };
 
-    /// <summary>Every built-in page, in its usual group and order (its title in English, shown translated). A new page is one more line here.</summary>
+    /// <summary>
+    /// Every built-in page, in its usual group and order (its title in English, shown translated). A new page is one more
+    /// line here. Pages that are tabs of one page (see <see cref="MergedPages"/>) keep their own lines: their keys stay
+    /// valid everywhere, and their choices in the sidebar are saved by them.
+    /// </summary>
     private static readonly (string Key, string Title, string Icon, string Group)[] BuiltIn =
     [
         ("home", Lang.Key("Home"), "", MainSection),
@@ -270,35 +296,42 @@ public sealed partial class SidebarViewModel : ObservableObject
         ("games", Lang.Key("Games"), "", MainSection),
         ("processes", Lang.Key("Processes"), "", MainSection),
         ("crashes", Lang.Key("Crashes"), "", MainSection),
-        ("timeline", Lang.Key("Timeline"), "", MainSection),
+        ("timeline", Lang.Key("Changes"), "", MainSection),
         // How long each start took (1.22.0): a power button.
         ("startup", Lang.Key("Start-up"), "", MainSection),
         // Driver delays and the app wake-up check (issue #15): a stopwatch.
         ("latency", Lang.Key("Latency"), "", MainSection),
         ("temperatures", Lang.Key("Temperatures"), "", HardwareSection),
         // One part each (1.23.0): live tiles, each core (CPU), each day with a game in front kept apart. A card, a chip.
-        ("gpu", Lang.Key("GPU"), "", HardwareSection),
         ("cpu", Lang.Key("CPU"), "", HardwareSection),
+        ("gpu", Lang.Key("GPU"), "", HardwareSection),
         ("power", Lang.Key("Power"), "", HardwareSection),
         ("fans", Lang.Key("Fans"), "fan", HardwareSection),
         ("memory", Lang.Key("Memory"), "", HardwareSection),
         ("storage", Lang.Key("Storage"), "", HardwareSection),
         ("network", Lang.Key("Network"), "network", HardwareSection),
         ("sensors", Lang.Key("All sensors"), "", HardwareSection),
-        ("widgets", Lang.Key("Widgets"), "", OnScreenSection),
-        ("overlay", Lang.Key("Overlay"), "", OnScreenSection),
-        ("taskbar", Lang.Key("Taskbar"), "", OnScreenSection),
+        ("widgets", Lang.Key("Widgets"), "", HardwareSection),
+        ("overlay", Lang.Key("Overlay"), "", HardwareSection),
+        ("taskbar", Lang.Key("Taskbar"), "", HardwareSection),
     ];
 
     /// <summary>What a dashboard is called while its name is empty (as it is saved then: see CustomPageViewModel.Save).</summary>
     private static string DashboardTitle => Lang.T("Dashboard");
     internal const string DashboardIcon = "\uF0E2";
 
+    /// <summary>A built-in page's name ("Crashes"), in the person's language; its key for one that isn't built in.</summary>
+    public static string TitleOf(string key) => BuiltIn.FirstOrDefault(p => p.Key == key).Title is { } title ? Lang.T(title) : key == MergedPages.SecondGpu ? Lang.T("GPU 2") : key;
+
     /// <summary>A built-in page's sidebar icon (a character, or "fan"/"network" for the drawn ones), or null for one not in the sidebar.</summary>
     public static string? IconOf(string key) => BuiltIn.FirstOrDefault(p => p.Key == key).Icon;
 
-    /// <summary>Every built-in page with its name in the person's language ("games", "Juegos").</summary>
-    public static IEnumerable<(string Key, string Name)> BuiltInNames() => BuiltIn.Select(p => (p.Key, Lang.T(p.Title)));
+    /// <summary>
+    /// Every built-in page with its name in the person's language ("games", "Juegos"): the pages made of tabs by their own
+    /// names too, and the Changes tab also by the name it had, which past What's new lines use.
+    /// </summary>
+    public static IEnumerable<(string Key, string Name)> BuiltInNames() =>
+        MergedPages.All.Select(m => (m.Key, Lang.T(m.Title))).Concat(BuiltIn.Select(p => (p.Key, Lang.T(p.Title)))).Append(("timeline", Lang.T("Timeline")));
 
     /// <summary>
     /// The version each page came in, for the pages added after the first versions (the rest were always there). Someone
@@ -325,8 +358,8 @@ public sealed partial class SidebarViewModel : ObservableObject
         "apps" => Lang.T("Time spent in each app"),
         "games" => Lang.T("Every game you played"),
         "processes" => Lang.T("What's running right now"),
-        "crashes" => Lang.T("Crashes and blue screens"),
-        "timeline" => Lang.T("What changed on this PC"),
+        "crashes" => Lang.T("Crashes, blue screens and shut-offs"),
+        "timeline" => Lang.T("What changed on this PC, once called Timeline"),
         "latency" => Lang.T("How long drivers held the CPU"),
         "startup" => Lang.T("How long each start took"),
         "temperatures" => Lang.T("Heat of each part"),
@@ -369,21 +402,28 @@ public sealed partial class SidebarViewModel : ObservableObject
         DashboardsGroup = new(Dashboards, Lang.T("Dashboards"), this);
         HardwareGroup = new(HardwareSection, Lang.T("Hardware"), this);
         OnScreenGroup = new(OnScreenSection, Lang.T("On screen"), this);
-        Groups = [MainGroup, DashboardsGroup, HardwareGroup, OnScreenGroup];
-        _entries = [.. BuiltIn.Select(p => new NavEntry(p.Key, Lang.T(p.Title), p.Icon, p.Group, this))];
+        _groups = [MainGroup, DashboardsGroup, HardwareGroup, OnScreenGroup];
+        _shownGroups = [MainGroup, DashboardsGroup, HardwareGroup];
+        // A page made of tabs stands where its first one did.
+        _entries = [.. BuiltIn.Where(p => MergedPages.Of(p.Key) is not { } m || m.Parts[0] == p.Key).Select(p => MergedPages.Of(p.Key) is { } m
+            ? new NavEntry(m.Key, Lang.T(m.Title), m.Icon, m.Group, this, merged: m)
+            : new NavEntry(p.Key, Lang.T(p.Title), p.Icon, p.Group, this))];
+        Merged = [.. MergedPages.All.Select(m => new PageTabsViewModel(m, go))];
         foreach (var page in dashboards ?? []) Add(page);
         if (dashboards is not null) dashboards.CollectionChanged += OnDashboardsChanged;
         _settings.Changed += NewDotChanged;
+        bool metBefore = S.Known is not null;
         MeetPages();
+        MeetTabs(metBefore);
         Arrange();
         Update();
     }
 
-    // ── New pages, All pages and its card (approved mock-up 2026-11-24) ──
+    // ── New pages and All pages (approved mock-up 2026-11-24) ──
 
     /// <summary>
     /// The first time this version reads the sidebar: every page the person's last version had is one they've met. A new
-    /// install has met every page (each is new to them alike); someone who updated also gets the one card about All pages.
+    /// install has met every page (each is new to them alike).
     /// </summary>
     private void MeetPages()
     {
@@ -391,7 +431,7 @@ public sealed partial class SidebarViewModel : ObservableObject
         string? last = _settings.Current.WhatsNewSeen;
         bool updated = !S.AskPages && Version.TryParse(last, out var from);
         var known = BuiltIn.Where(p => !updated || !AddedIn.TryGetValue(p.Key, out var came) || came <= Version.Parse(last!)).Select(p => p.Key).ToList();
-        _settings.Update(s => { s.Sidebar.Known = known; s.Sidebar.AllPagesCard = updated; });
+        _settings.Update(s => { s.Sidebar.Known = known; });
         Core.Log.Write("sidebar", updated
             ? $"Pages met, updated from {last}: {known.Count} of {BuiltIn.Length}; new: {string.Join(", ", BuiltIn.Select(p => p.Key).Except(known))}"
             : $"Pages met on a new install: all {known.Count}");
@@ -406,8 +446,8 @@ public sealed partial class SidebarViewModel : ObservableObject
     /// <summary>New pages shown in the sidebar, for "1 new" on the All pages row.</summary>
     public int NewCount => _entries.Count(e => e.IsNewPage && !IsHidden(e.Key));
 
-    /// <summary>The All pages row: "1 new" while a new page waits to be opened, else how many pages there are.</summary>
-    public string AllPagesNote => NewCount switch { 0 => _entries.Count.ToString(System.Globalization.CultureInfo.CurrentCulture), 1 => Lang.T("1 new"), var n => Lang.T($"{n} new") };
+    /// <summary>The All pages row: "1 new" while a new page waits to be opened, else nothing (a count of pages that hold tabs told nobody anything, 2026-11-28).</summary>
+    public string AllPagesNote => NewCount switch { 0 => "", 1 => Lang.T("1 new"), var n => Lang.T($"{n} new") };
     public bool AllPagesHasNew => NewCount > 0;
 
     /// <summary>All pages is the page on screen: its row is marked like a page.</summary>
@@ -429,32 +469,32 @@ public sealed partial class SidebarViewModel : ObservableObject
     public void SetShown(NavEntry entry, bool shown)
     {
         if (!entry.CanHide) return;
-        if (_backToAllPages == entry.Key) _backToAllPages = null;
-        if (!S.Chosen.Contains(entry.Key)) _settings.Update(s => s.Sidebar.Chosen.Add(entry.Key));
+        if (entry.Owns(_backToAllPages)) _backToAllPages = null;
+        Choose(KeysOf(entry));
         SetHidden(entry, !shown);
     }
 
-    // The Home card: a new page first, else the one about All pages.
+    // The Home card: a new page first, else the one about pages that became tabs.
 
     private NavEntry? CardPage => _entries.FirstOrDefault(e => e.IsNewPage && !IsHidden(e.Key) && !S.CardsLater.Contains(e.Key));
 
-    public bool HasCard => CardPage is not null || S.AllPagesCard;
+    public bool HasCard => CardPage is not null || TabsCard;
     public bool CardIsPage => CardPage is not null;
-    public string CardIcon => CardPage?.Icon is { } icon ? icon : "";
-    public string CardTitle => CardPage is { } p ? Lang.T($"{p.Title} is a new page") : Lang.T("All pages is above Settings");
-    public string CardText => CardPage is { } p ? PitchOf(p.Key) : Lang.T("It lists every page, each with a switch for the sidebar. Your sidebar stays as you set it.");
+    public string CardIcon => CardPage?.Icon is { } icon ? icon : "\uE80A";
+    public string CardTitle => CardPage is { } p ? Lang.T($"{p.Title} is a new page") : Lang.T("Some pages are now tabs");
+    public string CardText => CardPage is { } p ? PitchOf(p.Key) : Lang.T("Widgets, Overlay and Taskbar are in On screen. Timeline is now Changes, beside Crashes.");
+    public string? CardTip => CardIsPage ? null : Lang.T("CPU and GPU share a page too.");
     public string CardOpenText => CardPage is { } p ? Lang.T($"Open {p.Title}") : Lang.T("Open All pages");
 
     [RelayCommand]
     private void CardOpen() => _go(CardPage?.Key ?? AllPagesKey);
 
-    /// <summary>Later on a new page's card: the card goes, the NEW tag stays until the page is opened. The All pages card just closes.</summary>
+    /// <summary>Later on a new page's card: the card goes, the NEW tag stays until the page is opened. The card about tabs just closes, for good.</summary>
     [RelayCommand]
     private void CardLater()
     {
-        // One card per update: putting off a new page's card retires the All pages one too.
-        if (CardPage is { } p) _settings.Update(s => { if (!s.Sidebar.CardsLater.Contains(p.Key)) s.Sidebar.CardsLater.Add(p.Key); s.Sidebar.AllPagesCard = false; });
-        else if (S.AllPagesCard) _settings.Update(s => s.Sidebar.AllPagesCard = false);
+        if (CardPage is { } p) _settings.Update(s => { if (!s.Sidebar.CardsLater.Contains(p.Key)) s.Sidebar.CardsLater.Add(p.Key); });
+        else EndTabsCard();
         CardChanged();
     }
 
@@ -464,10 +504,10 @@ public sealed partial class SidebarViewModel : ObservableObject
     /// </summary>
     private void CardChanged()
     {
-        string now = $"{CardPage?.Key}|{CardPage?.Title}|{S.AllPagesCard}|{NewCount}|{_entries.Count}";
+        string now = $"{CardPage?.Key}|{CardPage?.Title}|{TabsCard}|{NewCount}|{_entries.Count}";
         if (now == _cardShown) return;
         _cardShown = now;
-        Notify(nameof(HasCard), nameof(CardIsPage), nameof(CardIcon), nameof(CardTitle), nameof(CardText), nameof(CardOpenText),
+        Notify(nameof(HasCard), nameof(CardIsPage), nameof(CardIcon), nameof(CardTitle), nameof(CardText), nameof(CardTip), nameof(CardOpenText),
             nameof(NewCount), nameof(AllPagesNote), nameof(AllPagesHasNew));
     }
     private string? _cardShown;
@@ -559,11 +599,14 @@ public sealed partial class SidebarViewModel : ObservableObject
         });
     }
 
-    /// <summary>A page's entry, wherever it is (null for a page that has none, like Settings).</summary>
-    public NavEntry? EntryOf(string key) => _entries.FirstOrDefault(e => e.Key == key);
+    /// <summary>A page's entry, wherever it is (null for a page that has none, like Settings); a tab's is its page's.</summary>
+    public NavEntry? EntryOf(string key) => _entries.FirstOrDefault(e => e.Owns(key));
 
-    /// <summary>The groups from the top of the sidebar down.</summary>
-    public IReadOnlyList<SidebarGroup> Groups { get; }
+    private readonly IReadOnlyList<SidebarGroup> _groups;
+    private IReadOnlyList<SidebarGroup> _shownGroups;
+
+    /// <summary>The groups from the top of the sidebar down. ON SCREEN only while it holds a page (see the class).</summary>
+    public IReadOnlyList<SidebarGroup> Groups => _shownGroups;
     public SidebarGroup MainGroup { get; }
     public SidebarGroup DashboardsGroup { get; }
     public SidebarGroup HardwareGroup { get; }
@@ -597,9 +640,9 @@ public sealed partial class SidebarViewModel : ObservableObject
     /// <summary>A new install asks which pages to show, once (the card over the window).</summary>
     public bool AskPages => S.AskPages;
 
-    /// <summary>The card's two pictures: the same 16 pages as tiles, the basics lighting 6 of them, everything all (approved mock-up).</summary>
-    public IReadOnlyList<SidebarTile> BasicTiles => [.. BuiltIn.Select(p => new SidebarTile(p.Icon, BasicPages.Contains(p.Key)))];
-    public IReadOnlyList<SidebarTile> FullTiles => [.. BuiltIn.Select(p => new SidebarTile(p.Icon, true))];
+    /// <summary>The card's two pictures: the same pages as tiles, the basics lighting 6 of them, everything all (approved mock-up).</summary>
+    public IReadOnlyList<SidebarTile> BasicTiles => [.. _entries.Where(e => e.Dashboard is null).Select(e => new SidebarTile(e.Merged?.Icon ?? e.Icon, KeysOf(e).Any(BasicPages.Contains)))];
+    public IReadOnlyList<SidebarTile> FullTiles => [.. BasicTiles.Select(t => t with { Lit = true })];
 
     /// <summary>
     /// Shows only the basics, or every page: the pages left out are hidden as the editor would hide them (dashboards
@@ -609,12 +652,12 @@ public sealed partial class SidebarViewModel : ObservableObject
     private void PickPages(string? mode)
     {
         if (mode is not ("basic" or "full")) return;
-        var hide = mode == "basic" ? _entries.Where(e => e.CanHide && e.Dashboard is null && !BasicPages.Contains(e.Key)).Select(e => e.Key).ToList() : [];
+        var hide = mode == "basic" ? _entries.Where(e => e.CanHide && e.Dashboard is null).SelectMany(KeysOf).Where(k => !BasicPages.Contains(k)).ToList() : [];
         _settings.Update(s =>
         {
             s.Sidebar.Pages = mode;
             s.Sidebar.AskPages = false;
-            s.Sidebar.Hidden.RemoveAll(k => _entries.Any(e => e.Key == k && e.Dashboard is null));
+            s.Sidebar.Hidden.RemoveAll(k => _entries.Any(e => e.Dashboard is null && KeysOf(e).Contains(k)));
             s.Sidebar.Hidden.AddRange(hide);
         });
         foreach (var e in _entries) e.ShownChanged();
@@ -690,9 +733,10 @@ public sealed partial class SidebarViewModel : ObservableObject
     {
         get
         {
-            int pages = _entries.Count(e => IsHidden(e.Key)), headings = Groups.Count(g => g.HasHeading && !g.ShowHeading);
+            int pages = _entries.Count(e => IsHidden(e.Key)), tabs = HiddenTabs, headings = Groups.Count(g => g.HasHeading && !g.ShowHeading);
             var parts = new List<string>();
             if (pages > 0) parts.Add(pages == 1 ? Lang.T("1 page hidden") : Lang.T($"{pages} pages hidden"));
+            if (tabs > 0) parts.Add(tabs == 1 ? Lang.T("1 tab hidden") : Lang.T($"{tabs} tabs hidden"));
             if (headings > 0) parts.Add(headings == 1 ? Lang.T("1 heading hidden") : Lang.T($"{headings} headings hidden"));
             return parts.Count == 0 ? "" : "· " + string.Join(", ", parts);
         }
@@ -714,42 +758,51 @@ public sealed partial class SidebarViewModel : ObservableObject
         CardChanged();
     }
 
-    public void Select(string page)
+    /// <param name="byStart">The page the window opens on: nobody has opened anything yet.</param>
+    public void Select(string page, bool byStart = false)
     {
         // The page with the dot opened: what's new there has been seen.
-        if (page == NewPage) _settings.Update(s => { s.NewFeaturePage = null; s.NewFeatureText = null; });
+        if (NewPage is { } dot && (page == dot || MergedPages.Of(page)?.Owns(dot) == true)) _settings.Update(s => { s.NewFeaturePage = null; s.NewFeatureText = null; });
         // Leaving a page a basics sidebar met for the first time: it goes back to All pages (and its group's "N more").
-        if (_backToAllPages is { } back && back != page)
+        if (_backToAllPages is { } back && EntryOf(back)?.Owns(page) != true)
         {
             _backToAllPages = null;
-            if (EntryOf(back) is { } leaving && IsBasic && !S.Chosen.Contains(back)) SetHidden(leaving, true);
+            if (EntryOf(back) is { } leaving && IsBasic && !KeysOf(leaving).Any(S.Chosen.Contains)) SetHidden(leaving, true);
         }
         // A new page opened: met. Shown pages keep it (everything sidebars); a basics one lets it go once it's left.
         if (IsNewPage(page))
         {
-            _settings.Update(s => { if (s.Sidebar.Known is { } k && !k.Contains(page)) k.Add(page); s.Sidebar.CardsLater.Remove(page); });
-            if (IsBasic && !S.Chosen.Contains(page) && !IsHidden(page)) _backToAllPages = page;
+            var keys = EntryOf(page) is { } opened ? KeysOf(opened) : [page];
+            _settings.Update(s => { foreach (var key in keys) { if (s.Sidebar.Known is { } k && !k.Contains(key)) k.Add(key); s.Sidebar.CardsLater.Remove(key); } });
+            if (IsBasic && !keys.Any(S.Chosen.Contains) && !IsHidden(page)) _backToAllPages = page;
             if (EntryOf(page) is { } met) met.NewChanged();
             Core.Log.Write("sidebar", $"New page {page} opened for the first time{(_backToAllPages == page ? "; back to All pages once left (basics)" : "")}");
         }
-        if (page == AllPagesKey && S.AllPagesCard) _settings.Update(s => s.Sidebar.AllPagesCard = false);
+        OpenedTab(page, byStart);
+        if (page == AllPagesKey) EndTabsCard();
         _selected = page;
         _selecting = true;
-        foreach (var e in _entries) e.IsSelected = e.Key == page;
+        foreach (var e in _entries) e.IsSelected = e.Owns(page);
         _selecting = false;
         OnPropertyChanged(nameof(AllPagesSelected));
         Update();
     }
 
-    internal bool IsHidden(string key) => S.Hidden.Contains(key);
+    /// <summary>Left out of the sidebar; a page made of tabs only with every one of them hidden.</summary>
+    internal bool IsHidden(string key) => MergedPages.All.FirstOrDefault(m => m.Key == key) is { } merged ? merged.Parts.All(S.Hidden.Contains) : S.Hidden.Contains(key);
 
     internal void SetHidden(NavEntry entry, bool hidden)
     {
         if (!entry.CanHide || IsHidden(entry.Key) == hidden) return;
+        Hide(entry, KeysOf(entry), hidden);
+    }
+
+    private void Hide(NavEntry entry, IReadOnlyList<string> keys, bool hidden)
+    {
         _settings.Update(s =>
         {
-            s.Sidebar.Hidden.Remove(entry.Key);
-            if (hidden) s.Sidebar.Hidden.Add(entry.Key);
+            s.Sidebar.Hidden.RemoveAll(keys.Contains);
+            if (hidden) s.Sidebar.Hidden.AddRange(keys);
         });
         entry.ShownChanged();
         GroupsChanged();
@@ -769,8 +822,8 @@ public sealed partial class SidebarViewModel : ObservableObject
             dashboard.Name = name; // its entry hears of it like a rename on the dashboard's own page
             return;
         }
-        if (NameOf(entry.Key) == name) return;
-        _settings.Update(s => SetName(s.Sidebar.Names, entry.Key, name));
+        if (NameOf(entry.NameKey) == name) return;
+        _settings.Update(s => SetName(s.Sidebar.Names, entry.NameKey, name));
         entry.NameChanged();
     }
 
@@ -822,7 +875,7 @@ public sealed partial class SidebarViewModel : ObservableObject
 
     private void GroupsChanged()
     {
-        foreach (var group in Groups) group.Changed();
+        foreach (var group in _groups) group.Changed();
         OnPropertyChanged(nameof(ShowNewDashboard));
         OnPropertyChanged(nameof(DashboardsCollapsed));
         OnPropertyChanged(nameof(HardwareCollapsed));
@@ -831,21 +884,7 @@ public sealed partial class SidebarViewModel : ObservableObject
 
     // ── Moving pages ──
 
-    private SidebarGroup? GroupOf(NavEntry entry) => Groups.FirstOrDefault(g => g.Pages.Contains(entry));
-
-    /// <summary>
-    /// The pages a few typed words name, for Ctrl+K: names first, then what a page is for; at most four, none for a long
-    /// question (that's for the AI).
-    /// </summary>
-    public IReadOnlyList<NavEntry> Find(string? text)
-    {
-        text = text?.Trim() ?? "";
-        if (text.Length < 2 || text.Length > 30 || text.Contains('\n')) return [];
-        var byName = _entries.Where(e => e.Title.Contains(text, StringComparison.CurrentCultureIgnoreCase))
-            .OrderBy(e => e.Title.StartsWith(text, StringComparison.CurrentCultureIgnoreCase) ? 0 : 1);
-        var byUse = _entries.Where(e => e.Description.Contains(text, StringComparison.CurrentCultureIgnoreCase));
-        return [.. byName.Concat(byUse).Distinct().Take(4)];
-    }
+    private SidebarGroup? GroupOf(NavEntry entry) => _groups.FirstOrDefault(g => g.Pages.Contains(entry));
 
     /// <summary>The group a page is in now (for a drop in the sidebar).</summary>
     public SidebarGroup? GroupOfEntry(NavEntry entry) => GroupOf(entry);
@@ -862,15 +901,19 @@ public sealed partial class SidebarViewModel : ObservableObject
         index = Math.Clamp(index, 0, to.Pages.Count - (from == to ? 1 : 0));
         if (from == to && index == at) return false;
 
-        var pages = Groups.ToDictionary(g => g, g => g.Pages.ToList());
+        var pages = _groups.ToDictionary(g => g, g => g.Pages.ToList());
         pages[from].Remove(entry);
         pages[to].Insert(index, entry);
-        var order = Groups.SelectMany(g => pages[g]).Select(e => e.Key).ToList();
+        // Saved by the pages' own keys: a page made of tabs as its old pages, one after another.
+        var order = _groups.SelectMany(g => pages[g]).SelectMany(KeysOf).ToList();
         _settings.Update(s =>
         {
             s.Sidebar.Order = order;
-            s.Sidebar.Groups.Remove(entry.Key);
-            if (to.Key != entry.Home) s.Sidebar.Groups[entry.Key] = to.Key;
+            foreach (var key in KeysOf(entry))
+            {
+                s.Sidebar.Groups.Remove(key);
+                if (to.Key != HomeOf(entry)) s.Sidebar.Groups[key] = to.Key;
+            }
         });
         Arrange();
         Update();
@@ -907,7 +950,7 @@ public sealed partial class SidebarViewModel : ObservableObject
 
     /// <summary>The group a page is in: where the user put it, or its own.</summary>
     private string GroupKeyOf(NavEntry entry) =>
-        S.Groups.TryGetValue(entry.Key, out var moved) && Groups.Any(g => g.Key == moved) ? moved : entry.Home;
+        S.Groups.TryGetValue(PlaceKeyOf(entry), out var moved) && _groups.Any(g => g.Key == moved) ? moved : HomeOf(entry);
 
     /// <summary>
     /// Puts every page in its group, in the saved order; a page the saved order doesn't know (a new one, like Games in
@@ -919,11 +962,12 @@ public sealed partial class SidebarViewModel : ObservableObject
         var order = S.Order;
         double Rank(NavEntry e)
         {
-            if (order.IndexOf(e.Key) is var i and >= 0) return i;
-            int b = Array.FindIndex(BuiltIn, x => x.Key == e.Key);
+            string key = PlaceKeyOf(e);
+            if (order.IndexOf(key) is var i and >= 0) return i;
+            int b = Array.FindIndex(BuiltIn, x => x.Key == key);
             // Under the nearest built-in page before it that the saved order knows, so two pages added since (Start-up and
             // Latency for settings from before both) keep their built-in order between them.
-            if (AddedLater.Contains(e.Key))
+            if (AddedLater.Contains(key))
                 for (int k = b - 1; k >= 0; k--)
                 {
                     if (order.IndexOf(BuiltIn[k].Key) is var before and >= 0) return before + 0.5 + b / 1000.0;
@@ -931,7 +975,7 @@ public sealed partial class SidebarViewModel : ObservableObject
                 }
             return int.MaxValue;
         }
-        var wanted = Groups.ToDictionary(g => g, g => _entries.Where(e => GroupKeyOf(e) == g.Key).OrderBy(Rank).ToList());
+        var wanted = _groups.ToDictionary(g => g, g => _entries.Where(e => GroupKeyOf(e) == g.Key).OrderBy(Rank).ToList());
         foreach (var (group, pages) in wanted)
             foreach (var gone in group.Pages.Except(pages).ToList()) group.Pages.Remove(gone);
         foreach (var (group, pages) in wanted)
@@ -943,12 +987,13 @@ public sealed partial class SidebarViewModel : ObservableObject
                 else if (at != i) group.Pages.Move(at, i);
             }
         }
-        foreach (var group in Groups) group.Changed();
+        ShowGroups();
+        foreach (var group in _groups) group.Changed();
     }
 
     private void Update()
     {
-        foreach (var group in Groups)
+        foreach (var group in _groups)
         {
             // A shown page: in its place (a folded group keeps the page on screen and a new page in sight). A page that
             // isn't shown: only in the group's "N more", never among the shown ones (approved mock-up 2026-11-24).
@@ -963,6 +1008,7 @@ public sealed partial class SidebarViewModel : ObservableObject
         }
         OnPropertyChanged(nameof(HiddenSummary));
         OnPropertyChanged(nameof(ShownSummary));
+        SyncTabs();
         CardChanged();
         Changed?.Invoke();
     }

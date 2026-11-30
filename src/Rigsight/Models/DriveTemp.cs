@@ -16,6 +16,9 @@ public sealed record DriveFacts(DriveKind Kind, string? Bus, long? Bytes, bool H
 {
     public static readonly DriveFacts None = new(DriveKind.Unknown, null, null, false);
 
+    /// <summary>The model as the drive says it ("KINGSTON SA400S37480G"); null where Windows didn't give one.</summary>
+    public string? Model { get; init; }
+
     /// <summary>"1 TB", "480 GB", "1.9 TB": the way drives are sold (1000s, not 1024s), so it reads as on the box.</summary>
     public static string? SizeText(long? bytes) => bytes switch
     {
@@ -129,6 +132,8 @@ public sealed record BoardChip(string Chip, string? Board, IReadOnlyList<PartTem
 {
     /// <summary>The chip's name in the small capitals of a group's header.</summary>
     public string ChipCaps => Chip.ToUpperInvariant();
+    /// <summary>"6 sensors", beside the chip's name.</summary>
+    public string CountText => Tiles.Count == 1 ? Core.Lang.T("1 sensor") : Core.Lang.T($"{Tiles.Count} sensors");
     public bool HasBoard => !string.IsNullOrEmpty(Board);
 
     /// <summary>All sensors' name for a chip ("ITE IT8686E  ·  Gigabyte B450 AORUS PRO-CF"), split into chip and board.</summary>

@@ -867,7 +867,7 @@ public sealed partial class AskViewModel
         string name = action.Focus ?? action.Target, at = AskCheck.Time(DateTime.Now);
         (a.Said, a.State) = outcome switch
         {
-            CloseOutcome.Closed or CloseOutcome.Ended => (action.MemMb >= 100 ? Lang.T($"Closed {name} at {at} · {Units.Megabytes(action.MemMb)} freed") : Lang.T($"Closed {name} at {at}"), AskActionState.Done),
+            CloseOutcome.Closed or CloseOutcome.Ended => (action.MemMb >= 100 ? Lang.T($"Closed {name} at {at}. It was using {Units.Megabytes(action.MemMb)}.") : Lang.T($"Closed {name} at {at}"), AskActionState.Done),
             CloseOutcome.Gone => (Lang.T($"{name} had already closed."), AskActionState.Done),
             CloseOutcome.StillOpen => (Lang.T($"{name} is still open. It may be asking you to save, so answer it or close it yourself."), AskActionState.Failed),
             CloseOutcome.NeedsAdmin => (Lang.T($"{name} runs with admin rights, so it wasn't closed from here. Close it yourself if you want to."), AskActionState.Failed),

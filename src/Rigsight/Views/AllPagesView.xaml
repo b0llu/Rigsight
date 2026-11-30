@@ -5,6 +5,44 @@
     <!-- All pages (approved mock-up 2026-11-24): every page under the sidebar's own headings, new pages first, each tile one
          line under its name (its figure right now, or what it's for) so the tiles in a row are the same height, and a switch
          that shows the page in the sidebar. A click anywhere else on a tile opens the page. -->
+    <UserControl.Resources>
+        <!-- A tab of a page, on the page's tile: a small box and its name, shaded under the pointer; the shade stays while the
+             find box names it. Its own press, so it never opens the page. -->
+        <Style x:Key="PartCheck" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Detail}" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Small}" Padding="3,0,7,0" Margin="-3,0,9,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Border x:Name="Box" Width="14" Height="14" CornerRadius="{x:Static ctl:Corner.Tag}" BorderThickness="1.5" BorderBrush="{DynamicResource FaintBrush}" Background="Transparent" VerticalAlignment="Center">
+                                    <TextBlock x:Name="Tick" Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S9}" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                </Border>
+                                <ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsLit}" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
         <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
             <DockPanel Margin="0,0,0,18">
@@ -68,6 +106,18 @@
                                                     <!-- One line, never two: a long one is cut short, with the whole of it on hover. -->
                                                     <TextBlock x:Name="Line" Text="{Binding Line}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}"
                                                                TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,2,0,0" />
+                                                    <!-- A page made of tabs: a check per tab in that line's place, the line's own height so the tiles in a row stay even. -->
+                                                    <ItemsControl x:Name="Parts" ItemsSource="{Binding Parts}" Focusable="False" Visibility="Collapsed" Margin="0,2,0,0">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <CheckBox Style="{StaticResource PartCheck}" IsChecked="{Binding IsShown}" Content="{Binding Title}" ToolTip="{Binding Tip}"
+                                                                          ToolTipService.InitialShowDelay="600" AutomationProperties.Name="{Binding Tip}" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
                                                 </StackPanel>
                                                 <CheckBox Grid.Column="2" Style="{StaticResource Switch}" IsChecked="{Binding IsShown}" VerticalAlignment="Center"
                                                           AutomationProperties.Name="{ctl:T 'Show in the sidebar'}" ToolTip="{ctl:T 'Show in the sidebar'}"
@@ -77,6 +127,10 @@
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding IsLive}" Value="True">
                                                 <Setter TargetName="Line" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding HasParts}" Value="True">
+                                                <Setter TargetName="Line" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="Parts" Property="Visibility" Value="Visible" />
                                             </DataTrigger>
                                         </DataTemplate.Triggers>
                                     </DataTemplate>

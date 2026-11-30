@@ -40,7 +40,48 @@ public static class WearTiles
         [.. weeks.Select(w => Lang.T($"Week of {w.Start:d MMM}") + "\n" + say(w.Value))];
 
     /// <summary>A fan row of the Fans page, with its weeks: its title, whether it's several fans (a GPU's), and its colour.</summary>
-    public sealed record FanWear(string Title, bool Many, WearRow Wear, Brush Brush);
+    /// <param name="AtSetSpeed">Since 1.24: its weeks are its set speed's (see <see cref="SetSpeedWear"/>), not its speed at the same heat.</param>
+    public sealed record FanWear(string Title, bool Many, WearRow Wear, Brush Brush, bool AtSetSpeed = false);
+
+    /// <summary>
+    /// The fans at a set speed (1.24, the user check's bug 2), each against itself at that speed: one that moved has its own
+    /// line, the rest are said together with their speeds, as are those too new to judge.
+    /// </summary>
+    private static List<WearTileRow> AtSetSpeeds(IReadOnlyList<FanWear> fans)
+    {
+        static string Rpm(double v) => $"{v:N0} RPM";
+        var rows = new List<WearTileRow>();
+        foreach (var f in fans.Where(f => f.Wear.State == WearState.Moved))
+        {
+            double now = f.Wear.Now!.Value, then = f.Wear.Then!.Value;
+            rows.Add(new WearTileRow("fan", f.Brush, now > then ? Lang.T($"{f.Title} turns {now - then:0} RPM faster at its set speed") : Lang.T($"{f.Title} turns {then - now:0} RPM slower at its set speed"),
+                WearState.Moved, Lang.T($"{Rpm(now)}, {then:N0} then"), f.Wear.Weeks, then, 200, f.Brush, WeekTips(f.Wear.Weeks, Rpm)));
+        }
+        var steady = fans.Where(f => f.Wear.State == WearState.Steady).ToList();
+        if (steady.Count > 0)
+        {
+            double most = Math.Max(1, Math.Ceiling(steady.Max(f => f.Wear.Then is > 0 and double t && f.Wear.Now is double n ? Math.Abs(n - t) / t * 100 : 0)));
+            var speeds = steady.Select(f => $"{f.Wear.Now:N0}").ToList();
+            speeds[^1] += " RPM";
+            // Their first weeks, by name where they all have the same ones.
+            var dates = steady.Select(f => f.Wear.ThenDate).OfType<DateTime>().Select(d => Wear.WhenSaid(d)).Distinct().ToList();
+            string then = dates.Count == 1 ? dates[0] : Lang.T("their first weeks");
+            // The weeks every one of them has, averaged into one bar; each fan's own speed in its hover.
+            var starts = steady.Select(f => f.Wear.Weeks.Select(w => w.Start).ToHashSet()).Aggregate((a, b) => { a.IntersectWith(b); return a; }).Order().ToList();
+            var weeks = starts.Select(d => new WearWeek(d, steady.Average(f => f.Wear.Weeks.First(w => w.Start == d).Value))).ToList();
+            var tips = starts.Select(d => Lang.T($"Week of {d:d MMM}") + string.Concat(steady.Select(f => $"\n{f.Title} {Rpm(f.Wear.Weeks.First(w => w.Start == d).Value)}"))).ToList();
+            rows.Add(new WearTileRow("fan", steady[0].Brush,
+                steady.Count == 1 ? Lang.T($"{steady[0].Title} turns as fast at its set speed as it did")
+                    : Lang.T($"{Wording.JoinAnd(steady.Select(f => f.Title))} turn as fast at their set speeds as they did"),
+                WearState.Steady, steady.Count == 1 ? Lang.T($"{speeds[0]}, within {most:0}% of {then}") : Lang.T($"{Wording.JoinAnd(speeds)}, each within {most:0}% of {then}"),
+                weeks, weeks.Count > 0 ? steady.Average(f => f.Wear.Then!.Value) : null, 200, steady[0].Brush, tips));
+        }
+        var soon = fans.Where(f => f.Wear.State is not (WearState.Moved or WearState.Steady)).ToList();
+        if (soon.Count > 0)
+            rows.Add(new WearTileRow("fan", soon[0].Brush, Lang.T($"Too soon to say for {Wording.JoinAnd(soon.Select(f => f.Title))}"), WearState.TooSoon,
+                soon.Min(f => f.Wear.History.Count) is > 0 and var has ? Lang.T($"It needs {Wear.MinWeeks} weeks at one speed, and has {has} so far.") : Lang.T($"It needs {Wear.MinWeeks} weeks at one speed.")));
+        return rows;
+    }
 
     /// <summary>"It needs 4 weeks of games or other heavy use, and has 2 so far.": what a part too new to judge still needs.</summary>
     public static string NeedsWeeks(int has) => has == 0
@@ -57,10 +98,15 @@ public static class WearTiles
     /// </summary>
     public static List<WearTileRow> Fans(IReadOnlyList<FanWear> fans)
     {
-        static string Rpm(double v) => Units.Format(SensorKind.Fan, v);
+        static string Rpm(double v) => $"{v:N0} RPM";
         static string Heat(WearRow w) => w.RangeLow is double lo && w.RangeHigh is double hi
             ? Lang.T($"at {Units.TempShort(lo)} to {Units.TempShort(hi + FanCurves.BinDegrees)}") : "";
         static int Order(WearState s) => s switch { WearState.Moved => 0, WearState.Steady => 1, _ => 2 };
+        if (fans.Any(f => f.AtSetSpeed))
+        {
+            var set = AtSetSpeeds([.. fans.Where(f => f.AtSetSpeed)]);
+            return [.. Fans([.. fans.Where(f => !f.AtSetSpeed)]).Concat(set).OrderBy(r => Order(r.State))];
+        }
         var sorted = fans.OrderBy(f => Order(f.Wear.State)).ToList();
 
         WearTileRow One(FanWear f)
@@ -74,7 +120,7 @@ public static class WearTiles
                     ? f.Many ? Lang.T($"{f.Title} spin {now - then:0} RPM faster for the same heat") : Lang.T($"{f.Title} spins {now - then:0} RPM faster for the same heat")
                     : f.Many ? Lang.T($"{f.Title} spin {then - now:0} RPM slower for the same heat") : Lang.T($"{f.Title} spins {then - now:0} RPM slower for the same heat")
                 : f.Many ? Lang.T($"{f.Title} spin as fast for the heat as they did") : Lang.T($"{f.Title} spins as fast for the heat as it did");
-            return new WearTileRow("fan", f.Brush, statement, w.State, Lang.T($"{Rpm(now)} {Heat(w)}, {then:0} then"),
+            return new WearTileRow("fan", f.Brush, statement, w.State, Lang.T($"{Rpm(now)} {Heat(w)}, {then:N0} then"),
                 w.Weeks, then, 200, f.Brush, WeekTips(w.Weeks, v => Lang.T($"{Rpm(v)} at the same heat")));
         }
 
@@ -135,10 +181,10 @@ public static class WearTiles
         {
             double first = temps[0].Value, last = temps[^1].Value;
             bool compare = temps.Count >= 2 && when is not null;
-            string statement = !compare ? Lang.T($"Runs at {last:0}° on average") : Math.Abs(last - first) < 3 ? Lang.T("Runs as warm as it did")
-                : last > first ? Lang.T($"Runs {last - first:0}° warmer than in {when}") : Lang.T($"Runs {first - last:0}° cooler than in {when}");
-            string detail = compare ? Lang.T($"{last:0}° on average, {first:0}° then") : "";
-            rows.Add(new WearTileRow("", pink, statement, WearState.Steady, detail, temps, first, 4, pink, WeekTips(temps, v => Lang.T($"{v:0}° on average"))));
+            string statement = !compare ? Lang.T($"Runs at {Units.TempShort(last)} on average") : Math.Abs(last - first) < 3 ? Lang.T("Runs as warm as it did")
+                : last > first ? Lang.T($"Runs {Units.TempGap(last - first)} warmer than in {when}") : Lang.T($"Runs {Units.TempGap(first - last)} cooler than in {when}");
+            string detail = compare ? Lang.T($"{Units.TempShort(last)} on average, {Units.TempShort(first)} then") : "";
+            rows.Add(new WearTileRow("", pink, statement, WearState.Steady, detail, temps, first, 4, pink, WeekTips(temps, v => Lang.T($"{Units.TempShort(v)} on average"))));
         }
         return rows;
     }

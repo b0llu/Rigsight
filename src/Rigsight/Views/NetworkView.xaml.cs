@@ -19,9 +19,42 @@ public partial class NetworkView : UserControl
         InitializeComponent();
         DataContextChanged += (_, e) =>
         {
-            if (e.OldValue is NetworkViewModel old) old.Happenings.CollectionChanged -= OnHappenings;
-            if (e.NewValue is NetworkViewModel vm) vm.Happenings.CollectionChanged += OnHappenings;
+            if (e.OldValue is NetworkViewModel old)
+            {
+                old.Happenings.CollectionChanged -= OnHappenings;
+                old.Answered -= OnAnswered;
+            }
+            if (e.NewValue is NetworkViewModel vm)
+            {
+                vm.Happenings.CollectionChanged += OnHappenings;
+                vm.Answered += OnAnswered;
+                LiveChart.TipFor = vm.LiveTip;
+            }
         };
+    }
+
+    /// <summary>The checks answered: the state's words light up for a moment.</summary>
+    private void OnAnswered() => Controls.LiveText.Light(LineWords);
+
+    // A row and its line in the live chart are one; an app of the list and its part of each bar too (1.24).
+    private void Using_Enter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (DataContext is NetworkViewModel vm && (sender as FrameworkElement)?.DataContext is NetLiveRow row) vm.HotApp = row.Exe;
+    }
+
+    private void Using_Leave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (DataContext is NetworkViewModel vm) vm.HotApp = null;
+    }
+
+    private void App_Enter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (DataContext is NetworkViewModel vm && (sender as FrameworkElement)?.DataContext is NetAppRow row) vm.LitApp = row.Stat.Id;
+    }
+
+    private void App_Leave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (DataContext is NetworkViewModel vm) vm.LitApp = 0;
     }
 
     private bool _scrollQueued;

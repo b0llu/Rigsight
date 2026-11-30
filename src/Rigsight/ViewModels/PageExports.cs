@@ -274,7 +274,7 @@ public static class PageExports
         var search = SearchOf(vm.Search);
         if (search is not null) scopes.Add(search);
         var now = vm.Now;
-        return new(Lang.T("Export the timeline"), From(Lang.T("Timeline")),
+        return new(Lang.T("Export the changes"), From(Lang.T("Changes")),
             [
                 Table(ExportTable.Timeline, Lang.T("Changes"), Lang.T("What was installed, updated, removed or switched, with the version before.")),
                 new(Lang.T("This PC now"), Lang.T("Windows, graphics driver, BIOS, memory, power plan, apps installed."), PageItemKind.Sheet, false)

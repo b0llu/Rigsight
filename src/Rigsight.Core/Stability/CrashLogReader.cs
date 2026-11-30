@@ -285,6 +285,30 @@ public static partial class CrashLogReader
         return list;
     }
 
+    /// <summary>
+    /// The oldest entry Windows' Application and System logs still hold: how far back app crashes and the PC's own problems
+    /// can be read. Null for a log that can't be read or is empty. No admin rights needed.
+    /// </summary>
+    public static (DateTime? Apps, DateTime? Pc) OldestRecords()
+    {
+        return (Oldest("Application"), Oldest("System"));
+
+        static DateTime? Oldest(string log)
+        {
+            try
+            {
+                using var reader = new EventLogReader(new EventLogQuery(log, PathType.LogName));
+                using var first = reader.ReadEvent();
+                return first?.TimeCreated;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("crashes", ex);
+                return null;
+            }
+        }
+    }
+
     /// <summary>Did <paramref name="exe"/> crash or hang in the last few minutes? Used to soften session summaries.</summary>
     public static CrashEvent? RecentAppCrash(string exe, TimeSpan window)
     {
@@ -296,6 +320,20 @@ public static partial class CrashLogReader
             }
         }
         return null;
+    }
+
+    /// <summary>Every crash (not a freeze) Windows logged of one program since then, oldest first.</summary>
+    public static List<CrashEvent> AppCrashesOf(string exe, DateTime since)
+    {
+        var list = new List<CrashEvent>();
+        foreach (var record in Query("Application", AppQuery, since))
+        {
+            using (record)
+            {
+                if (ParseApp(record) is { Kind: CrashKind.AppCrash } e && e.AppExe.Equals(exe, StringComparison.OrdinalIgnoreCase)) list.Add(e);
+            }
+        }
+        return [.. list.OrderBy(e => e.Ts)];
     }
 
     private static CrashEvent? ParseApp(EventRecord record)

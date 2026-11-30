@@ -45,9 +45,10 @@ internal sealed partial class AgentContext
     /// <summary>Sampler thread, once a second: what each process read and wrote on each drive since the last time.</summary>
     private void SampleDiskUse()
     {
-        if (_diskTrace is not { } trace) return;
-        var counts = trace.Take();
-        if (counts.Count == 0) return;
+        if (_isAdmin) FollowGap(TraceGap.Disk, _diskGap, _diskTrace?.Events ?? 0);
+        var counts = _diskTrace?.Take();
+        MeasureDisksNow(counts);
+        if (_diskTrace is not { } trace || counts is null || counts.Count == 0) return;
         if (!_diskFirstLogged) LogFirstDiskEvents(trace, counts);
         _tracker.OnDisk(counts, _running);
     }
@@ -104,6 +105,7 @@ internal sealed partial class AgentContext
                 _diskSessionsLogged = false;
                 break;
         }
+        KeepGap(TraceGap.Disk, _diskGap, remedy);
 
         if (++_diskChecks % 60 == 0)
         {

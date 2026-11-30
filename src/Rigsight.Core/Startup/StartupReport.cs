@@ -359,8 +359,25 @@ public sealed class StartupReport
     public StartView? Longest => Starts.Where(s => !s.AfterUpdate && s.Measure is not null).MaxBy(s => s.Measure);
     public int LongerCount => Starts.Count(s => s.Longer);
 
+    /// <summary>The longest of the longer starts (the amber line over the chart names it); null with none.</summary>
+    public StartView? SlowestLonger => Starts.Where(s => s.Longer).MaxBy(s => s.Measure);
+
+    /// <summary>
+    /// Where an average full start goes: the average of each part over the same full starts as <see cref="AverageFull"/>, so
+    /// the three add up to it. Null without a full start's length on record.
+    /// </summary>
+    public (double Before, double Windows, double After)? AverageParts
+    {
+        get
+        {
+            var full = FullStarts.ToList();
+            return full.Count == 0 ? null : (full.Average(s => s.Bios ?? 0), full.Average(s => s.Windows ?? 0), full.Average(s => s.After ?? 0));
+        }
+    }
+
     /// <summary>The usual the figures are set against: the full start's.</summary>
-    public Usual? SummaryUsual => FullUsual;
+    // On a day, the one its longest full start is set against: that start, opened, says that one too (the longest of all may be a restart).
+    public Usual? SummaryUsual => Unit == ReportRange.Day && FullStarts.MaxBy(s => s.Measure)?.Usual is { } u ? u : FullUsual;
 
     /// <summary>Whether any kind of start in the period has a usual (else "Too soon to say" for the longer ones).</summary>
     public bool AnyUsual => Starts.Any(s => s.Usual is not null);

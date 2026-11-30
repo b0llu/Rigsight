@@ -87,6 +87,8 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
         public int VramN;
         public int? Battery;
         public bool? OnBattery;
+        public double BatteryDrawSum;
+        public int BatteryDrawN;
         /// <summary>The game in front's frame rate and 1% low, a reading a second while RivaTuner measured it.</summary>
         public double FpsSum, FpsLowSum;
         public int FpsN, FpsLowN;
@@ -502,6 +504,7 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
         if (k.GpuVramTotal is double vramTotal) m.VramTotal = vramTotal;
         if (k.Battery is int charge) m.Battery = charge;
         if (k.OnBattery is bool onBattery) m.OnBattery = (m.OnBattery ?? false) || onBattery;
+        Acc(k.BatteryDraw, ref m.BatteryDrawSum, ref m.BatteryDrawN);
 
         // Today's peaks: every reading, whether or not anyone is at the PC, as the minutes keep them, so Home says what
         // the reports and the Temperatures page say for today. Put down to the app that was doing the work (the one the
@@ -917,6 +920,24 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
         _disk.OnSecond(counts);
     }
 
+    /// <summary>
+    /// The apps that moved the most on each drive in these counts (the Storage page's hover, only while it's open): named
+    /// as everywhere else, the ones left out of tracking not at all. Bytes, most first, at most <paramref name="most"/> a drive.
+    /// </summary>
+    public Dictionary<int, List<(string Exe, string Name, string? Path, long Bytes)>> DiskAppsNow(Dictionary<DiskIoKey, DiskCounts> byPidAndDisk, IReadOnlyDictionary<int, string> running, int most)
+    {
+        var sums = new Dictionary<(int Disk, long App), (AppInfo App, long Bytes)>();
+        if (Paused) return [];
+        foreach (var (key, c) in byPidAndDisk)
+        {
+            if (c.IsEmpty || DiskTracker.NoProcess(key.Pid)) continue;
+            if (_netApps.Of(key.Pid, running, Excluded) is not { } app || Excluded(app.Exe)) continue;
+            sums[(key.Disk, app.Id)] = (app, (sums.TryGetValue((key.Disk, app.Id), out var sum) ? sum.Bytes : 0) + c.Total);
+        }
+        return sums.GroupBy(s => s.Key.Disk).ToDictionary(g => g.Key, g => g.Select(s => s.Value).OrderByDescending(s => s.Bytes).Take(most)
+            .Select(s => (s.App.Exe, AppResolver.DisplayName(s.App, _settings), s.App.Path, s.Bytes)).ToList());
+    }
+
     /// <summary>A time the internet dropped (see ConnectionWatch).</summary>
     public void OnDrop(NetDrop drop)
     {
@@ -949,12 +970,18 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
     /// </summary>
     public Func<double, IReadOnlyList<Rigsight.Core.Drivers.DriverBurst>>? DriverBursts { get; set; }
 
+    /// <summary>
+    /// The driver with the longest call inside a frame (Unix ms, its start and end), however short (1.24.0, issue #18): kept
+    /// for a stutter no long burst fell in, so every stutter says which driver was in its frame and that it was far too short.
+    /// </summary>
+    public Func<double, double, (string Driver, int Us)?>? DriverLongest { get; set; }
+
     private IReadOnlyList<Stutter> WithDrivers(List<Stutter> stutters)
     {
         if (DriverBursts is not { } read || stutters.Count == 0) return stutters;
         var bursts = read(stutters.Min(s => s.AtMs - s.Ms)).Where(b => b.Us >= Rigsight.Core.Drivers.DriverRules.LongUs).ToList();
-        if (bursts.Count == 0) return stutters;
-        return stutters.Select(s => Rigsight.Core.Drivers.BurstOverlap.Inside(bursts, s.AtMs - s.Ms, s.AtMs) is { } d ? s with { Drv = d.Driver, DrvUs = d.Us } : s).ToList();
+        return stutters.Select(s => (Rigsight.Core.Drivers.BurstOverlap.Inside(bursts, s.AtMs - s.Ms, s.AtMs) ?? DriverLongest?.Invoke(s.AtMs - s.Ms, s.AtMs)) is { } d
+            ? s with { Drv = d.Driver, DrvUs = d.Us } : s).ToList();
     }
 
     public void Flush(bool closeAllSessions)
@@ -1012,6 +1039,7 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
                     CommitPct = m.CommitMax,
                     Battery = m.Battery,
                     OnBattery = m.OnBattery,
+                    BatteryDraw = Avg(m.BatteryDrawSum, m.BatteryDrawN),
                     VramUsed = Avg(m.VramSum, m.VramN),
                     VramTotal = m.VramTotal,
                     FgVram = FrontVram(m),

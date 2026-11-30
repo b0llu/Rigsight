@@ -30,7 +30,7 @@
             <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Padding="0,8">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                    <TextBlock Text="{Binding Label}" Foreground="{DynamicResource MutedBrush}" />
+                    <TextBlock Text="{Binding Label}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
                 </DockPanel>
             </Border>
         </DataTemplate>
@@ -69,8 +69,8 @@
                 <ctl:SmoothBorder Style="{StaticResource Card}">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="360" />
-                            <ColumnDefinition Width="34" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="30" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
@@ -90,72 +90,94 @@
                                 <TextBlock Text="&#xE946;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
                                 <TextBlock Text="{Binding NotWhole}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" MaxWidth="330" />
                             </StackPanel>
-                            <!-- The price: a quiet link until one is given, then the estimated cost with Change. Its box floats beside it. -->
+                            <!-- The price: a quiet link until one is given, then the estimated cost with Change. Edited in place (1.24), where
+                                 its line is, so nothing covers the chart. -->
                             <Grid Margin="0,12,0,0">
-                                <Button x:Name="AddPrice" Style="{StaticResource QuietLink}" Content="{ctl:T 'Add your electricity price'}" Command="{Binding OpenPriceCommand}" HorizontalAlignment="Left"
-                                        Visibility="{Binding HasPrice, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                                <StackPanel Orientation="Horizontal" Visibility="{Binding HasPrice, Converter={StaticResource Vis}}">
-                                    <TextBlock Text="{Binding CostText}" FontSize="{x:Static ctl:TextSize.Detail}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                    <TextBlock Text=" · " FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding PriceText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                    <TextBlock Text=" · " FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                    <Button x:Name="ChangePrice" Style="{StaticResource QuietLink}" Content="{ctl:T Change}" Command="{Binding OpenPriceCommand}" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <Popup IsOpen="{Binding PriceOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=AddPrice}" Placement="Bottom" VerticalOffset="6"
-                                       StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                                    <Border Width="360" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource HoverBrush}" BorderThickness="1"
-                                            CornerRadius="{x:Static ctl:Corner.Control}" Padding="16,14" Margin="0,0,8,8" AutomationProperties.Name="{ctl:T 'Electricity price'}">
-                                        <Border.Effect>
-                                            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" />
-                                        </Border.Effect>
-                                        <StackPanel>
-                                            <TextBlock Text="{ctl:T 'Electricity price'}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                                <!-- Closed it says "₹ INR", short enough for every currency to fit; its list gives the full name
-                                                     ("₹ INR, Indian Rupee"), each line as wide as it needs (the user, 2026-11-23: "₹ INR, India" was cut). -->
-                                                <ComboBox x:Name="CurrencyBox" Width="{x:Static views:PowerView.CurrencyWidth}" ItemsSource="{Binding Currencies}" SelectedItem="{Binding Currency}"
-                                                          MaxDropDownHeight="320" AutomationProperties.Name="{ctl:T 'Currency'}" VerticalAlignment="Center">
-                                                    <ComboBox.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <TextBlock x:Name="Words" Text="{Binding Text}" TextTrimming="None" />
-                                                            <DataTemplate.Triggers>
-                                                                <!-- Not in the list (no ComboBoxItem around it): the closed box. -->
-                                                                <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="{x:Null}">
-                                                                    <Setter TargetName="Words" Property="Text" Value="{Binding Short}" />
-                                                                </DataTrigger>
-                                                            </DataTemplate.Triggers>
-                                                        </DataTemplate>
-                                                    </ComboBox.ItemTemplate>
-                                                </ComboBox>
-                                                <TextBox Style="{StaticResource FieldBox}" Width="110" Margin="8,0,8,0" Text="{Binding PriceInput, UpdateSourceTrigger=PropertyChanged}"
-                                                         AutomationProperties.Name="{ctl:T 'Price per kWh'}" VerticalAlignment="Center" KeyDown="Price_KeyDown" />
-                                                <TextBlock Text="{ctl:T 'per kWh'}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                            <TextBlock Text="{ctl:T 'From your electricity bill. Include taxes to estimate your full cost.'}" FontSize="{x:Static ctl:TextSize.Small}"
-                                                       Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0" />
-                                            <TextBlock Text="{ctl:T 'One price for every hour, used for every day shown.'}" FontSize="{x:Static ctl:TextSize.Small}"
-                                                       Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                            <DockPanel Margin="0,14,0,0">
-                                                <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="{ctl:T 'Remove price'}" Command="{Binding RemovePriceCommand}"
-                                                        Visibility="{Binding HasPrice, Converter={StaticResource Vis}}" />
-                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                                    <Button Style="{StaticResource GhostButton}" Content="{ctl:T Cancel}" Command="{Binding CancelPriceCommand}" Margin="0,0,8,0" />
-                                                    <Button Style="{StaticResource AccentButton}" Content="{ctl:T Save}" Command="{Binding SavePriceCommand}" IsEnabled="{Binding CanSavePrice}" />
-                                                </StackPanel>
-                                            </DockPanel>
+                                <Grid Visibility="{Binding PriceOpen, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                    <Button x:Name="AddPrice" Style="{StaticResource QuietLink}" Content="{ctl:T 'Add your electricity price'}" Command="{Binding OpenPriceCommand}" HorizontalAlignment="Left"
+                                            Visibility="{Binding HasPrice, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                    <WrapPanel Visibility="{Binding HasPrice, Converter={StaticResource Vis}}">
+                                        <TextBlock Text="{Binding CostText}" FontSize="{x:Static ctl:TextSize.Detail}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text=" · " FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding PriceText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text=" · " FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                        <Button x:Name="ChangePrice" Style="{StaticResource QuietLink}" Content="{ctl:T Change}" Command="{Binding OpenPriceCommand}" VerticalAlignment="Center" />
+                                    </WrapPanel>
+                                </Grid>
+                                <Border x:Name="PriceBox" MaxWidth="430" HorizontalAlignment="Left" Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="16,14"
+                                        AutomationProperties.Name="{ctl:T 'Electricity price'}" Visibility="{Binding PriceOpen, Converter={StaticResource Vis}}" IsVisibleChanged="PriceBox_Shown">
+                                    <StackPanel>
+                                        <TextBlock Text="{ctl:T 'Electricity price'}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                            <!-- Closed it says "₹ INR", short enough for every currency to fit; its list gives the full name
+                                                 ("₹ INR, Indian Rupee"), each line as wide as it needs (the user, 2026-11-23: "₹ INR, India" was cut). -->
+                                            <ComboBox x:Name="CurrencyBox" Width="{x:Static views:PowerView.CurrencyWidth}" ItemsSource="{Binding Currencies}" SelectedItem="{Binding Currency}"
+                                                      MaxDropDownHeight="320" AutomationProperties.Name="{ctl:T 'Currency'}" VerticalAlignment="Center">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock x:Name="Words" Text="{Binding Text}" TextTrimming="None" />
+                                                        <DataTemplate.Triggers>
+                                                            <!-- Not in the list (no ComboBoxItem around it): the closed box. -->
+                                                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="{x:Null}">
+                                                                <Setter TargetName="Words" Property="Text" Value="{Binding Short}" />
+                                                            </DataTrigger>
+                                                        </DataTemplate.Triggers>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                            <TextBox x:Name="PriceInput" Style="{StaticResource FieldBox}" Width="110" Margin="8,0,8,0" Text="{Binding PriceInput, UpdateSourceTrigger=PropertyChanged}"
+                                                     AutomationProperties.Name="{ctl:T 'Price per kWh'}" VerticalAlignment="Center" KeyDown="Price_KeyDown" />
+                                            <TextBlock Text="{ctl:T 'per kWh'}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                                         </StackPanel>
-                                    </Border>
-                                </Popup>
+                                        <!-- How it was read, and what the period comes to, before Save. -->
+                                        <DockPanel Margin="0,9,0,0">
+                                            <TextBlock DockPanel.Dock="Left" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,3,8,0" VerticalAlignment="Top">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                                        <Setter Property="Text" Value="&#xE946;" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding CanSavePrice}" Value="True">
+                                                                <Setter Property="Text" Value="&#xE73E;" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding PriceNote}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MinHeight="34" />
+                                        </DockPanel>
+                                        <TextBlock Text="{ctl:T 'From your electricity bill. Include taxes to estimate your full cost.'}" FontSize="{x:Static ctl:TextSize.Small}"
+                                                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                        <TextBlock Text="{ctl:T 'One price for every hour, used for every day shown.'}" FontSize="{x:Static ctl:TextSize.Small}"
+                                                   Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        <DockPanel Margin="0,14,0,0">
+                                            <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="{ctl:T 'Remove price'}" Command="{Binding RemovePriceCommand}"
+                                                    Visibility="{Binding HasPrice, Converter={StaticResource Vis}}" />
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button Style="{StaticResource GhostButton}" Content="{ctl:T Cancel}" Command="{Binding CancelPriceCommand}" Margin="0,0,8,0" />
+                                                <Button Style="{StaticResource AccentButton}" Content="{ctl:T Save}" Command="{Binding SavePriceCommand}" IsEnabled="{Binding CanSavePrice}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
                             </Grid>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <!-- What changed, with its reason; a game against its usual; a laptop's time on battery. One statement each. -->
+                            <!-- What changed, the energy and the time in games, each a fact of its own; a game against its usual; a laptop's time on
+                                 battery. One statement each. -->
                             <DockPanel Margin="0,0,0,10" Visibility="{Binding ChangeText, Converter={StaticResource Vis}}">
                                 <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top">
                                     <TextBlock Text="&#xE9D2;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
                                 </Border>
                                 <TextBlock Text="{Binding ChangeText}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Margin="0,0,0,10" Visibility="{Binding GamesChangeText, Converter={StaticResource Vis}}">
+                                <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                    <TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="{Binding GamesChangeText}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                             </DockPanel>
                             <DockPanel Margin="0,0,0,10" Visibility="{Binding GameLine, Converter={StaticResource Vis}}">
                                 <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top">
@@ -185,8 +207,8 @@
                                 </TextBlock>
                             </DockPanel>
                             <DockPanel Margin="0,0,0,10" Visibility="{Binding BatteryLine, Converter={StaticResource Vis}}">
-                                <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top">
-                                    <TextBlock Text="&#xE83F;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+                                <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Background="{DynamicResource IndigoSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                    <TextBlock Text="&#xE83F;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{DynamicResource IndigoBrush}" HorizontalAlignment="Center" />
                                 </Border>
                                 <TextBlock Text="{Binding BatteryLine}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                             </DockPanel>
@@ -219,6 +241,58 @@
                             <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" />
                         </DockPanel>
                         <ctl:PowerChart Height="310" Margin="0,14,0,0" Slots="{Binding Slots}" IsLines="{Binding IsDay}" AutomationProperties.Name="{Binding ChartTitle}" />
+                    </StackPanel>
+                </ctl:SmoothBorder>
+
+                <!-- ── On battery (1.24, laptops only): the level and what the battery gives, stretch by stretch, both as Windows read them ── -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Visibility="{Binding HasBattery, Converter={StaticResource Vis}}">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding BatteryCaption}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{ctl:T 'On battery'}" Style="{StaticResource H2}" />
+                        </DockPanel>
+                        <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="16,12" Margin="0,12,0,0">
+                            <UniformGrid Rows="1" Columns="4">
+                                <StackPanel>
+                                    <TextBlock Text="{ctl:T 'ON BATTERY'}" Style="{StaticResource Caption}" />
+                                    <TextBlock Text="{Binding BatteryTime}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
+                                    <TextBlock Text="{Binding BatteryTimes}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" Margin="0,1,8,0" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{ctl:T 'AVERAGE DRAW'}" Style="{StaticResource Caption}" />
+                                    <TextBlock Text="{Binding BatteryAverage}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
+                                    <TextBlock Text="{Binding BatteryAverageNote}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" Margin="0,1,8,0" />
+                                </StackPanel>
+                                <StackPanel ToolTip="{ctl:T 'The highest minute, as its average.'}" Background="Transparent">
+                                    <TextBlock Text="{ctl:T 'HIGHEST DRAW'}" Style="{StaticResource Caption}" />
+                                    <TextBlock Text="{Binding BatteryHighest}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
+                                    <TextBlock Text="{Binding BatteryHighestNote}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" Margin="0,1,8,0" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{ctl:T 'LOWEST LEVEL'}" Style="{StaticResource Caption}" />
+                                    <TextBlock Text="{Binding BatteryLowest}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
+                                    <TextBlock Text="{Binding BatteryLowestNote}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" Margin="0,1,8,0" />
+                                </StackPanel>
+                            </UniformGrid>
+                        </Border>
+                        <WrapPanel Margin="0,14,0,0">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
+                                <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource IndigoBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{ctl:T 'Battery level'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,18,0" Visibility="{Binding BatteryHasDraw, Converter={StaticResource Vis}}">
+                                <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource PinkBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{ctl:T 'Draw from the battery'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,18,0" Visibility="{Binding BatterySeveral, Converter={StaticResource Vis}}">
+                                <TextBlock Text="&#xE945;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{DynamicResource FaintBrush}" Margin="0,0,6,0" />
+                                <TextBlock Text="{ctl:T 'On the charger in between'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Text="{ctl:T 'Only the level is on record here.'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"
+                                       Visibility="{Binding BatteryNoDraw, Converter={StaticResource Vis}}" />
+                        </WrapPanel>
+                        <ctl:BatteryChart Height="276" Margin="0,10,0,0" Panel.ZIndex="1" Stretches="{Binding BatteryStretches}" Tip="{Binding BatteryTip}" HasDraw="{Binding BatteryHasDraw}"
+                                          AutomationProperties.Name="{ctl:T 'On battery'}" />
                     </StackPanel>
                 </ctl:SmoothBorder>
 

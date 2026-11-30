@@ -7,15 +7,45 @@ using Rigsight.Core;
 namespace Rigsight.ViewModels;
 
 /// <summary>
+/// One old page on the tile of the page it's a tab of: a small check that shows or hides that tab, lit while the find box
+/// names it.
+/// </summary>
+public sealed partial class AllPagePart(string key, NavEntry entry, SidebarViewModel sidebar) : ObservableObject
+{
+    public string Key { get; } = key;
+    public string Title { get; } = SidebarViewModel.TitleOf(key);
+    public string Tip { get; } = Lang.T($"Show the {SidebarViewModel.TitleOf(key)} tab");
+
+    [ObservableProperty] private bool _isLit;
+
+    public bool IsShown
+    {
+        get => sidebar.IsPartShown(Key);
+        set { if (value == IsShown) return; sidebar.SetPartShown(entry, Key, value); OnPropertyChanged(); }
+    }
+
+    internal void Refresh(string find)
+    {
+        OnPropertyChanged(nameof(IsShown));
+        IsLit = sidebar.PartMatches(Key, find);
+    }
+}
+
+/// <summary>
 /// One page on All pages: its icon and name, a NEW tag while an update's page waits to be opened, one line under it (its
-/// figure right now where it has one, else what it's for) and the switch that shows it in the sidebar.
+/// figure right now where it has one, else what it's for) and the switch that shows it in the sidebar. A page made of tabs
+/// has a check per tab in place of the line, and its switch shows or hides the whole page.
 /// </summary>
 public sealed partial class AllPageTile(NavEntry entry, SidebarViewModel sidebar, Action<string> open) : ObservableObject
 {
     public NavEntry Entry { get; } = entry;
     public string Key => Entry.Key;
-    public string Icon => Entry.Icon;
-    public string Name => Entry.Title;
+    public string Icon => Entry.Merged?.Icon ?? Entry.Icon;
+    public string Name => Entry.Merged is null ? Entry.Title : sidebar.MergedName(Entry);
+
+    /// <summary>The old pages it holds as tabs; none for a page of its own.</summary>
+    public IReadOnlyList<AllPagePart> Parts { get; } = entry.Merged is { } m ? [.. m.Parts.Select(p => new AllPagePart(p, entry, sidebar))] : [];
+    public bool HasParts => Parts.Count > 0;
     public bool IsNewPage => Entry.IsNewPage;
 
     /// <summary>Home is always in the sidebar: its tile has no switch.</summary>
@@ -34,15 +64,16 @@ public sealed partial class AllPageTile(NavEntry entry, SidebarViewModel sidebar
         set { if (value == IsShown) return; sidebar.SetShown(Entry, value); OnPropertyChanged(); }
     }
 
-    internal void Refresh()
+    internal void Refresh(string find)
     {
+        foreach (var part in Parts) part.Refresh(find);
         OnPropertyChanged(nameof(IsShown));
         OnPropertyChanged(nameof(IsNewPage));
         OnPropertyChanged(nameof(Name));
     }
 
     [RelayCommand]
-    private void Open() => open(Key);
+    private void Open() => open(Parts.Where(p => p.IsLit).ToList() is [var only] ? only.Key : Key); // one tab looked for by name: that tab
 }
 
 /// <summary>A heading of All pages ("OVERVIEW", "HARDWARE", or "NEW" first while a new page waits) and its tiles.</summary>
@@ -116,8 +147,7 @@ public sealed partial class AllPagesViewModel : ObservableObject
     {
         string find = Filter.Trim();
         bool Matches(NavEntry e) => find.Length == 0
-            || e.Title.Contains(find, StringComparison.CurrentCultureIgnoreCase)
-            || e.Description.Contains(find, StringComparison.CurrentCultureIgnoreCase);
+            || _sidebar.Matches(e, find);
 
         _dirty = false;
         DropGone();
@@ -131,7 +161,7 @@ public sealed partial class AllPagesViewModel : ObservableObject
             if (tiles.Count == 0) continue;
             sections.Add(new PageSection(group.HasHeading ? group.Heading : Lang.T("OVERVIEW"), tiles));
         }
-        foreach (var tile in _tiles.Values) tile.Refresh();
+        foreach (var tile in _tiles.Values) tile.Refresh(find);
 
         // Only what changed is replaced, so the page doesn't flicker or lose its scroll on a switch.
         bool same = sections.Count == Sections.Count && sections.Zip(Sections).All(p => p.First.Heading == p.Second.Heading && p.First.Tiles.SequenceEqual(p.Second.Tiles));

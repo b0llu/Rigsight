@@ -7,6 +7,17 @@ namespace Rigsight.Core.Reports;
 /// <summary>A line of "What changed lately": the change in a few words, when, and what it made better or worse (a big change's result only).</summary>
 public sealed record ChangeCardLine(SystemChange Change, string Text, string When, EffectTone? Tone = null, DateTime? ChangeDay = null);
 
+/// <summary>
+/// What PC health can't compare, and why (1.24: a missing reading is never shown as a normal one, nor left out as if there
+/// were nothing to say).
+/// </summary>
+/// <param name="HeatTooSoon">Temperatures are read and there isn't enough of them yet for a usual.</param>
+/// <param name="FansTooSoon">Motherboard fans are read and none has turned on enough days yet.</param>
+/// <param name="FansUnread">Fans aren't read, because the agent has no admin rights.</param>
+/// <param name="DriveUseSince">Windows stopped sending drive activity then.</param>
+/// <param name="ProblemsUnread">Windows' records of crashes haven't been read yet.</param>
+public sealed record HealthGaps(bool HeatTooSoon = false, bool FansTooSoon = false, bool FansUnread = false, DateTime? DriveUseSince = null, bool ProblemsUnread = false);
+
 /// <summary>A drive as PC health judges it: whether its health is known, and whether it needs a look.</summary>
 public sealed record DriveCheck(string Name, bool HasHealth, bool NeedsLook);
 
@@ -27,6 +38,13 @@ public static class HomeCards
     {
         /// <summary>A chip running hotter at the same load than in its first weeks (<see cref="Wear.HealthLine(RigsightDb, DateTime)"/>).</summary>
         public Insight? Wear { get; init; }
+
+        /// <summary>There isn't enough at rest yet, before the last 7 days or in them, for a usual temperature.</summary>
+        public bool HeatTooSoon { get; init; }
+        /// <summary>Motherboard fans that turn are on record, and none of them on enough days before the last 7 for its usual.</summary>
+        public bool FansTooSoon { get; init; }
+        /// <summary>Windows' records of crashes haven't been read yet (a new install's first seconds).</summary>
+        public bool ProblemsUnread { get; init; }
     }
 
     public static Records Read(RigsightDb db, RigsightSettings s, DateTime now)
@@ -37,11 +55,19 @@ public static class HomeCards
         var crashes = db.GetCrashes(TimeUtil.ToUnix(now.Date.AddDays(-6)), to).Where(e => !s.IsCrashMuted(e.AppExe)).ToList();
         // A shut-off that looks like the power is no fault of the PC's: counted, and said, apart (PcUsual.ShutOffOf).
         var found = CrashCases.Of(db, crashes, s);
+        // As PcUsual reads a day: the last 7 days against the weeks before them.
+        long week = TimeUtil.ToUnix(now.Date.AddDays(-6)), usualFrom = TimeUtil.ToUnix(now.Date.AddDays(-6 - PcUsual.UsualDaysFor(ReportRange.Day)));
+        int restBefore = db.GetHeatDays(usualFrom, week).Where(h => h.App == 0).Sum(h => h.N);
+        var board = db.GetFans().Where(f => !f.Sensor.StartsWith("/gpu", StringComparison.Ordinal)).Select(f => f.Id).ToHashSet();
+        var turned = board.Count == 0 ? [] : db.GetFanDays(usualFrom, to).Where(d => board.Contains(d.Fan) && d.RpmMax >= FanList.MinSpinRpm && d.Rpm is > 0).ToList();
         return new Records(changes, [.. crashes.Where(e => PcUsual.CountsAsPcProblem(e, found.GetValueOrDefault(e.Id))).Select(e => e.Kind)],
             crashes.Count(e => PcUsual.LooksLikePower(e, found.GetValueOrDefault(e.Id))),
             crashes.Count(e => PcUsual.ShutOffOf(e, found.GetValueOrDefault(e.Id)) == ShutOff.PowerLikely))
         {
             Wear = Reports.Wear.HealthLine(db, now.Date),
+            ProblemsUnread = db.GetMeta(RigsightDb.CrashScannedKey) is null,
+            HeatTooSoon = !PcUsual.RestReady(restBefore),
+            FansTooSoon = turned.Count > 0 && !turned.GroupBy(d => d.Fan).Any(g => PcUsual.FanReady(g.Count(d => d.Day < week))),
         };
     }
 
@@ -56,7 +82,8 @@ public static class HomeCards
 
     /// <summary>A change in a few words: an app update without its version ("Google Chrome updated").</summary>
     public static string Brief(string title) =>
-        title.IndexOf(" updated to ", StringComparison.Ordinal) is > 0 and var at ? title[..(at + " updated".Length)] : title;
+        title.IndexOf(" updated to ", StringComparison.Ordinal) is > 0 and var at ? title[..(at + " updated".Length)]
+        : title.IndexOf(" went back to ", StringComparison.Ordinal) is > 0 and var back ? title[..(back + " went back".Length)] : title;
 
     /// <summary>
     /// "What changed lately": each change in a few words with when, newest first; the latest big change that made
@@ -88,9 +115,10 @@ public static class HomeCards
 
     /// <param name="mainsLikely">Of <paramref name="mains"/>, the likely power cuts (the rest were possibly the power); null: all of them.</param>
     /// <param name="wear">A chip running hotter at the same load than in its first weeks: said in place of "Temperatures as usual".</param>
-    public static List<Insight> Health(Report? today, IReadOnlyCollection<CrashKind> problems, int mains, IReadOnlyCollection<DriveCheck> drives, string? fullest, int? mainsLikely = null, Insight? wear = null)
+    /// <param name="gaps">What isn't read, or has nothing to compare with yet, said in grey on Home (1.24); null: left out, as on a widget.</param>
+    public static List<Insight> Health(Report? today, IReadOnlyCollection<CrashKind> problems, int mains, IReadOnlyCollection<DriveCheck> drives, string? fullest, int? mainsLikely = null, Insight? wear = null, HealthGaps? gaps = null)
     {
-        var parts = UsualLines.Health(today, problems, mains, mainsLikely, wear);
+        var parts = UsualLines.Health(today, problems, mains, mainsLikely, wear, gaps);
         var known = drives.Where(d => d.HasHealth).ToList();
         if (known.FirstOrDefault(d => d.NeedsLook) is { } unwell)
             parts.Add(new Insight(DriveIcon, Lang.T($"{unwell.Name} needs a look"), InsightTone.Warn, "drive-unwell"));
@@ -98,8 +126,13 @@ public static class HomeCards
             parts.Add(new Insight(DriveIcon, DrivesHealthy(known.Count, fullest), InsightTone.Good, "drives"));
         else if (fullest is not null)
             parts.Add(new Insight(DriveIcon, Wording.Capital(fullest), InsightTone.Neutral, "drives"));
+        if (gaps?.DriveUseSince is { } since)
+            parts.Add(new Insight(DriveIcon, Lang.T($"Drive activity not recorded since {AgentWords.Clock(since, DateTime.Now)}"), InsightTone.Neutral, "drive-use-gap"));
         return InsightLinks.Apply(parts);
     }
+
+    /// <summary>The lines said in grey: nothing to compare with yet, or not read.</summary>
+    public static bool IsGrey(Insight i) => i.Key is UsualLines.SoonKey or UsualLines.UnreadKey or "drive-use-gap";
 
     /// <summary>Whether a line of PC health needs a look (said in amber).</summary>
     public static bool NeedsLook(Insight i) => i.Tone is InsightTone.Warn or InsightTone.Hot;

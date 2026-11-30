@@ -212,7 +212,8 @@ public partial class MainWindow
     private void KeepOpenPageInView() => Dispatcher.BeginInvoke(() =>
     {
         NavScroll.UpdateLayout();
-        if (Find(NavScroll) is { } item) item.BringIntoView();
+        // With the fade's room on either side, so the open page is never half under it (On screen, the last one, was).
+        if (Find(NavScroll) is { } item) item.BringIntoView(new Rect(0, -NavFadeTop.Height, item.ActualWidth, item.ActualHeight + 2 * NavFadeTop.Height));
     }, DispatcherPriority.Normal);
 
     private static FrameworkElement? Find(DependencyObject from)

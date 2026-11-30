@@ -57,7 +57,7 @@ public sealed class DriverPage
 
     /// <summary>Opened from the every-driver list: Back goes there.</summary>
     public bool FromList { get; }
-    public string BackText => FromList ? Lang.T("Back to every driver") : Lang.T("Back to Timeline");
+    public string BackText => FromList ? Lang.T("Back to every driver") : Lang.T("Back to Changes");
 
     public DriverPage(DriverDevice d, DateTime now, ChangeResult? result, bool fromList)
     {

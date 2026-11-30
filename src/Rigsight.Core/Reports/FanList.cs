@@ -21,12 +21,36 @@ public static class FanList
     public static bool IsGpu(string hardwareType) => hardwareType.StartsWith("Gpu", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The rows, in the page's order: each graphics card's fans as one row, always (they stand still for days on a light
-    /// load); then each cooler's fans and the board's headers, one row each, once they have spun.
+    /// A fan reading on integrated graphics. They're part of the CPU and have no fan of their own, yet AMD's driver can
+    /// give one for them: it showed as the PC's GPU fans, going up and down by itself (a user's PC, 2026-11-29).
     /// </summary>
-    public static List<IReadOnlyList<T>> Rows<T>(IEnumerable<T> fans, Func<T, string> hardwareType, Func<T, string> hardwareName, Func<T, bool> spun)
+    public static bool OnIntegrated(string hardwareType, string hardwareName) => IsGpu(hardwareType) && KeySensors.LooksIntegrated(hardwareType, hardwareName);
+
+    /// <summary>The maker's hardware type of a sensor id ("/gpu-amd/0/fan/0" is "GpuAmd"); empty when it isn't a GPU's.</summary>
+    public static string GpuTypeOf(string sensorId) =>
+        sensorId.StartsWith("/gpu-nvidia", StringComparison.Ordinal) ? "GpuNvidia"
+        : sensorId.StartsWith("/gpu-amd", StringComparison.Ordinal) || sensorId.StartsWith("/gpu-ati", StringComparison.Ordinal) ? "GpuAmd"
+        : sensorId.StartsWith("/gpu-intel", StringComparison.Ordinal) ? "GpuIntel" : "";
+
+    /// <summary>The recorded fans without the integrated graphics' one, on a PC whose graphics card has fans on record too.</summary>
+    public static List<FanRow> WithoutIntegrated(List<FanRow> fans)
+    {
+        bool Card(FanRow f) => GpuTypeOf(f.Sensor) is { Length: > 0 } type && !OnIntegrated(type, f.Hardware);
+        return fans.Any(Card) ? [.. fans.Where(f => GpuTypeOf(f.Sensor).Length == 0 || Card(f))] : fans;
+    }
+
+    /// <summary>
+    /// The rows, in the page's order: each graphics card's fans as one row, always (they stand still for days on a light
+    /// load); then each cooler's fans and the board's headers, one row each, once they have spun. Integrated graphics'
+    /// reading only on a PC without a graphics card, and once it has spun (see <see cref="OnIntegrated"/>).
+    /// </summary>
+    /// <param name="hasCard">The PC has a graphics card, whether or not it gives fan readings.</param>
+    public static List<IReadOnlyList<T>> Rows<T>(IEnumerable<T> fans, Func<T, string> hardwareType, Func<T, string> hardwareName, Func<T, bool> spun, bool hasCard = false)
     {
         var all = fans.ToList();
+        bool Integrated(T x) => OnIntegrated(hardwareType(x), hardwareName(x));
+        hasCard |= all.Any(x => IsGpu(hardwareType(x)) && !Integrated(x));
+        all.RemoveAll(x => Integrated(x) && (hasCard || !spun(x)));
         var rows = new List<IReadOnlyList<T>>();
         rows.AddRange(all.Where(x => IsGpu(hardwareType(x))).GroupBy(hardwareName).Select(g => (IReadOnlyList<T>)[.. g]));
         var others = all.Where(x => !IsGpu(hardwareType(x))).ToList();

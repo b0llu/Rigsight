@@ -18,6 +18,15 @@ public sealed class AppPast
     /// <summary>Its memory in each hour of today (MB), from midnight to the hour now; null where it wasn't recorded.</summary>
     public double?[] Hours { get; init; } = [];
 
+    /// <summary>Its highest memory in each hour of today (MB), as <see cref="Hours"/>; for the chart's hover.</summary>
+    public double?[] HourHighs { get; init; } = [];
+
+    /// <summary>
+    /// How long it was in front (seconds) and its highest memory (MB) on each of the <see cref="UsualDays"/> days up to
+    /// today it had a window on record, by day; for the days' hovers.
+    /// </summary>
+    public IReadOnlyDictionary<DateTime, (double FrontSec, double? HighMb)> DayHours { get; init; } = new Dictionary<DateTime, (double, double?)>();
+
     /// <summary>
     /// Its usual memory over the days before today as a spread, the middle half of its days over every second it ran (see
     /// <see cref="MemoryUsual"/>); null with too few of them.
@@ -82,13 +91,20 @@ public sealed class AppPast
         var hours = new double?[now.Hour + 1];
         double front = 0, back = 0;
         bool any = false;
-        foreach (var h in db.GetAppHoursOf(app.Id, from, to))
+        var highs = new double?[now.Hour + 1];
+        var dayHours = new Dictionary<DateTime, (double FrontSec, double? HighMb)>();
+        foreach (var h in db.GetAppHoursOf(app.Id, TimeUtil.ToUnix(today.AddDays(-(UsualDays - 1))), to))
         {
+            var day = TimeUtil.FromUnix(h.Ts).Date;
+            var was = dayHours.GetValueOrDefault(day);
+            dayHours[day] = (was.FrontSec + h.FgSec + h.IdleSec, h.MemMax is double hm ? Math.Max(was.HighMb ?? 0, hm) : was.HighMb);
+            if (h.Ts < from) continue;
             any = true;
             front += h.FgSec + h.IdleSec;
             back += h.BgSec + h.MinSec;
             int at = TimeUtil.FromUnix(h.Ts).Hour;
             if (h.MemN > 0 && at < hours.Length) hours[at] = h.MemSum / h.MemN;
+            if (at < highs.Length) highs[at] = h.MemMax;
         }
 
         // The same usual as the Memory page's (MemoryPast.SpreadOf), for this one app.
@@ -106,6 +122,8 @@ public sealed class AppPast
         return new AppPast
         {
             Hours = hours,
+            HourHighs = highs,
+            DayHours = dayHours,
             MemUsual = usual,
             FrontSec = any ? front : null,
             BackSec = any ? back : null,

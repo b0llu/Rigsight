@@ -78,18 +78,27 @@ public sealed partial class ShellViewModel : ObservableObject
             CurrentPage = "crashes";
         }, settings: Settings);
         Timeline.OpenGameAt = key => OpenGame(key);
+        // Crashes and Changes show one period, and each opens the other's days.
+        Timeline.Period = Crashes;
+        Crashes.OpenChangesAt = OpenTimelineAt;
         Memory = new MemoryViewModel(Reports, Live);
         Processes = new ProcessesViewModel(Reports, Live, (cmd, arg) => _client.SendCommand(cmd, arg));
-        Storage = new StorageViewModel(Reports, Live);
+        Storage = new StorageViewModel(Reports, Live) { TellAgent = arg => client.SendCommand("storage-page", arg) };
         Fans = new FansViewModel(Reports, Live, Settings);
         Power = new PowerViewModel(Reports, Live, Settings);
-        Latency = new LatencyViewModel(Reports, Live, Settings) { OpenChange = OpenChange, GoTo = page => CurrentPage = page, RestartWithAdmin = StartAgentCommand, CanRestartAdmin = () => !StandardAccount };
+        Latency = new LatencyViewModel(Reports, Live, Settings) { OpenChange = OpenChange, GoTo = page => CurrentPage = page, RestartWithAdmin = StartAgentCommand, CanRestartAdmin = () => !StandardAccount,
+            OpenPlay = (exe, start) => { _ = Games.OpenPlayAsync(exe, start, ("latency", PageName("latency"))); CurrentPage = "games"; } };
+        Fans.GoTo = page => CurrentPage = page;
+        Fans.OpenSettings = () => { SettingsPage.Tab = "sensors"; CurrentPage = "settings"; };
+        Fans.RestartWithAdmin = StartAgentCommand;
+        WatchAgentForPages();
         // A Timeline driver line opens on the Latency page (issue #15): the mark's story, then the driver; Back returns to Timeline.
         Timeline.OpenDelayHere = mark => { _ = Latency.ShowMarkAsync(mark, fromTimeline: true); CurrentPage = "latency"; };
         Startup = new StartupViewModel(Reports) { OpenTimelineAt = OpenTimelineAt, RestartWithAdmin = StartAgentCommand };
         // One part each (1.23.0); the GPU page's driver line opens that driver inside Timeline.
         Gpu = new PartViewModel(Core.Parts.Part.Gpu, Reports, Live, Settings) { OpenDriver = OpenDriverInTimeline };
         Cpu = new PartViewModel(Core.Parts.Part.Cpu, Reports, Live, Settings);
+        Gpu2 = new PartViewModel(Core.Parts.Part.Gpu, Reports, Live, Settings) { GpuIndex = 1, OpenMainGpu = () => CurrentPage = "gpu" };
         Network = new NetworkViewModel(Reports, Live, Settings);
         // An app row on the Network page opens that app on the Apps page, for the same period (its internet use is there).
         Network.OpenAppRequested += (exe, unit, anchor) =>
@@ -100,7 +109,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Widgets = new WidgetsViewModel(Settings, client, Live);
         Overlay = new OverlayViewModel(Settings, client, Live);
         Taskbar = new TaskbarViewModel(Settings, Live);
-        Games = new GamesViewModel(Reports, Settings, Live, Overlay) { GoBackTo = page => CurrentPage = page };
+        Games = new GamesViewModel(Reports, Settings, Live, Overlay) { GoBackTo = page => CurrentPage = page, RestartWithAdmin = StartAgentCommand };
         Games.OpenLatency = (from, to) => OpenLatency(from: from, to: to, filter: Core.Drivers.LatencyFilter.InGames);
         WhatsNew = new WhatsNewViewModel(Settings, Core.Updates.ReleaseFeed.Current, go: OpenFeature, factFor: FeatureFactAsync);
         SettingsPage = new SettingsViewModel(Settings, client, Reports) { SeeAllUpdatesCommand = WhatsNew.SeeAllCommand };
@@ -165,7 +174,11 @@ public sealed partial class ShellViewModel : ObservableObject
         // The installer ends this window without warning: an answer under way is let go of first, so RigSight AI gives it back.
         Update.Leaving = Ask.LetGo;
         foreach (var config in Settings.Current.CustomPages) CustomPages.Add(CreateCustomPage(config));
-        Sidebar = new SidebarViewModel(Settings, page => CurrentPage = page, CustomPages);
+        Sidebar = new SidebarViewModel(Settings, page => CurrentPage = page, CustomPages) { TipOf = TabTip };
+        // The tabs of CPU & GPU name the PC's parts, and a second GPU has one of its own.
+        Live.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LiveData.SystemSummary)) PartsFound(); };
+        PartsFound();
+        Overlay.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(OverlayViewModel.Intro)) Sidebar.TipsChanged(); };
         AllPages = new AllPagesViewModel(Sidebar, Live, page => CurrentPage = page);
         // Ctrl+K finds pages too: what's typed in the Ask box lists the pages it names, above asking (approved mock-up 2026-11-24).
         Ask.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AskViewModel.BarDraft)) { OnPropertyChanged(nameof(BarPages)); OnPropertyChanged(nameof(HasBarPages)); } };
@@ -195,7 +208,7 @@ public sealed partial class ShellViewModel : ObservableObject
         var start = Settings.Current.StartPage;
         if (BuiltInPages.Any(p => p.Key == start) || FindCustomPage(start) is not null) _currentPage = start;
         foreach (var page in CustomPages) page.IsSelected = page.NavKey == _currentPage;
-        Sidebar.Select(_currentPage);
+        Sidebar.Select(_currentPage, byStart: true);
 
         Settings.Changed += () =>
         {
@@ -257,6 +270,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Tips = new FirstVisitTipsViewModel(Settings, () => PageCovered);
         Welcome = new WelcomeViewModel(Sidebar, Settings, askFirst: () => Ask.RequestBar(), later: Tips.ShowAskTip);
         WatchAskBar();
+        FollowAgent();
     }
 
     /// <summary>A new install's welcome, once (approved mock-up, 2026-10-30).</summary>
@@ -397,6 +411,26 @@ public sealed partial class ShellViewModel : ObservableObject
     public PartViewModel Gpu { get; }
     public PartViewModel Cpu { get; }
 
+    /// <summary>The second GPU's tab, on a PC with one.</summary>
+    public PartViewModel Gpu2 { get; }
+
+    private void PartsFound()
+    {
+        var second = Live.Gpus.ElementAtOrDefault(1);
+        Sidebar.SetParts(Live.CpuName, Live.GpuName, second?.Name, second?.Integrated == true);
+    }
+
+    /// <summary>A tab's hover: the line its page had under its title. CPU and GPU have theirs on the page, so none.</summary>
+    private string? TabTip(string tab) => tab switch
+    {
+        "crashes" => Lang.T("App and game crashes, graphics driver resets, blue screens and sudden shut-offs, with what happened, what most likely caused it, and how sure that is."),
+        "timeline" => Lang.T("What was installed, updated, removed or switched on this PC, day by day."),
+        "widgets" => Lang.T("Readings on your desktop"),
+        "overlay" => Overlay.Intro,
+        "taskbar" => Lang.T("Readings next to the clock, always in view."),
+        _ => null,
+    };
+
     /// <summary>Opens one driver inside Timeline (the GPU page's "Every version"): the one-driver view of 1.22.0.</summary>
     private async void OpenDriverInTimeline(string key)
     {
@@ -425,6 +459,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _client.SendCommand("latency-page", open ? "open" : "closed");
         // Drivers right now starts again from its spinner next time, never from what it showed before (1.23.0).
         if (!open) Latency.LiveClosed();
+        else Latency.LiveOpened();
     }
 
     private bool _latencyOpen, _windowShown = true;
@@ -433,8 +468,10 @@ public sealed partial class ShellViewModel : ObservableObject
     private void PartsShown(bool windowShown)
     {
         // Set while the shell is being made, before the pages are.
+        Storage?.SetLive(windowShown && CurrentPage == "storage");
         Gpu?.SetLive(windowShown && CurrentPage == "gpu");
         Cpu?.SetLive(windowShown && CurrentPage == "cpu");
+        Gpu2?.SetLive(windowShown && CurrentPage == MergedPages.SecondGpu);
     }
 
     /// <summary>The window was minimised or brought back.</summary>
@@ -468,7 +505,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public AskViewModel Ask { get; }
 
     /// <summary>The pages what's typed in the Ask box names (at most four): a press opens one; Enter still asks.</summary>
-    public IReadOnlyList<NavEntry> BarPages => Sidebar.Find(Ask.BarDraft);
+    public IReadOnlyList<PageResult> BarPages => Sidebar.Find(Ask.BarDraft);
     public bool HasBarPages => BarPages.Count > 0;
 
     public PlansViewModel Plans { get; }
@@ -547,12 +584,26 @@ public sealed partial class ShellViewModel : ObservableObject
         CustomPageDeleted?.Invoke(page.NavKey);
     }
 
-    [ObservableProperty] private string _currentPage = "home";
+    private string _currentPage = "home";
+
+    /// <summary>
+    /// The page on screen, by its key. A page made of tabs (see <see cref="MergedPages"/>) is its tab: setting the page's
+    /// own key opens the tab it was left on, and an old page's key opens that tab.
+    /// </summary>
+    public string CurrentPage
+    {
+        get => _currentPage;
+        set
+        {
+            value = Sidebar?.Resolve(value) ?? value;
+            if (SetProperty(ref _currentPage, value)) OnCurrentPageChanged(value);
+        }
+    }
 
     /// <summary>Pages that can be chosen as the start page (besides dashboards).</summary>
     public static readonly IReadOnlyList<PageOption> BuiltInPages =
     [
-        new("home", Lang.T("Home")), new("reports", Lang.T("Reports")), new("apps", Lang.T("Apps")), new("processes", Lang.T("Processes")), new("crashes", Lang.T("Crashes")), new("timeline", Lang.T("Timeline")),
+        new("home", Lang.T("Home")), new("reports", Lang.T("Reports")), new("apps", Lang.T("Apps")), new("processes", Lang.T("Processes")), new("crashes", Lang.T("Crashes")), new("timeline", Lang.T("Changes")),
         new("temperatures", Lang.T("Temperatures")), new("power", Lang.T("Power")), new("fans", Lang.T("Fans")), new("memory", Lang.T("Memory")), new("storage", Lang.T("Storage")), new("network", Lang.T("Network")), new("sensors", Lang.T("All sensors")),
     ];
 
@@ -651,6 +702,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public void WindowClosing()
     {
         if (_standardNoteShown) StandardNoteSeen();
+        Sidebar.KeepTabs();
     }
 
     private void StandardNoteSeen()
@@ -662,6 +714,9 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public bool ShowAgentWarning => IsConnected ? (!AgentIsAdmin && !StandardAccount) || AgentOutOfDate : !AgentPending;
 
+    partial void OnIsConnectedChanged(bool value) => Live.AgentWithoutAdmin = value && !AgentIsAdmin && !StandardAccount;
+    partial void OnAgentIsAdminChanged(bool value) => Live.AgentWithoutAdmin = IsConnected && !value && !StandardAccount;
+
     /// <summary>The agent is being started: a quiet line saying so, with no button to press meanwhile.</summary>
     public bool ShowAgentStarting => !IsConnected && AgentPending && !string.IsNullOrEmpty(AgentStatus);
 
@@ -669,6 +724,7 @@ public sealed partial class ShellViewModel : ObservableObject
         !string.IsNullOrEmpty(AgentStatus) ? AgentStatus
         : AgentOutOfDate ? Lang.T($"It's version {OtherAgentVersion} and this window is {AppVersion}. Restart it so they match.")
         : IsConnected ? Lang.T("CPU temperatures, fans and voltages need admin rights.")
+        : AgentCrashing is { } crashed ? AgentWords.CardText(crashed, DateTime.Now)
         : Lang.T("Tracking and some sensors need it.");
 
     public string AgentButtonText => !IsConnected ? Lang.T("Start agent") : AgentOutOfDate ? Lang.T("Restart agent") : Lang.T("Restart with admin");
@@ -676,7 +732,7 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Raised when the agent asks the app to come to the front.</summary>
     public event Action? ActivateRequested;
 
-    partial void OnCurrentPageChanged(string value)
+    private void OnCurrentPageChanged(string value)
     {
         Notices.IsOpen = false;
         Tips?.Visit(value);
@@ -787,8 +843,8 @@ public sealed partial class ShellViewModel : ObservableObject
             switch (CurrentPage)
             {
                 case "home": await Home.RefreshAsync(); break;
-                case "reports": if (ReportsPage.IncludesNow) await ReportsPage.LoadAsync(); break;
-                case "apps": if (Apps.IncludesToday) await Apps.LoadAsync(); break;
+                case "reports": if (ReportsPage.IncludesNow) await ReportsPage.LoadAsync(live: true); break;
+                case "apps": if (Apps.IncludesToday) await Apps.LoadAsync(live: true); break;
                 // A play ending or a game installed shows within two minutes; a game starting or closing within seconds by itself.
                 case "games": if (_tickCount % 2 == 0) await Games.LoadAsync(); break;
                 case "crashes": if (Crashes.IncludesToday) await Crashes.LoadAsync(onlyIfChanged: true); break;
@@ -853,6 +909,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Startup.NewDay(was);
         Gpu.NewDay(was);
         Cpu.NewDay(was);
+        Gpu2.NewDay(was);
         Network.NewDay(was);
         Live.NewDay(was);
         Controls.PeriodPicker.OnDayChanged();
@@ -893,7 +950,7 @@ public sealed partial class ShellViewModel : ObservableObject
             : Live.IsChartFixed ? await Reports.MinutesAsync(Core.Data.TimeUtil.ToUnix(periodFrom), periodEnd)
             : await Reports.MinutesAsync(from, to);
         // The apps by id, for the graph's hover to name what was in front (a few hundred rows, read with the minutes).
-        if (!Live.IsChartLong && minutes is { Count: > 0 })
+        if (minutes is { Count: > 0 })
             Live.AppsById = await Reports.QueryAsync((db, settings) =>
             {
                 var apps = db.LoadApps().ToDictionary(a => a.Id);
@@ -923,6 +980,8 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         // A zoom up to now gains its newest points too.
         if (id == _historyLoad && Live.ChartDetail is { } detail && detail.To > DateTime.Now.AddMinutes(-2)) await LoadZoomHistoryAsync();
+        // The usual at rest and with a game in front, for the history's hover and a chip hot while doing little (1.24).
+        if (id == _historyLoad && CurrentPage == "temperatures" && await Reports.HeatUsualAsync(Live.CpuName, Live.GpuName) is { } usual) Live.LoadHeatUsual(usual);
         if (id == _historyLoad && CurrentPage == "temperatures" && await Reports.CoolingWearAsync() is { } cooling) Live.LoadCooling(cooling.Cpu, cooling.Gpu);
         if (id == _historyLoad && CurrentPage == "temperatures" && await Reports.HeatWeekAsync(DateTime.Today) is { } week) Live.HeatWeek = Models.Kept.Or(Live.HeatWeek, week);
     }
@@ -988,9 +1047,9 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    /// <summary>A page's name as the sidebar shows it ("Timeline", a dashboard's own name).</summary>
+    /// <summary>A page's name as the window shows it ("Changes", a dashboard's own name).</summary>
     private string PageName(string key) =>
-        Sidebar.Main.Concat(Sidebar.Hardware).Concat(Sidebar.OnScreen).FirstOrDefault(e => e.Key == key)?.Title
+        Sidebar.PageName(key)
         ?? CustomPages.FirstOrDefault(p => p.NavKey == key)?.Name
         ?? (key.Length > 0 ? char.ToUpperInvariant(key[0]) + key[1..] : Lang.T("Back"));
 
@@ -1060,6 +1119,13 @@ public sealed partial class ShellViewModel : ObservableObject
             {
                 CurrentPage = "network";
                 Network.ShowDay(dropDay);
+                ActivateRequested?.Invoke();
+                return;
+            }
+            // The background agent crashed and is back: Changes on that day.
+            if (page == "timeline" && DateTime.TryParseExact(arg, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var changeDay))
+            {
+                OpenTimelineAt(changeDay);
                 ActivateRequested?.Invoke();
                 return;
             }
@@ -1159,6 +1225,17 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             AgentStatus = Lang.T("Restarting the agent with admin rights…");
             _client.SendCommand("restart-elevated");
+            // A declined admin prompt leaves the agent running as it was, so the connection never changes and the line
+            // above would stay for good (the user check, 2026-11-28). Still connected and still without admin a while
+            // later means the prompt was declined.
+            _startTimeout?.Stop();
+            _startTimeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            _startTimeout.Tick += (_, _) =>
+            {
+                _startTimeout.Stop();
+                if (IsConnected && !AgentIsAdmin) AgentStatus = Lang.T("Still without admin rights. Try again, and accept the admin prompt.");
+            };
+            _startTimeout.Start();
             return;
         }
         AgentPending = true;
@@ -1224,7 +1301,9 @@ public sealed partial class ShellViewModel : ObservableObject
         if (!connected)
         {
             OtherAgentVersion = null;
+            _procsRead++; // a list of apps still waiting for its icons is the gone agent's
             if (wasConnected) Live.AgentGone();
+            if (wasConnected) Storage.NowGone();
             // Unknown until the agent says hello again; the sidebar already explains it isn't running.
             AgentIsAdmin = true;
             SettingsPage.AgentIsAdmin = true;
@@ -1289,6 +1368,7 @@ public sealed partial class ShellViewModel : ObservableObject
                 Live.LoadHello(msg);
                 if (Live.ExpandedApps is { } expanded) _client.SendCommand("procs-detail", expanded); // a restarted agent
                 if (_latencyOpen) _client.SendCommand("latency-page", "open"); // a restarted agent: the Latency page is still open
+                Storage.LiveAgain(); // a restarted agent: the Storage page is still open
                 ApplyOverlayState(msg);
                 if (msg.Page is not null || msg.Arg is not null) Navigate(msg.Page, msg.Arg);
                 break;
@@ -1307,10 +1387,12 @@ public sealed partial class ShellViewModel : ObservableObject
                     SettingsPage.StartupEnabled = enabled;
                     SettingsPage.Refresh();
                 }
-                // The driver was looked at again, or is being installed: Settings says what is so now.
+                // The driver was looked at again, or is being installed: Settings says what is so now, and Fans and All
+                // sensors with it (they kept the old word until the next hello).
                 if (msg.SensorStatus is not null)
                 {
                     SettingsPage.SensorStatus = msg.SensorStatus;
+                    Live.TakeSensorStatus(msg.SensorStatus);
                     UpdateSettingsAttention();
                 }
                 break;
@@ -1344,6 +1426,7 @@ public sealed partial class ShellViewModel : ObservableObject
                 Log.Write("history", $"History cleared: {rewinds} rewinds, {frames} frame time files and {scans} drive scans removed");
                 Rewind.Reload();
                 SettingsPage.OnHistoryCleared();
+                Home.OnHistoryCleared();
                 break;
             case "drives":
                 if (msg.Drives is not null) Live.UpdateDriveHealth(msg.Drives);

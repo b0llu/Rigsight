@@ -226,6 +226,19 @@ public sealed class RigsightSettings
     public Dictionary<string, TrayName> TrayNamesOf { get; set; } = [];
 
     /// <summary>
+    /// 1.24: a reading's own label in the taskbar, by its id (at most <see cref="TrayParts.MaxShortLabel"/> characters); absent:
+    /// the word RigSight works out. Set on the Taskbar page alone: a name given on All sensors no longer changes the taskbar.
+    /// </summary>
+    public Dictionary<string, string> TrayWords { get; set; } = [];
+
+    /// <summary>
+    /// Labels that were short All sensors names before 1.24 and became <see cref="TrayWords"/> once, unchanged since. Such a
+    /// name left its part's word ("CPU") to the part's next reading, and it still does, so no taskbar looked different after
+    /// the update; a label typed on the page never changes another reading's word.
+    /// </summary>
+    public List<string> TrayWordsBefore { get; set; } = [];
+
+    /// <summary>
     /// 1.3: readings whose name shows as one letter in two rows, set for each spot (both of a pair listed). Before 1.3
     /// one switch for all (<see cref="TrayLetterNames"/>), which still counts while <see cref="TrayPairs"/> is null.
     /// </summary>

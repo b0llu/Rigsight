@@ -9,7 +9,8 @@ namespace Rigsight.Core.Reports;
 public enum WearState { Moved, Steady, TooSoon, NoReading }
 
 /// <summary>One week of a part's wear figure (the week's Monday), and for cooling the load and rest temperatures behind it.</summary>
-public sealed record WearWeek(DateTime Start, double Value, double? Load = null, double? Rest = null);
+/// <param name="Minutes">Cooling: the minutes at the power band behind it (1.24).</param>
+public sealed record WearWeek(DateTime Start, double Value, double? Load = null, double? Rest = null, int? Minutes = null);
 
 /// <summary>
 /// One part on the "Over the months" tile: its weekly figure, its usual band (from its first two weeks), and where it
@@ -46,6 +47,13 @@ public sealed record WearRow
     public IReadOnlyList<WearWeek> TempWeeks { get; init; } = [];
     /// <summary>Every week judged, not only the chart's last ones (a chart by month is drawn from these).</summary>
     public IReadOnlyList<WearWeek> History { get; init; } = [];
+    /// <summary>Cooling, after a new part came in (1.24): when, the part before it and the new one's name, and the old one's weeks, drawn faint and never judged with the new one's.</summary>
+    public DateTime? SwappedAt { get; init; }
+    public string? OldName { get; init; }
+    public string? NewName { get; init; }
+    public IReadOnlyList<WearWeek> OldWeeks { get; init; } = [];
+    /// <summary>Cooling: the chip has never given its power in the weeks looked at (1.24), so there's no same load to compare at.</summary>
+    public bool NoPower { get; init; }
 }
 
 /// <summary>
@@ -108,9 +116,35 @@ public static class Wear
     private static WearRow CoolingRead(RigsightDb db, bool gpu, DateTime today)
     {
         var origin = Origin(today);
-        long from = TimeUtil.ToUnix(origin), to = TimeUtil.ToUnix(today.Date.AddDays(1));
+        var first = origin;
+        Parts.PartSwap? last = null;
+        // A new chip starts its own weeks: the old one's would make it look hotter or cooler than "before" when it's a
+        // different part (the user check, 2026-11-28). Only a real swap (one taken out, another put in), not a second
+        // GPU put in beside the first.
+        try
+        {
+            var swaps = Parts.PartEvents.Of(gpu ? Parts.Part.Gpu : Parts.Part.Cpu, db.GetChanges(0, long.MaxValue / 2), null, null).Swaps;
+            last = swaps.Where(s => s.OldName is { Length: > 0 }).OrderBy(s => s.At).LastOrDefault();
+            if (last is not null && WeekOf(last.At).AddDays(7) > origin) origin = WeekOf(last.At).AddDays(7);
+            else last = null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Write("wear", $"Couldn't read part swaps: {ex.Message}"); }
+        var row = CoolingWeeks(db, gpu, origin, today.Date.AddDays(1));
+        if (last is null) return row;
+        // The new part's first week may not have begun: whether the chip gives its power is told from all the weeks looked at.
+        if (row.NoPower && db.SamplePower(gpu, TimeUtil.ToUnix(first), TimeUtil.ToUnix(today.Date.AddDays(1))).Count > 0) row = row with { NoPower = false };
+        // The old part's own weeks, up to the week it went (at its own usual load): shown faint before the new one's, never joined.
+        var old = first < WeekOf(last.At) ? CoolingWeeks(db, gpu, first, WeekOf(last.At)).History : [];
+        return row with { SwappedAt = last.At, OldName = last.OldName, NewName = last.NewName, OldWeeks = old };
+    }
+
+    /// <summary>A chip's weeks over [<paramref name="origin"/>, <paramref name="end"/>), at the load it usually worked at then.</summary>
+    private static WearRow CoolingWeeks(RigsightDb db, bool gpu, DateTime origin, DateTime end)
+    {
+        long from = TimeUtil.ToUnix(origin), to = TimeUtil.ToUnix(end);
         string part = gpu ? "gpu" : "cpu", name = gpu ? "GPU" : "CPU";
-        if (PowerBand(db.SamplePower(gpu, from, to)) is not { } band) return new WearRow { Part = part, Name = name, State = WearState.TooSoon };
+        var powers = db.SamplePower(gpu, from, to);
+        if (PowerBand(powers) is not { } band) return new WearRow { Part = part, Name = name, State = WearState.TooSoon, NoPower = powers.Count == 0 };
         var load = ByWeek(db.TempAtPowerByWeek(gpu, band.Low, band.High, from, to, PowerBin));
         var rest = db.GetHeatDays(from, to).Where(d => d.App == 0)
             .GroupBy(d => (int)((d.Day - from) / 604800))
@@ -164,7 +198,7 @@ public static class Wear
     {
         var weeks = load.Where(l => l.Minutes >= MinWeekMinutes && rest.TryGetValue(l.Week, out var r) && r.Minutes >= MinWeekMinutes)
             .OrderBy(l => l.Week)
-            .Select(l => new WearWeek(origin.AddDays(7 * l.Week), l.Temp - rest[l.Week].Temp, l.Temp, rest[l.Week].Temp))
+            .Select(l => new WearWeek(origin.AddDays(7 * l.Week), l.Temp - rest[l.Week].Temp, l.Temp, rest[l.Week].Temp, l.Minutes))
             .ToList();
         var row = Judge(part, name, weeks, CoolingBandMin, (now, then) => Math.Abs(now - then) >= CoolingMoved);
         if (weeks.Count < BaselineWeeks) return row with { RangeLow = band.Low, RangeHigh = band.High };
@@ -237,10 +271,10 @@ public static class Wear
         var weeks = life.GroupBy(d => (int)((d.Day - from) / 604800)).OrderBy(g => g.Key)
             .Select(g => new WearWeek(origin.AddDays(7 * g.Key), g.Last().Life!.Value)).ToList();
         double? perYear = null;
-        if (life.Count >= 2 && (life[^1].Day - life[0].Day) / 86400.0 is var span && span >= DriveMinDays)
+        if (life.Count >= 2 && Math.Round((life[^1].Day - life[0].Day) / 86400.0) is var span && span >= DriveMinDays) // rounded: a span over a spring-forward night is an hour short
             perYear = Math.Max(0, (life[0].Life!.Value - life[^1].Life!.Value) / span * 365);
         long? sectorsNow = hasSectors ? Sectors(days[^1]) : null, sectorsThen = hasSectors ? Sectors(days[0]) : null;
-        double spanDays = (days[^1].Day - days[0].Day) / 86400.0;
+        double spanDays = Math.Round((days[^1].Day - days[0].Day) / 86400.0);
         var state = sectorsNow > sectorsThen ? WearState.Moved : spanDays < DriveMinDays ? WearState.TooSoon : WearState.Steady;
         var temps = days.Where(d => d.TempAvg is not null).GroupBy(d => (int)((d.Day - from) / 604800)).OrderBy(g => g.Key)
             .Select(g => new WearWeek(origin.AddDays(7 * g.Key), g.Average(d => d.TempAvg!.Value))).TakeLast(ChartWeeks).ToList();
@@ -345,9 +379,13 @@ public static class Wear
     }
 
     /// <summary>"late September", "mid October", "early November": when the first weeks were, as people say it.</summary>
-    public static string WhenSaid(DateTime day)
+    public static string WhenSaid(DateTime day) => WhenSaid(day, DateTime.Today);
+
+    /// <summary>"early December", with the year when it isn't this year's ("early December 2025"), so a baseline from last
+    /// December never reads as the month ahead (the user check, 2026-11-28).</summary>
+    public static string WhenSaid(DateTime day, DateTime today)
     {
-        string month = day.ToString("MMMM");
+        string month = day.Year == today.Year ? day.ToString("MMMM") : day.ToString("MMMM yyyy");
         return day.Day <= 10 ? Lang.T($"early {month}") : day.Day <= 20 ? Lang.T($"mid {month}") : Lang.T($"late {month}");
     }
 }

@@ -34,6 +34,13 @@ public partial class App : Application
             FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
                 new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage(LanguageStore.BindingLanguage(pack))));
         DispatcherUnhandledException += OnUnhandledException;
+        // A time zone changed while the window is open: .NET keeps the old one until told, so every day's bounds would be
+        // the old zone's until a restart, while the agent already follows the new one (the user check, 2026-11-28).
+        Microsoft.Win32.SystemEvents.TimeChanged += (_, _) =>
+        {
+            TimeZoneInfo.ClearCachedData();
+            System.Globalization.CultureInfo.CurrentCulture.ClearCachedData();
+        };
 
         // Off the UI thread nothing above sees an error: one on a thread of its own ends the app, so it's logged first;
         // one in a task nobody waited on is logged and kept from mattering.

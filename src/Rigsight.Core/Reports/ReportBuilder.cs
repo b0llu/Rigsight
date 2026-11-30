@@ -142,6 +142,12 @@ public static class ReportBuilder
             // enough for that, and a year's hundreds are not read for one line.
             report.CrashFindings = Stability.CrashCases.Of(db, [.. report.Crashes.Take(InsightEngine.CrashesJudged)], settings);
         }
+        // The internet for the same hours, as Day to Year have it (the INTERNET tile and column read "Not recorded" without it).
+        report.Net = NetReportBuilder.Build(db, ReportRange.Custom, from, apps, settings,
+            [.. report.Apps.Where(a => a.Category == AppCategory.Game && a.ActiveSec >= 60).Select(a => a.Name)], customFrom: from, customTo: to);
+        if (report.Net is { } net)
+            foreach (var app in report.Apps)
+                if (net.Apps.FirstOrDefault(n => n.Id == app.Id) is { } used) app.NetBytes = used.Use.Down + used.Use.Up;
         report.Insights = InsightEngine.Generate(report, previous, usual, settings.Alerts);
         return report;
     }
@@ -206,7 +212,7 @@ public static class ReportBuilder
         double gaming = 0;
         var perHour = new double[24];
         foreach (var r in same)
-            foreach (var h in db.GetAppHours(r.Day, r.Day + 86400))
+            foreach (var h in db.GetAppHours(r.Day, TimeUtil.ToUnix(TimeUtil.FromUnix(r.Day).Date.AddDays(1)))) // a 23- or 25-hour day too
             {
                 perHour[TimeUtil.FromUnix(h.Ts).Hour] += h.FgSec;
                 if (apps.TryGetValue(h.AppId, out var a) && (settings.AppCategories.TryGetValue(a.Exe, out var c) ? c : a.Category) == AppCategory.Game)
@@ -532,8 +538,22 @@ public static class ReportBuilder
                 }
             }
         }
+        AddNoApp(report.Days);
 
         return report;
+    }
+
+    /// <summary>
+    /// The time in use with no app in front (the desktop, the lock screen) goes with Windows' own apps, so a bar's kinds add
+    /// up to its time in use, and the bars to Reports' "Everything else".
+    /// </summary>
+    private static void AddNoApp(IEnumerable<DayBucket> days)
+    {
+        foreach (var d in days)
+        {
+            double noApp = d.ActiveSec - d.ActiveByCategory.Values.Sum();
+            if (noApp >= 1) d.ActiveByCategory[AppCategory.System] = d.ActiveByCategory.GetValueOrDefault(AppCategory.System) + noApp;
+        }
     }
 
     /// <summary>
@@ -721,6 +741,7 @@ public static class ReportBuilder
             }
             bucket.TopApp = NameOf(g.MaxBy(x => x.FgSec).AppId);
         }
+        AddNoApp(report.Days);
         return report;
     }
 

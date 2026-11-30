@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using Rigsight.Core;
 using Rigsight.Core.Settings;
 using Rigsight.Services;
+using Rigsight.TaskbarDrawing;
 
 namespace Rigsight.ViewModels;
 
@@ -158,9 +159,41 @@ public sealed partial class WidgetCard : ObservableObject
     /// </summary>
     private void Again() => System.Windows.Application.Current?.Dispatcher.BeginInvoke(Redraw);
 
+    private LivePicture? _moving;
+    private WidgetData? _from, _to;
+    private string? _key;
+
+    /// <summary>
+    /// The page's second, for the widget beside the list (1.24): its readings now, gliding from the last ones, and its graphs
+    /// with them. Not drawn when nothing on it would say anything else (a Today that changes once a minute).
+    /// </summary>
+    internal void Tick()
+    {
+        if (!_bigDrawn || _live is null) return;
+        var next = WidgetPictures.DataFrom(_live);
+        string? key = WidgetRenderer.ChangeKey(Config, next);
+        if (key is not null && key == _key) return;
+        bool glide = _to is not null && _key is not null == (key is not null);
+        (_from, _to, _key) = (_to, next, key);
+        _moving ??= new LivePicture(t =>
+        {
+            _big = WidgetPictures.Draw(Config, _live, _settings.Current, 2f, Again, LivePicture.Between(_from, _to!, t));
+            OnPropertyChanged(nameof(BigPreview));
+        });
+        _moving.Move(glide, must: false);
+    }
+
+    /// <summary>Another widget picked, or the page left: the next second starts from what's there then.</summary>
+    internal void StopLive()
+    {
+        _moving?.Stop();
+        (_from, _to, _key) = (null, null, null);
+    }
+
     /// <summary>Draws it again (its settings or the readings changed), if it has been shown.</summary>
     public void Redraw()
     {
+        _moving?.Stop();
         _shown = Shows();
         if (_bigDrawn)
         {
@@ -262,7 +295,8 @@ public sealed partial class RemovedWidget(WidgetConfig config, int index, Widget
 }
 
 /// <summary>A widget on the page's map of the screens: where it is and how big, in screen pixels, and its picture.</summary>
-public sealed record WidgetSpot(string Id, string Title, int X, int Y, int Width, int Height, ImageSource? Picture);
+/// <remarks><paramref name="Off"/>: not on the desktop now, the spot where it would be (the picked one's only).</remarks>
+public sealed record WidgetSpot(string Id, string Title, int X, int Y, int Width, int Height, ImageSource? Picture, bool Off = false);
 
 /// <summary>
 /// The Widgets page, in two panes (approved mock-up UckKnwokm5kF7JjdjHZpqd, option C, 2026-11-11): Desktop widgets on or
@@ -328,10 +362,27 @@ public sealed partial class WidgetsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Under the map: how to move the picked widget, or why it isn't there.</summary>
+    partial void OnPickedChanged(WidgetCard? oldValue, WidgetCard? newValue)
+    {
+        oldValue?.StopLive();
+        ShowSpots();
+    }
+
+    /// <summary>The page's second while it's seen: the picked widget's picture is live (the editor draws its own).</summary>
+    internal void Tick()
+    {
+        if (!IsEditing) Picked?.Tick();
+    }
+
+    /// <summary>The page left, or the window minimized.</summary>
+    internal void StopLive() => Picked?.StopLive();
+
+    /// <summary>Under the map: how to move the picked widget, or that it's off and this is where it would be.</summary>
     public string MapLine =>
-        !_settings.Current.WidgetsShown ? Lang.T("Turn Desktop widgets on to see it here.")
-        : Picked is not { Enabled: true } ? Lang.T("Turn it on to see it here.")
+        Picked is null ? ""
+        : Spots.All(s => s.Id != Picked.Id) ? (_settings.Current.WidgetsShown ? Picked.Enabled ? "" : Lang.T("Turn it on to see it here.") : Lang.T("Turn Desktop widgets on to see it here."))
+        : !Picked.Enabled ? Lang.T("Off now. Turned on, it shows here.")
+        : !_settings.Current.WidgetsShown ? Lang.T("Desktop widgets are off. Turned on, it shows here.")
         : Lang.T("Drag it on the map to move it.");
 
     /// <summary>The picked widget by its identifier: a click on another widget on the map picks that one.</summary>
@@ -687,7 +738,37 @@ public sealed partial class WidgetsViewModel : ObservableObject
     public List<ScreenChoice.Monitor> Screens { get; private set; } = [];
 
     /// <summary>The widgets that are on and have a spot, where they are on the screens.</summary>
-    [ObservableProperty] private List<WidgetSpot> _spots = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MapLine))]
+    private List<WidgetSpot> _spots = [];
+
+    /// <summary>The ones that are on, and the picked one's when it's off (1.24: the map said "Turn it on to see it here").</summary>
+    private List<WidgetSpot> _onSpots = [];
+
+    private void ShowSpots() => Spots = OffSpot() is { } off ? [.. _onSpots, off] : _onSpots;
+
+    /// <summary>
+    /// Where the picked widget would be, while it's off: its own spot, or with none (or on a screen that isn't there now) the
+    /// top right of the main screen, under the widgets already there, as the agent would put it (WidgetManager.PlaceInitially).
+    /// </summary>
+    private WidgetSpot? OffSpot()
+    {
+        if (Picked is null || Screens.Count == 0 || _onSpots.Any(s => s.Id == Picked.Id)) return null;
+        var w = Picked.Config;
+        var (pw, ph) = WidgetPictures.SizeOf(w);
+        (int W, int H) Size(double screen) => ((int)Math.Round(pw * screen * w.Scale), (int)Math.Round(ph * screen * w.Scale));
+        if (w is { X: int x, Y: int y } && Screens.FirstOrDefault(s => x >= s.Left - 1 && x < s.Left + s.Width && y >= s.Top - 1 && y < s.Top + s.Height) is { } at)
+        {
+            var size = Size(at.Scale);
+            return new WidgetSpot(w.Id, WidgetCatalog.Title(w), x, y, size.W, size.H, null, Off: true);
+        }
+        var main = Screens.FirstOrDefault(s => s.IsMain) ?? Screens[0];
+        var (width, height) = Size(main.Scale);
+        int margin = (int)(12 * main.Scale), top = main.Top + (int)(44 * main.Scale), right = main.Left + main.Width;
+        foreach (var o in _onSpots.Where(o => o.X + o.Width >= right - margin * 3 && o.X < right && o.Y >= main.Top && o.Y < main.Top + main.Height / 2))
+            top = Math.Max(top, o.Y + o.Height + margin);
+        return new WidgetSpot(w.Id, WidgetCatalog.Title(w), right - width - margin, top, width, height, null, Off: true);
+    }
 
     /// <summary>Whether the page is on the screen (the view says): only then does the map follow every change.</summary>
     public bool PageShown { get; set; }
@@ -734,7 +815,8 @@ public sealed partial class WidgetsViewModel : ObservableObject
                 var (pw, ph) = WidgetPictures.SizeOf(w);
                 spots.Add(new WidgetSpot(w.Id, WidgetCatalog.Title(w), x, y, (int)Math.Round(pw * scale), (int)Math.Round(ph * scale), Draw(w)));
             }
-        Spots = spots;
+        _onSpots = spots;
+        ShowSpots();
     }
 
     /// <summary>

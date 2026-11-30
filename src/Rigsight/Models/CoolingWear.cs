@@ -1,4 +1,5 @@
 using System.Globalization;
+using Rigsight.Controls;
 using Rigsight.Core;
 using Rigsight.Core.Reports;
 
@@ -17,6 +18,17 @@ public sealed record CoolingPart
     /// <summary>The points drawn: the last weeks, or each month.</summary>
     public IReadOnlyList<WearWeek> Points { get; init; } = [];
     public bool ByMonth { get; init; }
+    /// <summary>The part's full name, under the hover's title.</summary>
+    public string FullName { get; init; } = "";
+    /// <summary>Its power needs admin rights RigSight hasn't (else it gives none at all).</summary>
+    public bool NeedsAdmin { get; init; }
+    /// <summary>How many of <see cref="Points"/>, from the first, are an older part's (faint, before the line of the new one).</summary>
+    public int OldCount { get; init; }
+    private bool IsGpu => Brush == "GpuBrush";
+    private string NewShort => Row.NewName is { Length: > 0 } n ? Core.Parts.PartMarks.Short(IsGpu ? Core.Parts.Part.Gpu : Core.Parts.Part.Cpu, n) : "";
+    /// <summary>"New GPU" over the line where the new part came in; empty without one.</summary>
+    public string SwapLabel => OldCount == 0 ? "" : IsGpu ? Lang.T("New GPU") : Lang.T("New CPU");
+
     /// <summary>The scale both charts share (see <see cref="CoolingCard.Of"/>).</summary>
     public double ScaleLow { get; init; } = double.NaN;
     public double ScaleSpan { get; init; } = 8;
@@ -24,7 +36,8 @@ public sealed record CoolingPart
     /// <summary>Warmer than its usual band for two weeks running: the figure, the start of the line and the last point go amber.</summary>
     public bool IsWarmer => Row is { State: WearState.Moved, Now: double now, Then: double then } && now > then;
 
-    public string BigText => Row.Now is double now ? Units.TempGap(now) : "—";
+    /// <summary>The gap now: the last two weeks', or the one week a new part has so far.</summary>
+    public string BigText => Row.Now is double now ? Units.TempGap(now) : Points.Count > OldCount ? Units.TempGap(Points[^1].Value) : "—";
 
     private TryBlockView? _try;
     /// <summary>What to try under a part that runs warmer (1.21.0): dust, its fan, the paste.</summary>
@@ -39,7 +52,12 @@ public sealed record CoolingPart
     public string TailText => Row.State switch
     {
         WearState.Moved => Row.WeeksOutside == 1 ? Lang.T("for a week now") : Lang.T($"for {Row.WeeksOutside} weeks now"),
-        WearState.Steady when Row.ThenDate is DateTime since => Lang.T($"Inside its usual band, as in {Wear.WhenSaid(since)}"),
+        WearState.Steady when Row.ThenDate is DateTime since => Lang.T($"The same as in its first weeks, {Wear.WhenSaid(since)}"),
+        // No power to find the same load by (1.24): never "too soon", which would stay for ever.
+        _ when Row.NoPower => NeedsAdmin ? Lang.T($"Not compared, since {Name} power needs admin rights on this PC.")
+            : IsGpu ? Lang.T("Not compared, since your GPU doesn't report its power.") : Lang.T("Not compared, since your CPU doesn't report its power."),
+        _ when Row.SwappedAt is DateTime at && NewShort.Length > 0 =>
+            Lang.T($"Too soon to say since the {NewShort} came in on {at.ToString("d MMM", CultureInfo.CurrentCulture)}.") + " " + WearTiles.NeedsWeeks(Row.History.Count),
         _ => Lang.T("Too soon to say.") + " " + WearTiles.NeedsWeeks(Row.History.Count),
     };
 
@@ -58,11 +76,32 @@ public sealed record CoolingPart
     public string FirstLabel => Points.Count > 0 ? $"{Units.TempGap(Points[0].Value)} · {When(Points[0].Start)}" : "";
     public string LastLabel => Points.Count > 1 ? $"{Units.TempGap(Points[^1].Value)} · {When(Points[^1].Start)}" : "";
 
-    /// <summary>What the chart says under the pointer for each point: its week or month, the gap, and what it's made of.</summary>
-    public IReadOnlyList<string> Tips => [.. Points.Select(p =>
-        $"{(ByMonth ? TimeText.At(p.Start, "MMMM yyyy") : Lang.T($"Week of {p.Start.ToString("d MMM", CultureInfo.CurrentCulture)}"))}\n"
-        + Lang.T($"{Units.TempGap(p.Value, "0.0")} above rest")
-        + (p is { Load: double load, Rest: double rest } ? "\n" + Lang.T($"{Units.TempShort(load)} under load, {Units.TempShort(rest)} at rest") : ""))];
+    /// <summary>
+    /// What the chart says of each point under the pointer (1.24): its week or month, the gap, the two temperatures it's made
+    /// of, the power the weeks are compared at and the time behind it, and its usual band (an older part's: that it's another part).
+    /// </summary>
+    public IReadOnlyList<RichTip> Tips => [.. Points.Select((p, i) => TipOf(p, i < OldCount))];
+
+    private RichTip TipOf(WearWeek p, bool old)
+    {
+        var facts = new List<RichFact>();
+        if (p.Load is double load) facts.Add(new RichFact(Lang.T("Under load"), Units.TempShort(load)));
+        if (p.Rest is double rest) facts.Add(new RichFact(Lang.T("At rest"), Units.TempShort(rest)));
+        if (!old && Row is { RangeLow: double lo, RangeHigh: double hi }) facts.Add(new RichFact(Lang.T("At the same power"), Lang.T($"{lo:0} to {hi:0} W")));
+        if (p.Minutes is int minutes) facts.Add(new RichFact(Lang.T("Time at that power"), Units.Duration(minutes * 60.0)));
+        string? oldName = Row.OldName is { Length: > 0 } n ? Core.Parts.PartMarks.Short(IsGpu ? Core.Parts.Part.Gpu : Core.Parts.Part.Cpu, n) : null;
+        return new RichTip(ByMonth ? TimeText.At(p.Start, "MMMM yyyy") : Lang.T($"Week of {p.Start.ToString("d MMM", CultureInfo.CurrentCulture)}"))
+        {
+            Sub = old ? Row.OldName : FullName.Length > 0 ? FullName : null,
+            Big = Units.TempGap(p.Value),
+            BigWord = Lang.T("above rest under the same load"),
+            Facts = facts,
+            Aside = old ? (IsGpu ? Lang.T($"On your GPU before, the {oldName}. The {NewShort} is compared only with itself.") : Lang.T($"On your CPU before, the {oldName}. The {NewShort} is compared only with itself."))
+                : Row.SwappedAt is not null && Row.State == WearState.TooSoon ? Lang.T("Its usual band comes after 4 weeks of games or other heavy use.") : null,
+            Foot = !old && Row.State != WearState.TooSoon && Row is { BandLow: double bl, BandHigh: double bh }
+                ? Lang.T($"Usual {Units.TempGap(bl)} to {Units.TempGap(bh)} above rest, from its first weeks") : null,
+        };
+    }
 
     private string When(DateTime start) => start.ToString(ByMonth ? "MMM" : "d MMM", CultureInfo.CurrentCulture);
 }
@@ -73,10 +112,10 @@ public static class CoolingCard
     /// <summary>The smallest span the scale shows (°C): a wobble of a degree stays a wobble.</summary>
     public const double MinSpan = 4;
 
-    public static IReadOnlyList<CoolingPart> Of(WearRow cpu, WearRow? gpu, bool byMonth)
+    public static IReadOnlyList<CoolingPart> Of(WearRow cpu, WearRow? gpu, bool byMonth, string cpuName = "", string gpuName = "", bool needsAdmin = false)
     {
-        var parts = new List<CoolingPart> { Part("CPU", "CpuBrush", cpu, byMonth) };
-        if (gpu is not null) parts.Add(Part("GPU", "GpuBrush", gpu, byMonth));
+        var parts = new List<CoolingPart> { Part("CPU", "CpuBrush", cpu, byMonth) with { FullName = cpuName, NeedsAdmin = needsAdmin } };
+        if (gpu is not null) parts.Add(Part("GPU", "GpuBrush", gpu, byMonth) with { FullName = gpuName });
         var values = parts.SelectMany(p => p.Points.Select(w => w.Value)
             .Concat(p.Row.BandLow is double lo ? [lo] : []).Concat(p.Row.BandHigh is double hi ? [hi] : [])).ToList();
         if (values.Count == 0) return parts;
@@ -85,11 +124,13 @@ public static class CoolingCard
         return [.. parts.Select(p => p with { ScaleLow = low - (span - (high - low)) / 2, ScaleSpan = span })];
     }
 
-    private static CoolingPart Part(string name, string brush, WearRow row, bool byMonth) => new()
+    private static CoolingPart Part(string name, string brush, WearRow row, bool byMonth)
     {
-        Name = name, Brush = brush, Row = row, ByMonth = byMonth,
-        Points = byMonth ? Months(row.History) : row.Weeks,
-    };
+        var now = byMonth ? Months(row.History) : row.Weeks;
+        // After a new part, the old one's last points before it, as many as the chart has room for.
+        var old = row.OldWeeks.Count == 0 ? [] : (byMonth ? Months(row.OldWeeks) : row.OldWeeks).TakeLast(Math.Max(0, Wear.ChartWeeks - now.Count)).ToList();
+        return new CoolingPart { Name = name, Brush = brush, Row = row, ByMonth = byMonth, Points = [.. old, .. now], OldCount = old.Count };
+    }
 
     /// <summary>Each month's average of its weeks (a week counts in the month it starts in), the last twelve.</summary>
     public static IReadOnlyList<WearWeek> Months(IReadOnlyList<WearWeek> weeks) =>
@@ -97,6 +138,7 @@ public static class CoolingCard
             .OrderBy(g => g.Key)
             .Select(g => new WearWeek(g.Key, g.Average(w => w.Value),
                 g.All(w => w.Load is not null) ? g.Average(w => w.Load!.Value) : null,
-                g.All(w => w.Rest is not null) ? g.Average(w => w.Rest!.Value) : null))
+                g.All(w => w.Rest is not null) ? g.Average(w => w.Rest!.Value) : null,
+                g.All(w => w.Minutes is not null) ? g.Sum(w => w.Minutes!.Value) : null))
             .TakeLast(12)];
 }

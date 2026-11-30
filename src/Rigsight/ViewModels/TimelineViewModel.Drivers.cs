@@ -63,7 +63,7 @@ public sealed partial class TimelineViewModel
         if (DriverLineOf(c) is not { } line) return null;
         return new TimelineEntry
         {
-            TimeText = when, TimeTip = tip, Icon = "", Title = line.Title, IsKey = true, IsDriverLine = true,
+            TimeText = when, TimeTip = tip, Icon = IconOf(c.Kind), IconBrush = TimelineKinds.BrushOf(c.Kind), Title = line.Title, IsKey = true, IsDriverLine = true, IsBig = TimelineKinds.IsBig(c),
             VersionFrom = line.Was ?? "", VersionTo = line.Version ?? "", DriverKey = line.DeviceKey, Maker = Models.MakerSquare.Of(line.Maker),
         };
     }

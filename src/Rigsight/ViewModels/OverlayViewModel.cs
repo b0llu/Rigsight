@@ -7,6 +7,7 @@ using Rigsight.Core;
 using Rigsight.Core.Settings;
 using Rigsight.Models;
 using Rigsight.Services;
+using Rigsight.TaskbarDrawing;
 
 namespace Rigsight.ViewModels;
 
@@ -68,11 +69,14 @@ public sealed partial class OverlayViewModel : ObservableObject
         _settings = settings;
         _client = client;
         _live = live;
+        _picture = new LivePicture(Draw);
         // The tray menu can switch the overlay on or off while the page is open; the agent notes the screen a game is on.
         settings.Changed += () =>
         {
             OnPropertyChanged(nameof(Enabled));
             OnPropertyChanged(nameof(Intro));
+            // A chip, a setting, a name: the picture has it at once (only while it's on screen: drawn anew as it comes back).
+            if (Shown) DrawNow(glide: false);
             if (Config.GameScreen != _gameScreen) { _gameScreen = Config.GameScreen; if (HasScreens) LoadScreens(); }
         };
         OverlayMetricOption O(OverlayMetric m, string label) => new(m, label, settings);
@@ -162,7 +166,7 @@ public sealed partial class OverlayViewModel : ObservableObject
             foreach (var x in wanted)
             {
                 bool found = names.TryGetValue(x.Id, out var item);
-                Sensors.Add(new OverlaySensorRow(x.Id, item?.DisplayName ?? x.Label ?? x.Id, item?.HardwareShown ?? "", found, _settings));
+                Sensors.Add(new OverlaySensorRow(x.Id, item?.DisplayName ?? x.Label ?? TrayParts.DeviceName(x.Id) ?? x.Id, item?.HardwareShown ?? "", found, _settings));
             }
         }
         OnPropertyChanged(nameof(HasSensors));
@@ -248,13 +252,13 @@ public sealed partial class OverlayViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The overlay's top-left on the main screen and its size (its preview's, twice size 1; before the agent has drawn
-    /// one, the size the Position picture assumes, see OverlayScreen).
+    /// The overlay's top-left on the main screen and its size (its picture's; while it would show nothing, the size the
+    /// Position picture assumes, see OverlayScreen).
     /// </summary>
     private (double X, double Y, double W, double H) TopLeftAndSize()
     {
-        var size = Preview is System.Windows.Media.Imaging.BitmapSource b
-            ? (W: b.PixelWidth / 2.0 * Config.Scale, H: b.PixelHeight / 2.0 * Config.Scale) : (W: 220 * Config.Scale, H: 110 * Config.Scale);
+        var size = !PreviewSize.IsEmpty
+            ? (W: PreviewSize.Width * Config.Scale, H: PreviewSize.Height * Config.Scale) : (W: 220 * Config.Scale, H: 110 * Config.Scale);
         var spot = Spot;
         var (x, y) = OverlayPlacement.Place(spot.Anchor, spot.X, spot.Y, System.Windows.SystemParameters.PrimaryScreenWidth,
             System.Windows.SystemParameters.PrimaryScreenHeight, size.W, size.H, Controls.OverlayScreen.Gap, keepOnScreen: Config.SnapPosition);
@@ -263,7 +267,7 @@ public sealed partial class OverlayViewModel : ObservableObject
 
     /// <summary>
     /// Pushed past the left or top edge: RivaTuner (games it draws in) can't draw there and keeps it at the edge. The
-    /// overlay's size is its preview's (twice size 1) on the main screen.
+    /// overlay's size is its picture's on the main screen.
     /// </summary>
     public bool HangsOffLeftOrTop
     {
@@ -455,14 +459,103 @@ public sealed partial class OverlayViewModel : ObservableObject
 
     // ── Preview ──
 
+    /// <summary>
+    /// The overlay as it would look now, drawn with the agent's own drawing from the readings the app has (1.24; the agent
+    /// used to draw it into a file, with a made-up frame rate): each second while the page shows, and at once when
+    /// something it shows is changed. Null while it would show nothing.
+    /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HangsOffLeftOrTop), nameof(IsOffScreen))]
     private ImageSource? _preview;
 
-    /// <summary>Asks the agent to draw fresh previews (the overlay's included), and looks at the screens again (one may have come or gone).</summary>
+    /// <summary>The overlay's size at size M (device-independent pixels); empty while it would show nothing.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HangsOffLeftOrTop), nameof(IsOffScreen))]
+    private System.Windows.Size _previewSize = System.Windows.Size.Empty;
+
+    /// <summary>A game is in front: the picture's screen is one, and its readings have the game's.</summary>
+    [ObservableProperty]
+    private bool _inGame;
+
+    /// <summary>In the overlay's place when it would show nothing now: nothing is picked, or only a game's readings are.</summary>
+    [ObservableProperty]
+    private string _emptyWord = "";
+
+    /// <summary>Over the whole picture when there are no readings to draw with.</summary>
+    [ObservableProperty]
+    private string _previewMessage = "";
+
+    /// <summary>Under the picture on the desktop, with a game's readings picked.</summary>
+    [ObservableProperty]
+    private bool _showGameNote;
+
+    /// <summary>The overlay's pixels to each of its own at size M, as the picture shows it (set by the page: drawn at it, it's pixel for pixel).</summary>
+    public double PreviewScale
+    {
+        get => _previewScale;
+        set
+        {
+            value = Math.Clamp(value, 0.25, 8);
+            if (Math.Abs(value - _previewScale) < 0.004) return;
+            _previewScale = value;
+            if (Shown) Draw(1);
+        }
+    }
+
+    private double _previewScale = 2;
+
+    /// <summary>Whether the page is on screen (the view says): only then is the picture drawn.</summary>
+    internal bool Shown { get; private set; }
+
+    private readonly LivePicture _picture;
+    private WidgetData? _from, _to;
+
+    /// <summary>The page's second: the newest readings, gliding from the last ones.</summary>
+    internal void Tick()
+    {
+        bool first = !Shown;
+        Shown = true;
+        DrawNow(glide: !first);
+    }
+
+    /// <summary>The page left (or the window minimized): nothing is drawn until it's back.</summary>
+    internal void Pause()
+    {
+        Shown = false;
+        _picture.Stop();
+    }
+
+    private void DrawNow(bool glide)
+    {
+        PreviewMessage = _client.IsConnected ? "" : Lang.T("Preview appears when RigSight's background agent is running");
+        (_from, _to) = (glide ? _to : null, WidgetPictures.OverlayData(_live, Config));
+        InGame = _client.IsConnected && _live.GameInFront;
+        bool game = Config.Metrics.Any(m => m is OverlayMetric.Fps or OverlayMetric.FrameTime or OverlayMetric.OnePercentLow);
+        ShowGameNote = _client.IsConnected && game && _to.Frame is null && !InGame;
+        // Its size from the readings themselves, never from a drawing: that's rounded to whole pixels at whatever scale the
+        // picture asks for, which is worked out from this size (the two kept changing each other).
+        var size = WidgetRenderer.OverlaySize(Config, _to);
+        if (size.IsEmpty) EmptyWord = Config.Metrics.Count == 0 && Config.Sensors.Count == 0 ? Lang.T("Nothing picked")
+            : ShowGameNote ? Lang.T("Shows in games") : Lang.T("No reading");
+        PreviewSize = size.IsEmpty ? System.Windows.Size.Empty : new System.Windows.Size(Math.Ceiling(size.Width), Math.Ceiling(size.Height));
+        _picture.Move(glide && _from is not null, must: !glide);
+    }
+
+    private void Draw(double t)
+    {
+        if (_to is null) return;
+        try
+        {
+            float scale = (float)PreviewScale;
+            using var bmp = WidgetRenderer.RenderOverlay(Config, LivePicture.Between(_from, _to, t), scale);
+            Preview = PreviewSize.IsEmpty ? null : TaskbarBar.ToImage(bmp, 1);
+        }
+        catch (Exception ex) { Core.Log.Write("overlay", $"The preview couldn't be drawn: {ex.Message}"); }
+    }
+
+    /// <summary>The page is being opened: the picture, and the screens again (one may have come or gone).</summary>
     public void RequestPreview()
     {
-        _client.SendCommand("render-previews");
+        if (Shown) DrawNow(glide: false);
         LoadScreens();
     }
 
@@ -523,7 +616,8 @@ public sealed partial class OverlayViewModel : ObservableObject
         Picked = list.FirstOrDefault(c => c.Device == pickedName) ?? list.FirstOrDefault(c => c.IsGames) ?? list.FirstOrDefault(c => c.IsMain) ?? list[0];
     }
 
-    public void OnPreviewsReady() => Preview = PreviewImages.Load("Overlay") ?? Preview;
+    /// <summary>An agent from before 1.24 drew the pictures; the page draws its own now.</summary>
+    public void OnPreviewsReady() { }
 
     public void Refresh()
     {

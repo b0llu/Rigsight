@@ -3,6 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctl="clr-namespace:Rigsight.Controls"
              xmlns:svc="clr-namespace:Rigsight.Services"
+             xmlns:core="clr-namespace:Rigsight.Core;assembly=Rigsight.Core"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              UseLayoutRounding="True">
     <!-- The page in the app's own look (round 6, 2026-11-04): a card per group, its rows split by a hairline instead of a
          box each, the controls in the theme's grey wells. A spot's row opens in place, its settings indented under it. -->
@@ -63,13 +65,14 @@
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Margin" Value="10,0,0,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Content" Value="{ctl:T 'Like the rest'}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Small}" Padding="6,1">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE7A7;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Margin="0,1,5,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                                <TextBlock x:Name="Words" Text="{ctl:T 'Like the rest'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="Words" Text="{TemplateBinding Content}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -125,6 +128,24 @@
         <Style x:Key="SpotSetting" TargetType="DockPanel">
             <Setter Property="Margin" Value="0,9" />
         </Style>
+        <!-- A reading's own label in the taskbar (1.24): under Names, in place of the word RigSight works out (faint in the empty box). -->
+        <DataTemplate x:Key="LabelRow">
+            <DockPanel Style="{StaticResource SpotSetting}">
+                <TextBox DockPanel.Dock="Right" Style="{StaticResource FieldBox}" Width="150" VerticalAlignment="Center" Tag="{Binding AutomaticWord}"
+                         Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" ctl:TextLimit.Characters="{x:Static core:TrayParts.MaxShortLabel}"
+                         GotKeyboardFocus="Label_Focus" LostKeyboardFocus="Label_Left" KeyDown="Label_KeyDown" AutomationProperties.Name="{Binding LabelTitle}" />
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding LabelTitle}" Style="{StaticResource SetTitle}" VerticalAlignment="Center" />
+                        <Button Style="{StaticResource ResetLink}" Content="{ctl:T 'Automatic'}" Command="{Binding ResetLabelCommand}" AutomationProperties.Name="{ctl:T 'Automatic label'}"
+                                Visibility="{Binding LabelOwn, Converter={StaticResource Vis}}" />
+                    </StackPanel>
+                    <TextBlock Text="{ctl:T 'Only on the taskbar. Its name on All sensors stays.'}" Style="{StaticResource SetHint}"
+                               Visibility="{Binding LabelHintShown, Converter={StaticResource Vis}}" />
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
+
         <!-- A row of the whole taskbar's card: one box with no lines between its rows, spaced as Settings' rows are. -->
         <Style x:Key="CardRow" TargetType="Border">
             <Setter Property="Padding" Value="0,10" />
@@ -184,11 +205,23 @@
                                             <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
                                                        Visibility="{Binding IsPair, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                                                <Run Text="{Binding What, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding First.Sensor.FormattedValue, Mode=OneWay, FallbackValue='—'}" />
+                                                <ctl:LiveText.Text>
+                                                    <MultiBinding StringFormat="{}{0} · {1}">
+                                                        <Binding Path="What" />
+                                                        <Binding Path="First.Sensor.FormattedValue" FallbackValue="—" TargetNullValue="—" />
+                                                    </MultiBinding>
+                                                </ctl:LiveText.Text>
                                             </TextBlock>
                                             <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
                                                        Visibility="{Binding IsPair, Converter={StaticResource Vis}}">
-                                                <Run Text="{Binding First.Name, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding First.Sensor.FormattedValue, Mode=OneWay, FallbackValue='—'}" /><Run Text=" · " /><Run Text="{Binding Second.Name, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Second.Sensor.FormattedValue, Mode=OneWay, FallbackValue='—'}" />
+                                                <ctl:LiveText.Text>
+                                                    <MultiBinding StringFormat="{}{0} {1} · {2} {3}">
+                                                        <Binding Path="First.Name" />
+                                                        <Binding Path="First.Sensor.FormattedValue" FallbackValue="—" TargetNullValue="—" />
+                                                        <Binding Path="Second.Name" FallbackValue="" />
+                                                        <Binding Path="Second.Sensor.FormattedValue" FallbackValue="—" TargetNullValue="—" />
+                                                    </MultiBinding>
+                                                </ctl:LiveText.Text>
                                             </TextBlock>
                                         </StackPanel>
                                         <TextBlock Grid.Column="2" Text="{Binding Summary}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
@@ -313,6 +346,8 @@
                                     <TextBlock Text="{ctl:T 'Names'}" Style="{StaticResource SetTitle}" />
                                 </StackPanel>
                             </DockPanel>
+                            <ItemsControl ItemsSource="{Binding LabelRows}" ItemTemplate="{StaticResource LabelRow}" Focusable="False"
+                                          Visibility="{Binding ShowNames, Converter={StaticResource Vis}}" />
 
                             <DockPanel Style="{StaticResource SpotSetting}">
                                 <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
@@ -425,6 +460,8 @@
                                     <TextBlock Text="{Binding NamesHint}" Style="{StaticResource SetHint}" />
                                 </StackPanel>
                             </DockPanel>
+                            <ItemsControl ItemsSource="{Binding LabelRows}" ItemTemplate="{StaticResource LabelRow}" Focusable="False"
+                                          Visibility="{Binding ShowsNaming, Converter={StaticResource Vis}}" />
 
                         </StackPanel>
                     </StackPanel>
@@ -453,12 +490,12 @@
              preview across the page; under it the readings and the whole taskbar side by side when there's room, one
              under the other in a narrow window (TaskbarView.xaml.cs). -->
         <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
-            <DockPanel>
-                <!-- The page's own question for the AI (mock-up board 5). -->
-                <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'What should it show?'}" CommandParameter="{x:Static svc:PageAsks.Taskbar}" AutomationProperties.Name="{ctl:T 'What should it show?'}" />
-                <TextBlock Text="{ctl:T 'Taskbar'}" Style="{StaticResource H1}" />
-            </DockPanel>
-            <TextBlock Text="{ctl:T 'Readings next to the clock, always in view.'}" Style="{StaticResource Muted}" Margin="0,4,0,20" TextWrapping="Wrap" />
+            <ctl:PageHeader Title="{ctl:T 'Taskbar'}" Subtitle="{ctl:T 'Readings next to the clock, always in view.'}" Margin="0,0,0,16">
+                <DockPanel>
+                    <!-- The tab's own question for the AI (mock-up board 5). -->
+                    <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'What should my taskbar show?'}" CommandParameter="{x:Static svc:PageAsks.Taskbar}" AutomationProperties.Name="{ctl:T 'What should my taskbar show?'}" />
+                </DockPanel>
+            </ctl:PageHeader>
             <!-- On or off as a whole, the first card (approved mock-up BrxrxUeSZAHcqXGrxtt4LC, 2026-11-09; the tray menu has the
                  same switch, by the same name). -->
             <ctl:SmoothBorder Style="{StaticResource Card}" Padding="0" Margin="0,0,0,16">
@@ -484,8 +521,8 @@
                         <DockPanel Height="{Binding BarHeight}">
                             <!-- The clock and the usual system icons -->
                             <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0">
-                                <TextBlock Text="12:30" Style="{StaticResource BarText}" FontSize="{x:Static ctl:TextSize.Body}" HorizontalAlignment="Right" />
-                                <TextBlock Text="27-09-2026" Style="{StaticResource BarText}" FontSize="{x:Static ctl:TextSize.Small}" HorizontalAlignment="Right" Opacity="0.85" />
+                                <TextBlock Text="{Binding Source={x:Static sys:DateTime.Now}, StringFormat=t, Mode=OneTime}" Style="{StaticResource BarText}" FontSize="{x:Static ctl:TextSize.Body}" HorizontalAlignment="Right" />
+                                <TextBlock Text="{Binding Source={x:Static sys:DateTime.Now}, StringFormat=d, Mode=OneTime}" Style="{StaticResource BarText}" FontSize="{x:Static ctl:TextSize.Small}" HorizontalAlignment="Right" Opacity="0.85" />
                             </StackPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Opacity="0.8">
                                 <TextBlock Text="&#xE701;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{x:Static ctl:IconSize.S16}" Style="{StaticResource BarText}" Margin="12,0,0,0" />

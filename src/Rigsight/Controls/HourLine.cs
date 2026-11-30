@@ -39,6 +39,11 @@ public sealed class HourLine : FrameworkElement
     public static readonly DependencyProperty StrokeProperty = DependencyProperty.Register(
         nameof(Stroke), typeof(Brush), typeof(HourLine), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    /// <summary>What each point's hover says as a rich hover (1.24); null: <see cref="Tips"/>, or the memory's own.</summary>
+    public static readonly DependencyProperty RichProperty = DependencyProperty.Register(
+        nameof(Rich), typeof(IReadOnlyList<RichTip?>), typeof(HourLine), new PropertyMetadata(null));
+    public IReadOnlyList<RichTip?>? Rich { get => (IReadOnlyList<RichTip?>?)GetValue(RichProperty); set => SetValue(RichProperty, value); }
+
     public IReadOnlyList<double?>? Values { get => (IReadOnlyList<double?>?)GetValue(ValuesProperty); set => SetValue(ValuesProperty, value); }
     public double? Usual { get => (double?)GetValue(UsualProperty); set => SetValue(UsualProperty, value); }
     public IReadOnlyList<string?>? Tips { get => (IReadOnlyList<string?>?)GetValue(TipsProperty); set => SetValue(TipsProperty, value); }
@@ -78,6 +83,7 @@ public sealed class HourLine : FrameworkElement
 
     // Like every chart, it answers the pointer: the hour under it and what the app held then.
     private readonly ToolTip _tip = new() { Placement = PlacementMode.Relative, IsHitTestVisible = false };
+    private readonly RichToolTip _rich = new() { Placement = PlacementMode.Relative };
     private int _hover = -1;
 
     public HourLine()
@@ -92,6 +98,7 @@ public sealed class HourLine : FrameworkElement
     {
         _hover = -1;
         _tip.IsOpen = false;
+        _rich.IsOpen = false;
     }
 
     private double XOf(int hour, int count) => Bars
@@ -110,12 +117,42 @@ public sealed class HourLine : FrameworkElement
         if (Values is not { } values || values.Count < Least || ActualWidth < 4) return;
         double x = e.GetPosition(this).X;
         _hover = IndexAt(x, values.Count);
+        if (RichAt(_hover) is { } rich)
+        {
+            _tip.IsOpen = false;
+            ShowRich(rich, Column(_hover, values.Count));
+            InvalidateVisual();
+            return;
+        }
+        _rich.IsOpen = false;
         _tip.Content = HoverText(_hover);
         _tip.PlacementTarget = this;
         _tip.HorizontalOffset = x + 12;
         _tip.VerticalOffset = -30;
         _tip.IsOpen = IsLoaded;
         InvalidateVisual();
+    }
+
+    internal RichTip? RichAt(int i) => Rich is { } rich && i >= 0 && i < rich.Count ? rich[i] : null;
+
+    /// <summary>The point's own column: what lights under the pointer.</summary>
+    private Rect Column(int i, int count)
+    {
+        double slot = Bars ? ActualWidth / Math.Max(1, count) : (ActualWidth - 2) / Math.Max(1, count - 1);
+        return Rect.Intersect(new Rect(XOf(i, count) - slot / 2, 0, slot, ActualHeight), new Rect(RenderSize));
+    }
+
+    /// <summary>The rich hover beside the lit column: at its right, or at its left where the window ends first.</summary>
+    private void ShowRich(RichTip tip, Rect column)
+    {
+        _rich.Tip = tip;
+        _rich.PlacementTarget = this;
+        double x = column.Right + 12;
+        if (Window.GetWindow(this) is { } window && TranslatePoint(new Point(x + RichHover.Width, 0), window).X > window.ActualWidth)
+            x = column.Left - 12 - RichHover.Width;
+        _rich.HorizontalOffset = x;
+        _rich.VerticalOffset = 0;
+        _rich.IsOpen = IsLoaded;
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
@@ -139,6 +176,8 @@ public sealed class HourLine : FrameworkElement
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         if (Values is not { } values || values.Count < Least || ActualWidth < 4 || ActualHeight < 8) return;
 
+        bool rich = _hover >= 0 && _hover < values.Count && RichAt(_hover) is not null;
+        if (rich) RichHover.Lit(dc, Column(_hover, values.Count));
         double top = TopFor(Math.Max(values.Max(v => v ?? 0), Usual ?? 0), Scale);
         double floor = ActualHeight - 1;
         double YOf(double v) => floor - Math.Min(v, top) / top * (floor - TopRoom);
@@ -221,7 +260,7 @@ public sealed class HourLine : FrameworkElement
         if (_hover >= 0 && _hover < values.Count)
         {
             double x = Math.Round(XOf(_hover, values.Count)) + 0.5;
-            dc.DrawLine(new Pen(ChartPaint.Cursor, 1), new Point(x, 0), new Point(x, ActualHeight));
+            if (!rich) dc.DrawLine(new Pen(ChartPaint.Cursor, 1), new Point(x, 0), new Point(x, ActualHeight));
             if (values[_hover] is { } v) dc.DrawEllipse(brush, null, new Point(XOf(_hover, values.Count), YOf(v)), 2.5, 2.5);
         }
     }

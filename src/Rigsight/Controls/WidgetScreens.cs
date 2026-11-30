@@ -9,7 +9,7 @@ namespace Rigsight.Controls;
 
 /// <summary>
 /// The Widgets page's map of the screens: each screen to scale, as Windows has them side by side, with the widgets that
-/// are on drawn where they are. A widget dragged here moves on the desktop too, pulled onto the screen's edges and other
+/// are on drawn where they are, and the picked one's place dashed while it's off. A widget dragged here moves on the desktop too, pulled onto the screen's edges and other
 /// widgets as on the desktop (Alt: placed freely); a click picks it. Beside the list (approved mock-up
 /// UckKnwokm5kF7JjdjHZpqd), the picked widget is outlined and the others are dimmed.
 /// </summary>
@@ -43,6 +43,15 @@ public sealed class WidgetScreens : FrameworkElement
     public event Action<string, int, int>? Moved;
 
     private const double LabelRoom = 30;
+
+    private static readonly Brush OffFill = Frozen(new SolidColorBrush(Color.FromArgb(24, 255, 255, 255)));
+    private static readonly Pen OffPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(200, 255, 255, 255))), 1.2) { DashStyle = new DashStyle([3, 3], 0) });
+
+    private static T Frozen<T>(T of) where T : Freezable
+    {
+        of.Freeze();
+        return of;
+    }
 
     private (double Scale, double OffsetX, double OffsetY, int MinX, int MinY) Frame(double width)
     {
@@ -103,6 +112,12 @@ public sealed class WidgetScreens : FrameworkElement
         {
             bool dragged = spot.Id == _dragging, picked = spot.Id == Picked;
             var r = SpotRect(spot, f, dragged ? _dx : 0, dragged ? _dy : 0);
+            if (spot.Off)
+            {
+                // Not on the desktop now: its place, dashed.
+                dc.DrawRoundedRectangle(OffFill, OffPen, Rect.Inflate(r, 1, 1), 3, 3);
+                continue;
+            }
             bool dim = Picked is not null && !picked && !dragged;
             if (dim) dc.PushOpacity(0.4);
             if (spot.Picture is { } pic) dc.DrawImage(pic, r);
@@ -129,7 +144,7 @@ public sealed class WidgetScreens : FrameworkElement
     private WidgetSpot? SpotAt(Point p)
     {
         var f = Frame(ActualWidth);
-        return (Spots ?? []).LastOrDefault(s => Rect.Inflate(SpotRect(s, f), 3, 3).Contains(p));
+        return (Spots ?? []).LastOrDefault(s => !s.Off && Rect.Inflate(SpotRect(s, f), 3, 3).Contains(p));
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -160,7 +175,7 @@ public sealed class WidgetScreens : FrameworkElement
         int left = screen.Left, top = screen.Top, right = screen.Left + screen.Width, bottom = screen.Top + screen.Height - (int)Math.Round(48 * screen.Scale);
         var xs = new List<(int At, int Line)> { (left + gap, left + gap), (right - gap - w, right - gap), (left + (right - left - w) / 2, left + (right - left) / 2) };
         var ys = new List<(int At, int Line)> { (top + gap, top + gap), (bottom - gap - h, bottom - gap) };
-        foreach (var o in (Spots ?? []).Where(o => o.Id != spot.Id))
+        foreach (var o in (Spots ?? []).Where(o => o.Id != spot.Id && !o.Off))
         {
             xs.AddRange([(o.X, o.X), (o.X + o.Width - w, o.X + o.Width), (o.X + o.Width + gap, o.X + o.Width + gap), (o.X - gap - w, o.X - gap)]);
             ys.AddRange([(o.Y, o.Y), (o.Y + o.Height - h, o.Y + o.Height), (o.Y + o.Height + gap, o.Y + o.Height + gap), (o.Y - gap - h, o.Y - gap)]);

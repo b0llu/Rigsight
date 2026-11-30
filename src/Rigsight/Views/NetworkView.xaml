@@ -55,6 +55,12 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
+        <!-- The short gaps' hatch, as on the internet strip. -->
+        <DrawingBrush x:Key="HatchMask" TileMode="Tile" Viewport="0,0,4,4" ViewportUnits="Absolute" Stretch="None">
+            <DrawingBrush.Drawing>
+                <GeometryDrawing Geometry="M0,4 L4,0"><GeometryDrawing.Pen><Pen Brush="Black" Thickness="1.6" /></GeometryDrawing.Pen></GeometryDrawing>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
         <!-- The line's dot in the Right now card: green working, amber when the line is a problem, grey checking. -->
         <Style x:Key="LineDot" TargetType="Ellipse">
             <Setter Property="Width" Value="11" />
@@ -62,6 +68,11 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Fill" Value="{DynamicResource FaintBrush}" />
             <Style.Triggers>
+                <DataTrigger Binding="{Binding LineState}" Value="NotChecked">
+                    <Setter Property="Fill" Value="Transparent" />
+                    <Setter Property="Stroke" Value="{DynamicResource FaintBrush}" />
+                    <Setter Property="StrokeThickness" Value="1.5" />
+                </DataTrigger>
                 <DataTrigger Binding="{Binding LineState}" Value="Good">
                     <Setter Property="Fill" Value="{DynamicResource GoodBrush}" />
                 </DataTrigger>
@@ -124,15 +135,23 @@
                             </StackPanel>
                             <WrapPanel VerticalAlignment="Center" AutomationProperties.Name="{ctl:T 'The way out'}">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,2">
-                                    <Ellipse Style="{StaticResource LineDot}" />
-                                    <TextBlock Text="{Binding LineWords}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                    <!-- Checking turns the shared spinner in the dot's place; a line that isn't checked has the hollow dot, never the same. -->
+                                    <Grid Width="13" Height="13" VerticalAlignment="Center">
+                                        <Ellipse Style="{StaticResource LineDot}" Visibility="{Binding IsChecking, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                        <ctl:Spinner Width="13" Height="13" StrokeThickness="2" Visibility="{Binding IsChecking, Converter={StaticResource Vis}}" />
+                                    </Grid>
+                                    <TextBlock x:Name="LineWords" Text="{Binding LineWords}" ToolTip="{Binding LineTip}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <Rectangle Width="1" Height="18" Fill="{DynamicResource StrokeBrush}" Margin="18,0,18,0" VerticalAlignment="Center" />
                                 <!-- Your router, your provider. -->
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,2" Visibility="{Binding PingChecksOn, Converter={StaticResource Vis}}">
-                                    <TextBlock FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" ToolTip="{Binding RouterTip}" Background="Transparent"><Run Text="{ctl:T 'Your router'}" /><Run Text=" " /><Run Text="{Binding RouterMs, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /></TextBlock>
+                                    <TextBlock FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" ToolTip="{Binding RouterTip}" Background="Transparent" Text="{ctl:T 'Your router'}" />
+                                    <TextBlock ctl:LiveText.Text="{Binding RouterMs}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="5,0,0,0" ToolTip="{Binding RouterTip}" />
+                                    <ctl:Spinner Width="11" Height="11" StrokeThickness="2" Margin="2,0,0,0" VerticalAlignment="Center" Visibility="{Binding RouterChecking, Converter={StaticResource Vis}}" />
                                     <TextBlock Text="→" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource FaintBrush}" Margin="9,0,9,0" />
-                                    <TextBlock FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" ToolTip="{Binding ProviderTip}" Background="Transparent"><Run Text="{ctl:T 'Your provider'}" /><Run Text=" " /><Run Text="{Binding ProviderMs, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /></TextBlock>
+                                    <TextBlock FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" ToolTip="{Binding ProviderTip}" Background="Transparent" Text="{ctl:T 'Your provider'}" />
+                                    <TextBlock ctl:LiveText.Text="{Binding ProviderMs}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="5,0,0,0" ToolTip="{Binding ProviderTip}" />
+                                    <ctl:Spinner Width="11" Height="11" StrokeThickness="2" Margin="2,0,0,0" VerticalAlignment="Center" Visibility="{Binding ProviderChecking, Converter={StaticResource Vis}}" />
                                 </StackPanel>
                                 <!-- The game or call that matters most: its server, figure, usual and lost checks. -->
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,2" Visibility="{Binding HasFar, Converter={StaticResource Vis}}">
@@ -180,19 +199,20 @@
                                             <Rectangle Style="{StaticResource Swatch}" Fill="{DynamicResource SkyBrush}" />
                                             <TextBlock Text="{ctl:T 'Download'}" Style="{StaticResource LegendText}" />
                                         </StackPanel>
-                                        <TextBlock Text="{Binding DownNow}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0" />
+                                        <TextBlock ctl:LiveText.Text="{Binding DownNow}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0" />
                                     </StackPanel>
                                     <StackPanel Margin="30,0,0,0">
                                         <StackPanel Orientation="Horizontal">
                                             <Rectangle Style="{StaticResource Swatch}" Fill="{DynamicResource PurpleBrush}" />
                                             <TextBlock Text="{ctl:T 'Upload'}" Style="{StaticResource LegendText}" />
                                         </StackPanel>
-                                        <TextBlock Text="{Binding UpNow}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0" />
+                                        <TextBlock ctl:LiveText.Text="{Binding UpNow}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0" />
                                     </StackPanel>
                                 </StackPanel>
                                 <!-- Inside the card's padding, level with the text on both sides (the user, 2026-11-17). -->
-                                <ctl:NetLiveChart Height="128" Margin="0,10,0,0" History="{Binding Live.NetHistory}" Version="{Binding Live.Tick}" />
-                                <TextBlock Text="{ctl:T 'Each app\'s internet use is read while RigSight runs with admin rights.'}" Style="{StaticResource Note}" Margin="0,8,0,0"
+                                <ctl:NetLiveChart x:Name="LiveChart" Height="128" Margin="0,10,0,0" History="{Binding Live.NetHistory}" Version="{Binding Live.Tick}"
+                                                  LitLine="{Binding LitLine}" LitBrush="{Binding LitKey, Converter={StaticResource ResourceBrush}}" />
+                                <TextBlock Text="{Binding NoLiveText}" Style="{StaticResource Note}" Margin="0,8,0,0"
                                            Visibility="{Binding HasLive, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                                 <!-- Windows stopped delivering network events and the agent couldn't get them back. -->
                                 <TextBlock Text="{ctl:T 'Internet use isn\'t being recorded right now. Restarting your PC should bring it back.'}"
@@ -209,22 +229,27 @@
                                 <TextBlock DockPanel.Dock="Right" Text="↓" Style="{StaticResource Caption}" Width="80" TextAlignment="Right" />
                                 <TextBlock Text="{Binding UsingNowTitle}" Style="{StaticResource Caption}" />
                             </DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="{ctl:T 'No app is using the internet right now.'}" Style="{StaticResource Note}"
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding NobodyText}" Style="{StaticResource Note}"
                                        Visibility="{Binding NobodyNow, Converter={StaticResource Vis}}" />
-                            <TextBlock DockPanel.Dock="Top" Text="{ctl:T 'Each app\'s speed shows here while RigSight runs with admin rights.'}" Style="{StaticResource Note}"
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding NoLiveAppsText}" Style="{StaticResource Note}"
                                        Visibility="{Binding HasLive, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                             <!-- More apps than fit scroll inside the card. -->
                             <ScrollViewer Style="{StaticResource CardScroll}" VerticalScrollBarVisibility="Auto">
                                 <ItemsControl ItemsSource="{Binding UsingNow}" Focusable="False" Margin="0,0,12,0" AutomationProperties.Name="{ctl:T 'Using it now'}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:NetLiveRow}">
-                                            <Grid Margin="0,5" Background="Transparent" ContextMenuService.IsEnabled="{Binding CanPick}">
-                                                <!-- Another app whose delay matters (remote desktop, a trading app): its server checked like a game's. -->
+                                            <!-- The pointer on it lights its own line in the live chart (1.24). -->
+                                            <Grid Margin="-8,0" Background="Transparent" MouseEnter="Using_Enter" MouseLeave="Using_Leave" ContextMenuService.IsEnabled="{Binding CanPick}">
                                                 <Grid.ContextMenu>
                                                     <ContextMenu>
                                                         <MenuItem Header="{Binding PickText}" Command="{Binding PickCommand}" Visibility="{Binding CanPick, Converter={StaticResource Vis}}" />
                                                     </ContextMenu>
                                                 </Grid.ContextMenu>
+                                            <Border x:Name="RowShade" CornerRadius="{x:Static ctl:Corner.Button}" Background="Transparent" />
+                                            <!-- Just started using the internet: it comes in with a brief highlight. -->
+                                            <Border x:Name="Flash" CornerRadius="{x:Static ctl:Corner.Button}" Background="{DynamicResource CpuSoftBrush}" Opacity="0" IsHitTestVisible="False" />
+                                            <Grid x:Name="RowBody" Margin="8,5">
+                                                <!-- Another app whose delay matters (remote desktop, a trading app): its server checked like a game's. -->
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
@@ -234,12 +259,19 @@
                                                 </Grid.ColumnDefinitions>
                                                 <Image Source="{Binding Path, Converter={StaticResource ExeIcon}}" Style="{StaticResource AppIcon}" Width="18" Height="18" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
-                                                    <TextBlock Text="{Binding Under}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
+                                                    <DockPanel HorizontalAlignment="Left">
+                                                        <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{Binding DotKey, Converter={StaticResource ResourceBrush}}" VerticalAlignment="Center" Margin="0,1,8,0" />
+                                                        <Border x:Name="NewTag" DockPanel.Dock="Right" BorderBrush="{DynamicResource CpuBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Small}" Padding="5,0" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                                Visibility="{Binding IsNew, Converter={StaticResource Vis}}">
+                                                            <TextBlock Text="{ctl:T NEW}" FontSize="{x:Static ctl:TextSize.MiniPlus}" FontWeight="SemiBold" Foreground="{DynamicResource CpuBrush}" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" HorizontalAlignment="Left" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Under}" Margin="16,0,0,0" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
                                                                Visibility="{Binding HasUnder, Converter={StaticResource Vis}}" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="2" Text="{Binding DownText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource SkyBrush}" TextAlignment="Right" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="3" Text="{Binding UpText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource PurpleBrush}" TextAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" ctl:LiveText.Text="{Binding DownText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource SkyBrush}" TextAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" ctl:LiveText.Text="{Binding UpText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource PurpleBrush}" TextAlignment="Right" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="4" Text="{Binding PingText}" ToolTip="{Binding PingTip}" FontSize="{x:Static ctl:TextSize.Detail}" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center"
                                                            Background="Transparent" AutomationProperties.Name="{Binding PingTip, TargetNullValue=''}">
                                                     <TextBlock.Style>
@@ -253,6 +285,22 @@
                                                     </TextBlock.Style>
                                                 </TextBlock>
                                             </Grid>
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <Trigger SourceName="RowBody" Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="RowShade" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding FadesIn}" Value="True">
+                                                    <DataTrigger.EnterActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetName="RowBody" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.2" FillBehavior="Stop" />
+                                                                <DoubleAnimation Storyboard.TargetName="Flash" Storyboard.TargetProperty="Opacity" From="1" To="0" Duration="0:0:1.2" FillBehavior="Stop" />
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </DataTrigger.EnterActions>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -269,14 +317,30 @@
                 <TextBlock Text="{Binding RangeNote}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="30,0,0,0" VerticalAlignment="Center" />
             </StackPanel>
 
-            <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" TextWrapping="Wrap"
-                       Visibility="{Binding ShowEmpty, Converter={StaticResource Vis}}" />
+            <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding ShowEmpty, Converter={StaticResource Vis}}">
+                <HeaderedContentControl Style="{StaticResource IconRow}">
+                    <HeaderedContentControl.Header>
+                        <Border Style="{StaticResource IconBox}">
+                            <TextBlock Text="&#xE968;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </HeaderedContentControl.Header>
+                    <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                </HeaderedContentControl>
+            </ctl:SmoothBorder>
             <ctl:Spinner Late="True" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" Margin="0,150,0,0"
                          Visibility="{Binding Loaded, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
 
             <StackPanel Visibility="{Binding HasData, Converter={StaticResource Vis}}">
                 <!-- ── The period in four figures, each with what it means (the user, 2026-11-05: option A): used with its
                      download and upload split, downloaded against before, the background's share, and the connection. ── -->
+                <!-- The record stopped in the period: the totals leave it out, and say so (E36, as Storage's list). -->
+                <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Button}" Padding="14,10" Margin="0,0,0,14" Visibility="{Binding HasGap, Converter={StaticResource Vis}}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="&#xE946;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Top" Margin="0,2,10,0" />
+                        <TextBlock FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"><Run
+                            Text="{Binding Gap.Lead, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text="{Binding Gap.Rest, Mode=OneWay}" /></TextBlock>
+                    </DockPanel>
+                </Border>
                 <ctl:SmoothBorder Style="{StaticResource Card}" Padding="0" Margin="0,0,0,18" AutomationProperties.Name="{ctl:T 'The period'}">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -330,10 +394,10 @@
                             <DockPanel Margin="20,14,16,15" AutomationProperties.Name="{ctl:T 'Connection'}">
                                 <StackPanel ToolTip="{Binding DropsTip}">
                                     <TextBlock Text="{ctl:T 'CONNECTION'}" Style="{StaticResource Caption}" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                        <Ellipse Width="8" Height="8" Fill="{DynamicResource GoodBrush}" VerticalAlignment="Center" Margin="0,2,8,0"
+                                    <DockPanel Margin="0,2,0,0">
+                                        <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Fill="{DynamicResource GoodBrush}" VerticalAlignment="Center" Margin="0,2,8,0"
                                                  Visibility="{Binding NoDrops, Converter={StaticResource Vis}}" />
-                                        <TextBlock FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold">
+                                        <TextBlock FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -344,9 +408,9 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </TextBlock.Style>
-                                            <Run Text="{Binding DropsCount, Mode=OneWay}" /> <Run Text="{Binding DropsWord, Mode=OneWay}" />
+                                            <Run Text="{Binding ConnectionTitle, Mode=OneWay}" />
                                         </TextBlock>
-                                    </StackPanel>
+                                    </DockPanel>
                                     <TextBlock Text="{Binding ConnectionText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>
@@ -373,22 +437,8 @@
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,0,0,18">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,6">
-                            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Legend}" Focusable="False" VerticalAlignment="Center">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:NetLegend}">
-                                        <StackPanel Orientation="Horizontal" Margin="0,2">
-                                            <Rectangle Style="{StaticResource Swatch}" Fill="{Binding BrushKey, Converter={StaticResource ResourceBrush}}" Opacity="{Binding Opacity}" />
-                                            <TextBlock Text="{Binding Text}" Style="{StaticResource LegendText}" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <StackPanel Orientation="Horizontal">
+                            <!-- The switch keeps its room; the legend wraps in what is left. -->
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Top">
                                 <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
                                 <Border Style="{StaticResource SegmentHost}" Margin="16,0,0,0" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
@@ -417,6 +467,26 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
+                            <ItemsControl ItemsSource="{Binding Legend}" Focusable="False" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:NetLegend}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                                            <Rectangle x:Name="Mark" Style="{StaticResource Swatch}" Fill="{Binding BrushKey, Converter={StaticResource ResourceBrush}}" Opacity="{Binding Opacity}" />
+                                            <TextBlock Text="{Binding Text}" Style="{StaticResource LegendText}" />
+                                        </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Hatched}" Value="True">
+                                                <Setter TargetName="Mark" Property="OpacityMask" Value="{StaticResource HatchMask}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </DockPanel>
                         <!-- The Ping view says the period's ping in a sentence first; both say what dragging and clicking do. -->
                         <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8">
@@ -427,7 +497,7 @@
                                               Bins="{Binding Bins}" Unit="{Binding Unit}" Mode="{Binding ChartMode}" View="{Binding ChartView}"
                                               ColorApps="{Binding ColorApps}" AppNames="{Binding AppNames}" Selected="{Binding SelectedBin}" SelectedLast="{Binding SelectedBinLast}"
                                               Drops="{Binding Drops}" HighPing="{Binding HighPing}" Zoomed="{Binding Zoomed}"
-                                              HoverIndex="{Binding HoverIndex}" HoverPoint="{Binding HoverPoint}" PingMarks="{Binding PingMarks}" Link="{Binding Link}"
+                                              HoverIndex="{Binding HoverIndex}" HoverPoint="{Binding HoverPoint}" PingMarks="{Binding PingMarks}" Link="{Binding Link}" LitApp="{Binding LitApp}"
                                               AutomationProperties.Name="{ctl:T 'Usage chart'}">
                                 <ctl:NetBarsChart.Style>
                                     <Style TargetType="ctl:NetBarsChart">
@@ -594,7 +664,7 @@
                                                 </StackPanel>
                                             </Border>
                                             <TextBlock Text="{Binding Drop}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource WarmBrush}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="{Binding HasDrop, Converter={StaticResource Vis}}" />
-                                            <TextBlock Text="{Binding Missing}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" Visibility="{Binding HasMissing, Converter={StaticResource Vis}}" />
+                                            <TextBlock Text="{Binding Missing}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap" Visibility="{Binding HasMissing, Converter={StaticResource Vis}}" />
                                             <StackPanel Visibility="{Binding HasRows, Converter={StaticResource Vis}}" Margin="0,10,0,0">
                                                 <TextBlock Text="{ctl:T 'APPS'}" Style="{StaticResource Caption}" FontSize="{x:Static ctl:TextSize.MiniPlus}" Margin="0,0,0,3" />
                                                 <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
@@ -728,7 +798,7 @@
                                 <ItemsControl ItemsSource="{Binding Apps}" Focusable="False" AutomationProperties.Name="{ctl:T 'Apps'}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:NetAppRow}">
-                                            <Button Style="{StaticResource RowButton}" Padding="0,8" Margin="0,0,16,0" AutomationProperties.Name="{Binding Name}"
+                                            <Button Style="{StaticResource RowButton}" Padding="0,8" Margin="0,0,16,0" AutomationProperties.Name="{Binding Name}" MouseEnter="App_Enter" MouseLeave="App_Leave"
                                                     Command="{Binding DataContext.OpenAppCommand, ElementName=Page}" CommandParameter="{Binding}"
                                                     ToolTip="{ctl:T 'Open this app on the Apps page'}">
                                                 <Grid>

@@ -22,6 +22,14 @@ internal static class StartupTask
         if (exe is null) return false;
 
         var user = SecurityElement.Escape(WindowsIdentity.GetCurrent().Name);
+        // The task starts the agent with admin rights at every sign-in. From a folder other accounts can write to (setup
+        // let someone pick D:\Rigsight, say, under a drive root open to everyone), any of them could put their own program
+        // in its place and get those rights at the next sign-in (the user check, 2026-11-28). Such a copy starts without
+        // them instead, as it would without admin rights at all, and the log says why.
+        string folder = Path.GetDirectoryName(exe) ?? "";
+        bool safe = MachineSetup.OnlyAdminsCanChange(folder) || !MachineSetup.OthersCanWrite(folder);
+        string runLevel = safe ? "HighestAvailable" : "LeastPrivilege";
+        if (!safe) Log.Write("startup", $"{folder} can be changed by accounts that aren't administrators: the agent starts at sign-in without admin rights");
         var xml = $"""
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -39,7 +47,7 @@ internal static class StartupTask
                 <Principal id="Author">
                   <UserId>{user}</UserId>
                   <LogonType>InteractiveToken</LogonType>
-                  <RunLevel>HighestAvailable</RunLevel>
+                  <RunLevel>{runLevel}</RunLevel>
                 </Principal>
               </Principals>
               <Settings>

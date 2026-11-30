@@ -197,7 +197,7 @@ public static class InsightEngine
                     ? new Insight(IconWarn, oneDay
                         ? Lang.T($"Your GPU fan stopped for {mins} from {from:h:mm tt} with the GPU at {temp}, when it always turns at that heat. Check it isn't blocked or unplugged.")
                         : Lang.T($"Your GPU fan stopped for {mins} from {from:ddd d MMM, h:mm tt} with the GPU at {temp}, when it always turns at that heat. Check it isn't blocked or unplugged."),
-                        InsightTone.Hot, "fan-stopped", 88, Lang.T($"{fan.Name} stopped for {fan.StoppedMinutes} of the {fan.SpinMinutes} minutes the GPU was at 70° or more")) { FanName = fan.Name, FanGpu = fan.Gpu, Short = Lang.T($"Your GPU fan stopped for {Wording.Minutes(fan.LongestStop)}"), Ask = Lang.T($"Why did my GPU fan stop for {mins}?"), AskPage = Ai.AiPages.Fans,
+                        InsightTone.Hot, "fan-stopped", 88, Lang.T($"{fan.Name} stopped for {fan.StoppedMinutes} of the {fan.SpinMinutes} minutes the GPU was at {Units.TempShort(70)} or more")) { FanName = fan.Name, FanGpu = fan.Gpu, Short = Lang.T($"Your GPU fan stopped for {Wording.Minutes(fan.LongestStop)}"), Ask = Lang.T($"Why did my GPU fan stop for {mins}?"), AskPage = Ai.AiPages.Fans,
                           Notice = NoticeWords.FanStopped(fan.Name, true, fan.LongestStop, from, fan.StopTemp) }
                     : new Insight(IconWarn, oneDay
                         ? Lang.T($"{fan.Name} on your motherboard stopped for {mins} from {from:h:mm tt}, when it always turns. Check it isn't blocked or unplugged.")
@@ -517,15 +517,15 @@ public static class InsightEngine
         if (memHog?.MemMax is double mem && mem >= 4096 && MemHog(previous)?.Name != memHog.Name)
             list.Add(new Insight(IconMemory, Lang.T($"{memHog.Name} used the most memory, peaking at {Units.Megabytes(mem)}."), InsightTone.Neutral, "memory", 35) { Short = Lang.T($"{memHog.Name} peaked at {Units.Megabytes(mem)} of memory"), Ask = Lang.T($"Why does {memHog.Name} use so much memory?"), AskPage = Ai.AiPages.Memory });
 
-        // Left on with nobody there: only long stretches with nothing working (a short break, a render, a download aren't).
+        // Left on with nothing in use: only long stretches with nothing working (a short break, a render, a download aren't).
         if (r.LongAwaySec >= 3600 && isDay)
         {
             string away = Units.Duration(r.LongAwaySec);
             list.Add(new Insight(IconAway,
                 r.Range != ReportRange.Day
-                    ? Lang.T($"Your PC was on with nobody there for {away}.")
-                    : Lang.T($"Your PC was on with nobody there for {away} {PeriodWords.Said(r.Range, r.From)}."),
-                InsightTone.Neutral, "away", 42, Lang.T($"Stretches of {Report.LongAwayMinutes} minutes or more without use or heavy work")) { Short = Lang.T($"On with nobody there for {away}") });
+                    ? Lang.T($"Your PC was on with nothing in use for {away}.")
+                    : Lang.T($"Your PC was on with nothing in use for {away} {PeriodWords.Said(r.Range, r.From)}."),
+                InsightTone.Neutral, "away", 42, Lang.T($"Stretches of {Report.LongAwayMinutes} minutes or more without use or heavy work")) { Short = Lang.T($"On with nothing in use for {away}") });
         }
 
         // Reassurance when everything was cool (less of it when it's every day).

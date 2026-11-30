@@ -134,7 +134,13 @@ public sealed class WearLine : FrameworkElement
     public static readonly DependencyProperty LastLabelProperty = DependencyProperty.Register(
         nameof(LastLabel), typeof(string), typeof(WearLine), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty TipsProperty = DependencyProperty.Register(
-        nameof(Tips), typeof(IReadOnlyList<string>), typeof(WearLine), new PropertyMetadata(null));
+        nameof(Tips), typeof(IReadOnlyList<RichTip>), typeof(WearLine), new PropertyMetadata(null));
+    /// <summary>How many weeks, from the first, are an older part's: drawn faint, a line of their own (1.24).</summary>
+    public static readonly DependencyProperty OldCountProperty = DependencyProperty.Register(
+        nameof(OldCount), typeof(int), typeof(WearLine), new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender));
+    /// <summary>"New GPU", over the line where the new part came in.</summary>
+    public static readonly DependencyProperty SwapLabelProperty = DependencyProperty.Register(
+        nameof(SwapLabel), typeof(string), typeof(WearLine), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
 
     public IReadOnlyList<WearWeek>? Weeks { get => (IReadOnlyList<WearWeek>?)GetValue(WeeksProperty); set => SetValue(WeeksProperty, value); }
     public double? BandLow { get => (double?)GetValue(BandLowProperty); set => SetValue(BandLowProperty, value); }
@@ -146,14 +152,17 @@ public sealed class WearLine : FrameworkElement
     public bool Moved { get => (bool)GetValue(MovedProperty); set => SetValue(MovedProperty, value); }
     public string FirstLabel { get => (string)GetValue(FirstLabelProperty); set => SetValue(FirstLabelProperty, value); }
     public string LastLabel { get => (string)GetValue(LastLabelProperty); set => SetValue(LastLabelProperty, value); }
-    public IReadOnlyList<string>? Tips { get => (IReadOnlyList<string>?)GetValue(TipsProperty); set => SetValue(TipsProperty, value); }
+    public IReadOnlyList<RichTip>? Tips { get => (IReadOnlyList<RichTip>?)GetValue(TipsProperty); set => SetValue(TipsProperty, value); }
+    public int OldCount { get => (int)GetValue(OldCountProperty); set => SetValue(OldCountProperty, value); }
+    public string SwapLabel { get => (string)GetValue(SwapLabelProperty); set => SetValue(SwapLabelProperty, value); }
 
-    private readonly ToolTip _tip = new() { Placement = PlacementMode.Relative, IsHitTestVisible = false };
+    private readonly RichPopup _tip;
     private int _hover = -1;
     private const double PadX = 8, PadY = 22, Label = 12;
 
     public WearLine()
     {
+        _tip = new RichPopup(this);
         Unloaded += (_, _) => HideTip();
         IsVisibleChanged += (_, _) => { if (!IsVisible) HideTip(); };
     }
@@ -161,7 +170,15 @@ public sealed class WearLine : FrameworkElement
     private void HideTip()
     {
         _hover = -1;
-        _tip.IsOpen = false;
+        _tip.Hide();
+    }
+
+    // The stretch of the chart a week takes, lit under the pointer.
+    private Rect Column(int i, int count)
+    {
+        double w = count < 2 ? ActualWidth : (ActualWidth - 2 * PadX) / (count - 1), x = XOf(i, count);
+        double left = Math.Max(0, x - w / 2), right = Math.Min(ActualWidth, x + w / 2);
+        return new Rect(left, 0, Math.Max(1, right - left), ActualHeight);
     }
 
     private double XOf(int i, int count) => count < 2 ? ActualWidth / 2 : PadX + (ActualWidth - 2 * PadX) * i / (count - 1);
@@ -173,11 +190,8 @@ public sealed class WearLine : FrameworkElement
         int i = weeks.Count < 2 ? 0 : Math.Clamp((int)Math.Round((x - PadX) / (ActualWidth - 2 * PadX) * (weeks.Count - 1)), 0, weeks.Count - 1);
         if (i == _hover) return;
         _hover = i;
-        _tip.Content = Tips is { } tips && i < tips.Count ? tips[i] : null;
-        _tip.PlacementTarget = this;
-        _tip.HorizontalOffset = Math.Max(0, XOf(i, weeks.Count) - 100);
-        _tip.VerticalOffset = -70;
-        _tip.IsOpen = IsLoaded && _tip.Content is not null;
+        if (Tips is { } tips && i < tips.Count) _tip.Show(tips[i], Column(i, weeks.Count));
+        else _tip.Hide();
         InvalidateVisual();
     }
 
@@ -212,23 +226,40 @@ public sealed class WearLine : FrameworkElement
             dc.Pop();
         }
 
+        int old = Math.Clamp(OldCount, 0, weeks.Count);
         var pen = new Pen(Stroke, 2.2) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         var geo = new StreamGeometry();
         using (var g = geo.Open())
         {
-            g.BeginFigure(new Point(XOf(0, weeks.Count), YOf(values[0])), false, false);
-            for (int i = 1; i < values.Count; i++) g.LineTo(new Point(XOf(i, weeks.Count), YOf(values[i])), true, true);
+            for (int i = old; i < values.Count; i++)
+                if (i == old) g.BeginFigure(new Point(XOf(i, weeks.Count), YOf(values[i])), false, false);
+                else g.LineTo(new Point(XOf(i, weeks.Count), YOf(values[i])), true, true);
         }
         geo.Freeze();
         dc.DrawGeometry(null, pen, geo);
+        if (old > 0)
+        {
+            // The part before: faint, its own line; then where the new one came in.
+            var before = new StreamGeometry();
+            using (var g = before.Open())
+                for (int i = 0; i < old; i++)
+                    if (i == 0) g.BeginFigure(new Point(XOf(i, weeks.Count), YOf(values[i])), false, false);
+                    else g.LineTo(new Point(XOf(i, weeks.Count), YOf(values[i])), true, true);
+            before.Freeze();
+            dc.PushOpacity(0.35);
+            dc.DrawGeometry(null, pen, before);
+            dc.Pop();
+            double step = weeks.Count < 2 ? 0 : XOf(1, weeks.Count) - XOf(0, weeks.Count);
+            double sx = Math.Round(Math.Min(ActualWidth - 1, old < weeks.Count ? XOf(old, weeks.Count) - step / 2 : XOf(old - 1, weeks.Count) + step / 2)) + 0.5;
+            var line = new Pen(Stroke, 1) { DashStyle = new DashStyle([3, 3], 0) };
+            dc.DrawLine(line, new Point(sx, 14), new Point(sx, ActualHeight));
+            bool left = sx > ActualWidth / 2;
+            if (SwapLabel.Length > 0) ChartPaint.Text(dc, this, SwapLabel, new Point(left ? sx - 5 : sx + 5, 6), Label, Stroke, left ? ChartPaint.Align.Right : ChartPaint.Align.Left, bold: true);
+        }
 
         if (_hover >= 0 && _hover < weeks.Count)
         {
-            var guide = new Pen(muted, 1) { DashStyle = new DashStyle([3, 3], 0) };
-            double gx = Math.Round(XOf(_hover, weeks.Count)) + 0.5;
-            dc.PushOpacity(0.7);
-            dc.DrawLine(guide, new Point(gx, 0), new Point(gx, ActualHeight));
-            dc.Pop();
+            RichHover.Lit(dc, Column(_hover, weeks.Count));
             dc.DrawEllipse(Stroke, null, new Point(XOf(_hover, weeks.Count), YOf(values[_hover])), 4.5, 4.5);
         }
 
@@ -237,11 +268,14 @@ public sealed class WearLine : FrameworkElement
         double Outside(double y) => y > ActualHeight / 2 ? Math.Min(y + Label + 2, ActualHeight - Label / 2) : Math.Max(y - Label - 2, Label / 2);
         var first = new Point(XOf(0, weeks.Count), YOf(values[0]));
         var last = new Point(XOf(weeks.Count - 1, weeks.Count), YOf(values[^1]));
+        if (old > 0) dc.PushOpacity(0.35);
         dc.DrawEllipse(Stroke, null, first, 4, 4);
-        dc.DrawEllipse(Moved ? amber : Stroke, null, last, 4.5, 4.5);
+        if (old > 0) dc.Pop();
+        if (old < weeks.Count) dc.DrawEllipse(Moved ? amber : Stroke, null, last, 4.5, 4.5);
         if (FirstLabel.Length > 0)
             ChartPaint.Text(dc, this, FirstLabel, new Point(0, Outside(first.Y)), Label, faint);
         if (LastLabel.Length > 0)
-            ChartPaint.Text(dc, this, LastLabel, new Point(ActualWidth, Outside(last.Y)), Label, Moved ? amber : faint, ChartPaint.Align.Right);
+            // Under its point where a new part's name is over it.
+            ChartPaint.Text(dc, this, LastLabel, new Point(ActualWidth, old > 0 ? Math.Min(last.Y + Label + 2, ActualHeight - Label / 2) : Outside(last.Y)), Label, Moved ? amber : faint, ChartPaint.Align.Right);
     }
 }

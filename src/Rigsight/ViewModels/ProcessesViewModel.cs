@@ -1,9 +1,10 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Windows.Data;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Rigsight.Controls;
 using Rigsight.Core;
 using Rigsight.Core.Apps;
 using Rigsight.Core.Stability;
@@ -64,7 +65,12 @@ public sealed record EndTarget(ProcRow App, ProcChild? Process = null)
     public double MemMB => Process?.MemMB ?? App.MemMB;
     public EndRisk Risk => EndRisks.Classify(App.Exe, App.Path, wholeApp: Process is null, marked: Process?.Critical ?? App.Critical);
     /// <summary>A question comes first.</summary>
-    public bool Asks => Risk is not (EndRisk.None or EndRisk.ByProcessOnly);
+    public bool Asks => Risk is not (EndRisk.None or EndRisk.ByProcessOnly) || EndsApp;
+    /// <summary>The process that runs the rest of an ordinary app: the whole app closes with it (1.24, asked first).</summary>
+    public bool EndsApp => Process is { IsMain: true } && App.Count > 1 && Risk == EndRisk.None;
+    /// <summary>What went, once it has: with an app's main process, the app and all it was using.</summary>
+    public string GoneName => EndsApp ? App.Name : Name;
+    public double GoneMB => EndsApp ? App.MemMB : MemMB;
 }
 
 /// <summary>
@@ -73,11 +79,10 @@ public sealed record EndTarget(ProcRow App, ProcChild? Process = null)
 /// </summary>
 public sealed partial class ProcessesViewModel : ObservableObject
 {
-    public const string ByName = "Name", ByMemory = "Memory", ByCpu = "Cpu", ByInternet = "Internet", ByDisk = "Disk", ByLoad = "Load";
+    public const string ByName = "Name", ByMemory = "Memory", ByCpu = "Cpu", ByInternet = "Internet", ByDisk = "Disk", ByLoad = "Load", ByGpu = "Gpu";
 
     private readonly ReportService _reports;
     private readonly Action<string, string?> _send;
-    private readonly ListCollectionView _view;
     private readonly HistoryBuffer _netHistory = new(LiveData.NetHistorySeconds * 2), _diskHistory = new(64);
     private string[] _words = [];
     private bool _shown;
@@ -88,19 +93,14 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _reports = reports;
         _send = send;
         Live = live;
-        // A list of its own over the same rows as the Memory page's: its own order and its own search.
-        _view = new ListCollectionView(live.Procs) { Filter = o => o is ProcRow p && Listed(p) };
-        _view.LiveFilteringProperties.Add(nameof(ProcRow.HasWindow));
-        // Kept sorted and filtered whether the page shows or not (see LiveData's ProcsView: switching it off while away
-        // left one app on two rows when the page came back).
-        _view.IsLiveSorting = _view.IsLiveFiltering = true;
         Tiles =
         [
             new(ByMemory, Lang.T("MEMORY"), "RamBrush", SensorKind.Data), new(ByCpu, "CPU", "CpuBrush", SensorKind.Load),
-            new(ByInternet, Lang.T("INTERNET"), "SkyBrush", SensorKind.Throughput), new(ByDisk, Lang.T("DISK"), "AccentBrush", SensorKind.Throughput),
+            new(ByInternet, Lang.T("INTERNET"), "SkyBrush", SensorKind.Throughput), new(ByDisk, Lang.T("FILES"), "AccentBrush", SensorKind.Throughput),
         ];
         Tiles[2].History = _netHistory;
         Tiles[3].History = _diskHistory;
+        _order = OrderFor();
         ApplySort();
         live.ProcsApplied += OnProcsApplied;
         Question.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(EndQuestionViewModel.IsOpen)) UpdateHold(); };
@@ -115,8 +115,49 @@ public sealed partial class ProcessesViewModel : ObservableObject
 
     public LiveData Live { get; }
 
-    /// <summary>The running apps as the page lists them: searched, filtered and sorted.</summary>
-    public ICollectionView Apps => _view;
+    // ── The list: a list of its own over the same rows as the Memory page's, with its own search and its own order ──
+
+    /// <summary>The running apps as the page lists them: searched, filtered, and in an order that only moves when one app really passes another.</summary>
+    public ObservableCollection<ProcRow> Apps { get; } = [];
+
+    /// <summary>The list is about to change (its rows slide to their new places).</summary>
+    public event Action? Moving;
+
+    private HeldOrder<ProcRow> _order;
+
+    /// <summary>Puts the list on screen as the order, the search and the switch have it.</summary>
+    private void ShowApps() => ListSync.To(Apps, [.. _order.Order.Where(Listed)], () => Moving?.Invoke());
+
+    /// <summary>A refresh of the figures the list goes by: a row moves only once it has really passed the one above it.</summary>
+    private void StepOrder()
+    {
+        if (Live.HoldProcs) return;
+        if (SortKey == ByName) _order.Set(InStrictOrder());
+        else _order.Next(Live.Procs);
+        ShowApps();
+    }
+
+    /// <summary>The figure a column sorts by, and how far a row has to lead the one above it (a tenth more, and this much) to pass it.</summary>
+    private static double Figure(string key, ProcRow p) => key switch
+    {
+        ByCpu => p.Cpu, ByGpu => p.GpuRank, ByInternet => p.Net, ByDisk => p.Disk, ByLoad => p.LoadRank, _ => p.MemMB,
+    };
+
+    private HeldOrder<ProcRow> OrderFor()
+    {
+        string key = SortKey;
+        var (margin, least) = key switch { ByCpu or ByGpu => (0.1, 0.3), ByInternet or ByDisk => (0.1, 10 * 1024.0), ByLoad => (0.0, 0.5), _ => (0.1, 20.0) };
+        return new HeldOrder<ProcRow>(p => Figure(key, p), margin, least) { Ascending = !Descending };
+    }
+
+    /// <summary>Every app by the column's own figure; apps level on it (most use no internet) go by their memory.</summary>
+    private IEnumerable<ProcRow> InStrictOrder()
+    {
+        string key = SortKey;
+        if (key == ByName) return Descending ? Live.Procs.OrderByDescending(p => p.Name, StringComparer.CurrentCultureIgnoreCase) : Live.Procs.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase);
+        var sorted = Descending ? Live.Procs.OrderByDescending(p => Figure(key, p)) : Live.Procs.OrderBy(p => Figure(key, p));
+        return sorted.ThenByDescending(p => p.MemMB);
+    }
 
     // ── Shown or not: nothing is worked out for a page that isn't on screen ──
 
@@ -129,6 +170,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
         else Live.PropertyChanged -= OnLiveChanged;
         if (!shown) return;
         Refresh();
+        _order.Set(InStrictOrder());
+        ShowApps();
         _ = LoadTodayAsync();
         // An app opened on the Memory page is open here too: its box is read now.
         foreach (var row in Live.Procs)
@@ -137,7 +180,10 @@ public sealed partial class ProcessesViewModel : ObservableObject
 
     private void OnLiveChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(LiveData.Tick)) Refresh();
+        if (e.PropertyName != nameof(LiveData.Tick)) return;
+        Refresh();
+        // The internet's speeds come with every reading; everything else with the list of apps.
+        if (SortKey == ByInternet) StepOrder();
     }
 
     private readonly List<(Action Reset, int Left)> _ending = [];
@@ -156,10 +202,18 @@ public sealed partial class ProcessesViewModel : ObservableObject
                 reset();
             }
         }
+        if (_shown) Refresh();
+        // In step while the page is away too, so coming back moves little (and an app that's gone isn't listed).
+        if (!_shown || SortKey != ByInternet || _order.Order.Count != Live.Procs.Count) StepOrder();
         if (!_shown) return;
-        Refresh();
         // An app that came since today was read gets its word from it; once a minute today is read again.
-        if (DateTime.Now - _todayReadAt >= TodayAge) _ = LoadTodayAsync();
+        if (DateTime.Now - _todayReadAt >= TodayAge)
+        {
+            _ = LoadTodayAsync();
+            // An app left open has its box read again too: its charts' last hour is now.
+            foreach (var row in Live.Procs)
+                if (row.IsExpanded) _ = LoadHistoryAsync(row);
+        }
         else if (_today is not null) ApplyToday(onlyNew: true);
     }
 
@@ -219,7 +273,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
                 foreach (var app in net.Apps) speeds[app.Exe] = speeds.GetValueOrDefault(app.Exe) + app.Down + app.Up;
             }
             foreach (var row in Live.Procs) row.Net = speeds?.GetValueOrDefault(row.Exe) ?? 0;
-            NoneMatch = Filtering && _view.IsEmpty;
+            NoneMatch = Filtering && Apps.Count == 0;
             CountShown();
         }
 
@@ -235,6 +289,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
         internet.Most = net?.Apps.MaxBy(a => a.Down + a.Up) is { } fastest && fastest.Down + fastest.Up >= 1024 ? Lang.T($"Mostly {fastest.Name}") : NothingUsing;
         disk.Value = Live.Disk is { } bytes ? Units.Speed(bytes) : ProcRow.Nothing;
         disk.Most = Most(Live.Procs.MaxBy(p => p.Disk), p => p.Disk >= 1024);
+        // Nothing is read: no app is named under a dash.
+        if (Live.Stopped) foreach (var tile in Tiles) tile.Most = "";
         foreach (var tile in Tiles) tile.Version++;
     }
 
@@ -265,15 +321,15 @@ public sealed partial class ProcessesViewModel : ObservableObject
 
     private void Refilter()
     {
-        _view.Refresh();
-        NoneMatch = Filtering && _view.IsEmpty;
+        ShowApps();
+        NoneMatch = Filtering && Apps.Count == 0;
         CountShown();
     }
 
     /// <summary>With only the apps with a window open asked for, how many of the apps running the list shows ("8 of 64 apps running").</summary>
     [ObservableProperty] private string _shownOfRunning = "";
 
-    private void CountShown() => ShownOfRunning = OnlyWindowed ? Lang.T($"{_view.Count} of {Live.Procs.Count} apps running") : "";
+    private void CountShown() => ShownOfRunning = OnlyWindowed ? Lang.T($"{Apps.Count} of {Live.Procs.Count} apps running") : "";
 
     // ── Sorting: every heading is a button, and so is every total ──
 
@@ -281,7 +337,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
     public SortHeading MemoryHeading { get; } = new(ByMemory, Lang.T("MEMORY"));
     public SortHeading CpuHeading { get; } = new(ByCpu, "CPU");
     public SortHeading InternetHeading { get; } = new(ByInternet, Lang.T("INTERNET"));
-    public SortHeading DiskHeading { get; } = new(ByDisk, Lang.T("DISK"));
+    public SortHeading DiskHeading { get; } = new(ByDisk, Lang.T("FILES"));
+    public SortHeading GpuHeading { get; } = new(ByGpu, "GPU");
     public SortHeading LoadHeading { get; } = new(ByLoad, Lang.T("LOAD TODAY"));
 
     /// <summary>The column the list is sorted by: its figures are the ones in white.</summary>
@@ -312,29 +369,48 @@ public sealed partial class ProcessesViewModel : ObservableObject
 
     private void ApplySort()
     {
-        string property = SortKey switch
-        {
-            ByName => nameof(ProcRow.Name), ByCpu => nameof(ProcRow.Cpu), ByInternet => nameof(ProcRow.Net), ByDisk => nameof(ProcRow.Disk),
-            ByLoad => nameof(ProcRow.LoadRank),
-            _ => nameof(ProcRow.MemMB),
-        };
-        // Apps level on a figure (most use no internet) go by their memory.
-        bool descending = Descending;
-        using (_view.DeferRefresh())
-        {
-            _view.SortDescriptions.Clear();
-            _view.SortDescriptions.Add(new SortDescription(property, descending ? ListSortDirection.Descending : ListSortDirection.Ascending));
-            if (property != nameof(ProcRow.MemMB)) _view.SortDescriptions.Add(new SortDescription(nameof(ProcRow.MemMB), ListSortDirection.Descending));
-            _view.LiveSortingProperties.Clear();
-            _view.LiveSortingProperties.Add(property);
-        }
-        foreach (var heading in new[] { NameHeading, MemoryHeading, CpuHeading, InternetHeading, DiskHeading, LoadHeading })
+        _order = OrderFor();
+        _order.Set(InStrictOrder());
+        ShowApps();
+        foreach (var heading in new[] { NameHeading, MemoryHeading, CpuHeading, GpuHeading, InternetHeading, DiskHeading, LoadHeading })
         {
             heading.IsActive = heading.Key == SortKey;
             heading.Arrow = !heading.IsActive ? "↕" : SortFlipped ? "↑" : "↓";
         }
         foreach (var tile in Tiles) tile.IsActive = tile.Key == SortKey;
     }
+
+    // ── What two of the headings count, in their hovers ──
+
+    /// <summary>GPU: which GPU it is, that another in the PC isn't counted, and that Windows may give no figures.</summary>
+    public RichTip GpuTip
+    {
+        get
+        {
+            var main = Live.Gpus.FirstOrDefault();
+            var tip = new RichTip(main?.Name ?? "GPU");
+            if (Live.Procs.Count > 0 && Live.Procs.All(p => p.Gpu is null))
+                return tip with { Aside = Lang.T("Windows gives no GPU figures for each app on this PC.") };
+            string said = Lang.T("How busy each app keeps this GPU.");
+            if (Live.Gpus.Count < 2) return tip with { Aside = said };
+            var other = Live.Gpus.Skip(1).First();
+            return tip with
+            {
+                Sub = Live.Gpus.Count == 2 ? Lang.T("One of two GPUs in this PC") : Lang.T($"One of {Live.Gpus.Count} GPUs in this PC"),
+                Aside = said + " " + (Live.Gpus.Count > 2 ? Lang.T("Work on the others isn't counted.")
+                    : other.Integrated ? Lang.T($"Work on the {other.Name} built into the CPU isn't counted.") : Lang.T($"Work on the {other.Name} isn't counted.")),
+            };
+        }
+    }
+
+    /// <summary>FILES: every file read and written, so it won't match the Storage page.</summary>
+    public RichTip FilesTip => new(Lang.T("FILES"))
+    {
+        Aside = Lang.T("Every file each app reads and writes, cached ones included. Storage counts only what reaches the drives, so the two won't match."),
+    };
+
+    /// <summary>Several apps are picked (Ctrl or Shift and a click): then an opened one shows that it is, too.</summary>
+    [ObservableProperty] private bool _severalPicked;
 
     // ── An app opened: its processes, and what is on record about it ──
 
@@ -358,7 +434,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
     {
         var history = row.History ??= new ProcHistory();
         if (!history.IsLoading && DateTime.Now - history.ReadAt < HistoryAge) return;
-        history.Fill(row, DateTime.Now);
+        // Read before: what it showed stays until the new is in (without it the charts went and came back, and what's under them jumped).
+        if (history.ReadAt == default) history.Fill(row, DateTime.Now);
         // Custom: the days picked are read for this app, back as far as the history goes (1.22.0).
         history.ReadRange ??= (from, to) => _reports.AppRangeAsync(row.Exe, from, to);
         var first = history.FirstDay is null ? _reports.FirstDayAsync() : null;
@@ -482,7 +559,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     /// <summary>What ends processes (the tests give one that ends nothing).</summary>
     internal TaskEnder Ender { get; set; } = new();
 
-    /// <summary>The question for these targets; null when none of them is a part of Windows (ordinary apps end at once).</summary>
+    /// <summary>The question for these targets; null when none of them is a part of Windows or runs a whole app (ordinary apps end at once).</summary>
     internal static EndQuestion? QuestionFor(IReadOnlyList<EndTarget> targets)
     {
         var parts = targets.Where(t => t.Asks).ToList();
@@ -491,6 +568,11 @@ public sealed partial class ProcessesViewModel : ObservableObject
         if (targets.Count == 1)
         {
             var one = targets[0];
+            if (one.EndsApp)
+                return new EndQuestion
+                {
+                    Title = Lang.T($"End {one.App.Name}'s main process?"), Body = Lang.T("The whole app closes with it, and anything unsaved in it is lost."),
+                };
             return new EndQuestion
             {
                 Title = Lang.T($"End {one.Name}?"), Body = EndRisks.Sentence(one.Risk), NeedsTick = critical,
@@ -529,7 +611,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
             }
         }
 
-        var outcomes = await RunAsync(targets, () => Ender.End([.. targets.Select(t => (t.App.Exe, t.Process?.Pid))]));
+        var outcomes = await RunAsync(targets, () => Ender.End([.. targets.Select(t => (t.App.Exe, t.Process?.Pid))], [.. targets.Select(t => t.Process?.Created ?? 0)]));
         var ended = new List<EndTarget>();
         for (int i = 0; i < targets.Count; i++)
         {
@@ -589,14 +671,15 @@ public sealed partial class ProcessesViewModel : ObservableObject
 
     private (string Text, bool Warns) Outcome(IReadOnlyList<EndTarget> targets, IReadOnlyList<EndOutcome> outcomes, List<EndTarget> ended)
     {
-        string freed = Units.Megabytes(ended.Sum(t => t.MemMB));
+        // What it was using, not what the PC got back: some of it may be shared with other apps (1.24).
+        string was = Units.Megabytes(ended.Sum(t => t.GoneMB));
         int failedAt = Enumerable.Range(0, targets.Count).FirstOrDefault(i => outcomes[i] is EndOutcome.Refused or EndOutcome.Cancelled, -1);
         if (targets.Count == 1)
         {
             string name = targets[0].Name;
             return outcomes[0] switch
             {
-                EndOutcome.Ended => (Lang.T($"Ended {name} · {freed} freed"), false),
+                EndOutcome.Ended => (Lang.T($"Ended {targets[0].GoneName}, which was using {was}"), false),
                 EndOutcome.Gone => (Lang.T($"{name} had already closed."), false),
                 _ => (Refusal(restart: false, name, outcomes[0]), true),
             };
@@ -607,8 +690,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
             return (ended.Count > 0 ? Lang.T($"Ended {ended.Count} of {targets.Count} apps. {refusal}") : refusal, true);
         }
         return ended.Count == 0 ? (Lang.T("They had already closed."), false)
-            : ended.Count == 1 ? (Lang.T($"Ended {ended[0].Name} · {freed} freed"), false)
-            : (Lang.T($"Ended {ended.Count} apps · {freed} freed"), false);
+            : ended.Count == 1 ? (Lang.T($"Ended {ended[0].GoneName}, which was using {was}"), false)
+            : (Lang.T($"Ended {ended.Count} apps, which were using {was}"), false);
     }
 
     private static string Refusal(bool restart, string name, EndOutcome outcome) => (restart, outcome == EndOutcome.Cancelled) switch

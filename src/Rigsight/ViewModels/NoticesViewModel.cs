@@ -8,17 +8,46 @@ using Rigsight.Services;
 
 namespace Rigsight.ViewModels;
 
-/// <summary>One notification in the recent list: its words, when, its kind's icon and colour, where it opens, and whether it's read.</summary>
-public sealed partial class NoticeRow(NoticeRecord n, bool unseen) : ObservableObject
+/// <summary>
+/// A row of the recent list: a notification, or a day's repeats of one (see <see cref="NoticeFold"/>): its words, when, its
+/// kind's icon and colour, whether it's still so, where it opens, and whether it's read.
+/// </summary>
+public sealed partial class NoticeRow : ObservableObject
 {
+    private readonly NoticeGroup _group;
+    private readonly NoticeRecord n;
+
+    internal NoticeRow(NoticeGroup group, bool unseen, DateTime now, bool connected)
+    {
+        _group = group;
+        n = group.Newest;
+        _unseen = unseen;
+        Body = NoticeFold.Body(group);
+        Times = NoticeFold.Times(group);
+        (StatusText, StillSo) = NoticeWatch.Line(n, now, connected) is { } line ? (line.Text, line.Still) : (null, false);
+        HasTip = group.All.Count > 1 || group.Back is not null;
+    }
+
     public long Id => n.Id;
+    /// <summary>Every notification the row stands for, the "back" of a pair too: opening the row reads them all.</summary>
+    internal IEnumerable<long> Ids => _group.All.Select(x => x.Id).Concat(_group.Back is { } b ? [b.Id] : []);
     public string Title => n.Title;
-    public string Body => n.Body;
+    public string Body { get; }
+    /// <summary>"4 times" beside the title; null for one.</summary>
+    public string? Times { get; }
+    /// <summary>"Still stopped now" (amber) or "Connection restored at 7:41 PM" (grey, with a tick); null for what's over by itself.</summary>
+    public string? StatusText { get; }
+    public bool StillSo { get; }
+    public bool IsGone => StatusText is not null && !StillSo;
+    /// <summary>Each time, in the row's hover; built when it's asked for.</summary>
+    public Controls.RichTip? Tip => NoticeFold.Tip(_group);
+    public bool HasTip { get; }
     public string Time => TimeText.At(n.Time, "h:mm tt");
     /// <summary>Not read yet: a dot beside it until it's opened or everything is marked as read.</summary>
-    [ObservableProperty] private bool _unseen = unseen;
-    /// <summary>Held back (past the day's limit, or while Windows said not to disturb): only ever here.</summary>
-    public bool HeldBack => !n.Shown;
+    [ObservableProperty] private bool _unseen;
+    /// <summary>Held back (past the day's limit, or while Windows said not to disturb): only ever here. Not said under a row
+    /// that says whether it's still so (one line under a row at the most), nor for repeats, whose hover says it of each.</summary>
+    public bool HeldBack => !n.Shown && StatusText is null && _group.All.Count == 1;
     public string? Page => n.Page;
     public string? Arg => n.Arg;
     public string Glyph => NoticeLook.Glyph(n.Kind);
@@ -34,7 +63,7 @@ public static class NoticeLook
     public static string Glyph(string kind) => kind switch
     {
         "Alert" or "Slowed" => "\uE9CA",
-        "Crash" => "\uE7BA",
+        "Crash" or "Agent" => "\uE7BA",
         "Internet" or "InternetBack" => "\uE774",
         "FanStopped" or "Fans" => "\uEDA8",
         "DriveFailing" or "Drive" or "Space" => "\uEDA2",
@@ -55,7 +84,7 @@ public static class NoticeLook
     {
         "Alert" or "FanStopped" or "DriveFailing" or "DeviceBattery" => "HotBrush",
         "Session" or "InternetBack" => "GoodBrush",
-        "Crash" or "Internet" => "WarmBrush",
+        "Crash" or "Internet" or "Agent" => "WarmBrush",
         _ => level switch { NoticeLevel.Worth => "WarmBrush", NoticeLevel.Recap => "CoolBrush", NoticeLevel.Problem => "HotBrush", _ => "PurpleBrush" },
     };
 }
@@ -89,6 +118,28 @@ public sealed partial class NoticesViewModel(ReportService reports, SettingsMode
     /// <summary>"Settings ›" in the list's foot: Settings, on Notifications.</summary>
     public Action? OpenSettings { get; set; }
 
+    /// <summary>The agent runs (set by the shell): only then is anything known to be still so, and only it can send a card.</summary>
+    public Func<bool> Connected { get; set; } = () => false;
+    /// <summary>"Preview a card": has the agent send a real one (set by the shell).</summary>
+    public Action? PreviewCard { get; set; }
+    public bool CanPreview => Connected();
+
+    /// <summary>The agent came or went: what's still so is known again, or not any more.</summary>
+    public void ConnectionMoved()
+    {
+        OnPropertyChanged(nameof(CanPreview));
+        if (Loaded) _ = LoadAsync();
+    }
+
+    [RelayCommand]
+    private void Preview() => PreviewCard?.Invoke();
+
+    /// <summary>Under "No notifications in the last 30 days": how one would arrive, as Settings has it.</summary>
+    public string EmptyText => settings.Current.Alerts.Style == Core.Settings.NotificationStyle.Windows
+        ? Lang.T("Alerts show as Windows notifications, even with RigSight closed.")
+        : Lang.T("Alerts show as a card at the bottom right of your screen, even with RigSight closed.");
+    public string PreviewText => settings.Current.Alerts.Style == Core.Settings.NotificationStyle.Windows ? Lang.T("Preview one") : Lang.T("Preview a card");
+
     private long _newest;
 
     public async Task LoadAsync()
@@ -97,8 +148,10 @@ public sealed partial class NoticesViewModel(ReportService reports, SettingsMode
         _newest = list.Count > 0 ? list.Max(n => n.Id) : 0;
         var today = DateTime.Today;
         Days.Clear();
-        foreach (var g in list.GroupBy(n => n.Time.Date))
-            Days.Add(new NoticeDay(DayTitle(g.Key, today), [.. g.Select(n => new NoticeRow(n, IsUnread(n.Id)))]));
+        var now = DateTime.Now;
+        bool connected = Connected();
+        foreach (var g in NoticeFold.Of(list).GroupBy(n => n.Newest.Time.Date))
+            Days.Add(new NoticeDay(DayTitle(g.Key, today), [.. g.Select(n => new NoticeRow(n, n.All.Any(x => IsUnread(x.Id)) || n.Back is { } back && IsUnread(back.Id), now, connected))]));
         Items.Clear();
         foreach (var day in Days)
         {
@@ -128,7 +181,15 @@ public sealed partial class NoticesViewModel(ReportService reports, SettingsMode
 
     /// <summary>The bell: opens or closes the list. Opening it reads nothing by itself: a notification is read once it's opened, or with Mark all as read.</summary>
     [RelayCommand]
-    private void Toggle() => IsOpen = !IsOpen;
+    private void Toggle()
+    {
+        if (!IsOpen)
+        {
+            OnPropertyChanged(nameof(EmptyText));
+            OnPropertyChanged(nameof(PreviewText));
+        }
+        IsOpen = !IsOpen;
+    }
 
     /// <summary>"Mark all as read": every notification in the list, and the bell's number gone.</summary>
     [RelayCommand]
@@ -149,7 +210,13 @@ public sealed partial class NoticesViewModel(ReportService reports, SettingsMode
             row.Unseen = false;
             Count();
             // Kept as its id, and forgotten once Mark all as read reaches past it.
-            settings.Update(s => { s.NoticesRead.RemoveAll(id => id <= s.NoticesSeen); if (!s.NoticesRead.Contains(row.Id)) s.NoticesRead.Add(row.Id); });
+            var ids = row.Ids.ToList();
+            settings.Update(s =>
+            {
+                s.NoticesRead.RemoveAll(id => id <= s.NoticesSeen);
+                foreach (long id in ids)
+                    if (id > s.NoticesSeen && !s.NoticesRead.Contains(id)) s.NoticesRead.Add(id);
+            });
         }
         Open?.Invoke(row.Page, row.Arg);
     }

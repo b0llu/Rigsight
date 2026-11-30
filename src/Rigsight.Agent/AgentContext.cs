@@ -186,9 +186,12 @@ internal sealed partial class AgentContext : ApplicationContext
                 : "First start: no RGB or fan apps running");
         }
 
+        NoteRunStarted();
         // Checked first when the last run didn't end normally, and repaired when it really is damaged (see HistoryRepair).
         _db = HistoryRepair.Open(RigsightPaths.Database, out var history);
         HistoryRepair.MarkRunning(RigsightPaths.DataDir);
+        BeginRun();
+        SafeDb(() => { _db.ForgetNoticesStill(); return 0; });
         HistoryRepair.DamageSeen += OnHistoryDamageSeen;
         // Windows saves a crash file if the agent or the app crashes where nothing can log it (issue #10). Off the start's path.
         _ = Task.Run(() => CrashFileSetup.Ensure(isAdmin));
@@ -210,13 +213,13 @@ internal sealed partial class AgentContext : ApplicationContext
         _overlay.StateChanged += OnOverlayStateChanged;
         _overlay.CantReachGame += OnOverlayCantReachGame;
         _trayReadings = new TrayReadings(open: () => OpenApp(null),
-            remove: ids => MutateSettings(s => s.TraySensors.RemoveAll(ids.Contains)),
+            remove: ids => MutateSettings(s => TrayParts.RemoveReadings(s, ids)),
             setGrouped: on => MutateSettings(s => s.TrayStyle = on ? TrayStyle.Grouped : TrayStyle.Icons),
             openPage: () => OpenApp("taskbar"));
         _card = new ReadingCard(page => OpenApp(page));
         // One strip per taskbar that shows the readings (the main one, and other screens' when asked): each the same.
         _taskbarStrip = new TaskbarStrips(other => new TaskbarStrip(open: () => OpenApp(null),
-            remove: ids => MutateSettings(s => s.TraySensors.RemoveAll(ids.Contains)),
+            remove: ids => MutateSettings(s => TrayParts.RemoveReadings(s, ids)),
             // Every reading in one style: each one's own style goes.
             setStyle: style => MutateSettings(s => { s.TrayStyle = style; s.TrayStyles.Clear(); }),
             openPage: () => OpenApp("taskbar"),
@@ -241,8 +244,9 @@ internal sealed partial class AgentContext : ApplicationContext
             new(Lang.Key("Game overlay"), () => _settings.Overlay.Enabled, () => MutateSettings(s => s.Overlay.Enabled = !s.Overlay.Enabled)),
         ];
         _tray = new TrayController(() => OpenApp(null), LookBackNow, switches, _widgets.BuildTrayMenu(), _overlay.TrayItem, PauseFor, Resume,
-            () => _settings.Tracking.IsPaused(TimeUtil.NowUnix()), () => Quit("the tray menu"));
+            () => _settings.Tracking.IsPaused(TimeUtil.NowUnix()), () => Quit("the tray menu", AgentStop.Tray));
         _notices = new NotificationCenter(() => _settings, _tray, OpenApp, n => _overlay.ShowInGame(n, _settings.Alerts.CardSeconds));
+        _notices.Cards.Emptied += () => { if (Volatile.Read(ref _compactOwed) != 0) RunOnSampler(CompactMemory); };
         _widgets.TimerUp = (title, body) => _notices.Show(new Notice(NoticeKind.Timer, title, body, Page: "widgets"));
 
         // A window that has just opened gets its readings and the running apps now, not at their next turn (readings
@@ -272,7 +276,7 @@ internal sealed partial class AgentContext : ApplicationContext
         });
         _quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, RigsightPaths.AgentQuitEvent);
         WatchAppCrashes();
-        _quitWait = ThreadPool.RegisterWaitForSingleObject(_quitSignal, (_, _) => _ui.Post(_ => Quit("a quit signal (the installer, or --quit)"), null), null, Timeout.Infinite, executeOnlyOnce: true);
+        _quitWait = ThreadPool.RegisterWaitForSingleObject(_quitSignal, (_, _) => _ui.Post(_ => Quit("a quit signal (the installer, or --quit)", AgentStop.Signal), null), null, Timeout.Infinite, executeOnlyOnce: true);
 
         // First run: register to start with Windows (the user can turn this off in Settings). A test copy leaves
         // the real startup task alone.
@@ -601,16 +605,7 @@ internal sealed partial class AgentContext : ApplicationContext
                             catch (Exception ex) { _errors.Failed("drives", ex); }
                         }
 
-                        NoticeText? alert = _alerts.Check(keys, _tracker.Activity.Name, settings.Alerts, now) is { } said ? new NoticeText(said.Title, said.Body) : null;
-                        // A fixed limit says it's hot, not whether that's new: the game's usual says that (from the research, 2026-11-07).
-                        // The card draws the reading against that usual (1.23.0), from the figures the sentence states.
-                        if (alert is { } a && UsualForAlert(_tracker.Activity.Exe, _alerts.LastParts) is { } usual)
-                        {
-                            var figure = _alerts.LastValue is double hotNow ? Rigsight.Core.Notices.NoticeFigure.Above(hotNow, usual.Low, usual.High) : null;
-                            alert = new NoticeText(a.Title, $"{a.Body} {usual.Words}") { Figure = figure };
-                            Log.Write("notice", figure is { } f ? $"Running hot: card figure {f.Value:0.0} against {f.Low:0.0}-{f.High:0.0}"
-                                : $"Running hot: no card figure, expected one reading above its usual, found {(_alerts.LastValue is double lv ? $"{lv:0.0} against {usual.Low:0.0}-{usual.High:0.0}" : "several readings")}");
-                        }
+                        var alert = CheckHeat(keys, settings.Alerts, now);
                         PublishToUi(keys, fullscreen, alert);
                         Measure("track+publish", t0);
 
@@ -630,11 +625,14 @@ internal sealed partial class AgentContext : ApplicationContext
                                 ExtremesDay = _extremes.Day,
                                 ExtremesFull = full,
                                 // No trace on an agent that should have one, after the remedies: the page says it isn't recording.
-                                Net = _netTrace is not null || _cardsBefore is not null ? _tracker.NetNow : _isAdmin && _traceWatch.Stalled ? NotRecording : null,
+                                Net = _netTrace is not null || _cardsBefore is not null ? _tracker.NetNow : _isAdmin && _traceWatch.Stalled ? new NetLive { Stalled = true, StalledSince = _netGap.Since } : null,
                                 Line = LineNow(),
                                 TrayWaiting = _trayWaiting is { Count: > 0 } waiting ? [.. waiting] : null,
                                 Latency = LatencyNow(),
+                                DiskStalledSince = _diskWatch.QuietSince,
                                 Charge = _sensors.Charges(),
+                                Frame = FrameNow(),
+                                Disks = DisksNow(),
                             });
                         }
                     }
@@ -677,6 +675,8 @@ internal sealed partial class AgentContext : ApplicationContext
                     _errors.Run("daily recap", MaybeShowDailyRecap);
                     _errors.Run("Rewinds", MaybeMakeRewinds);
                     _errors.Run("notice checks", MaybeCheckNotices);
+                    _errors.Run("notices still so", WatchNotices);
+                    _errors.Run("own crashes", MaybeSayOwnCrashes);
                     _errors.Run("extremes", () => SaveExtremes());
                     _errors.Run("waiting repair", RetryWaitingRepair);
                     _errors.Run("start-up record", MaybeRecordStarts);
@@ -750,6 +750,7 @@ internal sealed partial class AgentContext : ApplicationContext
         var took = new List<string>();
         Step("last minute", () => _tracker.Flush(closeAllSessions: true), took);
         Step("extremes", () => SaveExtremes(force: true), took);
+        Step("run record", () => _db.EndAgentRun(DateTime.Now, _stopWhy), took);
         Step("database", _db.Dispose, took);
         Step("history marker", () => HistoryRepair.MarkStopped(RigsightPaths.DataDir), took); // closed normally: no check at the next start
         Step("crash watch", () => _appCrashWatch?.Dispose(), took);
@@ -797,7 +798,7 @@ internal sealed partial class AgentContext : ApplicationContext
         }
         if (_restarting || !_displayWatch.Settled(Environment.TickCount64)) return;
         _restarting = true;
-        _ui.Post(_ => Restart("a graphics driver that changed"), null);
+        _ui.Post(_ => Restart("a graphics driver that changed", AgentStop.GpuDriver), null);
     }
 
     /// <summary>
@@ -897,7 +898,7 @@ internal sealed partial class AgentContext : ApplicationContext
 
     private SensorStatus BuildSensorStatus(List<HardwareApps.Known> apps)
     {
-        var status = new SensorStatus { SafeMode = _safeMode, StoppedForMemory = _stoppedForMemory, Driver = _driver, DriverInstall = _driverInstall };
+        var status = new SensorStatus { SafeMode = _safeMode, StoppedForMemory = _stoppedForMemory, Driver = _driver, DriverInstall = _driverInstall, DriverInstallOffline = _driverInstallOffline };
         foreach (var part in new[] { SensorParts.Motherboard, SensorParts.FanHubs, SensorParts.PowerSupply })
         {
             var by = apps.Where(a => a.Parts.HasFlag(part)).Select(a => a.Name).ToList();
@@ -916,8 +917,13 @@ internal sealed partial class AgentContext : ApplicationContext
         if (RigsightPaths.IsTestInstance && Environment.GetEnvironmentVariable("RIGSIGHT_TEST_DRIVER") is { Length: > 0 } told) return told;
         if (!_isAdmin || sensors.Read(KeySensors.CpuTemp) is not null) return null;
         if (!PawnIoDriver.Installed) return "missing";
-        return PawnIoDriver.Running() == PawnIoDriver.State.Running ? null : "stopped";
+        if (PawnIoDriver.Running() == PawnIoDriver.State.Running) return null;
+        // Windows refused to load it (1275, Memory integrity or the blocked-driver list): restarting or installing it again
+        // won't help, so Settings says so rather than suggesting both (the user check, 2026-11-28).
+        return _driverBlocked ? "blocked" : "stopped";
     }
+
+    private bool _driverBlocked;
 
     /// <summary>
     /// Sampler thread, a minute after the sensors opened and every five minutes: says in the log what the CPU reads
@@ -947,6 +953,11 @@ internal sealed partial class AgentContext : ApplicationContext
             _driverStartTried = true;
             string? why = PawnIoDriver.Start();
             Log.Write("sensors", why is null ? "The PawnIO driver was stopped: started it, reading the hardware again" : $"The PawnIO driver is installed but won't start ({why})");
+            if (why is not null && why.StartsWith("1275", StringComparison.Ordinal))
+            {
+                _driverBlocked = true;
+                problem = "blocked";
+            }
             if (why is null)
             {
                 OpenSensors();
@@ -963,7 +974,7 @@ internal sealed partial class AgentContext : ApplicationContext
             // Installed by hand meanwhile: a new copy of the agent reads through it.
             _restarting = true;
             Log.Write("sensors", "The PawnIO driver has been installed: starting again to read through it");
-            _ui.Post(_ => Restart("the PawnIO driver being installed"), null);
+            _ui.Post(_ => Restart("the PawnIO driver being installed", AgentStop.SensorDriver), null);
             return;
         }
         if (problem == _driver) return;
@@ -976,7 +987,7 @@ internal sealed partial class AgentContext : ApplicationContext
     private void PublishSensorStatus()
     {
         var old = _sensorStatus;
-        _sensorStatus = new SensorStatus { Paused = old.Paused, SafeMode = old.SafeMode, StoppedForMemory = old.StoppedForMemory, Driver = _driver, DriverInstall = _driverInstall };
+        _sensorStatus = new SensorStatus { Paused = old.Paused, SafeMode = old.SafeMode, StoppedForMemory = old.StoppedForMemory, Driver = _driver, DriverInstall = _driverInstall, DriverInstallOffline = _driverInstallOffline };
         if (_sensorsReady && _pipe.ClientCount > 0) _pipe.Broadcast(new AgentMessage { T = "status", SensorStatus = _sensorStatus });
     }
 
@@ -988,6 +999,7 @@ internal sealed partial class AgentContext : ApplicationContext
     {
         if (_driverInstall == "installing") return;
         _driverInstall = "installing";
+        _driverInstallOffline = false;
         RunOnSampler(PublishSensorStatus);
         _ = Task.Run(() =>
         {
@@ -1009,12 +1021,30 @@ internal sealed partial class AgentContext : ApplicationContext
             if (failed is null)
             {
                 Log.Write("install", "PawnIO installed: starting again to read through it");
-                _ui.Post(_ => Restart("the PawnIO driver being installed"), null);
+                _ui.Post(_ => Restart("the PawnIO driver being installed", AgentStop.SensorDriver), null);
                 return;
             }
             _driverInstall = failed;
+            // Why, when that's known: without an internet connection there's nothing to download (Settings says so).
+            _driverInstallOffline = failed == "failed" && NetAdapters.WindowsSeesInternet() == false;
+            if (_driverInstallOffline) Log.Write("install", "Windows sees no internet connection: the driver couldn't be downloaded");
             RunOnSampler(PublishSensorStatus);
         });
+    }
+
+    private bool _driverInstallOffline;
+
+    /// <summary>
+    /// Sampler thread, "Check again" in Settings (1.24): a driver Windows kept from loading is asked to load again, and
+    /// Settings hears what came of it either way.
+    /// </summary>
+    private void CheckDriverAgain()
+    {
+        Log.Write("sensors", "Checking the PawnIO driver again (asked from Settings)");
+        _driverBlocked = _driverStartTried = false;
+        if (_driver is "blocked") _driver = "stopped";
+        CheckDriver();
+        PublishSensorStatus();
     }
 
     /// <summary>Sampler thread: the user asked to read everything again after a safe-mode start or a memory stop.</summary>
@@ -1111,6 +1141,7 @@ internal sealed partial class AgentContext : ApplicationContext
             {
                 _tracker.Flush(closeAllSessions: true);
                 SaveExtremes(force: true);
+                _db.EndAgentRun(DateTime.Now, AgentStop.Windows);
             }
             catch (Exception ex)
             {
@@ -1123,6 +1154,7 @@ internal sealed partial class AgentContext : ApplicationContext
         });
         // Everything saved: Windows ending the agent from here on isn't a power cut, so no check at the next start.
         if (done.Wait(TimeSpan.FromSeconds(3))) HistoryRepair.MarkStopped(RigsightPaths.DataDir);
+        NoteRunEnding(Core.Stability.AgentEnd.WindowsClosing);
         Log.Write("agent", $"Saved before Windows {(e.Reason == SessionEndReasons.SystemShutdown ? "shut down" : "signed out")}");
     }
 
@@ -1132,9 +1164,20 @@ internal sealed partial class AgentContext : ApplicationContext
         System.Globalization.CultureInfo.CurrentCulture.ClearCachedData();
     }
 
-    /// <summary>Returns memory the agent no longer needs to Windows (a one-off full, compacting collection).</summary>
-    private static void CompactMemory()
+    private int _compactOwed;
+
+    /// <summary>
+    /// Returns memory the agent no longer needs to Windows (a one-off full, compacting collection). It stops every thread
+    /// while it runs, so with a notification card on screen it waits until the card has gone.
+    /// </summary>
+    private void CompactMemory()
     {
+        if (_notices is { Cards.Up: > 0 })
+        {
+            if (Interlocked.Exchange(ref _compactOwed, 1) == 0) Log.Write("memory", "Handing memory back once the notification card has gone");
+            return;
+        }
+        Volatile.Write(ref _compactOwed, 0);
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
     }
@@ -1376,7 +1419,8 @@ internal sealed partial class AgentContext : ApplicationContext
     }
 
     /// <summary>
-    /// The taskbar's sensors (sampler thread): the name given on All sensors, else the sensor's own; each one's own style
+    /// The taskbar's sensors (sampler thread): the name given on All sensors (for the hover and the menu), else the sensor's own,
+    /// and the label given on the Taskbar page in place of its word (a name never changes the taskbar, 1.24); each one's own style
     /// and size (else the taskbar's style, fitted to it); the reading its look is drawn from (Together) with its value; a
     /// CPU's cores for Each core. The network's speeds are RigSight's own count for the whole PC, as on the Network page;
     /// the frame rate is RivaTuner's for the game in front, none (shown "–") while no game draws frames.
@@ -1388,6 +1432,7 @@ internal sealed partial class AgentContext : ApplicationContext
         foreach (var id in settings.TraySensors)
         {
             string? own = settings.SensorLabels.GetValueOrDefault(id);
+            var (label, labelBefore) = TrayParts.LabelOf(settings, id);
             var style = settings.TrayStyles.GetValueOrDefault(id, settings.TrayStyle);
             var size = settings.TraySizes.GetValueOrDefault(id);
             var look = settings.TrayLooks.GetValueOrDefault(id);
@@ -1400,11 +1445,11 @@ internal sealed partial class AgentContext : ApplicationContext
             {
                 var net = _netTrace is not null || _cardsBefore is not null ? _tracker.NetNow : null;
                 double? down = net is { HasSpeed: true } ? net.Down : null, up = net is { HasSpeed: true } ? net.Up : null;
-                string name = own ?? SensorWords.Show(TrayParts.NetName(id));
+                string named = SensorWords.Show(TrayParts.NetName(id)), name = own ?? named;
                 reading = new TrayReading(id, name, SensorKind.Throughput, id == TrayParts.NetUp ? up : down, TrayPart.Network, SensorWords.Show(TrayParts.NetHardware),
-                    own?.Trim() is { Length: > 0 and <= TrayParts.MaxShortLabel } o ? o : id == TrayParts.NetUp ? Lang.T("Up") : Lang.T("Down"),
+                    id == TrayParts.NetUp ? Lang.T("Up") : Lang.T("Down"),
                     TrayColors.NumberOf(settings, id), TrayColors.NameOf(settings, id), look, TrayColors.TileOf(settings, id),
-                    OwnShort: own?.Trim() is { Length: > 0 and <= TrayParts.MaxShortLabel }, Alone: alone.Contains(id), Style: style, Size: size, Gray: TrayParts.GrayOf(settings, id), Tiles: TrayParts.TilesOf(settings, id), Letters: TrayParts.LettersOf(settings, id), PairNext: TrayParts.PairNextOf(settings, id), GraphBehind: settings.TrayGraphsBehind.Contains(id),
+                    Label: label, LabelBefore: labelBefore, OwnName: named, Alone: alone.Contains(id), Style: style, Size: size, Gray: TrayParts.GrayOf(settings, id), Tiles: TrayParts.TilesOf(settings, id), Letters: TrayParts.LettersOf(settings, id), PairNext: TrayParts.PairNextOf(settings, id), GraphBehind: settings.TrayGraphsBehind.Contains(id),
                     Second: id == TrayParts.NetBoth ? up : null, Icon: IconOf(TrayPart.Network, SensorKind.Throughput), IconBeside: beside, PartIcon: TrayParts.IconKey(TrayPart.Network, SensorKind.Throughput, id));
             }
             else if (id == TrayParts.Ping)
@@ -1412,29 +1457,32 @@ internal sealed partial class AgentContext : ApplicationContext
                 // The game's or call's server when one is checked, else the provider's first router (else the router).
                 var line = LineNow();
                 double? ms = Core.Net.ServerWords.Lead(line?.Servers)?.Ms ?? line?.IspMs ?? line?.LanMs;
-                reading = new TrayReading(id, own ?? Lang.T("Ping"), SensorKind.Latency, ms, TrayPart.Network, Lang.T("The game or call you're on, else your internet provider"),
-                    TrayParts.ShortLabel(SensorKind.Latency, "", TrayPart.Network, own),
+                string named = Lang.T("Ping");
+                reading = new TrayReading(id, own ?? named, SensorKind.Latency, ms, TrayPart.Network, Lang.T("The game or call you're on, else your internet provider"),
+                    TrayParts.ShortLabel(SensorKind.Latency, "", TrayPart.Network),
                     TrayColors.NumberOf(settings, id), TrayColors.NameOf(settings, id), look, TrayColors.TileOf(settings, id),
-                    OwnShort: own?.Trim() is { Length: > 0 and <= TrayParts.MaxShortLabel }, Alone: alone.Contains(id), Style: style, Size: size, Gray: TrayParts.GrayOf(settings, id), Tiles: TrayParts.TilesOf(settings, id), Letters: TrayParts.LettersOf(settings, id), PairNext: TrayParts.PairNextOf(settings, id), GraphBehind: settings.TrayGraphsBehind.Contains(id), Icon: IconOf(TrayPart.Network, SensorKind.Latency), IconBeside: beside, PartIcon: TrayParts.IconKey(TrayPart.Network, SensorKind.Latency, id));
+                    Label: label, LabelBefore: labelBefore, OwnName: named, Alone: alone.Contains(id), Style: style, Size: size, Gray: TrayParts.GrayOf(settings, id), Tiles: TrayParts.TilesOf(settings, id), Letters: TrayParts.LettersOf(settings, id), PairNext: TrayParts.PairNextOf(settings, id), GraphBehind: settings.TrayGraphsBehind.Contains(id), Icon: IconOf(TrayPart.Network, SensorKind.Latency), IconBeside: beside, PartIcon: TrayParts.IconKey(TrayPart.Network, SensorKind.Latency, id));
             }
             else if (id == TrayParts.DriverDelay)
             {
                 // The longest a single driver kept a CPU core busy in the last 2 seconds (issue #15 follow-up); none
                 // without admin rights, and the hover says why.
                 var delay = DriverDelayNow();
-                reading = new TrayReading(id, own ?? Lang.T("Driver delay"), SensorKind.Delay, delay?.Ms, TrayPart.Other,
+                string named = Lang.T("Driver delay");
+                reading = new TrayReading(id, own ?? named, SensorKind.Delay, delay?.Ms, TrayPart.Other,
                     delay?.Who ?? Lang.T("Only recorded with RigSight running as administrator"),
-                    TrayParts.ShortLabel(SensorKind.Delay, "", TrayPart.Other, own),
+                    TrayParts.ShortLabel(SensorKind.Delay, "", TrayPart.Other),
                     TrayColors.NumberOf(settings, id), TrayColors.NameOf(settings, id), look, TrayColors.TileOf(settings, id),
-                    OwnShort: own?.Trim() is { Length: > 0 and <= TrayParts.MaxShortLabel }, Alone: alone.Contains(id), Style: style, Size: size, Gray: TrayParts.GrayOf(settings, id), Tiles: TrayParts.TilesOf(settings, id), Letters: TrayParts.LettersOf(settings, id), PairNext: TrayParts.PairNextOf(settings, id), GraphBehind: settings.TrayGraphsBehind.Contains(id), Icon: IconOf(TrayPart.Other, SensorKind.Delay), IconBeside: beside, PartIcon: TrayParts.IconKey(TrayPart.Other, SensorKind.Delay, id));
+                    Label: label, LabelBefore: labelBefore, OwnName: named, Alone: alone.Contains(id), Style: style, Size: size, Gray: TrayParts.GrayOf(settings, id), Tiles: TrayParts.TilesOf(settings, id), Letters: TrayParts.LettersOf(settings, id), PairNext: TrayParts.PairNextOf(settings, id), GraphBehind: settings.TrayGraphsBehind.Contains(id), Icon: IconOf(TrayPart.Other, SensorKind.Delay), IconBeside: beside, PartIcon: TrayParts.IconKey(TrayPart.Other, SensorKind.Delay, id));
             }
             else if (id == TrayParts.Fps)
             {
                 double? fps = Rtss.ReadFrameStats(WidgetManager.ForegroundPid()) is { Fps: > 0 } f ? f.Fps : null;
-                reading = new TrayReading(id, own ?? Lang.T("Frame rate (FPS)"), SensorKind.FrameRate, fps, TrayPart.Gpu, Lang.T("From RivaTuner, in the game you're playing"),
-                    TrayParts.ShortLabel(SensorKind.FrameRate, "", TrayPart.Gpu, own),
+                string named = Lang.T("Frame rate (FPS)");
+                reading = new TrayReading(id, own ?? named, SensorKind.FrameRate, fps, TrayPart.Gpu, Lang.T("From RivaTuner, in the game you're playing"),
+                    TrayParts.ShortLabel(SensorKind.FrameRate, "", TrayPart.Gpu),
                     TrayColors.NumberOf(settings, id), TrayColors.NameOf(settings, id), look, TrayColors.TileOf(settings, id),
-                    OwnShort: own?.Trim() is { Length: > 0 and <= TrayParts.MaxShortLabel }, Alone: alone.Contains(id), Style: style, Size: size, Gray: TrayParts.GrayOf(settings, id), Tiles: TrayParts.TilesOf(settings, id), Letters: TrayParts.LettersOf(settings, id), PairNext: TrayParts.PairNextOf(settings, id), GraphBehind: settings.TrayGraphsBehind.Contains(id), Icon: IconOf(TrayPart.Gpu, SensorKind.FrameRate), IconBeside: beside, PartIcon: TrayParts.IconKey(TrayPart.Gpu, SensorKind.FrameRate, id));
+                    Label: label, LabelBefore: labelBefore, OwnName: named, Alone: alone.Contains(id), Style: style, Size: size, Gray: TrayParts.GrayOf(settings, id), Tiles: TrayParts.TilesOf(settings, id), Letters: TrayParts.LettersOf(settings, id), PairNext: TrayParts.PairNextOf(settings, id), GraphBehind: settings.TrayGraphsBehind.Contains(id), Icon: IconOf(TrayPart.Gpu, SensorKind.FrameRate), IconBeside: beside, PartIcon: TrayParts.IconKey(TrayPart.Gpu, SensorKind.FrameRate, id));
             }
             else if (_sensors.ReadSensor(id) is { } r)
             {
@@ -1445,10 +1493,11 @@ internal sealed partial class AgentContext : ApplicationContext
                 float[]? cores = look == TrayLook.Cores && source is null && TrayParts.IsCpuTotal(r.Kind, part, r.Name) ? CoresOf(id) : null;
                 // A device's battery is named by its device ("G309 LIGHTSPEED battery"), and the strip's word is the device's first.
                 bool battery = r.Kind == SensorKind.Battery;
-                reading = new TrayReading(id, own ?? (battery ? Lang.T($"{r.HardwareName} battery") : SensorWords.Show(r.Name)), r.Kind, r.Value, part, r.HardwareName,
-                    TrayParts.ShortLabel(r.Kind, battery ? r.HardwareName : r.Name, part, own),
+                string named = battery ? Lang.T($"{r.HardwareName} battery") : SensorWords.Show(r.Name);
+                reading = new TrayReading(id, own ?? named, r.Kind, r.Value, part, r.HardwareName,
+                    TrayParts.ShortLabel(r.Kind, battery ? r.HardwareName : r.Name, part),
                     TrayColors.NumberOf(settings, id), TrayColors.NameOf(settings, id), look, TrayColors.TileOf(settings, id),
-                    OwnShort: own?.Trim() is { Length: > 0 and <= TrayParts.MaxShortLabel }, Alone: alone.Contains(id), Style: style, Size: size, Gray: TrayParts.GrayOf(settings, id), Tiles: TrayParts.TilesOf(settings, id), Letters: TrayParts.LettersOf(settings, id), PairNext: TrayParts.PairNextOf(settings, id), GraphBehind: settings.TrayGraphsBehind.Contains(id),
+                    Label: label, LabelBefore: labelBefore, OwnName: named, Alone: alone.Contains(id), Style: style, Size: size, Gray: TrayParts.GrayOf(settings, id), Tiles: TrayParts.TilesOf(settings, id), Letters: TrayParts.LettersOf(settings, id), PairNext: TrayParts.PairNextOf(settings, id), GraphBehind: settings.TrayGraphsBehind.Contains(id),
                     LookId: source is null ? null : from, LookKind: source?.Kind, LookValue: source?.Value, Cores: cores,
                     Icon: IconOf(part, r.Kind, _sensors.Devices.Of(id)?.Kind.ToString()), IconBeside: beside,
                     PartIcon: TrayParts.IconKey(part, r.Kind, id, _sensors.Devices.Of(id)?.Kind.ToString()),
@@ -1460,6 +1509,11 @@ internal sealed partial class AgentContext : ApplicationContext
         }
         return list;
     }
+
+    /// <summary>The frames of the game in front, for the app's pictures of the overlay and the taskbar; only looked for while a game is in front.</summary>
+    private FrameLive? FrameNow() =>
+        _tracker.Activity is { Category: AppCategory.Game, Paused: false } && Rtss.ReadFrameStats(WidgetManager.ForegroundPid()) is { Fps: > 0 } f
+            ? new FrameLive { Fps = f.Fps, Ms = f.FrameTimeMs, Low = f.OnePercentLow } : null;
 
     /// <summary>Each CPU's cores' load sensors (by its total's id), found once per list of sensors.</summary>
     private (List<HardwareMeta> Schema, Dictionary<string, string[]> Map) _cores = ([], []);
@@ -1492,7 +1546,7 @@ internal sealed partial class AgentContext : ApplicationContext
         _ui.Post(_ => MutateSettings(s => s.Overlay.GameScreen = device), null);
     }
 
-    private void PublishToUi(KeyValues k, bool fullscreen, NoticeText? alert)
+    private void PublishToUi(KeyValues k, bool fullscreen, HeatAlert? alert)
     {
         var settings = _settings;
         // Switched off (the Taskbar page, the tray menu): none shown, the list kept.
@@ -1564,7 +1618,7 @@ internal sealed partial class AgentContext : ApplicationContext
             catch (Exception ex) { _errors.Failed("RivaTuner check", ex); }
             if (Profiling) RunOnSampler(() => Measure("ui:tray+widgets", t0));
             if (alert is { } hot)
-                Notify(new Notice(NoticeKind.Alert, hot.Title, hot.Body, activity.Path, "temperatures", Urgent: true) { Figure = hot.Figure });
+                Notify(new Notice(NoticeKind.Alert, hot.Text.Title, hot.Text.Body, Page: "temperatures", Urgent: true) { Figure = hot.Text.Figure, Facts = hot.Facts, ListOnly = !hot.Card });
         }, null);
 
         // The taskbar readings and the widgets, on the UI thread.
@@ -1610,7 +1664,7 @@ internal sealed partial class AgentContext : ApplicationContext
             .OrderByDescending(a => a.MemMB)
             // The biggest in memory, whatever has a window, and whatever is busy right now: the Processes page sorts
             // by processor and disk too, and an app at work mustn't be missing from it for being small.
-            .Where((a, i) => i < 80 || windows.ContainsKey(a.Exe) || a.Cpu >= 0.5 || a.Disk >= 256 * 1024)
+            .Where((a, i) => i < 80 || windows.ContainsKey(a.Exe) || a.Cpu >= 0.5 || a.Disk >= 256 * 1024 || snapshot.Gpu.GetValueOrDefault(a.Exe) >= 1)
             .Select(a =>
             {
                 var (name, path, kind) = _apps.Describe(a.Exe, a.FirstPid);
@@ -1622,6 +1676,7 @@ internal sealed partial class AgentContext : ApplicationContext
                     Category = _settings.AppCategories.TryGetValue(a.Exe, out var chosen) ? chosen : kind,
                     Cpu = Math.Round(a.Cpu, 1), MemMB = Math.Round(a.MemMB, 1), HasWindow = windows.ContainsKey(a.Exe),
                     Disk = Math.Round(a.Disk), Started = a.Created > 0 ? new DateTimeOffset(DateTime.FromFileTimeUtc(a.Created)).ToUnixTimeSeconds() : 0,
+                    Gpu = _gpuSampler.Available ? Math.Round(snapshot.Gpu.GetValueOrDefault(a.Exe), 1) : null,
                     Critical = markedApps.Contains(a.Exe),
                     Processes = a.Processes is { } processes ? _procLabels.Describe(a.Exe, name, processes, ref titles, marked) : null,
                 };
@@ -1754,8 +1809,6 @@ internal sealed partial class AgentContext : ApplicationContext
         return down;
     }
 
-    private static readonly NetLive NotRecording = new() { Stalled = true };
-
     private bool _sessionsLogged;
 
     // While the trace is silent: the network cards' own counters for the whole PC's speed right now, so the taskbar,
@@ -1827,6 +1880,7 @@ internal sealed partial class AgentContext : ApplicationContext
                 _sessionsLogged = false;
                 break;
         }
+        KeepGap(TraceGap.Net, _netGap, remedy);
     }
 
     /// <summary>Sampler thread, each minute and before sleep: a drop still going on is written as far as it has got, so
@@ -1898,6 +1952,7 @@ internal sealed partial class AgentContext : ApplicationContext
         long? internetDown = null;
         // A standard account only: an admin's agent that isn't elevated (yet) records nothing here, as before.
         if (_netTrace is null && Account.Kind == AccountKind.Standard) internetDown = SampleCards(seconds);
+        if (_isAdmin) FollowGap(TraceGap.Net, _netGap, _netTrace?.Events ?? 0);
         if (_netTrace is { } trace)
         {
             var counts = trace.Take();
@@ -1909,6 +1964,7 @@ internal sealed partial class AgentContext : ApplicationContext
             _tracker.OnNetwork(counts, _running, seconds);
             var now = _tracker.NetNow;
             now.Stalled = _traceWatch.Stalled;
+            now.StalledSince = now.Stalled ? _netGap.Since : null;
             now.FromCards = false;
             if (now.Stalled && CardSpeedWhileStalled(seconds) is { } cards)
                 (now.Down, now.Up, now.FromCards) = (cards.Down, cards.Up, true);
@@ -1927,6 +1983,7 @@ internal sealed partial class AgentContext : ApplicationContext
             Log.Write("network", $"The internet dropped for {drop.Seconds} s ({drop.Kind})");
             _tracker.OnDrop(drop);
         }
+        if (ended is not null) InternetNoticesOver(DateTime.Now);
         NoticeDrops(nowTs, ended);
     }
 
@@ -2320,19 +2377,35 @@ internal sealed partial class AgentContext : ApplicationContext
     }
 
     /// <summary>Shows an example of each notification so the user can judge them (Settings → Notifications).</summary>
-    private void PreviewNotification(string? kind)
+    private void PreviewNotification(string? kind) => RunOnSampler(() =>
+    {
+        List<AppRow> apps = [];
+        try { apps = _db.LoadApps(); }
+        catch (Exception ex) { Log.Error("notice", ex); } // the preview shows without an app's icon
+        _ui.Post(_ => ShowPreview(kind, apps), null);
+    });
+
+    private void ShowPreview(string? kind, List<AppRow> apps)
     {
         var s = _settings;
-        var activity = _tracker.Activity;
+        // "Preview a card" under the empty bell (1.24): its own words, so nothing made up is read as something that happened.
+        if (kind == "working")
+        {
+            var (title, body) = NoticeWords.Working();
+            _notices.Show(new Notice(NoticeKind.Preview, title, body), bypassQuiet: true);
+            return;
+        }
+        // The icon of the app each one names (or of a game this PC has, named instead), never of whatever is in front.
+        var (game, gamePath) = NoticePreviews.Game(apps, "Dota 2");
         Notice notice = kind switch
         {
             "alert" => NoticeWords.Running([new("GPU", s.Alerts.GpuLimit + 3, s.Alerts.GpuLimit)], s.Alerts.SustainSeconds, "Cyberpunk 2077") is var (aTitle, aBody)
                 ? new(NoticeKind.Alert, aTitle, aBody, Page: "temperatures", Urgent: true) : null!,
-            "session" => NoticeWords.Session("Dota 2", 2 * 3600 + 14 * 60, 71, 68) is var (sTitle, sBody)
-                ? new(NoticeKind.Session, sTitle, sBody, activity.Path, "games") : null!,
-            "crash" => new(NoticeKind.Crash, Wording.Title(CrashKind.AppCrash, "Dota 2"), CrashNotices.Sample, activity.Path, "crashes"),
+            "session" => NoticeWords.Session(game, 2 * 3600 + 14 * 60, 71, 68) is var (sTitle, sBody)
+                ? new(NoticeKind.Session, sTitle, sBody, gamePath, "games") : null!,
+            "crash" => new(NoticeKind.Crash, Wording.Title(CrashKind.AppCrash, game), CrashNotices.Sample, gamePath, "crashes"),
             // The notifications round's kinds, each through its real words with made-up figures.
-            _ when NoticePreviews.Of(kind) is { } p => new(p.Kind, p.Text.Title, p.Text.Body, Page: p.Page, Urgent: p.Kind is NoticeKind.FanStopped or NoticeKind.DriveFailing) { Figure = p.Text.Figure },
+            _ when NoticePreviews.Of(kind, apps) is { } p => new(p.Kind, p.Text.Title, p.Text.Body, p.IconPath, p.Page, Urgent: p.Kind is NoticeKind.FanStopped or NoticeKind.DriveFailing) { Figure = p.Text.Figure, Fill = p.Text.Fill },
             _ => NoticeWords.Recap(DateTime.Today.AddDays(-1), DateTime.Today, 6 * 3600 + 12 * 60, "Dota 2", 3 * 3600 + 5 * 60, 78, 72) is var (rTitle, rBody)
                 ? new(NoticeKind.Recap, rTitle, rBody, Page: "reports", Arg: "yesterday") : null!,
         };
@@ -2433,6 +2506,10 @@ internal sealed partial class AgentContext : ApplicationContext
                 // The Latency page opened or closed (issue #15): the wake-up check speeds up and the live view is sent while it's open.
                 OnLatencyPage(msg.Arg == "open");
                 break;
+            case "storage-page":
+                // The Storage page opened (with the drives it shows) or closed: each drive's reads and writes are sent while it's open.
+                OnStoragePage(msg.Arg);
+                break;
             case "procs-detail":
                 // The Memory page opened (or closed) apps to see each of their processes: resample now, not in 2 s.
                 var exes = string.IsNullOrEmpty(msg.Arg) ? null : new HashSet<string>(msg.Arg.Split('|'), StringComparer.OrdinalIgnoreCase);
@@ -2456,6 +2533,7 @@ internal sealed partial class AgentContext : ApplicationContext
                 RunOnSampler(() =>
                 {
                     _tracker.ClearHistory();
+                    Core.Stability.AgentRuns.Clear(RigsightPaths.DataDir);
                     _extremes.Clear();
                     _sendAllExtremes = true;
                     _pipe.Broadcast(new AgentMessage { T = "history-cleared" });
@@ -2510,8 +2588,12 @@ internal sealed partial class AgentContext : ApplicationContext
             case "install-driver" when _isAdmin && !RigsightPaths.IsTestInstance:
                 InstallDriver();
                 break;
+            // "Check again" on Settings' Sensors tab (1.24): the driver is looked at, and started, again.
+            case "check-driver":
+                RunOnSampler(CheckDriverAgain);
+                break;
             case "quit":
-                _ui.Post(_ => Quit("the app"), null);
+                _ui.Post(_ => Quit("the app", AgentStop.App), null);
                 break;
             case "render-previews":
                 RenderPreviews(_settings);
@@ -2542,7 +2624,7 @@ internal sealed partial class AgentContext : ApplicationContext
                 break;
             case "repair-history":
                 HistoryRepair.AskRepair(RigsightPaths.DataDir, "you asked for a repair");
-                _ui.Post(_ => Restart("a history repair asked for in the app"), null);
+                _ui.Post(_ => Restart("a history repair asked for in the app", AgentStop.Repair), null);
                 break;
             case "history-dismiss":
                 MutateSettings(s => s.HistoryFile.Dismissed = true);
@@ -2659,7 +2741,7 @@ internal sealed partial class AgentContext : ApplicationContext
     private static string TrayLooksText(RigsightSettings s) =>
         string.Join("; ", s.TrayLooks.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}={kv.Value}"));
 
-    /// <summary>Each reading's own style, size, look source, pairs, grayscale, tiles and names, and the speeds' unit, in one line, to compare and to log.</summary>
+    /// <summary>Each reading's own style, size, look source, pairs, grayscale, tiles, names and labels, and the speeds' unit, in one line, to compare and to log.</summary>
     private static string TrayOwnText(RigsightSettings s) =>
         "styles " + string.Join("; ", s.TrayStyles.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}={kv.Value}"))
         + " | sizes " + string.Join("; ", s.TraySizes.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}={kv.Value}"))
@@ -2670,7 +2752,8 @@ internal sealed partial class AgentContext : ApplicationContext
         + " | tiles " + string.Join("; ", s.TrayTilesOf.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}={kv.Value}"))
         + " | one letter " + string.Join(", ", s.TrayLetters)
         + " | room between " + s.TrayGap
-        + " | graphs behind " + string.Join(", ", s.TrayGraphsBehind);
+        + " | graphs behind " + string.Join(", ", s.TrayGraphsBehind)
+        + " | labels " + string.Join("; ", s.TrayWords.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}={kv.Value}"));
 
     private static void LogSettingsChanges(RigsightSettings before, RigsightSettings after, string from)
     {
@@ -2786,10 +2869,8 @@ internal sealed partial class AgentContext : ApplicationContext
             _widgets.Apply(updated);
             _overlay.Apply(updated.Overlay);
             ApplyAskShortcut(updated);
+            // The Overlay page draws its own picture of the overlay since 1.24, so a change here draws none.
             if (NeedsRtss(updated) && !RigsightPaths.IsTestInstance) _overlay.EnsureRtssRunning();
-            // The overlay's picture on its page, only when something it shows changed: a to-do ticked or a note typed on
-            // a widget is a settings change too, and drawing for each was work nobody saw.
-            if (_pipe.ClientCount > 0 && OverlayLook(updated) != _overlayLook) RenderPreviews(updated);
         }, null);
         _pipe.Broadcast(new AgentMessage { T = "settings", Settings = updated, SettingsRev = rev });
     }
@@ -2824,16 +2905,9 @@ internal sealed partial class AgentContext : ApplicationContext
     private static bool NeedsRtss(RigsightSettings s) =>
         s.Overlay.Enabled || s.WidgetsShown && s.Widgets.Any(w => w.Enabled && WidgetManager.ShowsFrameRate(w)) || s.TrayShown && s.TraySensors.Contains(TrayParts.Fps);
 
-    // What the overlay's picture was last drawn for (UI thread): see OverlayLook.
-    private string? _overlayLook;
-
-    /// <summary>Everything the overlay's picture depends on: its own settings, and the units, language, clock and theme it's drawn in.</summary>
-    private static string OverlayLook(RigsightSettings s) =>
-        $"{System.Text.Json.JsonSerializer.Serialize(s.Overlay, SettingsStore.JsonOptions)}|{s.UseFahrenheit}|{s.Language}|{s.ClockStyle}|{s.Theme}|{s.DarkTheme}|{s.LightTheme}|{s.Accent}";
-
     /// <summary>
-    /// Writes the overlay's picture for its page (the Widgets page draws widgets itself) and tells the app it's ready. The
-    /// overlay's sensors are read on the sampler thread for these settings (so one just added shows straight away), then
+    /// Writes the overlay's picture for an app from before 1.24 that asks for it (the pages draw their own now) and tells it
+    /// it's ready. The overlay's sensors are read on the sampler thread for these settings (so one just added shows straight away), then
     /// drawn on the UI thread.
     /// </summary>
     private void RenderPreviews(RigsightSettings settings) =>
@@ -2845,7 +2919,6 @@ internal sealed partial class AgentContext : ApplicationContext
 
     private void DrawPreviews(RigsightSettings settings, List<OverlaySensorReading> sensors)
     {
-        _overlayLook = OverlayLook(settings);
         try
         {
             _overlay.RenderPreview(Path.Combine(RigsightPaths.DataDir, "previews"), sensors);
@@ -2890,7 +2963,7 @@ internal sealed partial class AgentContext : ApplicationContext
                 : own ? ", not shown: RigSight records games' frame times itself" : ", not shown: test copy"));
             if (!say) return;
             var text = NoticeWords.RivaTunerOff();
-            Notify(new Notice(NoticeKind.Fps, text.Title, text.Body, Page: "rivatuner"));
+            Notify(new Notice(NoticeKind.Fps, text.Title, text.Body, Widgets.Rtss.FindExe(), "rivatuner"));
         });
     }
 
@@ -2939,7 +3012,7 @@ internal sealed partial class AgentContext : ApplicationContext
         try
         {
             Process.Start(new ProcessStartInfo(exe, "--replace") { UseShellExecute = true, Verb = "runas" });
-            Quit("an elevated copy taking over");
+            Quit("an elevated copy taking over", AgentStop.Elevated);
         }
         catch (System.ComponentModel.Win32Exception)
         {
@@ -3029,7 +3102,7 @@ internal sealed partial class AgentContext : ApplicationContext
         if (fromSave)
         {
             HistoryRepair.AskRepair(RigsightPaths.DataDir);
-            _ui.Post(_ => Restart("a history repair (new readings couldn't be saved)"), null);
+            _ui.Post(_ => Restart("a history repair (new readings couldn't be saved)", AgentStop.Repair), null);
             return;
         }
         MutateSettings(s =>
@@ -3073,11 +3146,11 @@ internal sealed partial class AgentContext : ApplicationContext
         _nextRepairRetry = Environment.TickCount64 + 600_000;
         if (!HistoryRepair.RoomFor(RigsightPaths.Database)) return;
         HistoryRepair.AskRepair(RigsightPaths.DataDir, "a repair was waiting for room on the drive");
-        _ui.Post(_ => Restart("a history repair that was waiting for room on the drive"), null);
+        _ui.Post(_ => Restart("a history repair that was waiting for room on the drive", AgentStop.Repair), null);
     }
 
     /// <summary>Starts a new copy that takes over (with the same rights, so nothing to accept), then exits.</summary>
-    private void Restart(string why)
+    private void Restart(string why, string stop = AgentStop.Restart)
     {
         if (_stopping || Environment.ProcessPath is not { } exe) return;
         try
@@ -3089,17 +3162,19 @@ internal sealed partial class AgentContext : ApplicationContext
             Log.Error("agent", ex);
             return;
         }
-        Quit(why);
+        Quit(why, stop);
     }
 
     /// <summary>Stops the agent, saying why in the log (a copy that's simply gone can then be traced).</summary>
-    private void Quit(string why)
+    private void Quit(string why, string stop)
     {
         if (_stopping) return;
+        _stopWhy = stop;
         Log.Write("agent", $"Quitting: asked by {why}");
         SystemEvents.SessionEnding -= OnSessionEnding;
         SystemEvents.TimeChanged -= OnTimeChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        NoteRunEnding(why);
         _quitWait?.Unregister(null);
         _displayWatch.Dispose();
         _stopping = true;

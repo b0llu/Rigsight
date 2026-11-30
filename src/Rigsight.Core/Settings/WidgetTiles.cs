@@ -81,7 +81,7 @@ public static class WidgetTiles
         new(Yesterday, Lang.Key("Yesterday"), Lang.Key("Yesterday's active time and top apps."), Lang.Key("Your day"), 6, 4, 5, 3),
         new(Crashes, Lang.Key("Crashes"), Lang.Key("Crashes in the last 30 days, and the latest one."), Lang.Key("Your day"), 6, 4, 5, 3),
         new(Health, Lang.Key("PC health"), Lang.Key("Home's PC health lines, with heat, fans, problems and drives."), Lang.Key("Your day"), 9, 4, 8, 3),
-        new(Changed, Lang.Key("What changed lately"), Lang.Key("The latest changes from Timeline, like driver and app updates."), Lang.Key("Your day"), 9, 4, 7, 3),
+        new(Changed, Lang.Key("What changed lately"), Lang.Key("The latest changes to your PC, like driver and app updates."), Lang.Key("Your day"), 9, 4, 7, 3),
         new(Week, Lang.Key("The last 7 days"), Lang.Key("Screen time on each of the last 7 days."), Lang.Key("Your day"), 6, 4, 5, 3),
         new(LastGame, Lang.Key("Last game"), Lang.Key("The last game you played, for how long, with its average frame rate."), Lang.Key("Your day"), 9, 2, 6, 2),
     ];

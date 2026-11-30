@@ -24,6 +24,39 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="0,0,18,0" />
         </Style>
+        <!-- A column's heading in What works it hardest: small capitals, faint. -->
+        <Style x:Key="ColumnHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.MiniPlus}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- A live tile (the second GPU's page has the same one, in its own resources). -->
+        <DataTemplate x:Key="PartTile">
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}"
+                    Padding="16,14,16,10" Margin="7,0">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="22" Height="22" CornerRadius="{x:Static ctl:Corner.Small}" Background="{Binding Back, Converter={StaticResource ResourceBrush}}" Margin="0,0,8,0">
+                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{Binding Ink, Converter={StaticResource ResourceBrush}}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <!-- The figure glides and lights by itself (LiveText), its unit stays. -->
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock ctl:LiveText.Text="{Binding Value}" ctl:LiveText.Step="{Binding Step}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock Text="{Binding Unit}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="4,0,0,4" />
+                    </StackPanel>
+                    <!-- The grey line keeps its height when empty, so every tile's line sits at the same place. -->
+                    <TextBlock Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" MinHeight="16" TextTrimming="CharacterEllipsis"
+                               ctl:TrimmedText.ToolTip="True" />
+                    <ctl:Sparkline Height="34" Margin="0,6,0,0" Source="{Binding Source}" Version="{Binding Version}" Kind="{Binding Kind}"
+                                   Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Stroke="{Binding Ink, Converter={StaticResource ResourceBrush}}"
+                                   AutomationProperties.Name="{Binding Caption}" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
         <!-- An app's icon, or its first letter in a square where RigSight has no file for it. -->
         <DataTemplate x:Key="AppSquare">
             <Grid Width="30" Height="30">
@@ -38,53 +71,43 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
-            <DockPanel Margin="0,0,0,14">
-                <Button Style="{StaticResource PageExportButton}" />
-                <StackPanel>
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource H1}" />
-                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-            </DockPanel>
+            <ctl:PageHeader Title="{Binding Title}" Subtitle="{Binding Subtitle}" KeepSubtitle="True" Margin="0,0,0,16">
+                <DockPanel>
+                    <Button Style="{StaticResource PageExportButton}" />
+                </DockPanel>
+            </ctl:PageHeader>
 
             <!-- ── Live tiles: what the part does right now, each with its last minute. Above the period, as on Network and Latency. ── -->
-            <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False" Margin="-7,4,-7,0" Visibility="{Binding HasTiles, Converter={StaticResource Vis}}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Rows="1" Columns="{Binding TileColumns}" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}"
-                                Padding="16,14,16,10" Margin="7,0">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <Border Width="22" Height="22" CornerRadius="{x:Static ctl:Corner.Small}" Background="{Binding Back, Converter={StaticResource ResourceBrush}}" Margin="0,0,8,0">
-                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Foreground="{Binding Ink, Converter={StaticResource ResourceBrush}}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                                <TextBlock Margin="0,8,0,0" TextTrimming="CharacterEllipsis">
-                                    <Run Text="{Binding Value, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" " FontSize="{x:Static ctl:TextSize.Body}" /><Run Text="{Binding Unit, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" />
-                                </TextBlock>
-                                <!-- The grey line keeps its height when empty, so every tile's line sits at the same place. -->
-                                <TextBlock Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" MinHeight="16" TextTrimming="CharacterEllipsis"
-                                           ctl:TrimmedText.ToolTip="True" />
-                                <ctl:Sparkline Height="34" Margin="0,6,0,0" Source="{Binding Source}" Version="{Binding Version}" Kind="{Binding Kind}"
-                                               Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Stroke="{Binding Ink, Converter={StaticResource ResourceBrush}}"
-                                               AutomationProperties.Name="{Binding Caption}" />
-                            </StackPanel>
+            <Grid Margin="-7,4,-7,0" Visibility="{Binding HasTiles, Converter={StaticResource Vis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="{Binding TilesWidth}" />
+                    <ColumnDefinition Width="{Binding MissingWidth}" />
+                </Grid.ColumnDefinitions>
+                <ItemsControl ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource PartTile}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1" Columns="{Binding TileColumns}" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <!-- No admin rights: one block for the readings that need them, with why. -->
+                <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}"
+                        Padding="20,14" Margin="7,0" Visibility="{Binding HasTilesMissing, Converter={StaticResource Vis}}">
+                    <DockPanel VerticalAlignment="Center">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,14,0" VerticalAlignment="Center">
+                            <TextBlock Text="&#xEA18;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
                         </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                        <TextBlock Text="{Binding TilesMissing}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.BodyPlus}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+            </Grid>
 
             <!-- ── Each core right now (the CPU page): live every second while the page is open; nothing of it is kept. ── -->
             <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="{Binding HasCores, Converter={StaticResource Vis}}">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,8">
-                        <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Updated every second'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                        <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Updated every second'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"
+                                   Visibility="{Binding CoreSentence, Converter={StaticResource Vis}}" />
                         <TextBlock Text="{ctl:T 'Each core right now'}" Style="{StaticResource H2}" />
                     </DockPanel>
                     <TextBlock Text="{Binding CoreSentence}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
@@ -108,17 +131,20 @@
                                                     <Border Background="{Binding Shade}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="12,10" BorderThickness="1" BorderBrush="Transparent">
                                                         <StackPanel>
                                                             <TextBlock Text="{Binding Caption}" FontSize="{x:Static ctl:TextSize.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
-                                                            <TextBlock Margin="0,4,0,0">
-                                                                <Run Text="{Binding Load, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text="%" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" />
-                                                            </TextBlock>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                                <TextBlock ctl:LiveText.Text="{Binding Load}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                                                <TextBlock Text="{Binding Unit}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="2,0,0,4" />
+                                                            </StackPanel>
                                                             <ItemsControl ItemsSource="{Binding Threads}" Focusable="False" Margin="0,4,0,0">
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate>
-                                                                        <ProgressBar Style="{StaticResource Bar}" Height="5" Margin="0,4,0,0" Maximum="100" Value="{Binding Value, Mode=OneWay}" Foreground="{DynamicResource CpuBrush}" />
+                                                                        <ProgressBar Style="{StaticResource Bar}" Height="5" Margin="0,4,0,0" Maximum="100" ctl:GlideBar.Value="{Binding Value, Mode=OneWay}" Foreground="{DynamicResource CpuBrush}" />
                                                                     </DataTemplate>
                                                                 </ItemsControl.ItemTemplate>
                                                             </ItemsControl>
-                                                            <TextBlock Text="{Binding Foot}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis">
+                                                                <Run Text="{Binding Foot, Mode=OneWay}" /><Run Text="{Binding Temp, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
+                                                            </TextBlock>
                                                         </StackPanel>
                                                     </Border>
                                                     <!-- The busiest core, outlined in the CPU's blue. -->
@@ -132,6 +158,13 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <!-- No core's own temperature: plainly, with the chip's; or that it needs admin rights. -->
+                    <DockPanel Margin="0,14,0,0" Visibility="{Binding CoreNote, Converter={StaticResource Vis}}">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Center" Visibility="{Binding CoresNeedAdmin, Converter={StaticResource Vis}}">
+                            <TextBlock Text="&#xEA18;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+                        </Border>
+                        <TextBlock ctl:LiveText.Text="{Binding CoreNote}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </DockPanel>
                 </StackPanel>
             </ctl:SmoothBorder>
 
@@ -162,12 +195,18 @@
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Title}" Content="{ctl:T 'Temperature'}" Visibility="{Binding HasTemperature, Converter={StaticResource Vis}}"
                                                  IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Temperature}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Title}" Content="{ctl:T 'Hot spot'}" Visibility="{Binding HasHotSpot, Converter={StaticResource Vis}}"
+                                                 IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=HotSpot}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Title}" Content="{ctl:T 'Memory junction'}" Visibility="{Binding HasMemoryJunction, Converter={StaticResource Vis}}"
+                                                 IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=MemoryJunction}" />
                                     <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Title}" Content="{ctl:T 'Load'}" Visibility="{Binding HasLoad, Converter={StaticResource Vis}}"
                                                  IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Load}" />
                                     <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Title}" Content="{ctl:T 'Power'}" Visibility="{Binding HasPower, Converter={StaticResource Vis}}"
                                                  IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Power}" />
                                     <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Title}" Content="{ctl:T 'Clock'}" Visibility="{Binding HasClock, Converter={StaticResource Vis}}"
                                                  IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Clock}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Title}" Content="{ctl:T 'Fan'}" Visibility="{Binding HasFan, Converter={StaticResource Vis}}"
+                                                 IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Fan}" />
                                 </StackPanel>
                             </Border>
                             <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
@@ -230,6 +269,12 @@
                                 </StackPanel>
                             </WrapPanel>
                         </DockPanel>
+                        <DockPanel Margin="0,12,0,0" Visibility="{Binding HistoryNote, Converter={StaticResource Vis}}">
+                            <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <TextBlock Text="&#xEA18;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="{Binding HistoryNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DockPanel>
                     </StackPanel>
                 </ctl:SmoothBorder>
 
@@ -237,14 +282,29 @@
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
-                            <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Average while in front'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding AppsCaption}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{ctl:T 'What works it hardest'}" Style="{StaticResource H2}" />
                         </DockPanel>
                         <TextBlock Text="{ctl:T 'No app was in front.'}" Style="{StaticResource Muted}" Visibility="{Binding HasApps, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                         <!-- A long list scrolls in a box of its own height. -->
                         <ScrollViewer MaxHeight="330" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                            <!-- Room at the right for the scroll bar, so it never sits over the figures. -->
-                            <ItemsControl ItemsSource="{Binding Apps}" Focusable="False" Margin="0,0,14,0">
+                            <!-- Room at the right for the scroll bar, so it never sits over the figures. The headings are inside it, so they
+                                 share the rows' columns with a scroll bar and without one. -->
+                            <StackPanel Margin="0,0,14,0">
+                            <Grid ctl:StickyTop.Enabled="True" Background="{DynamicResource SurfaceBrush}" Height="26" Visibility="{Binding HasApps, Converter={StaticResource Vis}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="1.4*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="110" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="1" Text="{ctl:T 'APP IN FRONT'}" Style="{StaticResource ColumnHeading}" />
+                                <TextBlock Grid.Column="2" Text="{Binding FiguresHeading}" Style="{StaticResource ColumnHeading}" Margin="14,0,0,0" />
+                                <TextBlock Grid.Column="3" Text="{ctl:T 'POWER'}" Style="{StaticResource ColumnHeading}" HorizontalAlignment="Right" Visibility="{Binding HasAppPower, Converter={StaticResource Vis}}" />
+                                <TextBlock Grid.Column="4" Text="{ctl:T 'TIME IN FRONT'}" Style="{StaticResource ColumnHeading}" HorizontalAlignment="Right" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Apps}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Margin="0,4">
@@ -253,22 +313,23 @@
                                                 <ColumnDefinition Width="1.4*" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="90" />
-                                                <ColumnDefinition Width="90" />
+                                                <ColumnDefinition Width="110" />
                                             </Grid.ColumnDefinitions>
                                             <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource AppSquare}" HorizontalAlignment="Left" />
                                             <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource Body}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
                                             <TextBlock Grid.Column="2" Text="{Binding Figures}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,0,0,0" />
-                                            <TextBlock Grid.Column="3" Text="{Binding Power}" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="3" Text="{Binding Power}" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                       Visibility="{Binding DataContext.HasAppPower, ElementName=Page, Converter={StaticResource Vis}}" />
                                             <TextBlock Grid.Column="4" Text="{Binding Time}" Style="{StaticResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            </StackPanel>
                         </ScrollViewer>
                         <!-- The graphics driver, opening its versions inside Timeline (1.22.0's one-driver view). -->
                         <StackPanel Visibility="{Binding HasDriver, Converter={StaticResource Vis}}">
-                            <Border Height="1" Background="{DynamicResource StrokeBrush}" Margin="0,10,0,12" />
-                            <DockPanel>
+                            <DockPanel Margin="0,14,0,0">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource ActionButton}" Command="{Binding OpenDriverVersionsCommand}" VerticalAlignment="Center"
                                         AutomationProperties.Name="{ctl:T 'Every version'}">
                                     <StackPanel Orientation="Horizontal">

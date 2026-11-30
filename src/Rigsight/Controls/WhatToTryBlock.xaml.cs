@@ -16,6 +16,10 @@ public partial class WhatToTryBlock : UserControl
 {
     public WhatToTryBlock() => InitializeComponent();
 
+    public static readonly DependencyProperty PlainProperty = DependencyProperty.Register(nameof(Plain), typeof(bool), typeof(WhatToTryBlock), new PropertyMetadata(false));
+    /// <summary>On a card of its own (a game's Problems): no box of its own inside it, only the rows.</summary>
+    public bool Plain { get => (bool)GetValue(PlainProperty); set => SetValue(PlainProperty, value); }
+
     /// <summary>The question opens under its button with their right edges in line, whatever the button's width.</summary>
     private void Question_Loaded(object sender, RoutedEventArgs e)
     {

@@ -19,7 +19,8 @@ public sealed record LatencyChartSlot(string Axis, string Title, double? Value, 
 
 /// <summary>One bar of a live strip: µs, whether it's 1 ms or more, and its hover.</summary>
 /// <param name="Rich">Since 1.23.0, its rich hover (see <see cref="RichHover"/>), made when first shown; null: the lines of <paramref name="Tip"/>.</param>
-public sealed record LiveBar(double Us, bool Long, string Tip, Func<RichTip>? Rich = null);
+/// <param name="Driver">Since 1.24, the driver behind it (its file), to light with its row of Drivers right now; null: none.</param>
+public sealed record LiveBar(double Us, bool Long, string Tip, Func<RichTip>? Rich = null, string? Driver = null);
 
 /// <summary>
 /// The Latency page's chart (issue #15, approved mock-up 2026-11-24): a bar each hour (or day), the longest driver delay,
@@ -255,6 +256,19 @@ public sealed class LiveStrip : FanChartBase
     /// <summary>Bars of 1 ms or longer in this colour (1.23.0, the amber), the rest in a softer <see cref="Stroke"/>; null: the stroke, in full.</summary>
     public Brush? LongBrush { get => (Brush?)GetValue(LongBrushProperty); set => SetValue(LongBrushProperty, value); }
 
+    public static readonly DependencyProperty LitDriverProperty = DependencyProperty.Register(
+        nameof(LitDriver), typeof(string), typeof(LiveStrip), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty PlateBrushProperty = DependencyProperty.Register(
+        nameof(PlateBrush), typeof(Brush), typeof(LiveStrip), new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public LiveStrip() => SetResourceReference(PlateBrushProperty, "SurfaceBrush");
+
+    /// <summary>The card's colour: the ring round the newest point, and behind its figure.</summary>
+    public Brush PlateBrush { get => (Brush)GetValue(PlateBrushProperty); set => SetValue(PlateBrushProperty, value); }
+
+    /// <summary>The driver whose bars stay lit while the rest dim (its row is under the pointer, or kept by a click, 1.24); null: all as usual.</summary>
+    public string? LitDriver { get => (string?)GetValue(LitDriverProperty); set => SetValue(LitDriverProperty, value); }
+
     /// <summary>A line with a soft fill of its colour under it, fading down (1.22.0, the app wake-up delay).</summary>
     public bool Filled { get => (bool)GetValue(FilledProperty); set => SetValue(FilledProperty, value); }
 
@@ -299,22 +313,45 @@ public sealed class LiveStrip : FanChartBase
             dc.DrawGeometry(null, pen, geo);
             var t = Text(Axis(top), LabelBrush);
             dc.DrawText(t, new Point(plot.Right - t.Width, 0));
+            // The newest point carries its figure (1.24).
+            if (bars[^1].Us > 0)
+            {
+                var ring = new Pen(PlateBrush, 2);
+                ring.Freeze();
+                var p = new Point(w * (bars.Count - 0.5), Y(bars[^1].Us));
+                Newest(dc, bars[^1].Us, p.X - 8, p.Y - 9, plot);
+                dc.DrawEllipse(Stroke, ring, p, 4.5, 4.5);
+            }
         }
         else
         {
+            // The newest bar in full, the ones behind it quieter; a driver picked in the list: its bars, the rest faint (1.24).
             var soft = Faded(Stroke, 0.45);
+            var faint = LitDriver is null ? null : Faded(Stroke, 0.16);
+            var faintLong = LitDriver is null ? null : Faded(LongBrush ?? Stroke, 0.16);
             for (int i = 0; i < bars.Count; i++)
             {
                 if (bars[i].Us <= 0) continue;
                 double h = Math.Max(1.5, plot.Bottom - Y(bars[i].Us));
-                dc.DrawRoundedRectangle(bars[i].Long ? LongBrush ?? Stroke : soft, null, new Rect(w * i + 1, plot.Bottom - h, Math.Max(1, w - 2), h), 1.5, 1.5);
+                bool mine = LitDriver is not null && string.Equals(bars[i].Driver, LitDriver, StringComparison.OrdinalIgnoreCase);
+                var brush = LitDriver is not null && !mine ? (bars[i].Long ? faintLong! : faint!)
+                    : bars[i].Long ? LongBrush ?? Stroke : mine || i == bars.Count - 1 ? Stroke : soft;
+                dc.DrawRoundedRectangle(brush, null, new Rect(w * i + 1, plot.Bottom - h, Math.Max(1, w - 2), h), 1.5, 1.5);
             }
             var pen = new Pen(Faded(LabelBrush, 0.8), 1) { DashStyle = new DashStyle([3, 3], 0) };
             pen.Freeze();
             double y = Math.Round(Y(DriverRules.LongUs)) + 0.5;
             dc.DrawLine(pen, new Point(0, y), new Point(plot.Right, y));
+            // Its label at the right, or at the left when the newest bar's own figure comes up to it.
             var t = Text(Lang.T("1 ms"), LabelBrush);
-            dc.DrawText(t, new Point(plot.Right - t.Width, y - t.Height - 1));
+            double newestY = Y(bars[^1].Us) - 8;
+            dc.DrawText(t, new Point(bars[^1].Us > 0 && Math.Abs(newestY - (y - t.Height / 2)) < 18 ? 0 : plot.Right - t.Width, y - t.Height - 1));
+            if (bars[^1].Us > 0)
+            {
+                double x = w * (bars.Count - 0.5);
+                dc.DrawEllipse(bars[^1].Long ? LongBrush ?? Stroke : LineBrush, null, new Point(x, newestY), 3, 3);
+                Newest(dc, bars[^1].Us, x - 7, newestY, plot);
+            }
         }
         if (hovered is int at)
         {
@@ -326,6 +363,15 @@ public sealed class LiveStrip : FanChartBase
                 Hover(dc, plot, w * (at + 0.5), lines[0], lines.Skip(1).ToList());
             }
         }
+    }
+
+    // The newest reading's figure, left of its mark, kept inside the strip.
+    private void Newest(DrawingContext dc, double us, double right, double middle, Rect plot)
+    {
+        var text = Text(LatencyWords.Ms(us), LineBrush);
+        double y = Math.Max(plot.Top - 12, Math.Min(middle - text.Height / 2, plot.Bottom - text.Height));
+        dc.DrawRoundedRectangle(Faded(PlateBrush, 0.75), null, new Rect(right - text.Width - 3, y, text.Width + 6, text.Height), 3, 3);
+        dc.DrawText(text, new Point(right - text.Width, y));
     }
 
     // The strip sits under the page's big figure: the hover rises over it rather than over the list below, which draws later.

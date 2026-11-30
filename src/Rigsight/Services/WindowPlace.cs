@@ -71,6 +71,14 @@ public static class WindowPlace
             int w = info.Work.Right - info.Work.Left, h = info.Work.Bottom - info.Work.Top;
             if (rect.Right - rect.Left > w) rect.Right = rect.Left + w;
             if (rect.Bottom - rect.Top > h) rect.Bottom = rect.Top + h;
+            // Only a sliver left on a screen (a monitor taken away, or moved): bring it onto the nearest one, its title bar
+            // fully inside, rather than leaving a few pixels to find (the user check, 2026-11-28). Placement coordinates
+            // are the work area's, close enough here: the most it can be out by is the taskbar's thickness.
+            int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
+            int left = Math.Clamp(rect.Left, info.Work.Left, Math.Max(info.Work.Left, info.Work.Right - width));
+            int top = Math.Clamp(rect.Top, info.Work.Top, Math.Max(info.Work.Top, info.Work.Bottom - Math.Min(height, 120)));
+            bool sliver = rect.Right - 200 < info.Work.Left || rect.Left + 200 > info.Work.Right || rect.Top < info.Work.Top - 8 || rect.Top + 40 > info.Work.Bottom;
+            if (sliver) rect = new RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };
         }
         var hwnd = new WindowInteropHelper(window).Handle;
         var placement = new WINDOWPLACEMENT { Length = Marshal.SizeOf<WINDOWPLACEMENT>(), ShowCmd = SW_HIDE, NormalPosition = rect };

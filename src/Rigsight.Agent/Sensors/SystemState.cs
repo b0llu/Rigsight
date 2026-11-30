@@ -23,7 +23,7 @@ internal static partial class SystemState
     public static KeyValues With(KeyValues readings)
     {
         var (charge, onBattery) = Battery();
-        return readings with { CommitPct = CommitPct(), Battery = charge, OnBattery = onBattery };
+        return readings with { CommitPct = CommitPct(), Battery = charge, OnBattery = onBattery, BatteryDraw = onBattery == true ? BatteryDraw() : null };
     }
 
     internal static double? CommitPct(ulong limit, ulong free) =>
@@ -32,6 +32,33 @@ internal static partial class SystemState
     /// <summary>The battery's charge (0 to 100) and whether the PC is running on it; both null on a PC without a battery.</summary>
     public static (int? Charge, bool? OnBattery) Battery() =>
         GetSystemPowerStatus(out var status) ? Battery(status.AcLine, status.BatteryFlag, status.BatteryPercent) : (null, null);
+
+    /// <summary>
+    /// What the battery is giving right now (W), as Windows reads it (1.24); null where it doesn't say. Asked only on the
+    /// battery: a PC without one, or plugged in, never asks.
+    /// </summary>
+    public static double? BatteryDraw() =>
+        CallNtPowerInformation(SystemBatteryState, 0, 0, out var state, (uint)Marshal.SizeOf<BatteryState>()) == 0
+            ? BatteryDraw(state.BatteryPresent != 0, state.Discharging != 0, state.MaxCapacity, state.Rate) : null;
+
+    /// <param name="maxCapacity">mWh; a battery that counts in percent instead gives 100 or so, and its rate isn't in mW.</param>
+    /// <param name="rate">mW, below 0 while it gives; 0 or 0x80000000 where it doesn't say.</param>
+    internal static double? BatteryDraw(bool present, bool discharging, uint maxCapacity, int rate) =>
+        !present || !discharging || maxCapacity < 1000 || rate is 0 or int.MinValue || Math.Abs(rate) > 1_000_000 ? null : Math.Abs(rate) / 1000.0;
+
+    private const int SystemBatteryState = 5;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BatteryState
+    {
+        public byte AcOnLine, BatteryPresent, Charging, Discharging, Spare0, Spare1, Spare2, Tag;
+        public uint MaxCapacity, RemainingCapacity;
+        public int Rate;
+        public uint EstimatedTime, DefaultAlert1, DefaultAlert2;
+    }
+
+    [LibraryImport("powrprof.dll")]
+    private static partial int CallNtPowerInformation(int level, nint input, uint inputLength, out BatteryState output, uint outputLength);
 
     /// <summary>Battery Saver (Energy Saver) is on: SYSTEM_POWER_STATUS's SystemStatusFlag is 1 (the app wake-up check pauses).</summary>
     public static bool BatterySaver() => GetSystemPowerStatus(out var status) && status.SystemStatusFlag == 1;

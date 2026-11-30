@@ -69,8 +69,10 @@ public sealed class MemoryPast
     /// <summary>The one or two apps that held the most at <see cref="Fullest"/>, biggest first.</summary>
     public IReadOnlyList<string> FullestApps => [.. FullestHeld.Take(2).Select(a => a.Name)];
 
-    public static MemoryPast Read(RigsightDb db, DateTime now)
+    /// <param name="nameOf">An app's name as the person has it; its own without one.</param>
+    public static MemoryPast Read(RigsightDb db, DateTime now, Func<AppRow, string>? nameOf = null)
     {
+        string NameOf(AppRow a) => nameOf?.Invoke(a) ?? a.Name;
         var today = now.Date;
         long from = TimeUtil.ToUnix(today), to = TimeUtil.ToUnix(today.AddDays(1));
         var apps = db.LoadApps().ToDictionary(a => a.Id);
@@ -88,7 +90,7 @@ public sealed class MemoryPast
             if (!hours.TryGetValue(app.Exe, out var of)) hours[app.Exe] = of = new double?[now.Hour + 1];
             of[at] = h.MemSum / h.MemN;
             if (h.MemMax is double max && max > peaks.GetValueOrDefault(app.Exe)) peaks[app.Exe] = max;
-            if (at == fullestHour) inFullestHour.Add((app.Name, h.MemSum / h.MemN));
+            if (at == fullestHour) inFullestHour.Add((NameOf(app), h.MemSum / h.MemN));
         }
 
         // What each app held in the fullest minute itself: the agent keeps the few apps holding the most each minute.
@@ -98,7 +100,7 @@ public sealed class MemoryPast
         {
             held = [.. db.GetAppMinutes(minute.Ts, minute.Ts + 1)
                 .Where(a => a.MemMb > 0 && apps.ContainsKey(a.App))
-                .GroupBy(a => apps[a.App].Name).Select(g => (Name: g.Key, MB: g.Sum(a => a.MemMb)))
+                .GroupBy(a => NameOf(apps[a.App])).Select(g => (Name: g.Key, MB: g.Sum(a => a.MemMb)))
                 .OrderByDescending(a => a.MB).Take(FullestAppsListed)];
             commit = db.GetMinutes(minute.Ts, minute.Ts + 1).FirstOrDefault()?.CommitPct;
         }

@@ -147,6 +147,8 @@ public sealed partial class PowerViewModel : ObservableObject
     [ObservableProperty] private bool _hasBothParts;
     [ObservableProperty] private string _notWhole = "";
     [ObservableProperty] private string _changeText = "";
+    /// <summary>The time in games against the period before, a fact of its own (1.24): "5h 57m more time in games than the 7 days before."</summary>
+    [ObservableProperty] private string _gamesChangeText = "";
     [ObservableProperty] private string _gameLine = "";
     [ObservableProperty] private bool _gameLineWarm;
     [ObservableProperty] private string _batteryLine = "";
@@ -204,7 +206,8 @@ public sealed partial class PowerViewModel : ObservableObject
         NotWhole = !r.HasGpu ? Lang.T("Your GPU doesn't report its power, so only the CPU is counted.")
             : !r.HasCpu ? (Live.StandardAccount ? Lang.T("CPU power needs admin rights on this PC, so only the GPU is counted.") : Lang.T("Your CPU doesn't report its power, so only the GPU is counted."))
             : Lang.T("The rest of the PC and the power supply aren't measured.");
-        ChangeText = string.Join(" ", new[] { r.Change, r.Reason }.Where(s => s.Length > 0));
+        // Two plain facts, neither read as the cause of the other (1.24); a day keeps its usual weekday and what was played.
+        (ChangeText, GamesChangeText) = r.Period == PowerPeriod.Day ? (r.Change, r.Reason) : (r.EnergyChange, r.GamesChange);
         GameLine = r.GameLine ?? "";
         GameLineWarm = r.GameLineWarm;
         BatteryLine = r.Parts.BatteryMinutes > 0 ? Lang.T($"On battery for {Units.Duration(r.Parts.BatteryMinutes * 60.0)} of it.") : "";
@@ -253,6 +256,7 @@ public sealed partial class PowerViewModel : ObservableObject
                 Math.Clamp(a.Wh / top, 0.02, 1),
                 Lang.T($"The CPU and GPU used {energy} in the {time} {Name(a.App)} was in front. Anything else running at the same time counts too."));
         })];
+        FillBattery(r.Battery, page);
         AppsNote = r.HasCpu && r.HasGpu ? Lang.T("The CPU + GPU energy in the time each app was in front, not what the app itself drew.")
             : r.HasCpu ? Lang.T("The CPU energy in the time each app was in front, not what the app itself drew.")
             : Lang.T("The GPU energy in the time each app was in front, not what the app itself drew.");
@@ -323,8 +327,12 @@ public sealed partial class PowerViewModel : ObservableObject
                 if (price is var (perKwh, code)) lines.Add(Lang.T($"About {Money.Format(b.Wh / 1000 * perKwh, code)}"));
                 if (b.TopApp is long app && name(app).Length > 0) lines.Add(Lang.T($"Most of it with {name(app)} in front"));
             }
-            // A day's own hover (1.22.0): its parts, its usual weekday, its cost and the apps in front with their icons.
-            Func<RichTip>? rich = r.Step == PowerStep.Day && b is { Minutes: > 0 } day ? () => DayTip(r, day, at, name, paths, games, Price()) : null;
+            // A day's own hover (1.22.0): its parts, its usual weekday, its cost and the apps in front with their icons. An
+            // hour's and a month's since 1.24, and a stretch not recorded says so in the same box.
+            Func<RichTip>? rich = at > DateTime.Now ? () => new RichTip(title) { Sub = Lang.T("Still to come") }
+                : b is not { Minutes: > 0 } some ? () => new RichTip(title) { Big = Wording.NotRecorded }
+                : r.Step == PowerStep.Day ? () => DayTip(r, some, at, name, paths, games, Price())
+                : () => StretchTip(r, some, title, name, paths, Price());
             slots.Add(new PowerSlot(axis, title, cpu, gpu, lines, rich));
         }
         return slots;
@@ -363,7 +371,105 @@ public sealed partial class PowerViewModel : ObservableObject
             Facts = facts,
             // The day's own energy in each app's time in front, not what the app drew: said in the heading, as the Apps list's note says it.
             Notes = apps.Count > 0 ? [new RichNote(Lang.T("While each was in front"), apps)] : [],
+            Foot = r.AverageDayWh is double average ? Lang.T($"{PowerReport.Kwh(average)} a day on average {InPeriod(r)}") : null,
         };
+    }
+
+    /// <summary>"in the last 7 days" for a period up to now; a past or a custom one is only "in this period".</summary>
+    private static string InPeriod(PowerReport r) => r.To <= DateTime.Today ? Lang.T("in this period") : r.Period switch
+    {
+        PowerPeriod.Week => Lang.T("in the last 7 days"),
+        PowerPeriod.Month => Lang.T("in the last 30 days"),
+        PowerPeriod.Year => Lang.T("in the last 12 months"),
+        _ => Lang.T("in this period"),
+    };
+
+    /// <summary>An hour's hover (the average watts of each part) or a month's (their energy, the cost), with the app in front for most of it.</summary>
+    private static RichTip StretchTip(PowerReport r, PowerBucket b, string title, Func<long, string> name, IReadOnlyDictionary<long, string?> paths, (double PerKwh, string Code)? price)
+    {
+        bool hour = r.Step == PowerStep.Hour;
+        Brush cpu = ChartPaint.CpuBrush, gpu = ChartPaint.Brush(ChartPaint.Gpu);
+        var rows = new List<RichRow>();
+        var split = new List<(Brush, double)>();
+        string Of(double wh) => hour ? PowerReport.Watts(wh * 60 / b.Minutes) : PowerReport.Kwh(wh);
+        if (b.CpuWh is double c) { rows.Add(new RichRow(cpu, "CPU", Of(c), hour ? Lang.T("average") : null)); split.Add((cpu, c)); }
+        if (b.GpuWh is double g) { rows.Add(new RichRow(gpu, "GPU", Of(g), hour ? Lang.T("average") : null)); split.Add((gpu, g)); }
+        string top = b.TopApp is long id ? name(id) : "";
+        RichIcon? icon = top.Length == 0 ? null : IconCache.Get(paths.GetValueOrDefault(b.TopApp!.Value)) is { } img ? new RichIcon(Image: img) : new RichIcon(Letter: top[..1].ToUpperInvariant());
+        return new RichTip(title)
+        {
+            Sub = top.Length == 0 ? Lang.T("Nothing in front") : hour ? Lang.T($"{top} in front") : Lang.T($"Most of it with {top} in front"),
+            SubIcon = icon,
+            Big = hour ? "" : PowerReport.Kwh(b.Wh),
+            BigWord = hour ? "" : b.CpuWh is not null && b.GpuWh is not null ? Lang.T("CPU and GPU") : b.CpuWh is not null ? "CPU" : "GPU",
+            Split = !hour && split.Count > 1 ? split : [],
+            Rows = rows,
+            Facts = !hour && price is var (perKwh, code) ? [new RichFact(Lang.T("Estimated cost"), Money.Format(b.Wh / 1000 * perKwh, code))] : [],
+        };
+    }
+
+    // ── On battery (1.24, laptops) ──
+
+    /// <summary>The period has time on the battery: a PC without one, or never off its charger, has no card.</summary>
+    [ObservableProperty] private bool _hasBattery;
+    [ObservableProperty] private string _batteryTime = "";
+    [ObservableProperty] private string _batteryTimes = "";
+    [ObservableProperty] private string _batteryAverage = "";
+    [ObservableProperty] private string _batteryAverageNote = "";
+    [ObservableProperty] private string _batteryHighest = "";
+    [ObservableProperty] private string _batteryHighestNote = "";
+    [ObservableProperty] private string _batteryLowest = "";
+    [ObservableProperty] private string _batteryLowestNote = "";
+    [ObservableProperty] private string _batteryCaption = "";
+    [ObservableProperty] private bool _batteryHasDraw;
+    [ObservableProperty] private bool _batteryNoDraw;
+    [ObservableProperty] private bool _batterySeveral;
+    [ObservableProperty] private IReadOnlyList<BatteryStretch> _batteryStretches = [];
+    /// <summary>A minute's hover on the battery's chart.</summary>
+    public Func<BatteryStretch, BatteryMinute, RichTip>? BatteryTip { get; private set; }
+
+    private void FillBattery(BatteryUse use, PowerPage page)
+    {
+        HasBattery = use.Any;
+        if (!use.Any) { BatteryStretches = []; return; }
+        string Name(long? id) => id is long i && page.Names.TryGetValue(i, out var n) ? n : "";
+        static string Day(long ts) => TimeUtil.FromUnix(ts).ToString("ddd d MMM", CultureInfo.CurrentCulture);
+        static string Time(long ts) => TimeText.At(TimeUtil.FromUnix(ts), "h:mm tt");
+        BatteryTime = Units.Duration(use.Minutes * 60.0);
+        BatteryTimes = use.Stretches.Count == 1 ? Lang.T("Once") : Lang.T($"{use.Stretches.Count} times");
+        BatteryHasDraw = use.HasDraw;
+        BatteryNoDraw = !use.HasDraw;
+        BatteryAverage = use.AverageDraw is double avg ? PowerReport.Watts(avg) : "—";
+        BatteryAverageNote = use.HasDraw ? Lang.T("While on battery") : Wording.NotRecorded;
+        if (use.Highest is { } high)
+        {
+            BatteryHighest = PowerReport.Watts(high.Draw);
+            BatteryHighestNote = Name(high.App) is { Length: > 0 } front ? Lang.T($"{Day(high.Ts)}, {front} in front") : Lang.T($"{Day(high.Ts)}, {Time(high.Ts)}");
+        }
+        else (BatteryHighest, BatteryHighestNote) = ("—", Wording.NotRecorded);
+        if (use.Lowest is { } low) (BatteryLowest, BatteryLowestNote) = ($"{low.Level}%", Lang.T($"{Day(low.Ts)}, {Time(low.Ts)}"));
+        var drawn = use.Drawn;
+        BatterySeveral = drawn.Zip(drawn.Skip(1)).Any(p => p.First.ChargedBefore(p.Second)); // the bolt's key, where one is drawn
+        BatteryCaption = drawn.Count < use.Stretches.Count ? Lang.T($"The latest {drawn.Count} of {use.Stretches.Count} times on battery, side by side") : Lang.T("Only the time on battery, side by side");
+        BatteryTip = (s, m) =>
+        {
+            string app = Name(m.App);
+            RichIcon? icon = app.Length == 0 ? null : IconCache.Get(page.Paths.GetValueOrDefault(m.App!.Value)) is { } img ? new RichIcon(Image: img) : new RichIcon(Letter: app[..1].ToUpperInvariant());
+            var facts = new List<RichFact>();
+            if (m.Draw is double w) facts.Add(new RichFact(Lang.T("Draw"), PowerReport.Watts(w)));
+            facts.Add(new RichFact(Lang.T("This stretch"), Lang.T($"{s.Start}% to {s.End}% in {Units.Duration(s.Length * 60.0)}")));
+            return new RichTip(Lang.T($"{Day(m.Ts)}, {Time(m.Ts)}"))
+            {
+                Sub = app.Length > 0 ? Lang.T($"{app} in front") : Lang.T("Nothing in front"),
+                SubIcon = icon,
+                Big = $"{m.Level}%",
+                BigWord = Lang.T("battery level"),
+                Facts = facts,
+                Foot = Lang.T($"On battery from {TimeText.At(s.From, "h:mm tt")} to {TimeText.At(s.To, "h:mm tt")}"),
+            };
+        };
+        OnPropertyChanged(nameof(BatteryTip));
+        BatteryStretches = drawn;
     }
 
     // ── The electricity price (one price a kWh, for every hour and every day shown) ──
@@ -381,14 +487,14 @@ public sealed partial class PowerViewModel : ObservableObject
         OnPropertyChanged(nameof(HasPrice));
         if (Price() is not var (perKwh, code) || _page is null) { CostText = ""; PriceText = ""; return; }
         CostText = Lang.T($"Estimated cost {Money.Format(_page.Report.Wh / 1000 * perKwh, code)}");
-        PriceText = Lang.T($"{Money.Format(perKwh, code)} per kWh");
+        PriceText = Lang.T($"{Money.Price(perKwh, code)} per kWh");
         if (_page.Report.Buckets.Count > 0) Slots = SlotsOf(_page.Report, id => _page.Names.TryGetValue(id, out var n) ? n : "");
     }
 
-    /// <summary>The price box is open (from "Add your electricity price" or Change).</summary>
+    /// <summary>The price is being edited, in place where its line is (from "Add your electricity price" or Change).</summary>
     [ObservableProperty] private bool _priceOpen;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanSavePrice))] private string _priceInput = "";
-    [ObservableProperty] private CurrencyChoice? _currency;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanSavePrice), nameof(PriceNote))] private string _priceInput = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(PriceNote))] private CurrencyChoice? _currency;
 
     private IReadOnlyList<CurrencyChoice>? _currencies;
 
@@ -405,12 +511,61 @@ public sealed partial class PowerViewModel : ObservableObject
     /// <summary>A price that reads as a positive number in the number format in use (or with a point).</summary>
     public bool CanSavePrice => ParsePrice(PriceInput) is not null;
 
-    internal static double? ParsePrice(string text)
+    /// <summary>How what's typed was read and what the period comes to, before Save (1.24); or what to type.</summary>
+    public string PriceNote
+    {
+        get
+        {
+            string such = 0.25.ToString("0.00", CultureInfo.CurrentCulture);
+            if (PriceInput.Trim().Length == 0) return Lang.T($"The price of one kWh, such as {such}.");
+            if (ParsePrice(PriceInput) is not double price) return Lang.T($"Not a price RigSight can read. Type only the number, such as {such}.");
+            string code = Currency?.Code ?? Money.HomeCurrency(), money = Money.Price(price, code);
+            string read = IsUnclear(PriceInput) ? Lang.T($"Read as {money} per kWh, going by your Windows number format.") : Lang.T($"Read as {money} per kWh.");
+            if (_page?.Report is not { HasAny: true } r) return read;
+            string total = Money.Format(r.Wh / 1000 * price, code);
+            string comes = r.To <= DateTime.Today ? Lang.T($"This period comes to about {total}.") : r.Period switch
+            {
+                PowerPeriod.Day => Lang.T($"Today comes to about {total} so far."),
+                PowerPeriod.Week => Lang.T($"The last 7 days come to about {total}."),
+                PowerPeriod.Month => Lang.T($"The last 30 days come to about {total}."),
+                PowerPeriod.Year => Lang.T($"The last 12 months come to about {total}."),
+                _ => Lang.T($"This period comes to about {total}."),
+            };
+            return read + " " + comes;
+        }
+    }
+
+    /// <summary>One mark with exactly three digits after it ("1.444"): either a thousands mark or a decimal one, read as Windows' number format has it.</summary>
+    internal static bool IsUnclear(string text)
     {
         text = text.Trim();
-        if (double.TryParse(text, NumberStyles.Number, CultureInfo.CurrentCulture, out double v) && v > 0 && v < 100_000) return v;
-        if (double.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out v) && v > 0 && v < 100_000) return v;
-        return null;
+        int mark = text.IndexOfAny(['.', ',']);
+        return mark > 0 && text.LastIndexOfAny(['.', ',']) == mark && text.Length - mark - 1 == 3;
+    }
+
+    internal static double? ParsePrice(string text) => ParsePrice(text, CultureInfo.CurrentCulture);
+
+    /// <summary>
+    /// A price per kWh, typed with either decimal mark: "0.25" and "0,25" are both a quarter, whatever the number format.
+    /// Parsing with the format's own rules read the other mark as a thousands mark ("0.25" became 25 on German settings),
+    /// so a mark only counts as thousands where it really groups them: the format's own group mark, followed by groups of
+    /// three digits, with no other mark after them ("1.500" on German settings, "1,500" on English).
+    /// </summary>
+    internal static double? ParsePrice(string text, CultureInfo culture)
+    {
+        text = text.Trim().Replace(" ", "").Replace(" ", "").Replace(" ", "");
+        if (text.Length == 0 || text.Count(c => c is '.' or ',') == 0)
+            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double whole) && whole > 0 && whole < 100_000 ? whole : null;
+        string group = culture.NumberFormat.NumberGroupSeparator;
+        int lastMark = text.LastIndexOfAny(['.', ',']);
+        string intPart = text[..lastMark];
+        bool grouped = group.Length == 1 && text[lastMark] == group[0] && text.Length - lastMark - 1 == 3
+            && intPart.Split(group[0]).All(g => g.Length is >= 1 and <= 3 && g.All(char.IsDigit)) && !intPart.StartsWith('0')
+            && !intPart.Contains(group[0] == '.' ? ',' : '.');
+        string plain = grouped
+            ? text.Replace(group, "")
+            : intPart.Replace(".", "").Replace(",", "") + "." + text[(lastMark + 1)..];
+        return double.TryParse(plain, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0 && v < 100_000 ? v : null;
     }
 
     [RelayCommand]

@@ -80,7 +80,7 @@ public static class WhatToTry
     { Tag = TryTag.Bios, CantSee = true };
 
     private static TryStep CleanGraphicsDriver(string id) => Page(id, Lang.T("Try the next graphics driver, or the one before, with a clean install."), "timeline",
-        Lang.Key("Open Timeline"), Lang.T("The Timeline shows each driver you had, and what changed with it."));
+        Lang.Key("Open Changes"), Lang.T("Changes shows each driver you had, and what changed with it."));
 
     private static TryStep UndoGpuOverclock(string id) => new(id, Lang.T("Undo any GPU overclock or undervolt while you test.")) { CantSee = true };
 
@@ -139,7 +139,9 @@ public static class WhatToTry
                         Page("d1", Lang.T("Check the drive's health."), "storage", Lang.Key("Open Storage")),
                         new("d2", Lang.T("Check the drive's cable, or that it's seated firmly.")) { Tag = TryTag.PcOff, CantSee = true },
                         new("d3", Lang.T("Look for a firmware update in your SSD maker's app.")) { CantSee = true });
-                if (e.Module is null)
+                // A blue screen never carries a Module: the driver Windows named is in its facts. When one is named, the
+                // finding's own advice (update or reinstall that driver) is the step, so no general list hides it.
+                if (e.Module is null && e.Facts?.Driver is not { Length: > 0 })
                     return Block("bsod-drivers",
                         Screen("u1", Lang.T("Install Windows' updates, optional driver updates included."), "optional-updates"),
                         MemoryTest("u2") with { Why = Lang.T("If it keeps happening, a memory test rules the memory in or out.") });
@@ -264,7 +266,7 @@ public static class WhatToTry
             {
                 (DriverArea.Network or DriverArea.Sound or DriverArea.Device or DriverArea.Bluetooth, 0) when !t.Step.Contains("Bluetooth off", StringComparison.Ordinal) =>
                     step with { Tag = TryTag.Windows, Do = TryDo.Windows, Target = "device-manager", Button = AiActions.Screen("device-manager")?.Label, CantSee = false },
-                (DriverArea.Graphics, 0) => step with { Do = TryDo.Page, Target = "timeline", Button = Lang.Key("Open Timeline"), CantSee = false },
+                (DriverArea.Graphics, 0) => step with { Do = TryDo.Page, Target = "timeline", Button = Lang.Key("Open Changes"), CantSee = false },
                 (DriverArea.Storage, 1) => step with { Do = TryDo.Page, Target = "storage", Button = Lang.Key("Open Storage"), CantSee = false },
                 (DriverArea.Power, 1) => step with { Tag = TryTag.Windows, Do = TryDo.Windows, Target = "power-mode", Button = AiActions.Screen("power-mode")?.Label, CantSee = false },
                 _ => step,

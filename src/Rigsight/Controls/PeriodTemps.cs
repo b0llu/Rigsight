@@ -36,6 +36,11 @@ public sealed class PeriodTemps : FrameworkElement
     /// <summary>The column the pointer is on in the graph above (its <see cref="DailyBars.Hovered"/>): lit here too, without a box. -1 for none.</summary>
     public int Linked { get => (int)GetValue(LinkedProperty); set => SetValue(LinkedProperty, value); }
 
+    public static readonly DependencyProperty GapsProperty = DependencyProperty.Register(
+        nameof(Gaps), typeof(IReadOnlyList<GapWhy>), typeof(PeriodTemps), new FrameworkPropertyMetadata(null));
+    /// <summary>Why the hours with nothing recorded have none, for their hovers (as the graph above).</summary>
+    public IReadOnlyList<GapWhy>? Gaps { get => (IReadOnlyList<GapWhy>?)GetValue(GapsProperty); set => SetValue(GapsProperty, value); }
+
     private static readonly DependencyPropertyKey HoveredPropertyKey = DependencyProperty.RegisterReadOnly(
         nameof(Hovered), typeof(int), typeof(PeriodTemps), new PropertyMetadata(-1));
     public static readonly DependencyProperty HoveredProperty = HoveredPropertyKey.DependencyProperty;
@@ -92,11 +97,15 @@ public sealed class PeriodTemps : FrameworkElement
         if (_hover >= (now?.Count ?? 0)) SetHover(-1);
     }
 
+    /// <summary>The column under the pointer changed, for what else on the page lights with it.</summary>
+    public event Action? HoveredChanged;
+
     private void SetHover(int next)
     {
         if (next == _hover) return;
         _hover = next;
         SetValue(HoveredPropertyKey, next);
+        HoveredChanged?.Invoke();
         InvalidateVisual();
     }
 
@@ -178,6 +187,11 @@ public sealed class PeriodTemps : FrameworkElement
                     dc.DrawRoundedRectangle(mark, tickEdge, new Rect(x - 2.5, Y(Units.Temp(avg)) - 2, bw + 5, 4), 2, 2);
             }
         }
+        // An hour not recorded: the dashed box, as on the graph above.
+        if (hourly)
+            for (int i = 0; i < days.Count; i++)
+                if (DailyBars.StateOf(days[i], DateTime.Now) == DailyBars.HourState.NotRecorded)
+                    DailyBars.DrawNotRecorded(dc, plot.Left + slot * (i + 0.5), Math.Max(3, Math.Min(42, slot * 0.62)), plot.Bottom);
         dc.Pop();
 
         // The bars' own labels, as on the graph above.
@@ -195,6 +209,17 @@ public sealed class PeriodTemps : FrameworkElement
             ChartPaint.Text(dc, this, label, new Point(plot.Left + slot * (i + 0.5), h - AxisHeight / 2), 11, d.Day == current ? ChartPaint.TextBrush : ChartPaint.Label, ChartPaint.Align.Center);
         }
 
+        // Lit from the graph above: this column's averages, in a small tag.
+        if (_hover < 0 && Linked >= 0 && Linked < days.Count)
+        {
+            var d = days[Linked];
+            var figures = new List<string>();
+            if (d.CpuTempAvg is double c) figures.Add($"CPU {Units.TempShort(c)}");
+            if (d.GpuTempAvg is double g) figures.Add($"GPU {Units.TempShort(g)}");
+            string both = string.Join(" · ", figures);
+            string said = figures.Count > 0 ? Lang.T($"{both} average") : d.Day > now ? Lang.T("Still to come") : hourly && Core.Data.TimeUtil.IsSkipped(d.Day) ? Core.Wording.NoReading : Core.Wording.NotRecorded;
+            DailyBars.DrawTag(dc, this, said, plot.Left + slot * (Linked + 0.5), 0, w);
+        }
         if (_hover >= 0 && _hover < days.Count) DrawHover(dc, days, _hover, plot, slot, hourly, monthly);
     }
 
@@ -226,7 +251,8 @@ public sealed class PeriodTemps : FrameworkElement
         if (days.Any(b => b.CpuTempAvg is not null || b.CpuTempMax is not null)) rows.Add((Lang.T("CPU"), ChartPaint.Brush(ChartPaint.Cpu), lows ? [d.CpuTempAvg, d.CpuTempMax, d.CpuTempMin] : [d.CpuTempAvg, d.CpuTempMax]));
         if (days.Any(b => b.GpuTempAvg is not null || b.GpuTempMax is not null)) rows.Add((Lang.T("GPU"), ChartPaint.Brush(ChartPaint.Gpu), lows ? [d.GpuTempAvg, d.GpuTempMax, d.GpuTempMin] : [d.GpuTempAvg, d.GpuTempMax]));
         // A bar with nothing says why in the line of what was in front, where the app would be.
-        string? empty = any ? null : d.Day > DateTime.Now ? Lang.T("Still to come") : Core.Wording.NotRecorded;
+        string? empty = any ? null : d.Day > DateTime.Now ? Lang.T("Still to come") : hourly && Core.Data.TimeUtil.IsSkipped(d.Day) ? Core.Wording.NoReading
+            : (hourly ? DailyBars.WhyOf(Gaps, d.Day) : null) ?? Core.Wording.NotRecorded;
 
         var colW = heads.Select(t => Math.Max(ChartPaint.Width(this, t, 11, ChartPaint.Muted), ChartPaint.Width(this, "100.0 °F", 12, ChartPaint.TextBrush, true))).ToArray();
         double nameW = rows.Count == 0 ? 0 : rows.Max(r => ChartPaint.Width(this, r.Name, 12, ChartPaint.TextBrush)) + 14;

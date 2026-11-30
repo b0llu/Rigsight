@@ -102,8 +102,8 @@ public sealed class LatencyDriverView
     public bool IsMark => Mark is not null;
     /// <summary>Back goes to Timeline (the page it came from), not to the Latency list.</summary>
     public bool FromTimeline { get; }
-    public string BackText => FromTimeline ? Lang.T("Timeline") : Lang.T("Latency");
-    public string BackName => FromTimeline ? Lang.T("Back to Timeline") : Lang.T("Back to Latency");
+    public string BackText => FromTimeline ? Lang.T("Changes") : Lang.T("Latency");
+    public string BackName => FromTimeline ? Lang.T("Back to Changes") : Lang.T("Back to Latency");
 
     public string Who { get; }
     public string File { get; }

@@ -14,40 +14,8 @@
         <Style x:Key="ColHeader" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
-        <Style x:Key="Num" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Body}" />
-            <Setter Property="HorizontalAlignment" Value="Right" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-        </Style>
-        <!-- A narrow window drops columns, not their right ends: first the lowest, highest and average (and each card's
-             count), then the last minute's line. The cells have the widths and their columns are Auto, so a dropped one
-             takes no room and the heading row stays in step with the rows. -->
-        <Style x:Key="Stat" TargetType="TextBlock" BasedOn="{StaticResource Num}">
-            <Setter Property="Width" Value="76" />
-            <Setter Property="TextAlignment" Value="Right" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Data.ShowStats, Source={StaticResource View}}" Value="False">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="StatHeader" TargetType="TextBlock" BasedOn="{StaticResource ColHeader}">
-            <Setter Property="Width" Value="76" />
-            <Setter Property="TextAlignment" Value="Right" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Data.ShowStats, Source={StaticResource View}}" Value="False">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="WithStats" TargetType="FrameworkElement">
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Data.ShowStats, Source={StaticResource View}}" Value="False">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
+        <!-- A narrow window drops the last minute's line, not the rows' right ends. The cell has the width and its column is
+             Auto, so a dropped one takes no room and the heading row stays in step with the rows. -->
         <Style x:Key="WithSpark" TargetType="FrameworkElement">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Data.ShowSpark, Source={StaticResource View}}" Value="False">
@@ -55,12 +23,45 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <!-- A count with something to say about it: dotted under, its reason in its hover. -->
+        <Style x:Key="Dots" TargetType="Rectangle">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+            <Setter Property="Stroke" Value="{DynamicResource FaintBrush}" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Setter Property="StrokeDashArray" Value="1 2" />
+        </Style>
+        <!-- The one thing to do about it, as a quiet link. -->
+        <Style x:Key="QuietLink" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Small}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <ContentPresenter />
+                            <Rectangle Height="1" VerticalAlignment="Bottom" Fill="{DynamicResource FaintBrush}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- A row's hover: now, today's lowest and highest, the average and the last minute. One for every row, told which
+             when it opens. -->
+        <ctl:RichToolTip x:Key="RowTip" Placement="Custom" />
     </UserControl.Resources>
 
     <DockPanel Margin="32,26,32,0" MaxWidth="{StaticResource PageWidth}">
         <!-- Header -->
         <DockPanel DockPanel.Dock="Top">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
                 <Button Style="{StaticResource GhostButton}" Command="{Binding SetAllExpandedCommand}" CommandParameter="False" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Margin="0,0,8,0" />
@@ -76,7 +77,11 @@
             </StackPanel>
             <!-- The page's own question for the AI (mock-up board 5). -->
             <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Anything unusual?'}" CommandParameter="{x:Static svc:PageAsks.Sensors}" AutomationProperties.Name="{ctl:T 'Anything unusual?'}" />
-            <TextBlock Text="{ctl:T 'All sensors'}" Style="{StaticResource H1}" />
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{ctl:T 'All sensors'}" Style="{StaticResource H1}" />
+                <TextBlock Text="{Binding StoppedText}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Bottom" Margin="14,0,0,7"
+                           ToolTip="{ctl:T 'RigSight\'s background agent isn\'t running.'}" Visibility="{Binding StoppedText, Converter={StaticResource Vis}}" />
+            </StackPanel>
         </DockPanel>
 
         <!-- Filters -->
@@ -149,12 +154,9 @@
                                 <Border Background="Transparent" Cursor="Hand" Margin="-8,-6,-8,-6" Padding="8,6" CornerRadius="{x:Static ctl:Corner.Control}"
                                         MouseLeftButtonDown="Header_MouseDown" MouseMove="Header_MouseMove" MouseLeftButtonUp="Header_Click"
                                         ToolTip="{ctl:T 'Click to collapse or expand. Drag to change the order.'}">
-                                    <DockPanel>
-                                        <Grid DockPanel.Dock="Right" Style="{StaticResource WithStats}">
-                                            <TextBlock Text="{Binding Summary}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="12,0,0,4" />
-                                        </Grid>
+                                    <DockPanel MinHeight="38">
                                         <!-- What the part is doing, in two or three readings: a folded card still says something. -->
-                                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Keys}" Focusable="False" VerticalAlignment="Center" Margin="0,0,0,3">
+                                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Keys}" Focusable="False" VerticalAlignment="Center">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
                                                     <StackPanel Orientation="Horizontal" />
@@ -165,7 +167,7 @@
                                                     <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Field}" Padding="9,3" Margin="6,0,0,0"
                                                             Visibility="{Binding IsShown, Converter={StaticResource Vis}}">
                                                         <StackPanel Orientation="Horizontal">
-                                                            <TextBlock x:Name="Value" Text="{Binding Sensor.ShortValue}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                                            <TextBlock x:Name="Value" ctl:LiveText.Text="{Binding Sensor.ShortValue}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
                                                                        Visibility="{Binding Sensor, Converter={StaticResource Vis}}" ToolTip="{Binding Sensor.ChargeTip}" />
                                                             <!-- A wireless device that says it's charging: a bolt in the number's colour; full on power: "Full" (1.22.0). -->
                                                             <TextBlock x:Name="Bolt" Text="&#xE945;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="3,0,0,0" VerticalAlignment="Center"
@@ -199,38 +201,62 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                         <TextBlock x:Name="Chevron" Text="&#xE70D;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,12,0" VerticalAlignment="Center" />
-                                        <Border Style="{StaticResource Badge}" Background="{Binding Type, Converter={StaticResource KindBrush}, ConverterParameter=soft}">
-                                            <TextBlock Text="{Binding BadgeText}" Style="{StaticResource BadgeText}" Foreground="{Binding Type, Converter={StaticResource KindBrush}}" />
-                                        </Border>
-                                        <TextBlock Text="{Binding ShownName}" Style="{StaticResource H2}" Margin="12,0,0,3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                        <!-- The part's own colour, in a square with its icon. -->
+                                        <Grid Width="30" Height="30" VerticalAlignment="Center">
+                                            <Rectangle RadiusX="8" RadiusY="8" Opacity="0.15" Fill="{Binding PartBrush, Converter={StaticResource ResourceBrush}}" />
+                                            <TextBlock Text="{Binding PartGlyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Foreground="{Binding PartBrush, Converter={StaticResource ResourceBrush}}" />
+                                        </Grid>
+                                        <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ShownName}" Style="{StaticResource H2}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                            <!-- How many readings it has, how many give none, and how many can't be read and why (the reasons in their hovers). -->
+                                            <WrapPanel Margin="0,1,0,0">
+                                                <TextBlock Text="{Binding Summary}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Visibility="{Binding Summary, Converter={StaticResource Vis}}" />
+                                                <StackPanel Orientation="Horizontal" Visibility="{Binding NoneText, Converter={StaticResource Vis}}">
+                                                    <TextBlock Text=" · " FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Visibility="{Binding Summary, Converter={StaticResource Vis}}" />
+                                                    <Grid Background="Transparent" Cursor="Help" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="60000">
+                                                        <Grid.ToolTip><ctl:RichToolTip Tip="{Binding NoneTip}" /></Grid.ToolTip>
+                                                        <TextBlock Text="{Binding NoneText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
+                                                        <Rectangle Style="{StaticResource Dots}" />
+                                                    </Grid>
+                                                </StackPanel>
+                                                <WrapPanel Visibility="{Binding UnreadText, Converter={StaticResource Vis}}">
+                                                    <TextBlock Text=" · " FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Visibility="{Binding Summary, Converter={StaticResource Vis}}" />
+                                                    <Grid Background="Transparent" Cursor="Help" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="60000">
+                                                        <Grid.ToolTip><ctl:RichToolTip Tip="{Binding UnreadTip}" /></Grid.ToolTip>
+                                                        <TextBlock Text="{Binding UnreadText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
+                                                        <Rectangle Style="{StaticResource Dots}" />
+                                                    </Grid>
+                                                    <Button Style="{StaticResource QuietLink}" Content="{Binding UnreadAction}" Tag="{Binding UnreadWhy}" Click="Unread_Click" Margin="10,0,0,0"
+                                                            Visibility="{Binding UnreadAction, Converter={StaticResource Vis}}" />
+                                                </WrapPanel>
+                                            </WrapPanel>
+                                        </StackPanel>
                                     </DockPanel>
                                 </Border>
-                                <Grid x:Name="Columns" Margin="0,20,0,4">
+                                <Grid x:Name="Columns" Margin="0,18,0,2">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="{x:Static ctl:KindTag.Column}" />
-                                        <ColumnDefinition Width="*" MinWidth="{x:Static ctl:KindTag.NameMinWidth}" />
+                                        <ColumnDefinition Width="*" MinWidth="188" />
                                         <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="90" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="110" />
                                         <ColumnDefinition Width="36" />
                                         <ColumnDefinition Width="30" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="1" Text="{ctl:T SENSOR}" Style="{StaticResource Caption}" Margin="6,0,0,0" />
-                                    <Grid Grid.Column="2" Width="92" Style="{StaticResource WithSpark}">
+                                    <TextBlock Text="{ctl:T SENSOR}" Style="{StaticResource Caption}" Margin="10,0,0,0" />
+                                    <Grid Grid.Column="1" Width="92" Style="{StaticResource WithSpark}">
                                         <TextBlock Text="{ctl:T 'LAST MINUTE'}" Style="{StaticResource Caption}" Margin="12,0,0,0" />
                                     </Grid>
-                                    <TextBlock Grid.Column="3" Text="{ctl:T VALUE}" Style="{StaticResource ColHeader}" />
-                                    <TextBlock Grid.Column="4" Text="{ctl:T LOWEST}" Style="{StaticResource StatHeader}" ToolTip="{ctl:T 'Lowest today, since midnight'}" />
-                                    <TextBlock Grid.Column="5" Text="{ctl:T HIGHEST}" Style="{StaticResource StatHeader}" ToolTip="{ctl:T 'Highest today, since midnight'}" />
-                                    <TextBlock Grid.Column="6" Text="{ctl:T AVERAGE}" Style="{StaticResource StatHeader}" ToolTip="{ctl:T 'Average since you opened this window'}" />
+                                    <TextBlock Grid.Column="2" Text="{ctl:T VALUE}" Style="{StaticResource ColHeader}" />
                                 </Grid>
                             </StackPanel>
                         </ctl:SmoothBorder>
                         <DataTemplate.Triggers>
                             <DataTrigger Binding="{Binding IsExpanded}" Value="False">
                                 <Setter TargetName="Chevron" Property="Text" Value="&#xE76C;" />
+                                <Setter TargetName="Columns" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <!-- Nothing of it can be read: its head says so, with no headings over nothing. -->
+                            <DataTrigger Binding="{Binding HasRows}" Value="False">
                                 <Setter TargetName="Columns" Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsBeingMoved}" Value="True">
@@ -242,6 +268,36 @@
                                 <Setter TargetName="Columns" Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                         </DataTemplate.Triggers>
+                    </DataTemplate>
+
+                    <!-- The kind of the readings under it, said once (1.24). -->
+                    <DataTemplate DataType="{x:Type m:SensorRun}">
+                        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1,0,1,0" Padding="20,0">
+                            <StackPanel Orientation="Horizontal" Margin="10,12,10,4">
+                                <Rectangle Width="7" Height="7" RadiusX="2" RadiusY="2" VerticalAlignment="Center" Fill="{Binding Kind, Converter={StaticResource KindBrush}}" />
+                                <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.MiniPlus}" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+
+                    <!-- No motherboard readings at all: what is missing, why, and the one thing to do about it. -->
+                    <DataTemplate DataType="{x:Type vm:MissingBoard}">
+                        <ctl:SmoothBorder Margin="0,0,0,16" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="16" Padding="20,14">
+                            <DockPanel MinHeight="38">
+                                <Grid Width="30" Height="30" VerticalAlignment="Center" Margin="26,0,0,0">
+                                    <Rectangle RadiusX="8" RadiusY="8" Opacity="0.15" Fill="{DynamicResource MutedBrush}" />
+                                    <TextBlock Text="&#xE9D9;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                                </Grid>
+                                <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource H2}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                        <TextBlock Text="{Binding Why}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
+                                        <Button Style="{StaticResource QuietLink}" Content="{Binding Action}" Tag="{Binding Reason}" Click="Unread_Click" Margin="10,0,0,0"
+                                                Visibility="{Binding Action, Converter={StaticResource Vis}}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </DockPanel>
+                        </ctl:SmoothBorder>
                     </DataTemplate>
 
                     <!-- Card bottom -->
@@ -324,45 +380,40 @@
                         </DataTemplate.Triggers>
                     </DataTemplate>
 
-                    <!-- One sensor -->
+                    <!-- One sensor: its name, its last minute and its reading (1.24). The lowest, highest and average are in its hover. -->
                     <DataTemplate DataType="{x:Type m:SensorItem}">
                         <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}"
                                 BorderThickness="1,0,1,0" Padding="20,0">
-                            <Border x:Name="Row" CornerRadius="{x:Static ctl:Corner.Field}" Padding="0,3" Background="Transparent">
+                            <Border x:Name="Row" CornerRadius="{x:Static ctl:Corner.Field}" Padding="0,3" Background="Transparent" ToolTip="{StaticResource RowTip}" ToolTipOpening="Row_TipOpening"
+                                    ToolTipService.ShowDuration="60000">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="{x:Static ctl:KindTag.Column}" />
-                                        <ColumnDefinition Width="*" MinWidth="{x:Static ctl:KindTag.NameMinWidth}" />
+                                        <ColumnDefinition Width="*" MinWidth="188" />
                                         <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="90" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="110" />
                                         <ColumnDefinition Width="36" />
                                         <ColumnDefinition Width="30" />
                                     </Grid.ColumnDefinitions>
-                                    <Border Style="{StaticResource Badge}" Background="{Binding Kind, Converter={StaticResource KindBrush}, ConverterParameter=soft}"
-                                            HorizontalAlignment="Left" Padding="{x:Static ctl:KindTag.Padding}" MaxWidth="{x:Static ctl:KindTag.Width}" Margin="6,0,0,0">
-                                        <TextBlock Text="{Binding TypeLabel}" FontSize="{x:Static ctl:TextSize.Tiny}" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center"
-                                                   Foreground="{Binding Kind, Converter={StaticResource KindBrush}}" />
-                                    </Border>
                                     <!-- Its name, as plain text that looks like the rename box at rest; a click puts the box itself in its
                                          place until the rename is done (see Name_MouseDown), so no row carries a box of its own. -->
-                                    <Border x:Name="NameShown" Grid.Column="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
-                                            CornerRadius="{x:Static ctl:Corner.Small}" Padding="5,2" VerticalAlignment="Center" Cursor="IBeam"
-                                            ToolTip="{Binding NameTip}" MouseLeftButtonDown="Name_MouseDown">
+                                    <Border x:Name="NameShown" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                                            CornerRadius="{x:Static ctl:Corner.Small}" Padding="5,2" Margin="2,0,0,0" VerticalAlignment="Center" Cursor="IBeam" MouseLeftButtonDown="Name_MouseDown">
                                         <TextBlock Text="{Binding Label}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" Margin="2,0"
                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     </Border>
-                                    <Grid Grid.Column="2" Width="92" Style="{StaticResource WithSpark}">
-                                        <ctl:Sparkline Height="22" Margin="12,0"
+                                    <!-- The line's own reading under the pointer takes the place of the row's hover there. -->
+                                    <Grid Grid.Column="1" Width="92" Style="{StaticResource WithSpark}" ToolTip=" " ToolTipOpening="Spark_TipOpening">
+                                        <ctl:Sparkline x:Name="Line" Height="22" Margin="12,0" Quiet="True" Opacity="0.55"
                                                        Source="{Binding History}" Version="{Binding Version}" Kind="{Binding Kind}"
                                                        Stroke="{Binding Kind, Converter={StaticResource KindBrush}}" />
                                     </Grid>
-                                    <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="{Binding ChargeTip}">
-                                    <TextBlock x:Name="RowValue" Text="{Binding FormattedValue}" FontWeight="SemiBold">
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock x:Name="RowValue" ctl:LiveText.Text="{Binding Reading}" ctl:LitCell.AtOnce="3" ctl:LitCell.Step="{Binding LitStep}" ctl:LitCell.Value="{Binding Value}"
+                                               VerticalAlignment="Center">
                                         <TextBlock.Style>
-                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Num}">
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Lead}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
                                                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                                                 <Style.Triggers>
                                                     <!-- Coloured by its own part's steps; a fixed limit stays plain. -->
@@ -379,26 +430,30 @@
                                                     <DataTrigger Binding="{Binding Kind}" Value="{x:Static core:SensorKind.Battery}">
                                                         <Setter Property="Foreground" Value="{Binding Value, Converter={StaticResource BatteryBrush}}" />
                                                     </DataTrigger>
+                                                    <!-- It gives none: in words, quiet, so a real 0 stands out from it. -->
+                                                    <DataTrigger Binding="{Binding HasNoReading}" Value="True">
+                                                        <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Detail}" />
+                                                        <Setter Property="FontWeight" Value="Normal" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+                                                    </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
                                     <!-- A wireless device that says it's charging: a bolt in the number's colour; full on power: "Full" in grey (1.22.0). -->
                                     <TextBlock Text="&#xE945;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="4,0,0,0" VerticalAlignment="Center"
-                                               Foreground="{Binding Foreground, ElementName=RowValue}" Visibility="{Binding ShowsBolt, Converter={StaticResource Vis}}" />
+                                               Foreground="{Binding Foreground, ElementName=RowValue}" Visibility="{Binding ShowsBolt, Converter={StaticResource Vis}}" ToolTip="{Binding ChargeTip}" />
                                     <TextBlock Text="{x:Static m:SensorItem.FullWord}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center"
-                                               Visibility="{Binding ShowsFull, Converter={StaticResource Vis}}" />
+                                               Visibility="{Binding ShowsFull, Converter={StaticResource Vis}}" ToolTip="{Binding ChargeTip}" />
                                     </StackPanel>
-                                    <TextBlock Grid.Column="4" Text="{Binding FormattedMin}" Style="{StaticResource Stat}" />
-                                    <TextBlock Grid.Column="5" Text="{Binding FormattedMax}" Style="{StaticResource Stat}" />
-                                    <TextBlock Grid.Column="6" Text="{Binding FormattedAverage}" Style="{StaticResource Stat}" />
-                                    <Button Grid.Column="7" Style="{StaticResource IconButton}" HorizontalAlignment="Right"
+                                    <!-- The eye and the menu are faint until the row is under the pointer. -->
+                                    <Button x:Name="Eye" Grid.Column="3" Style="{StaticResource IconButton}" HorizontalAlignment="Right" Opacity="0.25"
                                             Command="{Binding Data.DataContext.ToggleHiddenCommand, Source={StaticResource View}}"
                                             CommandParameter="{Binding}" ToolTip="{ctl:T 'Hide / show this sensor'}">
                                         <TextBlock x:Name="EyeGlyph" Text="&#xE7B3;" />
                                     </Button>
                                     <!-- Where it is shown, copying its value, hiding it. -->
-                                    <Button Grid.Column="8" Style="{StaticResource IconButton}" HorizontalAlignment="Right" Click="More_Click"
+                                    <Button x:Name="Menu" Grid.Column="4" Style="{StaticResource IconButton}" HorizontalAlignment="Right" Click="More_Click" Opacity="0.25"
                                             ToolTip="{ctl:T 'Show it on the taskbar, the overlay, a widget or a dashboard'}" AutomationProperties.Name="{ctl:T More}">
                                         <TextBlock Text="&#xE712;" />
                                     </Button>
@@ -406,17 +461,26 @@
                             </Border>
                         </Border>
                         <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding HasNoReading}" Value="True">
+                                <Setter TargetName="Line" Property="Visibility" Value="Hidden" />
+                            </DataTrigger>
                             <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource Surface2Brush}" />
+                                <Setter TargetName="Line" Property="Opacity" Value="1" />
+                                <Setter TargetName="Eye" Property="Opacity" Value="1" />
+                                <Setter TargetName="Menu" Property="Opacity" Value="1" />
                             </Trigger>
                             <Trigger SourceName="NameShown" Property="IsMouseOver" Value="True">
-                                <Setter TargetName="NameShown" Property="Background" Value="{DynamicResource Surface2Brush}" />
+                                <Setter TargetName="NameShown" Property="Background" Value="{DynamicResource HoverBrush}" />
                             </Trigger>
                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource HoverBrush}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsHidden}" Value="True">
-                                <Setter TargetName="Row" Property="Opacity" Value="0.45" />
+                                <Setter TargetName="NameShown" Property="Opacity" Value="0.45" />
+                                <Setter TargetName="Line" Property="Opacity" Value="0.3" />
+                                <Setter TargetName="RowValue" Property="Opacity" Value="0.45" />
+                                <Setter TargetName="Eye" Property="Opacity" Value="1" />
                                 <Setter TargetName="EyeGlyph" Property="Text" Value="&#xED1A;" />
                             </DataTrigger>
                         </DataTemplate.Triggers>
@@ -435,18 +499,16 @@
                                 AutomationProperties.Name="{Binding Sensor.DisplayName}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border x:Name="Box" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Field}" Padding="8,6" Margin="-8,0">
+                                    <Border x:Name="Box" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Field}" Padding="8,5" Margin="-8,0">
                                         <StackPanel>
                                             <DockPanel>
-                                                <TextBlock x:Name="Value" DockPanel.Dock="Right" Text="{Binding Sensor.FormattedValue}" FontSize="{x:Static ctl:TextSize.BodyPlus}" FontWeight="SemiBold"
+                                                <TextBlock x:Name="Value" DockPanel.Dock="Right" ctl:LiveText.Text="{Binding Sensor.FormattedValue}" FontSize="{x:Static ctl:TextSize.BodyPlus}" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" />
                                                 <TextBlock Text="{Binding Sensor.DisplayName}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" />
                                             </DockPanel>
                                             <TextBlock Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" />
-                                            <Grid Height="4" Margin="0,5,0,0" Visibility="{Binding HasBar, Converter={StaticResource Vis}}">
-                                                <Border CornerRadius="{x:Static ctl:Corner.Bar}" Background="{DynamicResource Surface2Brush}" />
-                                                <ctl:BarPair x:Name="Bar" DownShare="{Binding Bar, Converter={StaticResource Scale}, ConverterParameter=100}" UpShare="0" />
-                                            </Grid>
+                                            <ProgressBar Style="{StaticResource Bar}" Height="3" Margin="0,5,0,0" Maximum="1" ctl:GlideBar.Value="{Binding Bar}" Visibility="{Binding HasBar, Converter={StaticResource Vis}}"
+                                                         Foreground="{Binding Sensor.PartBrush, Converter={StaticResource ResourceBrush}}" />
                                         </StackPanel>
                                     </Border>
                                     <ControlTemplate.Triggers>
@@ -490,7 +552,7 @@
                         </Setter>
                     </Style>
                     <Style x:Key="GlanceTitle" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                        <Setter Property="Margin" Value="0,18,0,4" />
+                        <Setter Property="Margin" Value="0,14,0,4" />
                     </Style>
                 </ctl:SmoothBorder.Resources>
                 <DockPanel>
@@ -507,22 +569,22 @@
                             <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'nearest its limit'}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
                             <TextBlock Text="{ctl:T WARMEST}" Style="{StaticResource GlanceTitle}" />
                         </DockPanel>
-                        <ItemsControl ItemsSource="{Binding Warmest}" Focusable="False" />
+                        <ItemsControl x:Name="WarmList" ItemsSource="{Binding Warmest}" Focusable="False" />
                     </StackPanel>
                     <StackPanel Visibility="{Binding Hardest.Count, Converter={StaticResource Vis}}">
                         <TextBlock Text="{ctl:T 'WORKING HARDEST'}" Style="{StaticResource GlanceTitle}" />
-                        <ItemsControl ItemsSource="{Binding Hardest}" Focusable="False" />
+                        <ItemsControl x:Name="HardList" ItemsSource="{Binding Hardest}" Focusable="False" />
                     </StackPanel>
                     <StackPanel Visibility="{Binding FastestFans.Count, Converter={StaticResource Vis}}">
                         <TextBlock Text="{ctl:T FANS}" Style="{StaticResource GlanceTitle}" />
-                        <ItemsControl ItemsSource="{Binding FastestFans}" Focusable="False" />
+                        <ItemsControl x:Name="FanList" ItemsSource="{Binding FastestFans}" Focusable="False" />
                     </StackPanel>
                     <StackPanel Visibility="{Binding PowerDraw.Count, Converter={StaticResource Vis}}">
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Right" Text="{Binding PowerNote}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
                             <TextBlock Text="{ctl:T 'DRAWING POWER'}" Style="{StaticResource GlanceTitle}" />
                         </DockPanel>
-                        <ItemsControl ItemsSource="{Binding PowerDraw}" Focusable="False" />
+                        <ItemsControl x:Name="PowerList" ItemsSource="{Binding PowerDraw}" Focusable="False" />
                     </StackPanel>
                 </StackPanel>
                     </ScrollViewer>

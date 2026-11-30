@@ -113,17 +113,18 @@ public abstract class FanChartBase : FrameworkElement
     }
 
     /// <summary>The plot area, with the rpm grid and its labels drawn.</summary>
-    protected Rect Plot(DrawingContext dc, double top)
+    /// <param name="bottom">The scale's foot (0 but for a set speed's narrow band), and how many <paramref name="rows"/> it's ruled in.</param>
+    protected Rect Plot(DrawingContext dc, double top, double bottom = 0, int rows = 4)
     {
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         var plot = new Rect(AxisWidth, Top, Math.Max(1, ActualWidth - AxisWidth - 6), Math.Max(1, ActualHeight - AxisHeight - Top));
         var pen = new Pen(GridBrush, 1) { DashStyle = new DashStyle([3, 4], 0) };
         pen.Freeze();
-        for (int i = 0; i <= 4; i++)
+        for (int i = 0; i <= rows; i++)
         {
-            double y = Math.Round(plot.Bottom - plot.Height * i / 4) + 0.5;
+            double y = Math.Round(plot.Bottom - plot.Height * i / rows) + 0.5;
             dc.DrawLine(pen, new Point(plot.Left, y), new Point(plot.Right, y));
-            Label(dc, (top * i / 4).ToString("N0", CultureInfo.CurrentCulture), new Point(plot.Left - 8, y), LabelBrush, right: true);
+            Label(dc, (bottom + (top - bottom) * i / rows).ToString("N0", CultureInfo.CurrentCulture), new Point(plot.Left - 8, y), LabelBrush, right: true);
         }
         return plot;
     }
@@ -164,6 +165,29 @@ public sealed class FanCurveChart : FanChartBase
     public string LineLabel { get => (string)GetValue(LineLabelProperty); set => SetValue(LineLabelProperty, value); }
     /// <summary>Stands still below this temperature (°C); null when it never does.</summary>
     public double? SilentBelow { get => (double?)GetValue(SilentBelowProperty); set => SetValue(SilentBelowProperty, value); }
+    public static readonly DependencyProperty WaitTextProperty = DependencyProperty.Register(
+        nameof(WaitText), typeof(string), typeof(FanCurveChart), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty SubProperty = DependencyProperty.Register(
+        nameof(Sub), typeof(string), typeof(FanCurveChart), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty FasterProperty = DependencyProperty.Register(
+        nameof(Faster), typeof(Core.Reports.FasterStretch), typeof(FanCurveChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty SteadyProperty = DependencyProperty.Register(
+        nameof(Steady), typeof(bool), typeof(FanCurveChart), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty FasterBrushProperty = DependencyProperty.Register(
+        nameof(FasterBrush), typeof(Brush), typeof(FanCurveChart), new FrameworkPropertyMetadata(Brushes.CornflowerBlue, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public FanCurveChart() => SetResourceReference(FasterBrushProperty, "CpuBrush");
+
+    /// <summary>In the middle of the chart before the chip has warmed ("The curve fills in once the GPU warms past 50°.", 1.24).</summary>
+    public string WaitText { get => (string)GetValue(WaitTextProperty); set => SetValue(WaitTextProperty, value); }
+    /// <summary>The hover's grey line ("GPU temperature, today").</summary>
+    public string Sub { get => (string)GetValue(SubProperty); set => SetValue(SubProperty, value); }
+    /// <summary>Where it ran faster than its usual curve, marked in blue (an observation, never amber).</summary>
+    public Core.Reports.FasterStretch? Faster { get => (Core.Reports.FasterStretch?)GetValue(FasterProperty); set => SetValue(FasterProperty, value); }
+    /// <summary>A fan at a set speed: a narrow band round it.</summary>
+    public bool Steady { get => (bool)GetValue(SteadyProperty); set => SetValue(SteadyProperty, value); }
+    public Brush FasterBrush { get => (Brush)GetValue(FasterBrushProperty); set => SetValue(FasterBrushProperty, value); }
+
     /// <summary>What the chart says with no minutes ("Nothing measured yet today", or "Not recorded" for a period that's over).</summary>
     public string? EmptyText { get => (string?)GetValue(EmptyTextProperty); set => SetValue(EmptyTextProperty, value); }
 
@@ -178,22 +202,61 @@ public sealed class FanCurveChart : FanChartBase
             Label(dc, EmptyText ?? Wording.NotRecorded, new Point(ActualWidth / 2, ActualHeight / 2), LabelBrush, center: true);
             return;
         }
-        var temps = dots.Select(d => d.Temp).Concat(line.Select(p => p.X)).ToList();
-        double lo = Math.Floor((temps.Min() - 1) / 5) * 5, hi = Math.Ceiling((temps.Max() + 1) / 5) * 5;
-        if (hi - lo < 15) hi = lo + 15;
-        double top = RpmTop(dots.Select(d => d.Rpm).Concat(line.Select(p => p.Y)).Max());
-        var plot = Plot(dc, top);
+        // Both axes fit what was measured (1.24): the heat it saw, the speeds it ran at, and the usual curve only where that
+        // heat reaches it. With no dots (a year's curve alone) the line sets them.
+        var temps = dots.Count > 0 ? dots.Select(d => d.Temp).ToList() : line.Select(p => p.X).ToList();
+        double lo = Math.Floor(temps.Min()) - 2, hi = Math.Ceiling(temps.Max()) + 2;
+        if (hi - lo < 10) (lo, hi) = ((lo + hi) / 2 - 5, (lo + hi) / 2 + 5);
+        var shown = Within(line, lo, hi);
+        var speeds = dots.Select(d => d.Rpm).Concat(shown.Select(p => p.Y)).DefaultIfEmpty(0).ToList();
+        double low = 0, top;
+        int rows = 4;
+        if (Steady && speeds.Min() > 0)
+        {
+            // A set speed: a narrow band round it, on round steps.
+            double step = new[] { 100.0, 150, 200, 500, 1000 }.First(x => x * 3 >= speeds.Max() - speeds.Min() + 200);
+            low = Math.Max(0, Math.Floor((speeds.Min() - 100) / 50) * 50);
+            rows = (int)Math.Max(2, Math.Ceiling((speeds.Max() + 60 - low) / step));
+            top = low + step * rows;
+        }
+        else top = speeds.Max() <= 0 ? 500 : RpmTop(speeds.Max());
+        var plot = Plot(dc, top, low, rows);
         double X(double t) => plot.Left + plot.Width * (t - lo) / (hi - lo);
-        double Y(double r) => plot.Bottom - plot.Height * Math.Clamp(r, 0, top) / top;
+        double Y(double r) => plot.Bottom - plot.Height * (Math.Clamp(r, low, top) - low) / (top - low);
+
+        // The degree under the pointer, its column lit behind the dots.
+        FanTempBin? bin = null;
+        Rect column = Rect.Empty;
+        if (HoverX is double hx && hx >= plot.Left && hx <= plot.Right && Bins is { Count: > 0 } bins)
+        {
+            double t = lo + (hx - plot.Left) / plot.Width * (hi - lo);
+            var near = bins.MinBy(b => Math.Abs(b.Temp + 0.5 - t))!;
+            if (Math.Abs(near.Temp + 0.5 - t) <= 2)
+            {
+                bin = near;
+                double left = Math.Max(plot.Left, X(near.Temp)), right = Math.Min(plot.Right, X(near.Temp + 1));
+                column = new Rect(left, plot.Top, Math.Max(6, right - left), plot.Height);
+                RichHover.Lit(dc, column);
+            }
+        }
 
         if (SilentBelow is double silent && silent > lo)
         {
             var zone = new Rect(plot.Left, plot.Top, Math.Max(0, Math.Min(X(silent), plot.Right) - plot.Left), plot.Height);
-            dc.DrawRectangle(Faded(Brush, 0.08), null, zone);
-            Label(dc, Lang.T($"silent below ~{Units.TempShort(silent)}"), new Point(zone.Left + zone.Width / 2, plot.Top + 10), Brush, center: true);
+            dc.DrawRectangle(Faded(Brush, 0.06), null, zone);
+            var name = Text(Lang.T($"silent below ~{Units.TempShort(silent)}"), Brush);
+            if (name.Width + 8 <= zone.Width) dc.DrawText(name, new Point(zone.Left + (zone.Width - name.Width) / 2, plot.Top + 4));
         }
-        for (double t = Math.Ceiling(lo / 10) * 10; t <= hi; t += 10)
-            Label(dc, Units.TempShort(t), new Point(X(t), plot.Bottom + 12), LabelBrush, center: true);
+        if (Faster is { } faster && faster.To > lo && faster.From < hi)
+        {
+            double left = X(Math.Max(lo, faster.From)), right = X(Math.Min(hi, faster.To));
+            dc.DrawRectangle(Faded(FasterBrush, 0.09), null, new Rect(left, plot.Top, Math.Max(1, right - left), plot.Height));
+            var name = Text(Lang.T("Faster than usual"), FasterBrush);
+            dc.DrawText(name, new Point(Math.Clamp((left + right - name.Width) / 2, plot.Left, Math.Max(plot.Left, plot.Right - name.Width)), plot.Top + 2));
+        }
+        double every = hi - lo <= 12 ? 2 : hi - lo <= 26 ? 5 : 10;
+        for (double t = Math.Ceiling(lo / every) * every; t <= hi; t += every)
+            Label(dc, Units.TempShort(t), new Point(Math.Min(X(t), plot.Right - 8), plot.Bottom + 12), LabelBrush, center: true);
 
         // Dots: stronger where more minutes fell (four shades, made once per render).
         int most = dots.Count == 0 ? 1 : dots.Max(d => d.Minutes);
@@ -204,36 +267,59 @@ public sealed class FanCurveChart : FanChartBase
             dc.DrawEllipse(shades[shade], null, new Point(X(d.Temp), Y(d.Rpm)), 2.6, 2.6);
         }
 
-        if (line.Count >= 2)
+        if (shown.Count >= 2)
         {
             var geometry = new StreamGeometry();
             using (var g = geometry.Open())
             {
-                g.BeginFigure(new Point(X(line[0].X), Y(line[0].Y)), false, false);
-                g.PolyLineTo([.. line.Skip(1).Select(p => new Point(X(p.X), Y(p.Y)))], true, true);
+                g.BeginFigure(new Point(X(shown[0].X), Y(shown[0].Y)), false, false);
+                g.PolyLineTo([.. shown.Skip(1).Select(p => new Point(X(p.X), Y(p.Y)))], true, true);
             }
             geometry.Freeze();
-            dc.DrawGeometry(null, new Pen(Faded(LineBrush, 0.7), 1.5), geometry);
-            var end = line[^1];
+            dc.DrawGeometry(null, new Pen(Faded(LineBrush, 0.6), 1.5) { DashStyle = new DashStyle([4, 3], 0) }, geometry);
+            var end = shown[^1];
             var ft = Text(LineLabel, MutedBrush);
-            dc.DrawText(ft, new Point(Math.Clamp(X(end.X) - ft.Width, plot.Left, Math.Max(plot.Left, plot.Right - ft.Width)), Math.Max(plot.Top, Y(end.Y) - ft.Height - 6)));
+            // Over a set speed's dots, under a curve's (the dots of a faster stretch sit over it).
+            double ly = Steady ? Y(speeds.Max()) - ft.Height - 6 : Math.Min(plot.Bottom - ft.Height, Y(end.Y) + 8);
+            dc.DrawText(ft, new Point(Math.Clamp(X(end.X) - ft.Width, plot.Left, Math.Max(plot.Left, plot.Right - ft.Width)), Math.Max(plot.Top, ly)));
         }
+        if (WaitText is { Length: > 0 } wait)
+            Label(dc, wait, new Point(plot.Left + plot.Width / 2, plot.Top + plot.Height / 2 + 0.5), MutedBrush, center: true);
 
-        // Hover: the nearest degree with minutes.
-        if (HoverX is double hx && hx >= plot.Left && hx <= plot.Right && Bins is { Count: > 0 } bins)
+        if (bin is { } at)
         {
-            double t = lo + (hx - plot.Left) / plot.Width * (hi - lo);
-            var bin = bins.MinBy(b => Math.Abs(b.Temp + 0.5 - t))!;
-            if (Math.Abs(bin.Temp + 0.5 - t) <= 2)
+            double? usual = Steady ? null : Core.Reports.FanFaster.At([.. line.Select(p => (p.X, p.Y))], at.Temp + 0.5);
+            bool still = at.StillShare >= 0.5;
+            if (!still) dc.DrawEllipse(LineBrush, new Pen(ChartPaint.TooltipBg, 2), new Point(X(at.Temp + 0.5), Y(at.Rpm)), 4, 4);
+            var facts = new List<RichFact> { new(Lang.T("Minutes at this heat"), at.Minutes.ToString("N0", CultureInfo.CurrentCulture)) };
+            if (usual is double u) facts.Insert(0, new(Lang.T("Your usual here"), Rpm(u)));
+            else if (Steady && shown.Count > 0) facts.Insert(0, new(Lang.T("At every temperature"), Rpm(shown[0].Y)));
+            if (at.StillShare is > 0.05 and < 0.5) facts.Add(new(Lang.T("Standing still"), Lang.T($"{at.StillShare:P0} of them"), Wide: true));
+            RichHover.Draw(dc, this, new RichTip(Lang.T($"At {Units.TempShort(at.Temp)}"))
             {
-                var lines = new List<string> { bin.StillShare >= 0.5 ? Lang.T("Usually standing still") : Lang.T($"Average {Units.Format(SensorKind.Fan, bin.Rpm)}") };
-                if (bin.StillShare is > 0.05 and < 0.5) lines.Add(Lang.T($"Still in {bin.StillShare:P0} of them"));
-                lines.Add(bin.Minutes == 1 ? Lang.T("1 minute") : Lang.T($"{bin.Minutes:N0} minutes"));
-                double x = X(bin.Temp + 0.5);
-                if (bin.StillShare < 0.5) dc.DrawEllipse(LineBrush, new Pen(ChartPaint.TooltipBg, 2), new Point(x, Y(bin.Rpm)), 4, 4);
-                Hover(dc, plot, x, Lang.T($"At {Units.TempShort(bin.Temp)}"), lines);
-            }
+                Sub = Sub.Length > 0 ? Sub : null,
+                Big = still ? Lang.T("Stood still") : Rpm(at.Rpm),
+                BigWord = still ? "" : Lang.T("average at this heat"),
+                Facts = facts,
+                Foot = Faster is { } f && at.Temp >= f.From && at.Temp < f.To && usual is double was && at.Rpm > was
+                    ? Lang.T($"{at.Rpm - was:N0} RPM faster than your usual at this heat") : null,
+            }, column, new Rect(0, -RiseAbove, ActualWidth, ActualHeight + RiseAbove));
         }
+    }
+
+    // The hover may rise over the card's heading to fit beside a short chart.
+    private const double RiseAbove = 60;
+
+    private static string Rpm(double v) => $"{Math.Round(v):N0} RPM";
+
+    /// <summary>The usual curve between two temperatures, its ends cut to them.</summary>
+    internal static List<Point> Within(IReadOnlyList<Point> line, double lo, double hi)
+    {
+        var usual = line.Select(p => (p.X, p.Y)).ToList();
+        var inside = line.Where(p => p.X >= lo && p.X <= hi).ToList();
+        if (Core.Reports.FanFaster.At(usual, lo) is double a && (inside.Count == 0 || inside[0].X > lo)) inside.Insert(0, new Point(lo, a));
+        if (Core.Reports.FanFaster.At(usual, hi) is double z && (inside.Count == 0 || inside[^1].X < hi)) inside.Add(new Point(hi, z));
+        return inside;
     }
 }
 
@@ -293,12 +379,18 @@ public sealed class FanDaysChart : FanChartBase
         if (hovered is int h && h < days.Count)
         {
             var d = days[h];
-            var lines = new List<string>();
-            if (d.Average is null && d.Fastest is null) lines.Add(Core.Wording.NotRecorded);
-            if (d.Average is not null) lines.Add($"{ValueLabel} {Units.Format(SensorKind.Fan, d.Average)}");
-            if (d.Fastest is not null) lines.Add(Lang.T($"Fastest {Units.Format(SensorKind.Fan, d.Fastest)}"));
-            if (d.Earlier) lines.Add(Lang.T("Before its setting changed"));
-            Hover(dc, plot, plot.Left + slot * (h + 0.5), TimeText.At(d.Day, Monthly ? "MMMM yyyy" : "ddd d MMM"), lines);
+            // As every chart's hover (1.24): the day, its average big, its fastest, and whether it's of an earlier setting.
+            var facts = new List<RichFact>();
+            if (d.Average is not null && d.Fastest is double top0) facts.Add(new(Lang.T("Fastest"), $"{top0:N0} RPM"));
+            var before = days.Take(h).Select(x => x.Average).OfType<double>().ToList();
+            if (d.Average is not null && before.Count > 0) facts.Add(new(Monthly ? Lang.T("The months before") : Lang.T("The days before"), $"{before.Average():N0} RPM"));
+            RichHover.Draw(dc, this, new RichTip(TimeText.At(d.Day, Monthly ? "MMMM yyyy" : "ddd d MMM"))
+            {
+                Big = d.Average is double avg ? $"{avg:N0} RPM" : d.Fastest is double f2 ? $"{f2:N0} RPM" : Core.Wording.NotRecorded,
+                BigWord = d.Average is not null ? ValueLabel.ToLower(CultureInfo.CurrentCulture) : d.Fastest is not null ? Lang.T("fastest") : "",
+                Facts = facts,
+                Mark = d.Earlier ? Lang.T("Before its setting changed") : null,
+            }, new Rect(plot.Left + slot * h, plot.Top, slot, plot.Height), new Rect(0, -60, ActualWidth, ActualHeight + 60));
         }
     }
 }

@@ -8,21 +8,27 @@ namespace Rigsight.Core.Parts;
 public enum Part { Cpu, Gpu }
 
 /// <summary>What the part's chart shows.</summary>
-public enum PartMetric { Temperature, Load, Power, Clock }
+/// <remarks>The last three are the GPU's own (1.24), each only where it reports it.</remarks>
+public enum PartMetric { Temperature, Load, Power, Clock, HotSpot, MemoryJunction, Fan }
 
 /// <summary>How the part's chart cuts a period: by hour (a day), by day (a week, a month, a custom range), by week (a year).</summary>
 public enum PartStep { Hour, Day, Week }
 
 /// <summary>The minutes with a game in front, or the rest, of one stretch: how many, and each metric's sums.</summary>
-public sealed record PartSide(int Minutes, PartSum Temp, PartSum Load, PartSum Power, PartSum Clock)
+public sealed record PartSide(int Minutes, PartSum Temp, PartSum Load, PartSum Power, PartSum Clock,
+    PartSum Hot = default, PartSum Junction = default, PartSum Fan = default)
 {
     public PartSum Of(PartMetric m) => m switch
     {
-        PartMetric.Temperature => Temp, PartMetric.Load => Load, PartMetric.Power => Power, _ => Clock,
+        PartMetric.Temperature => Temp, PartMetric.Load => Load, PartMetric.Power => Power,
+        PartMetric.HotSpot => Hot, PartMetric.MemoryJunction => Junction, PartMetric.Fan => Fan, _ => Clock,
     };
 
     public static PartSide operator +(PartSide a, PartSide b) =>
-        new(a.Minutes + b.Minutes, a.Temp + b.Temp, a.Load + b.Load, a.Power + b.Power, a.Clock + b.Clock);
+        new(a.Minutes + b.Minutes, a.Temp + b.Temp, a.Load + b.Load, a.Power + b.Power, a.Clock + b.Clock, a.Hot + b.Hot, a.Junction + b.Junction, a.Fan + b.Fan);
+
+    internal static PartSide From(PartBucket b) => new(b.Minutes, b.Temp, b.Load, b.Power, b.Clock, b.Hot, b.Junction, b.Fan);
+    internal static PartSide From(PartAppSums b) => new(b.Minutes, b.Temp, b.Load, b.Power, b.Clock, b.Hot, b.Junction, b.Fan);
 }
 
 /// <summary>
@@ -90,6 +96,18 @@ public sealed class PartReport
     /// <summary>Every app in front for <see cref="MinAppMinutes"/> or more, the hardest working first (average load).</summary>
     public required IReadOnlyList<PartApp> Apps { get; init; }
     public PartUsual Usual { get; init; } = new(null, null, null, null);
+    /// <summary>The GPU's usual hot spot and memory temperature (1.24), as <see cref="Usual"/> is its core's.</summary>
+    public PartUsual UsualHot { get; init; } = new(null, null, null, null);
+    public PartUsual UsualJunction { get; init; } = new(null, null, null, null);
+
+    /// <summary>The usual for what the chart shows (null: that metric has none).</summary>
+    public PartUsual? UsualFor(PartMetric m) => m switch
+    {
+        PartMetric.Temperature => Usual, PartMetric.HotSpot => UsualHot, PartMetric.MemoryJunction => UsualJunction, _ => null,
+    };
+
+    /// <summary>Whether a metric is a temperature (shown in the unit picked).</summary>
+    public static bool IsTemperature(PartMetric m) => m is PartMetric.Temperature or PartMetric.HotSpot or PartMetric.MemoryJunction;
 
     /// <summary>The driver updates and new parts in the period's stretches (1.23.0), each at its stretch.</summary>
     public IReadOnlyList<PartMark> Marks { get; init; } = [];
@@ -134,11 +152,13 @@ public sealed class PartReport
     /// <param name="games">The apps counted as games (the person's own categories too).</param>
     /// <param name="firstMinute">The first minute on record (Unix seconds): a year's weeks start from its week.</param>
     /// <param name="events">The GPU's driver updates and the part's swaps (1.23.0, see <see cref="PartEvents.Of"/>); none when null.</param>
+    /// <param name="otherGpus">The sensor id prefixes of the other GPUs in the PC ("/gpu-intel-integrated/0"): their fans aren't this one's.</param>
     public static PartReport Build(RigsightDb db, Part part, ReportRange unit, DateTime from, DateTime to, IReadOnlyCollection<long> games,
-        long? firstMinute, DateTime now, PartEvents? events = null)
+        long? firstMinute, DateTime now, PartEvents? events = null, IReadOnlyCollection<string>? otherGpus = null)
     {
         events ??= PartEvents.None;
         bool gpu = part == Part.Gpu;
+        IReadOnlyList<long> fans = gpu ? db.GetGpuFans(otherGpus ?? []) : [];
         var step = StepOf(unit, from, to);
         bool hourly = step == PartStep.Hour;
         long f = Unix(from), t = Unix(to);
@@ -154,10 +174,10 @@ public sealed class PartReport
         var gameMinutes = new List<((long Start, long App, int Minutes) G, bool Late)>();
         if (cut > f)
         {
-            buckets.AddRange(db.GetPartBuckets(f, cut, gpu, hourly, games).Select(b => (b, false)));
+            buckets.AddRange(db.GetPartBuckets(f, cut, gpu, hourly, games, fans).Select(b => (b, false)));
             gameMinutes.AddRange(db.GetPartGameMinutes(f, cut, hourly, games).Select(g => (g, false)));
         }
-        buckets.AddRange(db.GetPartBuckets(cut, t, gpu, hourly, games).Select(b => (b, true)));
+        buckets.AddRange(db.GetPartBuckets(cut, t, gpu, hourly, games, fans).Select(b => (b, true)));
         gameMinutes.AddRange(db.GetPartGameMinutes(cut, t, hourly, games).Select(g => (g, true)));
         string? NameAt(DateTime at) => swaps.LastOrDefault(s => s.At <= at)?.NewName ?? swaps.FirstOrDefault(s => s.At > at)?.OldName;
 
@@ -183,7 +203,7 @@ public sealed class PartReport
             // The stretch a new part came in has only its minutes since; one wholly before it, only the ones before.
             bool late = sb > cut;
             PartSide? Side(bool game) => buckets.Where(x => x.Late == late && x.B.Game == game && x.B.Start >= sa && x.B.Start < sb)
-                .Select(x => new PartSide(x.B.Minutes, x.B.Temp, x.B.Load, x.B.Power, x.B.Clock))
+                .Select(x => PartSide.From(x.B))
                 .Aggregate((PartSide?)null, (acc, s) => acc is null ? s : acc + s);
             var times = gameMinutes.Where(x => x.Late == late && x.G.Start >= sa && x.G.Start < sb).GroupBy(x => x.G.App)
                 .Select(g => (g.Key, g.Sum(x => x.G.Minutes))).OrderByDescending(g => g.Item2).ToList();
@@ -196,12 +216,18 @@ public sealed class PartReport
 
         // The usual is of the part in the PC now: only the whole days since it came.
         var heat = SinceSwap(db.GetHeatDays(Unix(now.Date.AddDays(-RestTemps.LookBackDays)), Unix(now.Date.AddDays(1))), swap);
+        // The hot spot's and the memory's usual, from the same 30 days, only where the GPU reports them.
+        var usualFrom = now.Date.AddDays(-RestTemps.LookBackDays);
+        if (swap is not null && swap.At.Date.AddDays(1) > usualFrom) usualFrom = swap.At.Date.AddDays(1);
+        var hotDays = gpu && slots.Any(s => s.All is { } all && all.Hot.N + all.Junction.N > 0) ? db.GetPartHotDays(Unix(usualFrom), Unix(now.Date), games) : [];
         bool sayPart = swap is not null && (swap.At >= now.Date.AddDays(-RestTemps.LookBackDays) || slots.Any(s => s.Old));
         return new PartReport
         {
             Part = part, Step = step, From = from, To = to, Slots = slots, Apps = apps,
             Usual = UsualOf(heat, part, games, now),
-            Marks = PartMarks.Build(db, part, events, slots, games, firstMinute, now),
+            UsualHot = UsualOfDays(hotDays, d => d.GameHot, d => d.RestHot),
+            UsualJunction = UsualOfDays(hotDays, d => d.GameJunction, d => d.RestJunction),
+            Marks = PartMarks.Build(db, part, events, slots, games, firstMinute, now, fans),
             Swap = swap, CountedFrom = counted,
             UsualPart = sayPart ? PartMarks.Short(part, swap!.NewName) : null,
         };
@@ -233,12 +259,28 @@ public sealed class PartReport
         return new PartUsual(low, high, r.UsualLow, r.UsualHigh);
     }
 
+    /// <summary>The middle of the days with a game at heavy load, and of the days at rest (a fifth off either end), from <see cref="RestTemps.MinDays"/> of each on.</summary>
+    internal static PartUsual UsualOfDays(IReadOnlyList<PartHotDay> days, Func<PartHotDay, double?> game, Func<PartHotDay, double?> rest)
+    {
+        (double?, double?) Middle(Func<PartHotDay, double?> pick)
+        {
+            var v = days.Select(pick).OfType<double>().Order().ToList();
+            if (v.Count < RestTemps.MinDays) return (null, null);
+            double P(double q) => v[Math.Min(v.Count - 1, (int)Math.Round(q * (v.Count - 1)))];
+            return (P(0.2), P(0.8));
+        }
+        var (gl, gh) = Middle(game);
+        var (rl, rh) = Middle(rest);
+        return new PartUsual(gl, gh, rl, rh);
+    }
+
     // ── Words ────────────────────────────────────────────────────────────
 
     /// <summary>A metric's figure as the chart's hover says it: "68°", "97%", "214 W", "2,610 MHz".</summary>
     public static string Figure(PartMetric m, double v) => m switch
     {
-        PartMetric.Temperature => Units.TempShort(v),
+        PartMetric.Temperature or PartMetric.HotSpot or PartMetric.MemoryJunction => Units.TempShort(v),
+        PartMetric.Fan => $"{Math.Round(v).ToString("N0", CultureInfo.CurrentCulture)} RPM",
         PartMetric.Load => $"{Math.Round(v):0}%",
         PartMetric.Power => $"{Math.Round(v):0} W",
         _ => $"{Math.Round(v).ToString("N0", CultureInfo.CurrentCulture)} MHz",
@@ -256,6 +298,15 @@ public sealed class PartReport
         (PartMetric.Power, PartStep.Hour) => Lang.T("Power each hour"),
         (PartMetric.Power, PartStep.Week) => Lang.T("Power each week"),
         (PartMetric.Power, _) => Lang.T("Power each day"),
+        (PartMetric.HotSpot, PartStep.Hour) => Lang.T("Hot spot each hour"),
+        (PartMetric.HotSpot, PartStep.Week) => Lang.T("Hot spot each week"),
+        (PartMetric.HotSpot, _) => Lang.T("Hot spot each day"),
+        (PartMetric.MemoryJunction, PartStep.Hour) => Lang.T("Memory junction each hour"),
+        (PartMetric.MemoryJunction, PartStep.Week) => Lang.T("Memory junction each week"),
+        (PartMetric.MemoryJunction, _) => Lang.T("Memory junction each day"),
+        (PartMetric.Fan, PartStep.Hour) => Lang.T("Fan each hour"),
+        (PartMetric.Fan, PartStep.Week) => Lang.T("Fan each week"),
+        (PartMetric.Fan, _) => Lang.T("Fan each day"),
         (_, PartStep.Hour) => Lang.T("Clock each hour"),
         (_, PartStep.Week) => Lang.T("Clock each week"),
         _ => Lang.T("Clock each day"),

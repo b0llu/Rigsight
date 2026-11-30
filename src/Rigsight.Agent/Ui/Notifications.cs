@@ -24,6 +24,10 @@ internal enum NoticeKind
     // What the tray's "Something just went wrong" found in the 2 minutes before (issue #15, 2026-11-22). RigSight's own
     // group, in the default violet: the person asked for it, so no limit or quiet holds it back.
     LookBack,
+    // RigSight's background agent crashed and is back (1.24): RigSight's own, so never held back, in amber.
+    Agent,
+    // "Preview a card" under the empty bell (1.24): never kept.
+    Preview,
 }
 
 /// <summary>Something worth telling the user. <see cref="Urgent"/> notices are shown even during fullscreen games.</summary>
@@ -99,6 +103,17 @@ internal sealed record Notice(NoticeKind Kind, string Title, string Body, string
     /// <summary>The one figure the card draws against its usual (1.23.0), from Core with the words; null for most.</summary>
     public Core.Notices.NoticeFigure? Figure { get; init; }
 
+    /// <summary>How full the battery or drive it's about is, 0 to 1, for its picture; null: not said.</summary>
+    public double? Fill { get; init; }
+    /// <summary>Its picture where the kind alone doesn't say it (a PC that shut off, a driver that was reset).</summary>
+    public CardIcon? Picture { get; init; }
+
+    /// <summary>Its own figures, kept for the bell's folded row (1.24).</summary>
+    public Core.Notices.NoticeFacts? Facts { get; init; }
+
+    /// <summary>Only ever in the bell's list, never a card (1.24: a heat alert inside this PC's usual for the game).</summary>
+    public bool ListOnly { get; init; }
+
     /// <summary>When it may interrupt (see <see cref="NoticeLevels.Of"/>).</summary>
     public Core.Notices.NoticeLevel Level => NoticeLevels.Of(Kind);
 }
@@ -134,19 +149,19 @@ internal static class NoticeLevels
 
 /// <summary>
 /// Decides when and how notices appear: Rigsight cards or Windows notifications, held back while
-/// a fullscreen app is in front (so nothing pops up mid-game), stacked in the bottom-right corner.
-/// UI thread only.
+/// a fullscreen app is in front (so nothing pops up mid-game). UI thread only; the cards themselves
+/// are on a thread of their own (see <see cref="CardStack"/>).
 /// </summary>
 internal sealed class NotificationCenter(Func<RigsightSettings> settings, TrayController tray, Action<string?, string?> openApp,
     Func<Notice, InGame> showInGame)
 {
-    /// <summary>At most this many cards on screen; the oldest makes room.</summary>
-    public const int MaxCards = 3;
-
     private readonly Queue<Notice> _held = new();
-    /// <summary>The cards on screen, oldest first; one that is fading out has already left this list.</summary>
-    private readonly List<ToastForm> _open = [];
+    private readonly CardStack _cards = new();
+    private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private bool _fullscreen;
+
+    /// <summary>The cards on screen (any thread): the memory clean-up waits while there are any.</summary>
+    public CardStack Cards => _cards;
 
     public void Show(Notice notice, bool bypassQuiet = false)
     {
@@ -190,24 +205,131 @@ internal sealed class NotificationCenter(Func<RigsightSettings> settings, TrayCo
             tray.ShowNotification(n.Title, n.Body, n.Kind is NoticeKind.Alert, () => openApp(n.Page, n.Arg));
             return;
         }
-
-        // Keep at most three cards; the oldest makes room (it leaves the list as it starts to fade).
-        while (_open.Count >= MaxCards)
+        // Clicked on the cards' thread; the app is opened from this one.
+        void Click()
         {
-            var oldest = _open[0];
-            oldest.Dismiss();
-            _open.Remove(oldest);
+            if (_ui is { } ui) ui.Post(_ => openApp(n.Page, n.Arg), null);
+            else openApp(n.Page, n.Arg);
         }
+        _cards.Show(n, s.CardSeconds, Click);
+    }
 
+    public void CloseAll()
+    {
+        _held.Clear();
+        _cards.Dispose();
+    }
+}
+
+/// <summary>
+/// The cards on screen, stacked in the bottom-right corner, on a thread of their own (2026-11-29): on the agent's window
+/// thread a card stopped for as long as anything else there took (the taskbar's readings, widgets, the tray menu). The
+/// thread starts with the first card. Each step of a slide or fade is one of Windows' own screen updates (DwmFlush), not a
+/// 16 ms timer's, which Windows fires late and unevenly.
+/// </summary>
+/// <param name="place">Where the cards go and whether they're cut at its right edge; null: the main screen's working area (a test's is off every screen).</param>
+internal sealed class CardStack(Func<(Rectangle Area, bool Cut)>? place = null) : IDisposable
+{
+    /// <summary>At most this many cards on screen; the oldest makes room.</summary>
+    public const int MaxCards = 3;
+
+    private readonly Lock _lock = new();
+    private Thread? _thread;
+    private Control? _pump;
+    private bool _disposed;
+    private int _up;
+
+    // Cards' thread only: the cards in the stack, oldest first (one that's fading out has left it), and every card there is.
+    private readonly List<ToastForm> _open = [];
+    private readonly List<ToastForm> _all = [];
+    private System.Windows.Forms.Timer? _waiting;
+    private bool _framing;
+    private double _lastFrame;
+
+    /// <summary>How many cards are on screen or about to be (any thread).</summary>
+    public int Up => Volatile.Read(ref _up);
+
+    /// <summary>The last card has gone (cards' thread).</summary>
+    public event Action? Emptied;
+
+    /// <summary>Shows a card (any thread).</summary>
+    public void Show(Notice n, int seconds, Action onClick)
+    {
+        Interlocked.Increment(ref _up);
+        if (Post(() => Add(n, seconds, onClick))) return;
+        Interlocked.Decrement(ref _up);
+    }
+
+    private bool Post(Action work)
+    {
+        lock (_lock)
+        {
+            if (_disposed) return false;
+            if (_thread is null)
+            {
+                using var ready = new ManualResetEventSlim();
+                // Highest within the agent's below-normal priority: an ordinary app's, so a card moves evenly beside a busy one.
+                _thread = new Thread(() => Run(ready)) { IsBackground = true, Name = "Notification cards", Priority = ThreadPriority.Highest };
+                _thread.SetApartmentState(ApartmentState.STA);
+                _thread.Start();
+                ready.Wait(5000);
+            }
+            try { _pump!.BeginInvoke(work); return true; }
+            catch (Exception ex) { Log.Write("notice", $"Expected to reach the cards' thread; failed: {ex.Message}"); return false; }
+        }
+    }
+
+    private void Run(ManualResetEventSlim ready)
+    {
+        // Each thread has its own: without one, an error in a card's window would show Windows Forms' error box.
+        Application.ThreadException += (_, e) => Log.Error("notice", e.Exception);
+        _pump = new Control();
+        _ = _pump.Handle;
+        _waiting = new System.Windows.Forms.Timer { Interval = 100 };
+        _waiting.Tick += (_, _) => Frame();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+        ready.Set();
+        Application.Run();
+    }
+
+    /// <summary>The resolution changed or a screen came or went: the cards up go where they belong now (they were left off screen).</summary>
+    private void OnDisplayChanged(object? sender, EventArgs e) => Post(Relayout);
+
+    private void Add(Notice n, int seconds, Action onClick)
+    {
         ToastForm? toast = null;
-        toast = new ToastForm(n, s.CardSeconds, () => openApp(n.Page, n.Arg),
-            onLeaving: () => _open.Remove(toast!),
-            // Once it has faded, the cards above it glide down into its place.
-            onClosed: Relayout);
-        toast.Prepare();
-        _open.Add(toast);
-        Log.Write("notice", $"Card {n.Kind}{(n.Figure is null ? "" : " with its figure")}: {(toast.Moves ? "slides in" : "appears at once, Windows' animations are off")}, {_open.Count} on screen");
-        Relayout();
+        try
+        {
+            // Keep at most three cards; the oldest makes room (it leaves the list as it starts to fade).
+            while (_open.Count >= MaxCards) _open[0].Dismiss();
+
+            toast = new ToastForm(n, seconds, onClick, wake: Wake,
+                onLeaving: () => _open.Remove(toast!),
+                onClosed: () =>
+                {
+                    _all.Remove(toast!);
+                    // Once it has faded, the cards above it glide down into its place.
+                    Relayout();
+                    if (Interlocked.Decrement(ref _up) == 0) Emptied?.Invoke();
+                });
+            toast.Prepare();
+            _open.Add(toast);
+            _all.Add(toast);
+            Log.Write("notice", $"Card {n.Kind}{(n.Figure is null ? "" : " with its figure")}: {(toast.Moves ? "slides in" : "appears at once, Windows' animations are off")}, {_open.Count} on screen");
+            Relayout();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("notice", ex);
+            // Already in the stack: closed as any other, which counts it out.
+            if (toast is not null && _all.Contains(toast))
+            {
+                toast.Finish();
+                return;
+            }
+            toast?.Dispose();
+            if (Interlocked.Decrement(ref _up) == 0) Emptied?.Invoke();
+        }
     }
 
     /// <summary>
@@ -217,7 +339,7 @@ internal sealed class NotificationCenter(Func<RigsightSettings> settings, TrayCo
     private void Relayout()
     {
         if (_open.Count == 0) return;
-        var area = Screen.PrimaryScreen!.WorkingArea;
+        var (area, cut) = (place ?? MainScreen)();
         float dpi = _open[0].DeviceDpi / 96f;
         int margin = (int)Math.Round(16 * dpi), gap = (int)Math.Round(10 * dpi);
         int y = area.Bottom - margin;
@@ -225,16 +347,96 @@ internal sealed class NotificationCenter(Func<RigsightSettings> settings, TrayCo
         {
             var t = _open[i];
             y -= t.CardSize.Height;
-            t.Place(area.Right - margin - t.CardSize.Width, y, area.Right);
+            t.Place(area.Right - margin - t.CardSize.Width, y, area.Right, cut);
             y -= gap;
         }
+        Wake();
     }
 
-    public void CloseAll()
+    /// <summary>
+    /// The main screen's working area. Cut at its edge only where there's something past it to be drawn over (another
+    /// screen, a taskbar on that side): a window changing size at every step of the slide is more for Windows to do than one
+    /// that only moves.
+    /// </summary>
+    private static (Rectangle Area, bool Cut) MainScreen()
     {
-        foreach (var t in _open.ToList()) t.Dismiss();
-        _held.Clear();
+        var screen = Screen.PrimaryScreen!;
+        var area = screen.WorkingArea;
+        return (area, area.Right < screen.Bounds.Right
+            || Screen.AllScreens.Any(s => s.Bounds.Left >= screen.Bounds.Right && s.Bounds.Top < area.Bottom && s.Bounds.Bottom > area.Top));
     }
+
+    /// <summary>Frames drawn, and the longest time between two that followed one another, since it was made (any thread).</summary>
+    internal (int Frames, double LongestMs) Pace { get; private set; }
+
+    /// <summary>Something began to move: frames follow one another until nothing does.</summary>
+    private void Wake()
+    {
+        if (_framing) return;
+        _framing = true;
+        _lastFrame = 0;
+        _waiting!.Stop();
+        _pump!.BeginInvoke(Frame);
+    }
+
+    private void Frame()
+    {
+        double now = CardClock.Now;
+        // A card that stops for a moment while it moves (the user, 2026-11-28: "it got stuck for a second" while leaving):
+        // said with how long, so the log shows what was going on then.
+        if (_framing && _lastFrame > 0 && now - _lastFrame > 100)
+            Log.Write("notice", $"Card frame late: {now - _lastFrame:0} ms after the one before; managed memory {GC.GetTotalMemory(false) / 1048576} MB, {GC.CollectionCount(2)} full collections so far, last pause {GC.GetGCMemoryInfo().PauseDurations[0].TotalMilliseconds:0} ms");
+        if (_framing && _lastFrame > 0) Pace = (Pace.Frames + 1, Math.Max(Pace.LongestMs, now - _lastFrame));
+        _lastFrame = now;
+        bool busy = false, hover = false;
+        foreach (var t in _all.ToList())
+        {
+            // A card that fails is closed and the rest go on.
+            try { busy |= t.Step(now); }
+            catch (Exception ex)
+            {
+                Log.Error("notice", ex);
+                try { t.Finish(); } catch (Exception again) { Log.Error("notice", again); }
+            }
+            hover |= t.Hovered;
+        }
+        _framing = busy;
+        if (busy)
+        {
+            // Windows' next screen update. Not composing (screen off, remote): it returns at once, and a short wait does.
+            double before = CardClock.Now;
+            if (Win32.DwmFlush() != 0 || CardClock.Now - before < 0.5) Thread.Sleep(5);
+            _pump!.BeginInvoke(Frame);
+            return;
+        }
+        if (_all.Count == 0) { _waiting!.Stop(); return; }
+        // Slowly while they only wait (quicker while hovered, to see the pointer leave).
+        int every = hover ? 33 : 100;
+        if (_waiting!.Interval != every) _waiting.Interval = every;
+        if (!_waiting.Enabled) _waiting.Start();
+    }
+
+    public void Dispose()
+    {
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        Thread? thread;
+        lock (_lock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            thread = _thread;
+            if (thread is null) return;
+            try { _pump!.BeginInvoke(() => { foreach (var t in _all.ToList()) t.Finish(); Application.ExitThread(); }); }
+            catch (Exception ex) { Log.Write("notice", $"Closing the cards failed: {ex.Message}"); return; }
+        }
+        thread.Join(1000);
+    }
+}
+
+/// <summary>Milliseconds that move on evenly: Environment.TickCount64 steps 16 ms at a time, so a slide timed with it moves in jerks.</summary>
+internal static class CardClock
+{
+    public static double Now => System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 }
 
 /// <summary>
@@ -269,12 +471,13 @@ internal sealed class ToastForm : Form
 
     private readonly Notice _notice;
     private readonly Action _onClick;
+    private readonly Action _wake;
     private readonly Action _onLeaving;
     private readonly Action _onClosed;
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 16 };
     private readonly LayeredSurface _surface = new();
-    private readonly long _lifetimeMs;
-    private long _shownAt, _hoverStartedAt, _pausedMs, _enterAt, _leaveAt, _moveAt;
+    private readonly double _lifetimeMs;
+    // When each began, in CardClock's time; NaN: at its first frame, so a slow start doesn't skip the beginning of a slide.
+    private double _shownAt, _hoverStartedAt, _pausedMs, _enterAt = double.NaN, _leaveAt = double.NaN, _moveAt = double.NaN;
     private bool _hover, _closing, _closed, _placed, _moving;
     private double _alpha, _leaveFrom;
     // In the picture: the card (the rest is its shadow) and the close button, in pixels.
@@ -284,6 +487,7 @@ internal sealed class ToastForm : Form
     private PointF _at, _from, _to;
     // The working area's right edge: nothing is drawn past it, so the card comes out from behind it.
     private int _edge = int.MaxValue;
+    private bool _cut = true;
 
     /// <summary>Whether it moves: Windows' animation setting, read when it's made.</summary>
     public bool Moves { get; } = Win32.ClientAreaAnimation;
@@ -291,20 +495,24 @@ internal sealed class ToastForm : Form
     /// <summary>The card's size in pixels, without its shadow.</summary>
     public Size CardSize => _card.Size;
 
-    public ToastForm(Notice notice, int seconds, Action onClick, Action onLeaving, Action onClosed)
+    /// <summary>Whether the pointer is on it.</summary>
+    public bool Hovered => _hover;
+
+    /// <param name="wake">Called when it begins to move or fade, for the frames to start.</param>
+    public ToastForm(Notice notice, int seconds, Action onClick, Action wake, Action onLeaving, Action onClosed)
     {
         _notice = notice;
         _onClick = onClick;
+        _wake = wake;
         _onLeaving = onLeaving;
         _onClosed = onClosed;
-        _lifetimeMs = Math.Clamp(seconds, 3, 60) * 1000L;
+        _lifetimeMs = Math.Clamp(seconds, 3, 60) * 1000.0;
         FormBorderStyle = FormBorderStyle.None;
         MaximizeBox = MinimizeBox = false;
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
         Location = new Point(-10000, -10000);
-        _timer.Tick += (_, _) => Animate();
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -328,25 +536,25 @@ internal sealed class ToastForm : Form
 
     /// <summary>
     /// Puts the card's top-left at (<paramref name="x"/>, <paramref name="y"/>) on screen. The first time it slides in from
-    /// <paramref name="edge"/> (the working area's right edge); after that it glides to its new place.
+    /// <paramref name="edge"/> (the working area's right edge, where it's cut when <paramref name="cut"/>); after that it
+    /// glides to its new place.
     /// </summary>
-    public void Place(int x, int y, int edge)
+    public void Place(int x, int y, int edge, bool cut)
     {
         if (_closed) return;
         _edge = edge;
+        _cut = cut;
         var target = new PointF(x, y);
-        long now = Environment.TickCount64;
         if (!_placed)
         {
             _placed = true;
-            _shownAt = _enterAt = now;
+            _shownAt = CardClock.Now;
             _to = target;
             if (Moves)
             {
                 // Its left edge on the screen's edge: hidden, then out from behind it.
                 _from = _at = new PointF(edge, y);
                 _moving = true;
-                _moveAt = now;
                 _alpha = 0;
             }
             else
@@ -356,8 +564,6 @@ internal sealed class ToastForm : Form
             }
             Show();
             Present();
-            _timer.Interval = 16;
-            _timer.Start();
             return;
         }
         if (target == _to) return;
@@ -365,9 +571,8 @@ internal sealed class ToastForm : Form
         if (Moves)
         {
             _from = _at;
-            _moveAt = now;
+            _moveAt = double.NaN;
             _moving = true;
-            _timer.Interval = 16;
         }
         else
         {
@@ -387,20 +592,20 @@ internal sealed class ToastForm : Form
             Finish();
             return;
         }
-        _leaveAt = Environment.TickCount64;
+        _leaveAt = double.NaN;
         _leaveFrom = _alpha;
-        // Finished on the next tick rather than here: a click is still being handled in this window's own WndProc.
-        _timer.Interval = 16;
-        _timer.Start();
+        // Finished on the next frame rather than here: a click is still being handled in this window's own WndProc.
+        _wake();
     }
 
-    private void Animate()
+    /// <summary>One frame: where it is and how solid at <paramref name="now"/>. True while it's moving or fading.</summary>
+    public bool Step(double now)
     {
-        if (_closed) return;
-        long now = Environment.TickCount64;
+        if (_closed) return false;
         bool changed = false, busy = false;
         if (_moving)
         {
+            if (double.IsNaN(_moveAt)) _moveAt = now;
             double t = (now - _moveAt) / ToastMotion.SlideMs;
             if (t >= 1)
             {
@@ -417,11 +622,12 @@ internal sealed class ToastForm : Form
         }
         if (_closing)
         {
+            if (double.IsNaN(_leaveAt)) _leaveAt = now;
             double t = Moves ? (now - _leaveAt) / ToastMotion.FadeOutMs : 1;
             if (t >= 1)
             {
                 Finish();
-                return;
+                return false;
             }
             _alpha = _leaveFrom * (1 - t);
             changed = busy = true;
@@ -430,6 +636,7 @@ internal sealed class ToastForm : Form
         {
             if (_alpha < 1)
             {
+                if (double.IsNaN(_enterAt)) _enterAt = now;
                 _alpha = ToastMotion.Ease((now - _enterAt) / ToastMotion.SlideMs);
                 changed = true;
                 busy |= _alpha < 1;
@@ -441,28 +648,34 @@ internal sealed class ToastForm : Form
                 Render();
                 changed = true;
             }
-            long visible = now - _shownAt - _pausedMs - (_hover ? now - _hoverStartedAt : 0);
+            double visible = now - _shownAt - _pausedMs - (_hover ? now - _hoverStartedAt : 0);
             if (visible >= _lifetimeMs)
             {
                 Dismiss();
-                return;
+                return true;
             }
         }
         if (changed) Present();
-        // Every frame while it moves; slowly while it only waits (quicker while hovered, to see the pointer leave).
-        _timer.Interval = busy ? 16 : _hover ? 33 : 100;
+        return busy;
     }
 
     /// <summary>The card on screen, where it is now (its shadow left out).</summary>
     private Rectangle ScreenCard => new((int)Math.Round(_at.X), (int)Math.Round(_at.Y), _card.Width, _card.Height);
 
-    private void Finish()
+    /// <summary>Closes it now.</summary>
+    public void Finish()
     {
         if (_closed) return;
         _closed = true;
-        _timer.Stop();
+        // One closed for a failure hasn't left the stack yet: left in it, the next cards wait for ever for it to make room.
+        if (!_closing)
+        {
+            _closing = true;
+            _onLeaving();
+        }
         _surface.Dispose();
-        Close();
+        try { Close(); }
+        catch (Exception ex) { Log.Error("notice", ex); } // gone from the stack all the same
         _onClosed();
     }
 
@@ -479,7 +692,7 @@ internal sealed class ToastForm : Form
     {
         if (!IsHandleCreated || _closed) return;
         int left = (int)Math.Round(_at.X) - _card.X, top = (int)Math.Round(_at.Y) - _card.Y;
-        int width = Math.Min(_surface.Size.Width, _edge - left);
+        int width = _cut ? Math.Min(_surface.Size.Width, _edge - left) : _surface.Size.Width;
         byte alpha = (byte)Math.Round(Math.Clamp(_alpha, 0, 1) * 255);
         _surface.Present(Handle, new Point(left, top), width, width > 0 ? alpha : (byte)0);
     }
@@ -500,10 +713,10 @@ internal sealed class ToastForm : Form
                 if (!_hover && !_closing)
                 {
                     _hover = true;
-                    _hoverStartedAt = Environment.TickCount64;
-                    _timer.Interval = 33;
+                    _hoverStartedAt = CardClock.Now;
                     Render();
                     Present();
+                    _wake();
                 }
                 break;
             case WM_LBUTTONUP:
@@ -525,7 +738,6 @@ internal sealed class ToastForm : Form
     {
         if (disposing)
         {
-            _timer.Dispose();
             _surface.Dispose();
         }
         base.Dispose(disposing);
@@ -533,15 +745,16 @@ internal sealed class ToastForm : Form
 }
 
 /// <summary>
-/// Draws a notification card (1.23.0, the "New" card of mock-up 1.23.0 section 9): a header line with RigSight's logo, its
-/// name and, on hover, the ×; the game's or app's own icon with a round badge in the kind's colour carrying the kind's
-/// glyph; the title and the sentence under it; and for a notice that carries one, its figure against its usual. A dark
-/// translucent card with a thin light edge and a soft shadow, in the app's Theme (dark, grey or light).
+/// Draws a notification card (1.24, mock-up UxfaZbsBHHZWGfC8imKkz3, A): one picture, the app's or game's own icon or, where
+/// there is none, one of RigSight's in the same shape (see <see cref="CardIcons"/>); the title and the sentence beside it;
+/// the × on hover; and for a notice that carries one, its figure against its usual. No line with RigSight's name and no
+/// badge on the icon (the user, 2026-11-30: people know whose card it is, and the same glyph showed twice). A solid
+/// dark card with a thin edge and a soft shadow, in the app's Theme (dark, grey or light).
 /// </summary>
 internal static class ToastRenderer
 {
     /// <summary>The card, in pixels at 100%: its width, its corners, its padding and the icon.</summary>
-    internal const float CardWidth = 392, Radius = 12, PadX = 16, PadY = 14, IconSize = 44;
+    internal const float CardWidth = 392, Radius = 12, PadX = 16, PadY = 14, IconSize = 40, IconRadius = 9;
 
     /// <summary>The room round the card for its shadow, at 100%.</summary>
     internal const float Inset = 12;
@@ -552,27 +765,27 @@ internal static class ToastRenderer
     internal static readonly Color Muted = Color.FromArgb(163, 163, 163);
 
     /// <summary>A theme's colours for the card.</summary>
-    private sealed record Look(Color Bg, Color Solid, Color Edge, Color Text, Color Body, Color Faint, Color Close, Color CloseHover,
-        Color Tile, Color TileGlyph, Color FigureBg, Color Track, Color Band, Color DotRing, Color BadgeGlyph, int Shadow, bool Light);
+    private sealed record Look(Color Bg, Color Edge, Color Text, Color Body, Color Faint, Color Close, Color CloseHover,
+        Color FigureBg, Color Track, Color Band, Color DotRing, int Shadow, bool Light);
 
-    // Dark: the mock-up's rgba(32,32,32,.94) with a 1 px edge of white at 8%; text #EDEDED, the sentence #BDBDBD.
-    private static readonly Look DarkLook = new(Color.FromArgb(240, 32, 32, 32), Color.FromArgb(32, 32, 32), Color.FromArgb(20, 255, 255, 255),
-        Color.FromArgb(237, 237, 237), Color.FromArgb(189, 189, 189), Color.FromArgb(140, 140, 140), Color.FromArgb(163, 163, 163), Color.FromArgb(24, 255, 255, 255),
-        Color.FromArgb(20, 255, 255, 255), Color.FromArgb(163, 163, 163), Color.FromArgb(13, 255, 255, 255), Color.FromArgb(90, 90, 90),
-        Color.FromArgb(77, 237, 237, 237), Color.FromArgb(42, 42, 42), Color.FromArgb(0, 0, 0), 120, false);
+    // Solid, in the colours of the card before 1.23.0 (user's ruling 2026-11-29: what was behind showing through felt odd):
+    // dark #161616 with an edge of #2E2E2E, text white, the sentence #BDBDBD.
+    private static readonly Look DarkLook = new(Color.FromArgb(22, 22, 22), Color.FromArgb(46, 46, 46),
+        Color.FromArgb(255, 255, 255), Color.FromArgb(189, 189, 189), Color.FromArgb(140, 140, 140), Color.FromArgb(163, 163, 163), Color.FromArgb(24, 255, 255, 255),
+        Color.FromArgb(13, 255, 255, 255), Color.FromArgb(90, 90, 90),
+        Color.FromArgb(77, 237, 237, 237), Color.FromArgb(42, 42, 42), 120, false);
     // As the app's Grey theme: a lighter card, the same build.
-    private static readonly Look GreyLook = new(Color.FromArgb(240, 48, 48, 48), Color.FromArgb(48, 48, 48), Color.FromArgb(26, 255, 255, 255),
-        Color.FromArgb(237, 237, 237), Color.FromArgb(200, 200, 200), Color.FromArgb(150, 150, 150), Color.FromArgb(173, 173, 173), Color.FromArgb(28, 255, 255, 255),
-        Color.FromArgb(24, 255, 255, 255), Color.FromArgb(173, 173, 173), Color.FromArgb(15, 255, 255, 255), Color.FromArgb(110, 110, 110),
-        Color.FromArgb(77, 237, 237, 237), Color.FromArgb(58, 58, 58), Color.FromArgb(0, 0, 0), 120, false);
-    // Light, as the app's Light theme: near-white with a thin dark edge, deeper kind colours and white glyphs on them.
-    private static readonly Look LightLook = new(Color.FromArgb(245, 252, 252, 252), Color.FromArgb(252, 252, 252), Color.FromArgb(24, 0, 0, 0),
+    private static readonly Look GreyLook = new(Color.FromArgb(48, 48, 48), Color.FromArgb(72, 72, 72),
+        Color.FromArgb(255, 255, 255), Color.FromArgb(200, 200, 200), Color.FromArgb(150, 150, 150), Color.FromArgb(173, 173, 173), Color.FromArgb(28, 255, 255, 255),
+        Color.FromArgb(15, 255, 255, 255), Color.FromArgb(110, 110, 110),
+        Color.FromArgb(77, 237, 237, 237), Color.FromArgb(58, 58, 58), 120, false);
+    // Light, as the app's Light theme: near-white with a thin dark edge.
+    private static readonly Look LightLook = new(Color.FromArgb(255, 255, 255), Color.FromArgb(211, 211, 211),
         Color.FromArgb(0, 0, 0), Color.FromArgb(85, 85, 85), Color.FromArgb(110, 110, 110), Color.FromArgb(85, 85, 85), Color.FromArgb(16, 0, 0, 0),
-        Color.FromArgb(14, 0, 0, 0), Color.FromArgb(85, 85, 85), Color.FromArgb(10, 0, 0, 0), Color.FromArgb(185, 185, 185),
-        Color.FromArgb(56, 0, 0, 0), Color.FromArgb(242, 242, 242), Color.FromArgb(255, 255, 255), 50, true);
+        Color.FromArgb(10, 0, 0, 0), Color.FromArgb(185, 185, 185),
+        Color.FromArgb(56, 0, 0, 0), Color.FromArgb(242, 242, 242), 50, true);
 
     private static readonly Dictionary<int, Bitmap?> Logos = [];
-    private static readonly Dictionary<float, Font?> GlyphFonts = [];
     internal static readonly Widgets.RecentIcons Icons = new();
 
     /// <summary>Each kind's colour as the old card drew it (its bar and label), still used inside a game by RivaTuner.</summary>
@@ -582,14 +795,14 @@ internal static class ToastRenderer
         (NoticeKind.Recap or NoticeKind.Rewind or NoticeKind.Memory or NoticeKind.Startup or NoticeKind.Weekly, false) => Color.FromArgb(91, 140, 255),
         (NoticeKind.Fans or NoticeKind.Drive or NoticeKind.Usual or NoticeKind.Slowed or NoticeKind.Change or NoticeKind.Space or NoticeKind.Fps, false) => Color.FromArgb(251, 191, 36),
         (NoticeKind.Session, false) => Color.FromArgb(61, 220, 151),
-        (NoticeKind.Crash or NoticeKind.Internet, false) => Color.FromArgb(251, 191, 36),
+        (NoticeKind.Crash or NoticeKind.Internet or NoticeKind.Agent, false) => Color.FromArgb(251, 191, 36),
         (NoticeKind.InternetBack, false) => Color.FromArgb(61, 220, 151),
         (_, false) => Color.FromArgb(177, 140, 255),
         (NoticeKind.Alert or NoticeKind.FanStopped or NoticeKind.DriveFailing or NoticeKind.DeviceBattery, true) => Color.FromArgb(185, 28, 28),
         (NoticeKind.Recap or NoticeKind.Rewind or NoticeKind.Memory or NoticeKind.Startup or NoticeKind.Weekly, true) => Color.FromArgb(37, 99, 235),
         (NoticeKind.Fans or NoticeKind.Drive or NoticeKind.Usual or NoticeKind.Slowed or NoticeKind.Change or NoticeKind.Space or NoticeKind.Fps, true) => Color.FromArgb(180, 83, 9),
         (NoticeKind.Session, true) => Color.FromArgb(4, 120, 87),
-        (NoticeKind.Crash or NoticeKind.Internet, true) => Color.FromArgb(180, 83, 9),
+        (NoticeKind.Crash or NoticeKind.Internet or NoticeKind.Agent, true) => Color.FromArgb(180, 83, 9),
         (NoticeKind.InternetBack, true) => Color.FromArgb(4, 120, 87),
         (_, true) => Color.FromArgb(124, 58, 237),
     };
@@ -618,73 +831,51 @@ internal static class ToastRenderer
         NoticeKind.Fps => Lang.T("GAMES"),
         NoticeKind.DeviceBattery => Lang.T("BATTERY"),
         NoticeKind.LookBack => Lang.T("THE LAST 2 MINUTES"),
+        NoticeKind.Agent => Lang.T("BACKGROUND AGENT"),
+        NoticeKind.Preview => Lang.T("NOTIFICATIONS"),
         _ => Lang.T("UPDATE"),
     };
 
     /// <summary>
-    /// The badge's colour: red for a problem, amber for what needs a look, green for the internet back, blue for recaps and
-    /// a device's battery (as drawn), violet for RigSight's own. Bright on dark, deeper on light (4.5:1 on white).
+    /// The colour of RigSight's own icon: red for a problem, amber for what needs a look, green for the internet back, blue
+    /// for recaps and notes, violet for RigSight's own. White on it reads in every theme.
     /// </summary>
-    public static Color BadgeColor(NoticeKind kind, bool light = false)
+    public static Color TileColor(NoticeKind kind) => kind switch
     {
-        var (bright, deep) = kind switch
-        {
-            NoticeKind.Alert or NoticeKind.Crash or NoticeKind.Internet or NoticeKind.FanStopped or NoticeKind.DriveFailing
-                => (Color.FromArgb(248, 113, 113), Color.FromArgb(185, 28, 28)),
-            NoticeKind.Fans or NoticeKind.Drive or NoticeKind.Usual or NoticeKind.Slowed or NoticeKind.Change or NoticeKind.Space or NoticeKind.Fps
-                => (Color.FromArgb(251, 191, 36), Color.FromArgb(180, 83, 9)),
-            NoticeKind.InternetBack => (Color.FromArgb(61, 220, 151), Color.FromArgb(4, 120, 87)),
-            NoticeKind.Recap or NoticeKind.Session or NoticeKind.Rewind or NoticeKind.Memory or NoticeKind.Startup or NoticeKind.Weekly or NoticeKind.DeviceBattery
-                => (Color.FromArgb(91, 140, 255), Color.FromArgb(37, 99, 235)),
-            _ => (Color.FromArgb(177, 140, 255), Color.FromArgb(124, 58, 237)),
-        };
-        return light ? deep : bright;
-    }
+        NoticeKind.Alert or NoticeKind.Crash or NoticeKind.Internet or NoticeKind.FanStopped or NoticeKind.DriveFailing or NoticeKind.DeviceBattery => Color.FromArgb(200, 64, 63),
+        NoticeKind.Fans or NoticeKind.Drive or NoticeKind.Usual or NoticeKind.Slowed or NoticeKind.Change or NoticeKind.Space or NoticeKind.Fps => Color.FromArgb(183, 115, 13),
+        NoticeKind.InternetBack => Color.FromArgb(20, 134, 95),
+        NoticeKind.Recap or NoticeKind.Session or NoticeKind.Rewind or NoticeKind.Memory or NoticeKind.Startup or NoticeKind.Weekly => Color.FromArgb(53, 104, 216),
+        _ => Color.FromArgb(122, 82, 214),
+    };
 
     /// <summary>The amber of the figure's stretch above the usual: it needs a look.</summary>
     private static Color Over(bool light) => light ? Color.FromArgb(180, 83, 9) : Color.FromArgb(251, 191, 36);
 
-    /// <summary>The kind's glyph on the badge (Windows' icon font; the sidebar's page icons where there is one).</summary>
-    public static string BadgeGlyph(Notice n) => n.Kind switch
+    /// <summary>RigSight's own icon for a notice without an app's: what it's about.</summary>
+    public static CardIcon IconOf(Notice n) => n.Picture ?? n.Kind switch
     {
-        NoticeKind.Alert or NoticeKind.Slowed => "",
+        NoticeKind.Alert => CardIcon.Thermometer,
+        NoticeKind.Slowed => CardIcon.ChipSlowed,
         // "More PC problems than usual" is a crash count, not heat.
-        NoticeKind.Usual => n.Page == "crashes" ? "" : "",
-        NoticeKind.Crash => "",
-        NoticeKind.Internet => "",
-        NoticeKind.InternetBack => "",
-        NoticeKind.DeviceBattery => "",
-        NoticeKind.FanStopped or NoticeKind.Fans => "",
-        NoticeKind.DriveFailing or NoticeKind.Drive or NoticeKind.Space => "",
-        NoticeKind.Change or NoticeKind.LookBack => "",
-        NoticeKind.Memory => "",
-        NoticeKind.Startup => "",
-        NoticeKind.Recap or NoticeKind.Weekly => "",
-        NoticeKind.Session or NoticeKind.Fps or NoticeKind.Overlay => "",
-        NoticeKind.Rewind => "",
-        NoticeKind.Timer => "",
-        _ => "",
-    };
-
-    /// <summary>
-    /// What stands in for an app's icon when the notice has none: what it's about (the PC, the internet, a device, a
-    /// drive…); null for RigSight's own update, which shows RigSight's logo.
-    /// </summary>
-    public static string? SubjectGlyph(NoticeKind kind) => kind switch
-    {
-        NoticeKind.Internet or NoticeKind.InternetBack => "",
-        NoticeKind.DeviceBattery => "",
-        NoticeKind.DriveFailing or NoticeKind.Drive or NoticeKind.Space => "",
-        NoticeKind.FanStopped or NoticeKind.Fans => "",
-        NoticeKind.Memory => "",
-        NoticeKind.Startup => "",
-        NoticeKind.Recap or NoticeKind.Weekly => "",
-        NoticeKind.Session or NoticeKind.Fps or NoticeKind.Overlay => "",
-        NoticeKind.Rewind => "",
-        NoticeKind.Timer => "",
-        NoticeKind.Change or NoticeKind.LookBack => "",
-        NoticeKind.Update => null,
-        _ => "",
+        NoticeKind.Usual => n.Page == "crashes" ? CardIcon.Warning : CardIcon.Thermometer,
+        NoticeKind.Crash => CardIcon.Window,
+        NoticeKind.Internet => CardIcon.RouterOff,
+        NoticeKind.InternetBack => CardIcon.RouterOk,
+        NoticeKind.DeviceBattery => CardIcon.Battery,
+        NoticeKind.FanStopped or NoticeKind.Fans => CardIcon.Fan,
+        NoticeKind.DriveFailing or NoticeKind.Drive => CardIcon.DriveWarning,
+        NoticeKind.Space => CardIcon.Drive,
+        NoticeKind.Change => CardIcon.Arrows,
+        NoticeKind.LookBack => CardIcon.Flag,
+        NoticeKind.Memory => CardIcon.Memory,
+        NoticeKind.Startup => CardIcon.Power,
+        NoticeKind.Recap or NoticeKind.Weekly => CardIcon.Calendar,
+        NoticeKind.Session => CardIcon.Controller,
+        NoticeKind.Fps => CardIcon.Gauge,
+        NoticeKind.Rewind => CardIcon.Rewind,
+        NoticeKind.Timer => CardIcon.Timer,
+        _ => CardIcon.Logo,
     };
 
     public static Bitmap Render(Notice n, float scale, bool hover, out RectangleF closeRect) =>
@@ -698,37 +889,42 @@ internal static class ToastRenderer
     internal static Bitmap Render(Notice n, float scale, bool hover, bool light, bool grey, out RectangleF closeRect, out Rectangle card)
     {
         var look = light ? LightLook : grey ? GreyLook : DarkLook;
-        using var headFont = new Font("Segoe UI", 12f, FontStyle.Regular, GraphicsUnit.Pixel);
-        using var titleFont = new Font("Segoe UI Semibold", 15f, FontStyle.Regular, GraphicsUnit.Pixel);
-        using var bodyFont = new Font("Segoe UI", 13.5f, FontStyle.Regular, GraphicsUnit.Pixel);
-        float textX = PadX + IconSize + 13, textW = CardWidth - textX - PadX;
-        float headY = PadY, midY = headY + 14 + 10;
+        using var titleFont = TextFont("Segoe UI Semibold", 16, scale);
+        using var bodyFont = TextFont("Segoe UI", 14, scale);
+        // The title ends before the ×, whether it shows or not, so nothing moves or is covered on hover.
+        float textX = PadX + IconSize + 13, textW = CardWidth - textX - PadX, titleW = CardWidth - textX - 36;
 
         // The title wraps onto a second line rather than cut off its end: "You played Phantom Blade Zero for 2 hours…" must
         // still say how long. Past two lines it ends in "…" at a word. A number stays on the line of its unit ("2 hours").
-        string title = Regex.Replace(n.Title, @"(?<=\d) (?=\p{L})", " ");
+        string title;
         float titleLine, titleH, bodyH;
         using (var tmp = new Bitmap(1, 1))
         using (var mg = Graphics.FromImage(tmp))
         {
+            mg.TextRenderingHint = TextHint;
+            title = TwoLines(n.Title, t => mg.MeasureString(t, titleFont, 10000, StringFormat.GenericTypographic).Width, titleW - 1);
             titleLine = titleFont.GetHeight(mg);
-            float measured = mg.MeasureString(title, titleFont, (int)textW, StringFormat.GenericTypographic).Height;
+            float measured = mg.MeasureString(title, titleFont, (int)titleW, StringFormat.GenericTypographic).Height;
             titleH = Math.Min(measured, titleLine * 2.2f) > titleLine * 1.5f ? titleLine * 2 : titleLine;
             bodyH = n.Body.Length == 0 ? 0 : mg.MeasureString(n.Body, bodyFont, (int)textW, StringFormat.GenericTypographic).Height;
         }
-        float bodyY = midY + titleH + 3;
+        // A title alone, with nothing under it, sits beside the middle of its picture.
+        float titleY = bodyH == 0 && titleH < IconSize && n.Figure is null ? PadY + (IconSize - titleH) / 2 : PadY - 1;
+        float bodyY = titleY + titleH + 3;
         float textBottom = bodyY + bodyH;
         float figureY = textBottom + 10, figureH = 42;
         if (n.Figure is not null) textBottom = figureY + figureH;
-        float height = Math.Max(midY + IconSize, textBottom) + PadY;
+        float height = Math.Max(PadY + IconSize, textBottom) + PadY;
 
         int w = (int)Math.Ceiling((CardWidth + Inset * 2) * scale), h = (int)Math.Ceiling((height + Inset * 2) * scale);
         var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        g.TextRenderingHint = TextHint;
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        g.PixelOffsetMode = PixelOffsetMode.Half;
+        // No half-pixel offset: with it every glyph and the 1 px edge were drawn across two pixels, and the card looked
+        // blurry (the user, 2026-11-28). Text lines also start on whole pixels (see Px).
+        g.PixelOffsetMode = PixelOffsetMode.None;
         g.Clear(Color.Transparent);
         g.ScaleTransform(scale, scale);
         g.TranslateTransform(Inset, Inset);
@@ -744,110 +940,150 @@ internal static class ToastRenderer
             g.DrawPath(edge, inner);
         }
 
-        // The header: RigSight's logo and name, and the × on hover.
-        if (Logo((int)Math.Round(14 * scale)) is { } logo) g.DrawImage(logo, new RectangleF(PadX, headY, 14, 14));
-        using (var faint = new SolidBrush(look.Faint))
-            g.DrawString("RigSight", headFont, faint, PadX + 14 + 8, headY + 7 - headFont.GetHeight(g) / 2, StringFormat.GenericTypographic);
-        var close = new RectangleF(CardWidth - PadX - 5 - 11, headY + 7 - 11, 22, 22);
+        var close = new RectangleF(CardWidth - 8 - 24, 8, 24, 24);
         if (hover)
         {
             using var hb = new SolidBrush(look.CloseHover);
             g.FillEllipse(hb, close);
             using var xp = new Pen(look.Close, 1.3f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-            float c = 4.2f, cx = close.X + 11, cy = close.Y + 11;
+            float c = 4.2f, cx = close.X + 12, cy = close.Y + 12;
             g.DrawLine(xp, cx - c, cy - c, cx + c, cy + c);
             g.DrawLine(xp, cx + c, cy - c, cx - c, cy + c);
         }
 
-        // The game's or app's icon, with the kind's badge on its corner.
-        var av = new RectangleF(PadX, midY, IconSize, IconSize);
-        Avatar(g, n, av, look, scale);
-        var ring = new RectangleF(av.Right + 5 - 24, av.Bottom + 5 - 24, 24, 24);
-        using (var rb = new SolidBrush(look.Solid)) g.FillEllipse(rb, ring);
-        var badge = RectangleF.Inflate(ring, -2, -2);
-        using (var kb = new SolidBrush(BadgeColor(n.Kind, look.Light))) g.FillEllipse(kb, badge);
-        Glyph(g, BadgeGlyph(n), 10, look.BadgeGlyph, badge);
+        Picture(g, n, new RectangleF(PadX, PadY, IconSize, IconSize), scale);
 
         // The title and the sentence under it.
         using var trim = (StringFormat)StringFormat.GenericTypographic.Clone();
         trim.Trimming = StringTrimming.EllipsisWord;
         trim.FormatFlags |= StringFormatFlags.LineLimit;
         using (var tb = new SolidBrush(look.Text))
-            g.DrawString(title, titleFont, tb, new RectangleF(textX, midY, textW, titleH + 2), trim);
+            g.DrawString(title, titleFont, tb, new RectangleF(Px(textX, scale), Px(titleY, scale), titleW, titleH + 2), trim);
         if (bodyH > 0)
         {
             using var bb = new SolidBrush(look.Body);
-            g.DrawString(n.Body, bodyFont, bb, new RectangleF(textX, bodyY, textW, bodyH + 4), StringFormat.GenericTypographic);
+            g.DrawString(n.Body, bodyFont, bb, new RectangleF(Px(textX, scale), Px(bodyY, scale), textW, bodyH + 4), StringFormat.GenericTypographic);
         }
 
-        if (n.Figure is { } f) Figure(g, f, new RectangleF(textX, figureY, textW, figureH), look);
+        if (n.Figure is { } f) Figure(g, f, new RectangleF(textX, figureY, textW, figureH), look, scale);
 
         closeRect = new RectangleF((close.X + Inset) * scale, (close.Y + Inset) * scale, close.Width * scale, close.Height * scale);
         card = new Rectangle((int)Math.Round(Inset * scale), (int)Math.Round(Inset * scale), (int)Math.Round(CardWidth * scale), (int)Math.Round(height * scale));
         return bmp;
     }
 
+    /// <summary>
+    /// A title too wide for one line, broken so that its last line isn't one word on its own ("… reports a / failure") and a
+    /// number stays with its unit ("the last 7 / days"); as it is when one line holds it, or two can't.
+    /// </summary>
+    internal static string TwoLines(string title, Func<string, float> width, float room)
+    {
+        if (width(title) <= room) return title;
+        string? best = null;
+        foreach (Match gap in Regex.Matches(title, " "))
+        {
+            string first = title[..gap.Index], rest = title[(gap.Index + 1)..];
+            if (first.Length == 0 || rest.Length == 0) continue;
+            if (width(first) > room) break;
+            if (width(rest) > room) continue;
+            bool unit = char.IsDigit(first[^1]) && char.IsLetter(rest[0]);
+            // The fullest first line that leaves a fair last one; until there is one, whatever fits.
+            if (best is null || (!unit && (rest.Contains(' ') || width(rest) >= room * 0.35f))) best = $"{first}\n{rest}";
+        }
+        return best ?? title;
+    }
+
+    /// <summary>A position in the card's units that lands on a whole screen pixel at <paramref name="scale"/>: text drawn
+    /// from a fractional pixel is smoothed across two rows and reads soft.</summary>
+    private static float Px(float v, float scale) => MathF.Round(v * scale) / scale;
+
+    /// <summary>A font of a whole number of screen pixels at <paramref name="scale"/>, given in the card's units: 13.5 px letters have no sharp stems.</summary>
+    private static Font TextFont(string family, float size, float scale) =>
+        new(family, MathF.Round(size * scale) / scale, FontStyle.Regular, GraphicsUnit.Pixel);
+
+    /// <summary>
+    /// Text as the rest of Windows draws it: ClearType where it's on (it can be: the card under the text is solid), else
+    /// smoothed in grey.
+    /// </summary>
+    private static TextRenderingHint TextHint =>
+        SystemInformation.IsFontSmoothingEnabled && SystemInformation.FontSmoothingType == 2 ? TextRenderingHint.ClearTypeGridFit : TextRenderingHint.AntiAliasGridFit;
+
     /// <summary>A soft shadow round the card, a little lower than it, fading out over the inset (none under the card itself).</summary>
     private static void Shadow(Graphics g, RectangleF card, GraphicsPath cardPath, Look look)
     {
         var clip = g.Clip;
         g.SetClip(cardPath, CombineMode.Exclude);
+        // Filled one inside the other, each adding what's darker there: outlines drawn side by side left faint rings.
+        int last = 0;
         for (int d = (int)Inset; d >= 1; d--)
         {
             double fall = (Inset + 1 - d) / (Inset + 1);
             int a = (int)Math.Round(look.Shadow * fall * fall * fall);
-            if (a <= 0) continue;
-            using var pen = new Pen(Color.FromArgb(a, 0, 0, 0), 1.4f);
-            var r = RectangleF.Inflate(card, d - 0.5f, d - 0.5f);
+            if (a <= last) continue;
+            using var fill = new SolidBrush(Color.FromArgb(Math.Min(255, (int)Math.Round(255.0 * (a - last) / (255 - last))), 0, 0, 0));
+            last = a;
+            var r = RectangleF.Inflate(card, d, d);
             r.Offset(0, Math.Min(3, d * 0.5f));
             using var p = RoundRect(r, Radius + d);
-            g.DrawPath(pen, p);
+            g.FillPath(fill, p);
         }
         g.Clip = clip;
         clip.Dispose();
     }
 
-    /// <summary>The app's own icon, rounded; without one, what the notice is about on a quiet tile; for an update, RigSight's logo.</summary>
-    private static void Avatar(Graphics g, Notice n, RectangleF r, Look look, float scale)
+    /// <summary>The app's own icon, rounded; without one, RigSight's own for what the notice is about, or its logo.</summary>
+    private static void Picture(Graphics g, Notice n, RectangleF r, float scale)
     {
-        using var shape = RoundRect(r, 10);
+        using var shape = RoundRect(r, IconRadius);
         if (IconFor(n.IconPath) is { } icon)
         {
-            using var tb = new TextureBrush(icon, WrapMode.Clamp);
+            // Scaled once, with the best filter, to the exact pixels it covers: a texture brush stretching a 64 px (or 32 px)
+            // image to 44 px left the game's icon soft (the user, 2026-11-28).
+            int px = Math.Max(1, (int)Math.Round(r.Width * scale));
+            using var sized = new Bitmap(px, px, PixelFormat.Format32bppArgb);
+            using (var sg = Graphics.FromImage(sized))
+            {
+                sg.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                sg.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                sg.SmoothingMode = SmoothingMode.HighQuality;
+                sg.DrawImage(icon, new Rectangle(0, 0, px, px));
+            }
+            using var tb = new TextureBrush(sized, WrapMode.Clamp);
             tb.TranslateTransform(r.X, r.Y);
-            tb.ScaleTransform(r.Width / icon.Width, r.Height / icon.Height);
+            tb.ScaleTransform(1 / scale, 1 / scale);
             g.FillPath(tb, shape);
             return;
         }
-        if (SubjectGlyph(n.Kind) is not { } glyph)
+        var own = IconOf(n);
+        if (own == CardIcon.Logo)
         {
             if (Logo((int)Math.Round(IconSize * scale)) is { } logo) g.DrawImage(logo, r);
             return;
         }
-        using (var tile = new SolidBrush(look.Tile)) g.FillPath(tile, shape);
-        Glyph(g, glyph, 18, look.TileGlyph, r);
+        using (var tile = new SolidBrush(TileColor(n.Kind))) g.FillPath(tile, shape);
+        CardIcons.Draw(g, own, RectangleF.Inflate(r, -5.5f, -5.5f), n.Fill);
     }
 
     /// <summary>
     /// The figure line: the reading in big, a scale with the usual as a grey band labelled under it and an amber stretch from
     /// its top to an amber dot at the reading, and how far above it that is on the right.
     /// </summary>
-    private static void Figure(Graphics g, Core.Notices.NoticeFigure f, RectangleF r, Look look)
+    private static void Figure(Graphics g, Core.Notices.NoticeFigure f, RectangleF r, Look look, float scale)
     {
         using (var panel = RoundRect(r, 8))
         using (var pb = new SolidBrush(look.FigureBg))
             g.FillPath(pb, panel);
-        using var bigFont = new Font("Segoe UI Semibold", 15f, FontStyle.Regular, GraphicsUnit.Pixel);
-        using var sideFont = new Font("Segoe UI", 12.5f, FontStyle.Regular, GraphicsUnit.Pixel);
-        using var labelFont = new Font("Segoe UI", 10.5f, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var bigFont = TextFont("Segoe UI Semibold", 15, scale);
+        using var sideFont = TextFont("Segoe UI", 12, scale);
+        using var labelFont = TextFont("Segoe UI", 11, scale);
         string big = f.ValueText, side = f.AboveText, label = f.UsualText;
         var fmt = StringFormat.GenericTypographic;
         float bigW = g.MeasureString(big, bigFont, 400, fmt).Width, sideW = g.MeasureString(side, sideFont, 400, fmt).Width;
         float mid = r.Y + r.Height / 2;
         using (var tb = new SolidBrush(look.Text))
-            g.DrawString(big, bigFont, tb, r.X + 10, mid - bigFont.GetHeight(g) / 2, fmt);
+            g.DrawString(big, bigFont, tb, Px(r.X + 10, scale), Px(mid - bigFont.GetHeight(g) / 2, scale), fmt);
         using (var mb = new SolidBrush(look.Close))
-            g.DrawString(side, sideFont, mb, r.Right - 10 - sideW, mid - sideFont.GetHeight(g) / 2, fmt);
+            g.DrawString(side, sideFont, mb, Px(r.Right - 10 - sideW, scale), Px(mid - sideFont.GetHeight(g) / 2, scale), fmt);
 
         float sx = r.X + 10 + bigW + 10, sw = r.Right - 10 - sideW - 10 - sx, top = r.Y + 7;
         if (sw < 40) return;
@@ -865,29 +1101,7 @@ internal static class ToastRenderer
         using (var dot = new SolidBrush(amber)) g.FillEllipse(dot, v - 5, top + 4, 10, 10);
         float labelW = g.MeasureString(label, labelFont, 400, fmt).Width;
         float lx = Math.Clamp((X(f.Low) + X(f.High)) / 2 - labelW / 2, sx, Math.Max(sx, sx + sw - labelW));
-        using (var fb = new SolidBrush(look.Faint)) g.DrawString(label, labelFont, fb, lx, top + 16, fmt);
-    }
-
-    /// <summary>One of Windows' icon glyphs, centred in <paramref name="r"/>.</summary>
-    private static void Glyph(Graphics g, string glyph, float px, Color color, RectangleF r)
-    {
-        if (GlyphFont(px) is not { } font) return;
-        using var brush = new SolidBrush(color);
-        using var centre = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        g.DrawString(glyph, font, brush, r, centre);
-    }
-
-    /// <summary>Windows' icon font at <paramref name="px"/> pixels (Segoe Fluent Icons, else Segoe MDL2 Assets on Windows 10).</summary>
-    private static Font? GlyphFont(float px)
-    {
-        lock (GlyphFonts)
-        {
-            if (GlyphFonts.TryGetValue(px, out var cached)) return cached;
-            var family = FontFamily.Families.FirstOrDefault(f => f.Name == "Segoe Fluent Icons") ?? FontFamily.Families.FirstOrDefault(f => f.Name == "Segoe MDL2 Assets");
-            var font = family is null ? null : new Font(family, px, FontStyle.Regular, GraphicsUnit.Pixel);
-            GlyphFonts[px] = font;
-            return font;
-        }
+        using (var fb = new SolidBrush(look.Faint)) g.DrawString(label, labelFont, fb, Px(lx, scale), Px(top + 16, scale), fmt);
     }
 
     /// <summary>RigSight's logo at <paramref name="size"/> pixels (a test copy's violet "T"), kept once drawn.</summary>
@@ -921,7 +1135,8 @@ internal static class ToastRenderer
         {
             try
             {
-                using var icon = Icon.ExtractIcon(p, 0, 64);
+                // The biggest image the file has (Windows picks the nearest it holds), so it's only ever scaled down.
+                using var icon = Icon.ExtractIcon(p, 0, 256);
                 return icon?.ToBitmap();
             }
             catch { return null; }

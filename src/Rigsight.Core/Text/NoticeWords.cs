@@ -48,6 +48,25 @@ public static class NoticeWords
             : Lang.T($"{readings}, above your limits for more than {time}, with {app} running."));
     }
 
+    /// <summary>
+    /// A heat alert's card later in a play, above this PC's usual in that game (1.24): "Your CPU is running hot" / "It reached
+    /// 97°C, above your usual 88 to 93°C in Cyberpunk 2077."
+    /// </summary>
+    public static NoticeText AboveUsual(Hot h, double low, double high, string game)
+    {
+        bool spot = h.Part == "GPU hot spot";
+        string part = spot ? "GPU" : h.Part, value = Temp(h.Value);
+        string usual = Math.Round(low) == Math.Round(high) ? Temp(high) : Lang.T($"{Units.TempShort(low).TrimEnd('°')} to {Temp(high)}");
+        return new(Lang.T($"Your {part} is running hot"), spot
+            ? Lang.T($"Its hot spot reached {value}, above your usual {usual} in {game}.")
+            : Lang.T($"It reached {value}, above your usual {usual} in {game}."))
+            { Figure = Notices.NoticeFigure.Above(h.Value, low, high) };
+    }
+
+    /// <summary>"Preview a card" under the empty bell: proof that cards get through on this PC, and nothing made up.</summary>
+    public static (string Title, string Body) Working() =>
+        (Lang.T("Notifications are working"), Lang.T("Cards like this one show here when something needs a look."));
+
     /// <summary>The CPU and GPU peaks as a sentence: "The CPU peaked at 71°C and the GPU at 68°C." (empty: neither known).</summary>
     public static string Peaks(double? cpu, double? gpu) => (cpu, gpu) switch
     {
@@ -256,7 +275,7 @@ public static class NoticeWords
         string title = value >= 0 ? Lang.T($"Your {device} is at {Math.Round(value):0}%") : Lang.T($"Your {device} battery is low");
         string body = lastFull is DateTime full ? Lang.T($"It was last at 100% {Ago(full, now)}.")
             : xbox && value < 0 ? Lang.T("Xbox controllers only report Full, Medium, Low and Empty.") : "";
-        return new(title, body);
+        return new(title, body) { Fill = value >= 0 ? value / 100 : null };
     }
 
     /// <summary>How long ago, in words for a sentence: "today", "yesterday", "9 hours ago", "6 days ago".</summary>
@@ -296,7 +315,7 @@ public static class NoticeWords
     {
         string body = Lang.T($"It has {Units.Bytes(freeBytes)} left of {Units.Bytes(totalBytes)}.");
         if (windowsDrive) body += " " + Lang.T("Windows needs free space to install updates.");
-        return new(Lang.T($"Your {letter} drive is almost full"), body);
+        return new(Lang.T($"Your {letter} drive is almost full"), body) { Fill = totalBytes > 0 ? 1 - (double)freeBytes / totalBytes : null };
     }
 
     /// <summary>

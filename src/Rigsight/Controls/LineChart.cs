@@ -37,6 +37,12 @@ public sealed class LineChart : FrameworkElement
     public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
         nameof(Kind), typeof(SensorKind), typeof(LineChart), new FrameworkPropertyMetadata(SensorKind.Temperature, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    /// <summary>The Fans page (1.24): the scale fits what's drawn, a narrow band round a set speed, 0 to 500 for a fan that stood still.</summary>
+    public static readonly DependencyProperty FitFanProperty = DependencyProperty.Register(
+        nameof(FitFan), typeof(bool), typeof(LineChart), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public bool FitFan { get => (bool)GetValue(FitFanProperty); set => SetValue(FitFanProperty, value); }
+
     public SensorKind Kind { get => (SensorKind)GetValue(KindProperty); set => SetValue(KindProperty, value); }
 
     /// <summary>
@@ -185,6 +191,62 @@ public sealed class LineChart : FrameworkElement
     private bool _pastDay;
     public Brush GridBrush { get => (Brush)GetValue(GridBrushProperty); set => SetValue(GridBrushProperty, value); }
     public Brush LabelBrush { get => (Brush)GetValue(LabelBrushProperty); set => SetValue(LabelBrushProperty, value); }
+
+    // ── What is drawn with the chart (1.24, the Temperatures page): a lane under it, a marked stretch, the minute's load ──
+
+    /// <summary>
+    /// The loads, powers and the usual of a stretch (its ends in Unix milliseconds), under the temperatures in the hover.
+    /// Unset: no such part, as on a dashboard.
+    /// </summary>
+    public static readonly DependencyProperty MoreProperty = DependencyProperty.Register(
+        nameof(More), typeof(Func<long, long, HeatMore?>), typeof(LineChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public Func<long, long, HeatMore?>? More { get => (Func<long, long, HeatMore?>?)GetValue(MoreProperty); set => SetValue(MoreProperty, value); }
+
+    /// <summary>
+    /// More rows under the lines' in the hover, at a minute (Unix milliseconds): a name and its figure (the GPU's heat under
+    /// the fans' speeds). As many at every minute, so the box keeps its size. Unset: none.
+    /// </summary>
+    public static readonly DependencyProperty AlsoProperty = DependencyProperty.Register(
+        nameof(Also), typeof(Func<long, IReadOnlyList<(string Name, string Value)>>), typeof(LineChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public Func<long, IReadOnlyList<(string Name, string Value)>>? Also { get => (Func<long, IReadOnlyList<(string Name, string Value)>>?)GetValue(AlsoProperty); set => SetValue(AlsoProperty, value); }
+
+    /// <summary>A stretch marked on the lines (a dashed box in its part's colour); null: none.</summary>
+    public static readonly DependencyProperty MarkedProperty = DependencyProperty.Register(
+        nameof(Marked), typeof(HeatMark), typeof(LineChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public HeatMark? Marked { get => (HeatMark?)GetValue(MarkedProperty); set => SetValue(MarkedProperty, value); }
+
+    /// <summary>The stretch drawn (Unix milliseconds) and where its plot starts and ends, for a lane drawn in line with it; null with nothing drawn.</summary>
+    internal (long From, long To, double Left, double Right)? ShownSpan { get; private set; }
+
+    /// <summary><see cref="ShownSpan"/> moved by enough to see (half a pixel).</summary>
+    internal event Action? ShownSpanChanged;
+
+    /// <summary>Where the pointer is over the chart or its lane (null: over neither).</summary>
+    internal double? PointerX => _hoverX;
+
+    internal event Action? PointerMoved;
+
+    /// <summary>The pointer is over the lane under the chart: the same minute is lit here.</summary>
+    internal void PointerFromLane(double? x)
+    {
+        if (_hoverX == x) return;
+        _hoverX = x;
+        RedrawOver();
+        PointerMoved?.Invoke();
+    }
+
+    private void SayShown((long From, long To, double Left, double Right)? span)
+    {
+        if (span is { } a && ShownSpan is { } b && a.Left == b.Left && a.Right == b.Right
+            && Math.Abs(a.To - b.To) + Math.Abs(a.From - b.From) < (a.To - a.From) / Math.Max(1, a.Right - a.Left) / 2) return;
+        if (span is null && ShownSpan is null) return;
+        ShownSpan = span;
+        // Not while drawing: the lane would be drawn again in the middle of it.
+        if (ShownSpanChanged is not null) Dispatcher.BeginInvoke(() => ShownSpanChanged?.Invoke());
+    }
 
     private static T Frozen<T>(T f) where T : Freezable
     {
@@ -348,12 +410,14 @@ public sealed class LineChart : FrameworkElement
         _hoverX = e.GetPosition(this).X;
         _zoom.Move(_hoverX.Value, _plotRect.Left, _plotRect.Right);
         RedrawOver();
+        PointerMoved?.Invoke();
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         _hoverX = null;
         RedrawOver();
+        PointerMoved?.Invoke();
     }
 
     // Transparent background so the whole plot receives mouse moves, not just the lines.
@@ -406,7 +470,7 @@ public sealed class LineChart : FrameworkElement
         // Nothing to drag across until there's a plot with lines (set below), nor any hover.
         _plotRect = default;
         _drawn = null;
-        if (ActualWidth < AxisWidth + 20 || ActualHeight < AxisHeight + 20) return;
+        if (ActualWidth < AxisWidth + 20 || ActualHeight < AxisHeight + 20) { SayShown(null); return; }
 
         var plot = new Rect(AxisWidth, 6, ActualWidth - AxisWidth - 6, ActualHeight - AxisHeight - 6);
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
@@ -487,6 +551,7 @@ public sealed class LineChart : FrameworkElement
                 : _pastDay ? PeriodPicker.Words(Core.Reports.ReportRange.Day, day) : null;
             string nothing = period is null ? Lang.T("Nothing measured yet.") : EmptyText ?? Lang.T($"Not recorded {period}");
             DrawText(dc, nothing, new Point(plot.Left + plot.Width / 2, plot.Top + plot.Height / 2), dpi, center: true);
+            SayShown(null);
             return;
         }
         _plotRect = plot;
@@ -500,9 +565,20 @@ public sealed class LineChart : FrameworkElement
         else
         {
             // Speeds from a standstill up (a fan's changes read as a share of its range, not magnified), on round steps.
+            double lo0 = lo;
             lo = 0;
-            double step = new[] { 250.0, 500, 750, 1000, 1250, 1500, 2000, 2500 }.FirstOrDefault(s => s * Rows >= hi * 1.05, 5000);
-            hi = step * Rows;
+            if (FitFan && lo0 > 0 && hi - lo0 < 300)
+            {
+                // A set speed: a narrow band round it, on round steps (1.24).
+                double narrow = new[] { 25.0, 50, 100, 150 }.First(s => s * (Rows - 1) >= hi - lo0 + 100);
+                lo = Math.Max(0, Math.Floor((lo0 - 50) / narrow) * narrow);
+                hi = lo + narrow * Rows;
+            }
+            else
+            {
+                double step = FitFan && hi <= 0 ? 125 : new[] { 250.0, 500, 750, 1000, 1250, 1500, 2000, 2500 }.FirstOrDefault(s => s * Rows >= hi * 1.05, 5000);
+                hi = step * Rows;
+            }
         }
         _scale = (lo, hi);
 
@@ -625,6 +701,15 @@ public sealed class LineChart : FrameworkElement
         dc.Pop();
 
         _drawn = (plot, series, from, to, lo, hi, marks, gaps, dpi);
+        SayShown((from, to, plot.Left, plot.Right));
+        if (Marked is { } marked && marked.To > from && marked.From < to)
+        {
+            double left = Math.Max(plot.Left, plot.Left + plot.Width * (marked.From - from) / (to - from) - 4), right = Math.Min(plot.Right, plot.Left + plot.Width * (marked.To - from) / (to - from) + 4);
+            double y1 = plot.Bottom - (Shown(marked.High) - lo) / (hi - lo) * plot.Height - 10, y2 = plot.Bottom - (Shown(marked.Low) - lo) / (hi - lo) * plot.Height + 10;
+            var color = ChartPaint.Res(marked.ColorKey, 0x80);
+            var pen = Frozen(new Pen(ChartPaint.Brush(color, 0.6), 1) { DashStyle = new DashStyle([4, 3], 0) });
+            dc.DrawRoundedRectangle(ChartPaint.Brush(color, 0.06), pen, new Rect(left, Math.Max(plot.Top, y1), Math.Max(6, right - left), Math.Max(8, Math.Min(plot.Bottom, y2) - Math.Max(plot.Top, y1))), 6, 6);
+        }
 
         void Draw(ChartSeries s, HistoryBuffer buffer, long until = long.MaxValue, (long, double)? joinTo = null, double groupMs = 0)
         {
@@ -806,12 +891,13 @@ public sealed class LineChart : FrameworkElement
         var heads = stats ? new[] { Core.Wording.Average, Core.Wording.Highest, Core.Wording.Lowest }.Select(c => Text(c, LabelFont, 11, HoverMuted, dpi)).ToArray() : [];
         var lines = rows.Select(r => (r.Series, Name: Text(r.Series.Label, LabelFont, 12, HoverMuted, dpi),
             Cells: stats ? new[] { Cell(r.Value), Cell(r.High), Cell(r.Low) } : [Cell(r.Value)])).ToList();
+        var also = Long || stats ? [] : (Also?.Invoke(t) ?? []).Select(a => (Name: Text(a.Name, LabelFont, 12, HoverMuted, dpi), Value: Text(a.Value, HoverFont, 12, HoverText, dpi))).ToList();
 
         const double pad = 10, dot = 14, gap = 16, lineH = 19;
-        double nameW = lines.Count == 0 ? 0 : lines.Max(l => l.Name.Width);
+        double nameW = lines.Select(l => l.Name.Width).Concat(also.Select(a => a.Name.Width)).DefaultIfEmpty(0).Max();
         int columns = stats ? 3 : 1;
         var widths = Enumerable.Range(0, columns)
-            .Select(c => Math.Max(stats ? heads[c].Width : 0, lines.Count == 0 ? 0 : lines.Max(l => l.Cells[c].Width))).ToArray();
+            .Select(c => Math.Max(stats ? heads[c].Width : 0, lines.Select(l => l.Cells[c].Width).Concat(c == columns - 1 ? also.Select(a => a.Value.Width) : []).DefaultIfEmpty(0).Max())).ToArray();
         double headH = stats ? lineH : 0;
 
         // What was working the PC then: the stretch the point stands for (an hour or a day on the long ranges, the few
@@ -820,7 +906,7 @@ public sealed class LineChart : FrameworkElement
         // "No app in use" when nothing was, and the box is as wide wherever the pointer is: it doesn't change size as the
         // pointer moves along (2026-11-06, "the hover popup causes layout shift").
         HeatWho? who = null;
-        bool frontRow = IsTemp && Who is not null && !Long;
+        bool frontRow = Who is not null && !Long;
         if (frontRow)
         {
             long span = fromMinutes ? Math.Max(60_000L, (long)ChartGeometry.GroupMs(from, to, plot, 60_000)) : 60_000L;
@@ -830,7 +916,18 @@ public sealed class LineChart : FrameworkElement
         }
         double w = Math.Max(title.Width, dot + nameW + widths.Sum(cw => gap + cw)) + pad * 2;
         if (frontRow) w = Math.Max(w, HeatHover.BoxWidth);
-        double h = pad * 2 + title.Height + 4 + headH + lines.Count * lineH + (frontRow ? HeatHover.RowHeight + 4 : 0);
+        double h = pad * 2 + title.Height + 4 + headH + (lines.Count + also.Count) * lineH + (frontRow ? HeatHover.RowHeight + 4 : 0);
+        // The load and the power then, and the usual (1.24): the box keeps their room wherever the pointer is.
+        HeatMore? more = null;
+        bool moreRows = IsTemp && More is not null;
+        if (moreRows)
+        {
+            long span = Long ? Step * 1000L : fromMinutes ? Math.Max(60_000L, (long)ChartGeometry.GroupMs(from, to, plot, 60_000)) : 60_000L;
+            long start = Long ? new DateTimeOffset(DateTimeOffset.FromUnixTimeMilliseconds(shownTime).LocalDateTime).ToUnixTimeMilliseconds() : t - ((t % span) + span) % span;
+            more = More!(start, start + span);
+            w = Math.Max(w, HeatHover.BoxWidth);
+            h += HeatMore.Height(usual: !Long);
+        }
 
         // Beside the pointer, flipping to the other side near the right edge; rising over the card's heading rather than
         // running under the card below when it's taller than the graph.
@@ -855,6 +952,13 @@ public sealed class LineChart : FrameworkElement
                 dc.DrawText(cells[c], new Point(rights[c] - cells[c].Width, ly + (lineH - cells[c].Height) / 2));
             ly += lineH;
         }
+        foreach (var (name, value) in also)
+        {
+            dc.DrawText(name, new Point(box.Left + pad + dot, ly + (lineH - name.Height) / 2));
+            dc.DrawText(value, new Point(box.Right - pad - value.Width, ly + (lineH - value.Height) / 2));
+            ly += lineH;
+        }
+        if (moreRows) HeatMore.Draw(dc, this, more, box.Left + pad, ly, w - pad * 2);
     }
 
     private static FormattedText Text(string text, Typeface font, double size, Brush brush, double dpi) =>
