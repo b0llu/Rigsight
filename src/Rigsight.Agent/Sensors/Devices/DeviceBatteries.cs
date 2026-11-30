@@ -25,7 +25,7 @@ internal sealed class DeviceBatteries : IDisposable
     private readonly Dictionary<string, DeviceBattery> _ghubOnly = [];
     private readonly OneReading.Pairs _pairs = new(Path.Combine(RigsightPaths.DataDir, "ghub-devices.json"));
     private readonly OneReading.Blue _blue = new(Path.Combine(RigsightPaths.DataDir, "bluetooth-devices.json"));
-    private readonly OneReading.Ids _ids = new(Path.Combine(RigsightPaths.DataDir, "logitech-devices.json"));
+    private readonly OneReading.Ids _ids;
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _stop = new();
     private readonly AutoResetEvent _now = new(false);
@@ -36,8 +36,14 @@ internal sealed class DeviceBatteries : IDisposable
     private readonly Dictionary<string, DeviceHardware> _hardware = [];
     private string _builtKeys = "";
 
-    public DeviceBatteries()
+    /// <param name="settings">The settings as written (any thread): which devices' readings the person set up.</param>
+    public DeviceBatteries(Func<string>? settings = null)
     {
+        _ids = new(Path.Combine(RigsightPaths.DataDir, "logitech-devices.json"), settings, (from, to) =>
+        {
+            _pairs.Rename(from, to);
+            _blue.Rename(from, to);
+        });
         _thread = new Thread(Loop) { IsBackground = true, Name = "Device batteries", Priority = ThreadPriority.BelowNormal };
         _thread.Start();
         _ghubChanges = new GHubWatch(ReadNow);
@@ -91,13 +97,14 @@ internal sealed class DeviceBatteries : IDisposable
     /// The Logitech devices' readings, with G HUB's figure in place of a device's own wherever G HUB has the device
     /// (user's ruling 2026-11-28: G HUB above everything, then the device's own percent, then an estimate from its
     /// voltage). A
-    /// device only G HUB has is added; while it's off (G HUB still running) its last reading stays, not connected.
+    /// device only G HUB has is added; while it's off (G HUB still running) its last reading stays, not connected. A device
+    /// with no figure from either isn't shown.
     /// </summary>
     internal static List<DeviceBattery> WithGHub(List<DeviceBattery> own, IReadOnlyList<GHubBatteries.Item>? ghub, Dictionary<string, DeviceBattery> ghubOnly,
         OneReading.Pairs? pairs = null)
     {
         pairs ??= new OneReading.Pairs(null);
-        if (ghub is null) { ghubOnly.Clear(); return own; }
+        if (ghub is null) { ghubOnly.Clear(); return [.. own.Where(d => d.HasFigure)]; }
         var used = new HashSet<GHubBatteries.Item>();
         var list = new List<DeviceBattery>();
         foreach (var d in own)
@@ -114,6 +121,7 @@ internal sealed class DeviceBatteries : IDisposable
                 if (!own.Any(o => o.Key == pairs.KeyOf(g.Name))) pairs.Pair(g.Name, d.Key);
             }
             // In G HUB: G HUB's figure only, even when the device gives its own (not connected while G HUB says it's off).
+            if (g is null && !d.HasFigure) continue;
             list.Add(g is null ? d : FromGHub(g, d.Key, d.Name, d.Kind) with { Connected = g.Active });
         }
         var seen = new HashSet<string>();

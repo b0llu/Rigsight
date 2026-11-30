@@ -377,13 +377,12 @@ public static class SettingsStore
         s.TrayTilesOf = new Dictionary<string, bool>((s.TrayTilesOf ?? []).Where(kv => !string.IsNullOrWhiteSpace(kv.Key)));
         s.TrayLetters = [.. (s.TrayLetters ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct()];
         // 1.24: each reading's own label, for the readings in the taskbar only (removed from it, its label goes with it). As
-        // typed while it's being typed (a space at the end may be half a label): only an empty or too long one is put right.
-        s.TrayWords = new Dictionary<string, string>((s.TrayWords ?? []).Where(kv => s.TraySensors.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
-            .Select(kv => KeyValuePair.Create(kv.Key, TrayParts.CutLabel(kv.Value))));
+        // typed while it's being typed (a space at the end may be half a label): only an empty one is put right.
+        s.TrayWords = new Dictionary<string, string>((s.TrayWords ?? []).Where(kv => s.TraySensors.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value)));
         s.TrayWordsBefore = [.. (s.TrayWordsBefore ?? []).Where(id => id is not null && s.TrayWords.ContainsKey(id)).Distinct()];
         if (namesWereWords)
             foreach (var id in s.TraySensors)
-                if (s.SensorLabels.GetValueOrDefault(id)?.Trim() is { Length: > 0 and <= TrayParts.MaxShortLabel } name && s.TrayWords.TryAdd(id, name))
+                if (s.SensorLabels.GetValueOrDefault(id)?.Trim() is { Length: > 0 and <= TrayParts.ShortName } name && s.TrayWords.TryAdd(id, name))
                     s.TrayWordsBefore.Add(id);
         s.TrayGraphsBehind = [.. (s.TrayGraphsBehind ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct()];
         s.MutedCrashApps = [.. (s.MutedCrashApps ?? []).Where(e => !string.IsNullOrWhiteSpace(e)).Distinct(StringComparer.OrdinalIgnoreCase)];

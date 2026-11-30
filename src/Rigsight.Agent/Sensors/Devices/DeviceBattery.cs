@@ -29,6 +29,9 @@ internal sealed record DeviceBattery(string Key, string Name, DeviceKind Kind, d
     }
 
     private readonly ChargeState? _charge;
+
+    /// <summary>Whether there is a percent or a level to show: a device can be there before it can say (see <see cref="LogitechDevices"/>).</summary>
+    public bool HasFigure => Percent is not null || Level is not null;
 }
 
 /// <summary>A level, for the devices that report no percent (an Xbox controller), worst first.</summary>

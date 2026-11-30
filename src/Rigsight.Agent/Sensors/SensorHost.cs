@@ -27,8 +27,10 @@ internal sealed class SensorHost
 
     /// <param name="skip">Hardware not to touch at all: not even detected (see <see cref="HardwareApps"/> and <see cref="ScanGuard"/>).</param>
     /// <param name="gpus">False while a graphics driver is being changed (see <see cref="DisplayDriverWatch"/>): the cards aren't even looked for.</param>
-    public SensorHost(SensorParts skip = SensorParts.None, bool gpus = true)
+    /// <param name="settings">The settings as written (any thread), for the devices' readings the person set up.</param>
+    public SensorHost(SensorParts skip = SensorParts.None, bool gpus = true, Func<string>? settings = null)
     {
+        _devices = new(settings);
         Skipped = skip;
         _gpusPaused = !gpus;
         _computer = new Computer
@@ -73,7 +75,7 @@ internal sealed class SensorHost
     private readonly WindowsTempSensors _windowsTemps = new();
 
     // Wireless devices' batteries, read on a thread of their own; each device a hardware group (see DeviceBatteries).
-    private readonly Devices.DeviceBatteries _devices = new();
+    private readonly Devices.DeviceBatteries _devices;
 
     /// <summary>The wireless devices' batteries (their readings, charging and connection).</summary>
     public Devices.DeviceBatteries Devices => _devices;

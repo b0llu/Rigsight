@@ -186,6 +186,10 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.24.2", 11, 30,
+            better: [Lang.T("A reading's label on the taskbar can be as long as you like, and is shortened there only when there isn't room.")],
+            fixedBugs: [Lang.T("A Logitech mouse on its charging cable no longer shows as several mice."),
+                Lang.T("A Logitech mouse keeps its reading on the taskbar and in widgets when it moves between its charging cable and its receiver.")]),
         V("1.24.1", 11, 30,
             added: [Lang.T("Crashes can show a row for each problem, so you see what keeps coming back and what has stopped."),
                 Lang.T("An OpenRouter key has its own switch to only use providers that don't collect your data, on unless you turn it off.")],

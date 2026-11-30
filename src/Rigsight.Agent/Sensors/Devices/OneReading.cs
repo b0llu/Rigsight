@@ -91,11 +91,39 @@ internal static class OneReading
     /// another receiver, goes on under the key the person's taskbar and widgets know (a tester's G502 came back as a new
     /// reading after a restart, 2026-11-29).
     /// </summary>
-    internal sealed class Ids(string? file)
+    /// <param name="settings">The settings as written: a reading the person set up before this file was kept is known from there.</param>
+    /// <param name="moved">A key that goes on under another one (from, to).</param>
+    internal sealed class Ids(string? file, Func<string>? settings = null, Action<string, string>? moved = null)
     {
-        private readonly Dictionary<string, List<string>> _known = Load(file);
+        private readonly Dictionary<string, List<string>> _known = WithoutCables(Load(file));
         private readonly Dictionary<string, string> _moved = [];
         private readonly HashSet<string> _said = [];
+        private readonly HashSet<string> _searched = [];
+
+        // Beside a model's keys, the ones it was shown under on its cable while no receiver of it had been seen: what's set
+        // up with them goes on under its receiver's key once that's seen.
+        private const string Cable = "|cable";
+
+        /// <summary>
+        /// 1.23.4 to 1.24.1 took a mouse on its cable for seven, and kept places 1 to 6 of its own port as keys it's known by.
+        /// A port that isn't a receiver has no places, so they're its cable's.
+        /// </summary>
+        private static Dictionary<string, List<string>> WithoutCables(Dictionary<string, List<string>> known)
+        {
+            foreach (string model in known.Keys.Where(k => !k.EndsWith(Cable, StringComparison.Ordinal)).ToList())
+            {
+                var wrong = known[model].Where(k => !OnReceiver(k)).GroupBy(Way).Where(g => g.Count() > 1).SelectMany(g => g).ToList();
+                if (wrong.Count == 0) continue;
+                known[model].RemoveAll(wrong.Contains);
+                var cable = known.TryGetValue(model + Cable, out var c) ? c : known[model + Cable] = [];
+                cable.AddRange(wrong.Except(cable).ToList());
+            }
+            return known;
+        }
+
+        private static bool OnReceiver(string key) =>
+            key.Split('/', 4) is [_, var port, not "255", ..]
+            && ushort.TryParse(port, System.Globalization.NumberStyles.HexNumber, null, out ushort product) && LogitechDevices.IsReceiver(product);
 
         /// <summary>The devices, each under the key it's known by.</summary>
         internal List<DeviceBattery> Kept(List<DeviceBattery> own)
@@ -112,23 +140,68 @@ internal static class OneReading
             var parts = d.Key.Split('/', 4);
             if (parts.Length < 4 || parts[0] != "logitech" || d.Name == LogitechDevices.NoName || Core(d.Name) is not { Length: > 0 } model) return d.Key;
             var known = _known.TryGetValue(model, out var k) ? k : _known[model] = [];
-            if (known.Contains(d.Key)) return d.Key;
+            if (known.Contains(d.Key)) return Settled(model, d.Key, present);
+            bool onCable = parts[2] == "255";
             // Reached another way than the one it's known by, and nothing else is that one now: it's the same device.
-            if (known.FirstOrDefault(key => !present.Contains(key) && Way(key) != Way(d.Key)) is { } same)
+            string? same = known.FirstOrDefault(key => !present.Contains(key) && Way(key) != Way(d.Key));
+            if (same is null && onCable && _searched.Add(model) && SetUp(d.Name) is { } used && !present.Contains(used))
+            {
+                known.Insert(0, same = used);
+                Save();
+            }
+            if (same is not null)
             {
                 present.Add(same);
-                if (_said.Add(d.Key + ">" + same))
-                {
-                    lock (_moved) _moved[d.Key] = same;
-                    Log.Write("devices", $"{d.Key} is the device known as {same}: shown under that");
-                }
-                return same;
+                Move(d.Key, same);
+                return Settled(model, same, present);
             }
             // On its cable it's only known once its receiver has been seen, which is how it's read the rest of the time.
-            if (parts[2] == "255") return d.Key;
+            if (onCable)
+            {
+                var cable = _known.TryGetValue(model + Cable, out var c) ? c : _known[model + Cable] = [];
+                foreach (string old in cable.Where(o => o != d.Key)) Move(old, d.Key);
+                if (cable is not [var only] || only != d.Key)
+                {
+                    cable.Clear();
+                    cable.Add(d.Key);
+                    Save();
+                }
+                return d.Key;
+            }
             known.Insert(0, d.Key);
             Save();
-            return d.Key;
+            return Settled(model, d.Key, present);
+        }
+
+        /// <summary>Known by its receiver's key now: what was set up with its cable's goes on there. One still on its cable is a second device.</summary>
+        private string Settled(string model, string key, HashSet<string> present)
+        {
+            if (!_known.Remove(model + Cable, out var cable)) return key;
+            foreach (string old in cable.Where(o => o != key && !present.Contains(o))) Move(old, key);
+            Save();
+            return key;
+        }
+
+        private void Move(string from, string to)
+        {
+            if (!_said.Add(from + ">" + to)) return;
+            lock (_moved) _moved[from] = to;
+            moved?.Invoke(from, to);
+            Log.Write("devices", $"{from} is the device known as {to}: shown under that");
+        }
+
+        /// <summary>
+        /// The receiver's key of a device by this name that the person set up (taskbar, a widget…): set up before keys were
+        /// kept, and the first start since is on its cable (a user had to add their G502 again, 2026-11-30). Null for none, or
+        /// more than one.
+        /// </summary>
+        private string? SetUp(string name)
+        {
+            if (settings is null) return null;
+            string ending = System.Text.RegularExpressions.Regex.Escape(DeviceBatteries.DeviceHardware.IdOf(name)["/device/".Length..]);
+            var found = System.Text.RegularExpressions.Regex.Matches(settings(), $"/device/logitech-(c5[0-9a-f]{{2}})-([1-6])-{ending}/battery/0")
+                .Select(m => $"logitech/{m.Groups[1].Value}/{m.Groups[2].Value}/{name}").Distinct().ToList();
+            return found is [var one] ? one : null;
         }
 
         /// <summary>Keys shown under another one now, since last asked (any thread).</summary>
@@ -171,6 +244,7 @@ internal static class OneReading
 
         internal string KeyOf(string key) => _pairs.KeyOf(key["bluetooth/".Length..]);
         internal void Pair(string key, string own) => _pairs.Pair(key["bluetooth/".Length..], own);
+        internal void Rename(string from, string to) => _pairs.Rename(from, to);
         internal Dictionary<string, string> TakeMoved() => _pairs.TakeMoved();
     }
 
@@ -195,6 +269,19 @@ internal static class OneReading
             // Only its own key is moved away from: another of RigSight's keys can be a second device of the same name.
             if (before.StartsWith(prefix, StringComparison.Ordinal)) lock (_moved) _moved[before] = key;
             Log.Write("devices", $"{whose} {ghubName} is the device read as {key}: one reading for both");
+            Save();
+        }
+
+        /// <summary>One of RigSight's own keys goes on under another.</summary>
+        internal void Rename(string from, string to)
+        {
+            var old = _keys.Where(kv => kv.Value == from).Select(kv => kv.Key).ToList();
+            foreach (string name in old) _keys[name] = to;
+            if (old.Count > 0) Save();
+        }
+
+        private void Save()
+        {
             if (file is null) return;
             try { File.WriteAllText(file, JsonSerializer.Serialize(_keys)); }
             catch (Exception ex) { Log.Write("devices", $"Keeping which of {whose} devices is which failed: {ex.Message}"); }

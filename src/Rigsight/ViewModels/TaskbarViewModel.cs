@@ -231,17 +231,16 @@ public sealed partial class TaskbarSensorRow(string id, string name, string hard
     public bool LabelBefore { get; set; }
 
     /// <summary>
-    /// What its label box says (1.24): its own label, empty while it has RigSight's word. Cut to
-    /// <see cref="TrayParts.MaxShortLabel"/> characters, and what's typed shows at once on the preview, its picture and the
-    /// taskbar. Emptied, the label stays until the box is left, so a new one can be typed in its place.
+    /// What its label box says (1.24): its own label, empty while it has RigSight's word. Any
+    /// length, and what's typed shows at once on the preview, its picture and the taskbar. Emptied, the label stays until the box is left, so a new one can be typed in its place.
     /// </summary>
     public string Label
     {
         get => _label;
         set
         {
-            string label = TrayParts.CutLabel(value ?? "");
-            if (label == _label) { if (label != value) OnPropertyChanged(); return; }
+            string label = value ?? "";
+            if (label == _label) return;
             _label = label;
             OnPropertyChanged();
             if (label.Trim().Length > 0 || !Typing) KeepLabel(label);
@@ -1421,7 +1420,10 @@ public sealed partial class TaskbarViewModel : ObservableObject
             else
             {
                 var (dh, _, ds) = Drawn;
-                var layout = _preview.Build(_shown, Options(), WidgetRenderer.StripGraphWidthFor(width, scale, WidthMode), 0, dh, ds, Environment.TickCount64);
+                long now = Environment.TickCount64;
+                // Long labels as short as they'd be drawn with the whole taskbar to fit in.
+                var options = _preview.FitWords(_shown, Options(), dh, ds, (int)(width / scale * ds), now);
+                var layout = _preview.Build(_shown, options, WidgetRenderer.StripGraphWidthFor(width, scale, WidthMode), 0, dh, ds, now);
                 using var bmp = layout.Render(out _, out _);
                 PreviewImage = TaskbarBar.ToImage(bmp, ds);
                 foreach (var row in Sensors) row.AutomaticWord = _preview.LastAutomatic(row.Id);

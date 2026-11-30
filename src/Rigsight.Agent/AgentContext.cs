@@ -816,7 +816,7 @@ internal sealed partial class AgentContext : ApplicationContext
 
         _sensorsReady = false;
         _sensors.Close();
-        var host = new SensorHost(skip, gpus: !_displayWatch.Changed);
+        var host = new SensorHost(skip, gpus: !_displayWatch.Changed, settings: () => SettingsStore.Serialize(_settings));
         var scan = Stopwatch.StartNew();
         using (var guard = new ScanGuard(ScanMarker, keepMarker: safe))
         {

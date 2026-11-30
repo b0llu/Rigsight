@@ -482,15 +482,18 @@ public static class TrayParts
         return names;
     }
 
-    /// <summary>A reading's own label in the taskbar is at most this long, in characters as a person counts them (see <see cref="CutLabel"/>).</summary>
-    public const int MaxShortLabel = 10;
+    /// <summary>Before 1.24 an All sensors name this short was its reading's word on the taskbar (and became its label once).</summary>
+    public const int ShortName = 10;
 
-    /// <summary>A label cut to <see cref="MaxShortLabel"/> characters, an emoji or a letter with its accents counted as the one it looks like.</summary>
-    public static string CutLabel(string label)
+    /// <summary>
+    /// A label as drawn in at most <paramref name="most"/> characters as a person counts them (an emoji is one), ending in "…"
+    /// when it's longer. The label itself is kept whole, however long (the user, 2026-11-30).
+    /// </summary>
+    public static string DrawnLabel(string label, int most)
     {
-        if (label.Length <= MaxShortLabel) return label;
+        if (label.Length <= most) return label;
         var parts = new System.Globalization.StringInfo(label);
-        return parts.LengthInTextElements <= MaxShortLabel ? label : parts.SubstringByTextElements(0, MaxShortLabel);
+        return parts.LengthInTextElements <= most ? label : parts.SubstringByTextElements(0, Math.Max(1, most - 1)).TrimEnd() + "…";
     }
 
     /// <summary>Readings taken out of the taskbar from its own menu: their labels go with them.</summary>

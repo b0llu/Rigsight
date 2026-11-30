@@ -221,6 +221,7 @@ internal sealed class TaskbarStrip(Action open, Action<IReadOnlyList<string>> re
             int full = _composer.Build(readings, options, graphWide, 0, barHeight, scale, now).Width;
             bool onLeft = side == TraySide.Left && places is not null && LeftRoom(bar, places, gap) is { } left && left.From + full <= left.Until;
             int room = onLeft || places is not { AppsRight: > 0 } ? int.MaxValue : notify.L - places.WidgetsToTray - gap - (places.AppsRight + gap * 2);
+            options = _composer.FitWords(readings, options, barHeight, scale, room, now);
             var (fitWide, wait) = _composer.Fit(readings, options, graphWide, barHeight, scale, room, now);
             var layout = _composer.Build(readings, options, fitWide, wait, barHeight, scale, now);
             _cells = layout.Cells;

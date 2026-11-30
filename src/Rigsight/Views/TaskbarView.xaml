@@ -132,7 +132,7 @@
         <DataTemplate x:Key="LabelRow">
             <DockPanel Style="{StaticResource SpotSetting}">
                 <TextBox DockPanel.Dock="Right" Style="{StaticResource FieldBox}" Width="150" VerticalAlignment="Center" Tag="{Binding AutomaticWord}"
-                         Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" ctl:TextLimit.Characters="{x:Static core:TrayParts.MaxShortLabel}"
+                         Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}"
                          GotKeyboardFocus="Label_Focus" LostKeyboardFocus="Label_Left" KeyDown="Label_KeyDown" AutomationProperties.Name="{Binding LabelTitle}" />
                 <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">

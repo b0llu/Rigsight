@@ -38,17 +38,26 @@ internal sealed class LogitechDevices : IDisposable
     }
 
     /// <summary>A receiver's (or a device's) two HID++ ports: long reports for questions and answers, short ones for its "nothing there".</summary>
-    private sealed class Receiver(Hid.Interface port, Hid.Channel channel, Hid.Channel? shortChannel) : IDisposable
+    private sealed class Receiver(Hid.Interface port, Hid.Channel? channel, Hid.Channel? shortChannel, Answers? made = null) : IDisposable
     {
         public Hid.Interface Port { get; } = port;
-        public Hid.Channel Channel { get; } = channel;
+        public Hid.Channel? Channel { get; } = channel;
         public Hid.Channel? Short { get; } = shortChannel;
-        public void Dispose() { Channel.Dispose(); Short?.Dispose(); }
+        /// <summary>A test's made-up port, in place of the two channels.</summary>
+        public Answers? Made { get; } = made;
+        public void Dispose() { Channel?.Dispose(); Short?.Dispose(); }
+        /// <summary>The last question was answered with "nothing there" or "can't" (not by silence).</summary>
+        public bool Refused { get; set; }
+        /// <summary>Its places 1 to 6 have been asked (never on a device's own port).</summary>
+        public bool PlacesAsked { get; set; }
         public List<Device> Devices { get; } = [];
         public HashSet<byte> Silent { get; } = [];
         /// <summary>Places that answered only in part (a mouse still waking up), and how many times they were asked.</summary>
         public Dictionary<byte, int> Partial { get; } = [];
     }
+
+    /// <summary>A question (its whole report) and its answer: null for none, with whether "nothing there" was said; empty for the device's "can't".</summary>
+    internal delegate (byte[]? Answer, bool Refused) Answers(byte[] question);
 
     private readonly List<Receiver> _receivers = [];
     private string _seenPorts = "";
@@ -78,7 +87,7 @@ internal sealed class LogitechDevices : IDisposable
                 var shortPort = all.FirstOrDefault(i => i.UsagePage == 0xFF00 && i.Usage == 0x0001 && SameInterface(i.Path, port.Path));
                 var receiver = new Receiver(port, channel, shortPort is null ? null : Hid.Channel.Open(shortPort));
                 _receivers.Add(receiver);
-                Look(receiver, [0xFF, 1, 2, 3, 4, 5, 6]);
+                Look(receiver, [Own]);
             }
             _lastLookMs = nowMs;
         }
@@ -93,70 +102,136 @@ internal sealed class LogitechDevices : IDisposable
             }
         }
 
+        return Readings();
+    }
+
+    /// <summary>Every device found, read now. One that's there but can't say how full it is yet (see <see cref="FromVoltage"/>) has no figure.</summary>
+    private List<DeviceBattery> Readings()
+    {
         var list = new List<DeviceBattery>();
         foreach (var r in _receivers)
             foreach (var d in r.Devices)
             {
                 var reading = Battery(r, d);
-                if (reading is null && d.Last is { } last) reading = last with { Connected = false };
+                bool figure = reading is { HasFigure: true };
+                if (!figure && d.Last is { } last) reading = last with { Connected = false };
                 if (reading is null) continue;
-                if (reading.Connected) d.Last = reading;
+                if (figure) d.Last = reading;
                 list.Add(reading);
             }
         return list;
     }
 
-    /// <summary>Asks each place on the port for a device, and keeps the ones that answer with a battery.</summary>
-    private void Look(Receiver r, byte[] places)
+    /// <summary>For the tests: a made-up port, looked at as a real one is.</summary>
+    internal void AddPort(ushort product, Answers answers)
     {
-        foreach (byte index in places)
+        var r = new Receiver(new Hid.Interface("", Logitech, product, 0xFF00, 0x0002, 20, 20), null, null, answers);
+        _receivers.Add(r);
+        Look(r, [Own]);
+    }
+
+    /// <summary>For the tests: a round of the made-up ports' readings, with what answered in part asked again.</summary>
+    internal List<DeviceBattery> Round()
+    {
+        foreach (var r in _receivers.Where(r => r.Partial.Count > 0)) Look(r, [.. r.Partial.Keys]);
+        return Readings();
+    }
+
+    /// <summary>
+    /// Asks each place on the port for a device, and keeps the ones that answer with a battery. The port's own place comes
+    /// first: a device on its cable is the port itself, and some answer whatever place is asked (a G502 LIGHTSPEED on its
+    /// cable was seven mice, a user's log 2026-11-30), so there's nothing else to ask it. A port of its own that doesn't
+    /// answer yet is asked again, and its other places only once it's known not to be the device.
+    /// </summary>
+    private void Look(Receiver r, IEnumerable<byte> places)
+    {
+        var asked = places.ToList();
+        if (asked.Remove(Own))
         {
-            r.Silent.Remove(index);
-            if (r.Devices.Any(d => d.Index == index)) continue;
-            // The protocol version: a device answers 2.0 or later; an empty place, a receiver itself, or an asleep device doesn't.
-            var ping = Ask(r, index, 0x00, 1, [0, 0, 0xAA]);
-            if (ping is null || ping[4] < 2)
+            var found = LookAt(r, Own);
+            if (found == Found.Device)
             {
-                r.Partial.Remove(index);
-                if (index != 0xFF) r.Silent.Add(index);
-                continue;
+                r.Silent.RemoveWhere(p => p != Own);
+                foreach (byte p in r.Partial.Keys.Where(p => p != Own).ToList()) r.Partial.Remove(p);
+                if (r.Devices.RemoveAll(d => d.Index != Own) is > 0 and var extra)
+                    Log.Write("devices", $"{r.Port.Vendor:x4}:{r.Port.Product:x4} is a device on its cable: {extra} answers from other places left out");
+                return;
             }
-            var (name, kind, whole) = NameAndKind(r, index);
-            if (kind is null) { r.Partial.Remove(index); continue; } // the receiver itself
-            byte? unified = Feature(r, index, 0x1004), status = 0, voltage = 0;
-            if (unified == 0) status = Feature(r, index, 0x1000);
-            if (unified == 0 && status == 0) voltage = Feature(r, index, 0x1001);
-            string where = $"{r.Port.Vendor:x4}:{r.Port.Product:x4} place {index}";
-            // Its name is part of its reading's id, so a name cut short by a question out of time would make it another
-            // device until the next start; and a battery question out of time isn't a device with no battery.
-            bool battery = unified is not null && status is not null && voltage is not null;
-            if (!whole || !battery)
+            if (found == Found.Waiting && !IsReceiver(r.Port.Product)) return;
+            if (!r.PlacesAsked) asked = [.. Places];
+        }
+        if (asked.Count == 0) return;
+        r.PlacesAsked = true;
+        foreach (byte place in asked) LookAt(r, place);
+    }
+
+    // The port's own place (a receiver itself, or a device on its cable), and a receiver's places for its devices.
+    private const byte Own = 0xFF;
+    private static readonly byte[] Places = [1, 2, 3, 4, 5, 6];
+
+    /// <summary>Logitech's receivers are c5xx (c52b Unifying, c539 and c547 LIGHTSPEED, c548 Bolt); a device's own cable isn't.</summary>
+    internal static bool IsReceiver(ushort product) => product >> 8 == 0xC5;
+
+    /// <summary>What a place turned out to be: nothing to go by (empty, asleep, the receiver itself), a device, or one to ask again.</summary>
+    private enum Found { Nothing, Device, Waiting }
+
+    private Found LookAt(Receiver r, byte index)
+    {
+        r.Silent.Remove(index);
+        if (r.Devices.Any(d => d.Index == index)) return Found.Device;
+        string where = $"{r.Port.Vendor:x4}:{r.Port.Product:x4} place {index}";
+        // The protocol version: a device answers 2.0 or later; an empty place, a receiver itself, or an asleep device doesn't.
+        var ping = Ask(r, index, 0x00, 1, [0, 0, 0xAA]);
+        if (ping is null || ping[4] < 2)
+        {
+            // A port of its own that said nothing at all may be a device still waking up on its cable.
+            int silences = r.Partial.GetValueOrDefault(index) + 1;
+            if (index == Own && ping is null && !r.Refused && !IsReceiver(r.Port.Product) && !r.PlacesAsked && silences < PartialRounds)
             {
-                int asked = r.Partial[index] = r.Partial.GetValueOrDefault(index) + 1;
-                Log.Write("devices", $"Logitech {name} ({where}): expected its {(whole ? "battery feature" : battery ? "name and kind" : "name, kind and battery feature")}; not all came in time (asked {asked} of {PartialRounds})");
-                if (asked < PartialRounds) continue;
-                if (!battery)
-                {
-                    r.Partial.Remove(index);
-                    r.Silent.Add(index);
-                    continue;
-                }
+                r.Partial[index] = silences;
+                return Found.Waiting;
             }
             r.Partial.Remove(index);
-            if (unified == 0 && status == 0 && voltage == 0)
-            {
-                Log.Write("devices", $"Logitech {name} ({where}): expected a battery feature (1004, 1000 or 1001); found none");
-                continue;
-            }
-            var device = new Device
-            {
-                Key = $"logitech/{r.Port.Product:x4}/{index}/{name}", Name = name, Kind = kind.Value, Index = index,
-                BatteryFeature = (unified != 0 ? unified : status != 0 ? status : voltage) ?? 0,
-                BatteryType = unified != 0 ? (ushort)0x1004 : status != 0 ? (ushort)0x1000 : (ushort)0x1001,
-            };
-            r.Devices.Add(device);
-            Log.Write("devices", $"Logitech {name} ({kind}, {where}): battery from feature {device.BatteryType:x4}");
+            if (index != Own) r.Silent.Add(index);
+            return Found.Nothing;
         }
+        var (name, kind, whole) = NameAndKind(r, index);
+        if (kind is null) { r.Partial.Remove(index); return Found.Nothing; } // the receiver itself
+        byte? unified = Feature(r, index, 0x1004), status = 0, voltage = 0;
+        if (unified == 0) status = Feature(r, index, 0x1000);
+        if (unified == 0 && status == 0) voltage = Feature(r, index, 0x1001);
+        // With no battery to show, its kind says it's a device and not a receiver that gave none.
+        var found = kind == DeviceKind.Other ? Found.Nothing : Found.Device;
+        // Its name is part of its reading's id, so a name cut short by a question out of time would make it another
+        // device until the next start; and a battery question out of time isn't a device with no battery.
+        bool battery = unified is not null && status is not null && voltage is not null;
+        if (!whole || !battery)
+        {
+            int asked = r.Partial[index] = r.Partial.GetValueOrDefault(index) + 1;
+            Log.Write("devices", $"Logitech {name} ({where}): expected its {(whole ? "battery feature" : battery ? "name and kind" : "name, kind and battery feature")}; not all came in time (asked {asked} of {PartialRounds})");
+            if (asked < PartialRounds) return Found.Waiting;
+            if (!battery)
+            {
+                r.Partial.Remove(index);
+                r.Silent.Add(index);
+                return found;
+            }
+        }
+        r.Partial.Remove(index);
+        if (unified == 0 && status == 0 && voltage == 0)
+        {
+            Log.Write("devices", $"Logitech {name} ({where}): expected a battery feature (1004, 1000 or 1001); found none");
+            return found;
+        }
+        var device = new Device
+        {
+            Key = $"logitech/{r.Port.Product:x4}/{index}/{name}", Name = name, Kind = kind.Value, Index = index,
+            BatteryFeature = (unified != 0 ? unified : status != 0 ? status : voltage) ?? 0,
+            BatteryType = unified != 0 ? (ushort)0x1004 : status != 0 ? (ushort)0x1000 : (ushort)0x1001,
+        };
+        r.Devices.Add(device);
+        Log.Write("devices", $"Logitech {name} ({kind}, {where}): battery from feature {device.BatteryType:x4}");
+        return Found.Device;
     }
 
     /// <summary>The device's name and kind (null: a receiver), and whether all of it came (a question can run out of time while it wakes up).</summary>
@@ -227,7 +302,7 @@ internal sealed class LogitechDevices : IDisposable
             percent = d.Estimate = EstimateFromVoltage((int)Math.Round(d.Volts.Average()));
         }
         Trace?.Invoke($"{d.Name}: {millivolts} mV, flags {flags:x2} -> {percent}");
-        if (percent is null) return null;
+        // Charging since before RigSight started, so no estimate yet: no figure, but it's known to be there (G HUB's is its).
         return new DeviceBattery(d.Key, d.Name, d.Kind, percent, null, charging, true, TrayParts.ViaVoltage) { Charge = charge };
     }
 
@@ -302,7 +377,14 @@ internal sealed class LogitechDevices : IDisposable
         var q = new byte[20];
         q[0] = 0x11; q[1] = index; q[2] = feature; q[3] = (byte)(function << 4 | Software);
         args.CopyTo(q.AsSpan(4));
-        if (!r.Channel.Send(q)) return null;
+        r.Refused = false;
+        if (r.Made is { } made)
+        {
+            var (answer, refused) = made(q);
+            r.Refused = refused;
+            return answer;
+        }
+        if (!r.Channel!.Send(q)) return null;
         long started = Environment.TickCount64;
         try { return Wait(r, q, index, feature); }
         finally { Trace?.Invoke($"{index:x2} {feature:x2} {function}: {Environment.TickCount64 - started} ms"); }
@@ -314,7 +396,7 @@ internal sealed class LogitechDevices : IDisposable
     private static byte[]? Wait(Receiver r, byte[] q, byte index, byte feature)
     {
         using var cts = new CancellationTokenSource(AnswerMs);
-        var longRead = r.Channel.ReceiveAsync(cts.Token);
+        var longRead = r.Channel!.ReceiveAsync(cts.Token);
         var shortRead = r.Short?.ReceiveAsync(cts.Token);
         try
         {
@@ -327,13 +409,13 @@ internal sealed class LogitechDevices : IDisposable
                     if (a.Length >= 20 && a[0] == 0x11 && a[1] == index)
                     {
                         if (a[2] == feature && a[3] == q[3]) return a;
-                        if (a[2] == 0xFF && a[3] == feature && a[4] == q[3]) return []; // the device's "can't"
+                        if (a[2] == 0xFF && a[3] == feature && a[4] == q[3]) { r.Refused = true; return []; } // the device's "can't"
                     }
                     longRead = r.Channel.ReceiveAsync(cts.Token);
                 }
                 else
                 {
-                    if (a.Length >= 5 && a[0] == 0x10 && a[1] == index && a[2] == 0x8F && a[3] == feature && a[4] == q[3]) return null;
+                    if (a.Length >= 5 && a[0] == 0x10 && a[1] == index && a[2] == 0x8F && a[3] == feature && a[4] == q[3]) { r.Refused = true; return null; }
                     shortRead = r.Short!.ReceiveAsync(cts.Token);
                 }
             }

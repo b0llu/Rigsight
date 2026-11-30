@@ -30,8 +30,14 @@ internal sealed class StripComposer
 
     private Func<Dictionary<string, string>> _automatic = () => [];
 
-    /// <summary>How the readings are drawn: on a light taskbar, in grayscale, on tiles, how roomy, two rows' names as one letter, speeds in bits, how far apart.</summary>
-    public readonly record struct Options(bool Light, bool Gray, bool Tiles, TrayWidth Width, bool Letters, bool SpeedBits, TrayGap Room = TrayGap.Normal);
+    /// <summary>How the readings are drawn: on a light taskbar, in grayscale, on tiles, how roomy, two rows' names as one letter, speeds in bits, how far apart, and the most characters of a label drawn.</summary>
+    public readonly record struct Options(bool Light, bool Gray, bool Tiles, TrayWidth Width, bool Letters, bool SpeedBits, TrayGap Room = TrayGap.Normal, int MostWord = LabelDrawn);
+
+    /// <summary>The most characters of a label drawn anywhere: past it nothing fits a taskbar, and a drawing that wide can't be made.</summary>
+    public const int LabelDrawn = 100;
+
+    /// <summary>Labels this short are never drawn shorter: the last readings wait in "+N" instead.</summary>
+    private const int LeastWord = 10;
 
     /// <summary>
     /// What will be drawn: the cells (the strip's parts, two rows' boxes, icons; "+N" last when readings wait) with each
@@ -138,7 +144,7 @@ internal sealed class StripComposer
             r => (r.Id, r.Group, nameOf.GetValueOrDefault(r.Group, TrayParts.Label(r.Part)), r.Part is TrayPart.Network or TrayPart.Device || r.Id == TrayParts.Fps,
                 r.OwnShort || before && r.LabelBefore, before && r.LabelBefore ? r.Label ?? r.Short : r.Short, r.OwnName ?? r.Name));
         var automatic = WordsOf(before: true);
-        var words = TrayParts.Labelled(automatic, readings.Select(r => (r.Id, r.Label)));
+        var words = TrayParts.Labelled(automatic, readings.Select(r => (r.Id, r.Label is { } own ? TrayParts.DrawnLabel(own, o.MostWord) : null)));
         LastWords = words;
         _automatic = () => readings.Any(r => r.LabelBefore) ? WordsOf(before: false) : automatic;
 
@@ -231,6 +237,24 @@ internal sealed class StripComposer
         int fewest = 1, most = readings.Count;
         while (fewest < most) { int mid = (fewest + most) / 2; if (Width(graph, mid) <= room) most = mid; else fewest = mid + 1; }
         return (graph, fewest);
+    }
+
+    /// <summary>
+    /// Long labels drawn shorter ("My water c…"), as long as fits <paramref name="room"/> pixels with the graphs at their
+    /// narrowest: a long label takes no reading off the taskbar. Nothing is worked out while every label is short.
+    /// </summary>
+    public Options FitWords(IReadOnlyList<TrayReading> readings, Options o, int barHeight, float scale, int room, long now)
+    {
+        int longest = readings.Max(r => r.Label?.Length) ?? 0;
+        if (room == int.MaxValue || longest <= LeastWord || Build(readings, o, 0, 0, barHeight, scale, now).Width <= room) return o;
+        int lo = LeastWord, hi = Math.Min(longest, o.MostWord);
+        while (hi - lo > 1)
+        {
+            int mid = (lo + hi) / 2;
+            if (Build(readings, o with { MostWord = mid }, 0, 0, barHeight, scale, now).Width <= room) lo = mid;
+            else hi = mid;
+        }
+        return o with { MostWord = lo };
     }
 
     /// <summary>One run drawn: its width, what tells a change, its drawing at its own height, and the blank it leaves at each end.</summary>

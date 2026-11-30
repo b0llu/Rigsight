@@ -226,7 +226,7 @@ public sealed class RigsightSettings
     public Dictionary<string, TrayName> TrayNamesOf { get; set; } = [];
 
     /// <summary>
-    /// 1.24: a reading's own label in the taskbar, by its id (at most <see cref="TrayParts.MaxShortLabel"/> characters); absent:
+    /// 1.24: a reading's own label in the taskbar, by its id, as long as the person likes; absent:
     /// the word RigSight works out. Set on the Taskbar page alone: a name given on All sensors no longer changes the taskbar.
     /// </summary>
     public Dictionary<string, string> TrayWords { get; set; } = [];
