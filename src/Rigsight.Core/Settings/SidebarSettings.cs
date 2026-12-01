@@ -37,8 +37,14 @@ public sealed class SidebarSettings
     /// <summary>A new install asks once which pages to show (set where no settings file existed yet).</summary>
     public bool AskPages { get; set; }
 
-    /// <summary>The sidebar shows its pages' icons only, narrow; each page's name is its hover.</summary>
+    /// <summary>The sidebar showed its pages' icons only, narrow (until 1.24; not shown any more, kept as it was).</summary>
     public bool IconsOnly { get; set; }
+
+    /// <summary>
+    /// An area's pages stay beside the rail. Off until the person shows them, for everyone (the user, 2026-12-01): they come
+    /// out over the page while the pointer is on their area.
+    /// </summary>
+    public bool PagesBeside { get; set; }
 
     /// <summary>
     /// The pages this person has met (approved mock-up 2026-11-24): opened, or already there when All pages came. A built-in

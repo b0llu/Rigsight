@@ -318,12 +318,22 @@
                         <ColumnDefinition Width="2*" />
                     </Grid.ColumnDefinitions>
                     <ctl:SmoothBorder Style="{StaticResource Card}">
-                        <StackPanel>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
                             <TextBlock Text="{Binding InsightsTitle}" Style="{StaticResource H2}" Margin="0,0,0,8" />
-                            <ItemsControl ItemsSource="{Binding TopInsights}" Focusable="False">
+                            <!-- As many as the card has room for beside Peaks, strongest first. -->
+                            <ItemsControl x:Name="Insights" Grid.Row="1" ItemsSource="{Binding ShownInsights}" Focusable="False" Margin="0,6,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <ctl:FitRows Loaded="Insights_Loaded" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <HeaderedContentControl Style="{StaticResource IconRow}" Margin="0,6" Padding="14,0,0,0" ToolTip="{Binding DetailOrNull}">
+                                        <HeaderedContentControl Style="{StaticResource IconRow}" Padding="14,0,0,0" ToolTip="{Binding DetailOrNull}">
                                             <HeaderedContentControl.Header>
                                                 <Border Style="{StaticResource IconBox}">
                                                     <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center"
@@ -335,10 +345,10 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <!-- The rest, in its hover: the card says the strongest few. -->
-                            <TextBlock Text="{Binding MoreInsightsText}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Body}" HorizontalAlignment="Left" Margin="44,4,0,2"
+                            <!-- What there was no room for, in its hover, under the last one shown (see PlaceMore). -->
+                            <TextBlock x:Name="MoreInsights" Grid.Row="1" Text="{Binding MoreInsightsText}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Body}" HorizontalAlignment="Left" VerticalAlignment="Top"
                                        Background="Transparent" ctl:RichTips.Make="{Binding MoreInsightsTip, Mode=OneTime}" Visibility="{Binding HasMoreInsights, Converter={StaticResource Vis}}" />
-                        </StackPanel>
+                        </Grid>
                     </ctl:SmoothBorder>
                     <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
                         <StackPanel>
@@ -453,9 +463,9 @@
                         <DockPanel Margin="0,0,0,6">
                             <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" VerticalAlignment="Center"
                                     Command="{Binding GoCommand}" CommandParameter="timeline"
-                                    AutomationProperties.Name="{ctl:T 'Open Changes'}">
+                                    AutomationProperties.Name="{ctl:T 'Open Timeline'}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{ctl:T 'Changes'}" />
+                                    <TextBlock Text="{ctl:T 'Timeline'}" />
                                     <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Margin="8,0,0,0" />
                                 </StackPanel>
                             </Button>

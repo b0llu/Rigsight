@@ -7,81 +7,80 @@ using Rigsight.Core;
 namespace Rigsight.ViewModels;
 
 /// <summary>
-/// One old page on the tile of the page it's a tab of: a small check that shows or hides that tab, lit while the find box
-/// names it.
-/// </summary>
-public sealed partial class AllPagePart(string key, NavEntry entry, SidebarViewModel sidebar) : ObservableObject
-{
-    public string Key { get; } = key;
-    public string Title { get; } = SidebarViewModel.TitleOf(key);
-    public string Tip { get; } = Lang.T($"Show the {SidebarViewModel.TitleOf(key)} tab");
-
-    [ObservableProperty] private bool _isLit;
-
-    public bool IsShown
-    {
-        get => sidebar.IsPartShown(Key);
-        set { if (value == IsShown) return; sidebar.SetPartShown(entry, Key, value); OnPropertyChanged(); }
-    }
-
-    internal void Refresh(string find)
-    {
-        OnPropertyChanged(nameof(IsShown));
-        IsLit = sidebar.PartMatches(Key, find);
-    }
-}
-
-/// <summary>
-/// One page on All pages: its icon and name, a NEW tag while an update's page waits to be opened, one line under it (its
-/// figure right now where it has one, else what it's for) and the switch that shows it in the sidebar. A page made of tabs
-/// has a check per tab in place of the line, and its switch shows or hides the whole page.
+/// One page on All pages: its icon and name, a NEW tag while an update's page waits to be opened, one line beside it (its
+/// figure right now where it has one, else what it's for) and the switch that shows it in the sidebar. While arranging it
+/// has a grip and a pencil too.
 /// </summary>
 public sealed partial class AllPageTile(NavEntry entry, SidebarViewModel sidebar, Action<string> open) : ObservableObject
 {
     public NavEntry Entry { get; } = entry;
     public string Key => Entry.Key;
-    public string Icon => Entry.Merged?.Icon ?? Entry.Icon;
-    public string Name => Entry.Merged is null ? Entry.Title : sidebar.MergedName(Entry);
-
-    /// <summary>The old pages it holds as tabs; none for a page of its own.</summary>
-    public IReadOnlyList<AllPagePart> Parts { get; } = entry.Merged is { } m ? [.. m.Parts.Select(p => new AllPagePart(p, entry, sidebar))] : [];
-    public bool HasParts => Parts.Count > 0;
+    public string Icon => Entry.Icon;
+    public string Name => Entry.Title;
     public bool IsNewPage => Entry.IsNewPage;
 
-    /// <summary>Home is always in the sidebar: its tile has no switch.</summary>
+    /// <summary>Home is always in the sidebar, and first: its row has no switch and no grip.</summary>
     public bool CanHide => Entry.CanHide;
 
-    /// <summary>The line under the name: a live figure ("CPU 50°, GPU 47°") or what the page is for.</summary>
+    /// <summary>The line beside the name: a live figure ("CPU 50°, GPU 47°") or what the page is for.</summary>
     [ObservableProperty] private string _line = entry.Description;
 
     /// <summary>The line is a figure right now (brighter than a description).</summary>
     [ObservableProperty] private bool _isLive;
 
-    /// <summary>The switch: shown in the sidebar, under its heading. Off takes a new page out of the sidebar at once.</summary>
+    /// <summary>The switch: shown in the sidebar, in its area. Off takes a new page out of the sidebar at once.</summary>
     public bool IsShown
     {
         get => !sidebar.IsHidden(Key);
         set { if (value == IsShown) return; sidebar.SetShown(Entry, value); OnPropertyChanged(); }
     }
 
-    internal void Refresh(string find)
+    internal void Refresh()
     {
-        foreach (var part in Parts) part.Refresh(find);
         OnPropertyChanged(nameof(IsShown));
         OnPropertyChanged(nameof(IsNewPage));
         OnPropertyChanged(nameof(Name));
     }
 
+    /// <summary>A press on the row opens the page; not while arranging.</summary>
     [RelayCommand]
-    private void Open() => open(Parts.Where(p => p.IsLit).ToList() is [var only] ? only.Key : Key); // one tab looked for by name: that tab
+    private void Open()
+    {
+        if (!sidebar.IsEditing) open(Key);
+    }
 }
 
-/// <summary>A heading of All pages ("OVERVIEW", "HARDWARE", or "NEW" first while a new page waits) and its tiles.</summary>
-public sealed record PageSection(string Heading, IReadOnlyList<AllPageTile> Tiles, bool IsNew = false);
+/// <summary>An area on All pages: its icon and name, and its pages in the sidebar's order (Home heads the first).</summary>
+public sealed partial class PageSection(SidebarGroup group, SidebarViewModel sidebar) : ObservableObject
+{
+    public SidebarGroup Group { get; } = group;
+    public SidebarViewModel Sidebar { get; } = sidebar;
+    public ObservableCollection<AllPageTile> Tiles { get; } = [];
+
+    /// <summary>It has no page: a place to drop one.</summary>
+    [ObservableProperty] private bool _isEmpty;
+
+    /// <summary>A page dragged over it lands at its end.</summary>
+    [ObservableProperty] private bool _isDropTarget;
+
+    /// <summary>The rows as they are now; only what is out of place is touched, so a name being typed keeps its box.</summary>
+    internal void Sync(IReadOnlyList<AllPageTile> wanted)
+    {
+        foreach (var gone in Tiles.Except(wanted).ToList()) Tiles.Remove(gone);
+        for (int i = 0; i < wanted.Count; i++)
+        {
+            int at = Tiles.IndexOf(wanted[i]);
+            if (at < 0) Tiles.Insert(i, wanted[i]);
+            else if (at != i) Tiles.Move(at, i);
+        }
+        IsEmpty = Tiles.Count == 0;
+    }
+}
 
 /// <summary>
-/// All pages (approved mock-up 2026-11-24): every page, under the sidebar's own headings and in its order, new pages first,
-/// with a find box. It's fixed above Settings in the sidebar, so the sidebar never has to hold every page.
+/// All pages (approved mock-ups 2026-11-24 and 2026-11-30): every page, a list for each area in the sidebar's own order, with
+/// a find box, and where the sidebar is arranged (Arrange: grips, pencils and Reset). It's fixed above Settings in the
+/// sidebar, so the sidebar never has to hold every page.
 /// </summary>
 public sealed partial class AllPagesViewModel : ObservableObject
 {
@@ -89,15 +88,21 @@ public sealed partial class AllPagesViewModel : ObservableObject
     private readonly LiveData _live;
     private readonly Action<string> _open;
     private readonly Dictionary<string, AllPageTile> _tiles = [];
+    private readonly List<PageSection> _sections;
 
     public AllPagesViewModel(SidebarViewModel sidebar, LiveData live, Action<string> open)
     {
         _sidebar = sidebar;
         _live = live;
         _open = open;
+        _sections = [.. sidebar.Groups.Where(g => g.HasHeading).Select(g => new PageSection(g, sidebar))];
         _sidebar.Changed += SidebarChanged;
+        _sidebar.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SidebarViewModel.IsEditing)) { Filter = ""; Rebuild(); } };
         Rebuild();
     }
+
+    /// <summary>The sidebar it lists and arranges.</summary>
+    public SidebarViewModel Sidebar => _sidebar;
 
     /// <summary>
     /// The sidebar changes on every page switch: the page is built again only while it's on screen (and once it's shown
@@ -124,17 +129,26 @@ public sealed partial class AllPagesViewModel : ObservableObject
     {
         if (_tiles.Count == 0) return;
         var live = _sidebar.Entries.ToHashSet();
-        foreach (var gone in _tiles.Where(t => !live.Contains(t.Value.Entry)).Select(t => t.Key).ToList()) _tiles.Remove(gone);
+        foreach (var gone in _tiles.Where(t => !live.Contains(t.Value.Entry)).Select(t => t.Key).ToList())
+        {
+            foreach (var section in _sections) section.Tiles.Remove(_tiles[gone]);
+            _tiles.Remove(gone);
+        }
     }
 
-    public ObservableCollection<PageSection> Sections { get; } = [];
+    /// <summary>The areas that show, in the sidebar's order: left and right together.</summary>
+    public IReadOnlyList<PageSection> Sections => [.. _sections.Where(s => Left.Contains(s) || Right.Contains(s))];
+
+    /// <summary>The two columns of areas.</summary>
+    public ObservableCollection<PageSection> Left { get; } = [];
+    public ObservableCollection<PageSection> Right { get; } = [];
 
     /// <summary>The find box: a page's name or what it's for.</summary>
     [ObservableProperty] private string _filter = "";
     partial void OnFilterChanged(string value) => Rebuild();
 
     /// <summary>Nothing matches what's typed.</summary>
-    public bool NothingFound => Sections.Count == 0;
+    public bool NothingFound => Left.Count + Right.Count == 0;
 
     private AllPageTile TileOf(NavEntry entry)
     {
@@ -142,36 +156,50 @@ public sealed partial class AllPagesViewModel : ObservableObject
         return tile;
     }
 
-    /// <summary>The sections again: after a switch, a move, a new page opened, or the find box.</summary>
+    /// <summary>The lists again: after a switch, a move, a new page opened, or the find box.</summary>
     public void Rebuild()
     {
         string find = Filter.Trim();
-        bool Matches(NavEntry e) => find.Length == 0
-            || _sidebar.Matches(e, find);
+        bool Matches(NavEntry e) => find.Length == 0 || _sidebar.Matches(e, find);
 
         _dirty = false;
         DropGone();
 
-        var sections = new List<PageSection>();
-        var fresh = _sidebar.Groups.SelectMany(g => g.Pages).Where(e => e.IsNewPage && Matches(e)).Select(TileOf).ToList();
-        if (fresh.Count > 0) sections.Add(new PageSection(Lang.T("NEW"), fresh, IsNew: true));
-        foreach (var group in _sidebar.Groups)
+        // Home, the one page of its area, heads the first area's list rather than one of its own.
+        var home = _sidebar.HomeGroup.Pages.Where(Matches).Select(TileOf).ToList();
+        var shown = new List<PageSection>();
+        foreach (var section in _sections)
         {
-            var tiles = group.Pages.Where(Matches).Select(TileOf).ToList();
-            if (tiles.Count == 0) continue;
-            sections.Add(new PageSection(group.HasHeading ? group.Heading : Lang.T("OVERVIEW"), tiles));
+            var tiles = section.Group.Pages.Where(Matches).Select(TileOf).ToList();
+            if (home.Count > 0) { tiles.InsertRange(0, home); home = []; }
+            section.Sync(tiles);
+            if (tiles.Count > 0 || (_sidebar.IsEditing && find.Length == 0)) shown.Add(section);
         }
-        foreach (var tile in _tiles.Values) tile.Refresh(find);
+        foreach (var tile in _tiles.Values) tile.Refresh();
 
-        // Only what changed is replaced, so the page doesn't flicker or lose its scroll on a switch.
-        bool same = sections.Count == Sections.Count && sections.Zip(Sections).All(p => p.First.Heading == p.Second.Heading && p.First.Tiles.SequenceEqual(p.Second.Tiles));
-        if (!same)
+        // Each goes under the shorter column. While arranging a column keeps the areas it has: none jumps across as pages move.
+        var left = new List<PageSection>();
+        var right = new List<PageSection>();
+        int leftRows = 0, rightRows = 0;
+        bool keep = _sidebar.IsEditing && find.Length == 0 && shown.All(s => Left.Contains(s) || Right.Contains(s));
+        foreach (var section in shown)
         {
-            Sections.Clear();
-            foreach (var s in sections) Sections.Add(s);
-            OnPropertyChanged(nameof(NothingFound));
+            bool toLeft = keep ? Left.Contains(section) : leftRows <= rightRows;
+            (toLeft ? left : right).Add(section);
+            if (toLeft) leftRows += section.Tiles.Count + 2; else rightRows += section.Tiles.Count + 2;
         }
+        bool had = !NothingFound;
+        Sync(Left, left);
+        Sync(Right, right);
+        if (had == NothingFound) OnPropertyChanged(nameof(NothingFound));
         RefreshFigures();
+    }
+
+    private static void Sync(ObservableCollection<PageSection> column, List<PageSection> wanted)
+    {
+        if (column.SequenceEqual(wanted)) return;
+        column.Clear();
+        foreach (var s in wanted) column.Add(s);
     }
 
     /// <summary>The live lines, each tick while the page is open: the pages whose figure says more than their description.</summary>

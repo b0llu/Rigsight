@@ -28,6 +28,22 @@ public partial class ReportsView : UserControl
         if (Controls.Spinner.ShowAll) Loaded += (_, _) => ShowCover(true);
     }
 
+    /// <summary>"What stands out" fits its lines to its card: "+2 more" goes under the last one shown, and says how many weren't.</summary>
+    private void Insights_Loaded(object sender, RoutedEventArgs e)
+    {
+        var rows = (Controls.FitRows)sender;
+        rows.Fitted -= PlaceMore;
+        rows.Fitted += PlaceMore;
+        PlaceMore(rows);
+    }
+
+    private void PlaceMore(Controls.FitRows rows)
+    {
+        // Beside the rows' text (past their icons), in the room kept for it: moved, not laid out, so it never asks for height.
+        MoreInsights.RenderTransform = new System.Windows.Media.TranslateTransform(44, Math.Round(Insights.Margin.Top + rows.Bottom + 8));
+        if (DataContext is ReportsViewModel vm) vm.InsightsFit = rows.Shown;
+    }
+
     /// <summary>Which of the longest sessions ran in the column pointed at (none: no column).</summary>
     private void LightSessions()
     {

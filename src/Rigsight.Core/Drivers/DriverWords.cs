@@ -115,7 +115,7 @@ public static class DriverWords
         ],
         DriverArea.Graphics =>
         [
-            (Lang.T("Try the next graphics driver, or the one before, with a clean install."), Lang.T("Changes shows each driver you had, and what changed with it.")),
+            (Lang.T("Try the next graphics driver, or the one before, with a clean install."), Lang.T("Timeline shows each driver you had, and what changed with it.")),
             (Lang.T("If it happens with no game running, close overlays and apps that draw on screen one at a time to see which it follows."), null),
         ],
         DriverArea.Usb =>

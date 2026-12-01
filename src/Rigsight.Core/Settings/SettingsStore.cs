@@ -51,7 +51,7 @@ public static class SettingsStore
     {
         // A new install: the welcome, once, which asks which pages the sidebar shows, and a tip the first time each page
         // opens (an unreadable file isn't one: see below).
-        if (!File.Exists(path)) { var fresh = Normalize(new RigsightSettings()); fresh.Sidebar.AskPages = true; fresh.FirstVisitTips = true; return fresh; }
+        if (!File.Exists(path)) { var fresh = Normalize(new RigsightSettings()); fresh.Sidebar.AskPages = true; fresh.PageIntros = true; return fresh; }
         if (Read(path) is { } settings) return settings;
         try { File.Copy(path, path + BadSuffix, overwrite: true); }
         catch (Exception ex) { Log.Error("settings", ex); }

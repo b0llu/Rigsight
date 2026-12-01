@@ -389,7 +389,7 @@ public partial class MainWindow : Window
     private void OnUpdateScreen(object? sender, PropertyChangedEventArgs e)
     {
         bool up = _vm.Update.ShowOverlay;
-        SidebarHost.Visibility = PageHost.Visibility = up ? Visibility.Hidden : Visibility.Visible;
+        SidebarHost.Visibility = PagesPanel.Visibility = up ? Visibility.Hidden : Visibility.Visible;
         if (up) SettingsRow.IsChecked = false;
     }
 
@@ -407,24 +407,23 @@ public partial class MainWindow : Window
     /// menu stays open and that line becomes the answer ("Checking…", then "Up to date" with a tick).
     /// </summary>
     /// <summary>
-    /// Crashes &amp; Changes pressed in the sidebar while a crash is open on that page: back to the list (the page is already the
-    /// one shown, so nothing else would happen, and the list is what the sidebar's name promises).
+    /// A page pressed in the sidebar while something is open on it (a crash, a game, a change): back to the page itself, which
+    /// is what its name promises. It's the one shown already, so nothing else would happen.
     /// </summary>
     private void NavClicked(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: ViewModels.MergedPages.CrashesChanges } && _vm.CurrentPage == "crashes")
-            _vm.Crashes.CloseCaseCommand.Execute(null);
-        // …and for an opened game: the sidebar's Games goes back to the library.
-        if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: "games" } && _vm.CurrentPage == "games")
-            _vm.Games.ShowLibrary();
-        // The same for an opened change: the sidebar's row goes back to the list.
-        if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: ViewModels.MergedPages.CrashesChanges } && _vm.CurrentPage == "timeline")
-            _vm.Timeline.CloseChangeCommand.Execute(null);
-        // …and for a driver or every driver opened inside it (1.22.0).
-        if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: ViewModels.MergedPages.CrashesChanges } && _vm.CurrentPage == "timeline")
-            _vm.Timeline.CloseDriversCommand.Execute(null);
-        // Picked in a group's list beside its icon (icons only): the list closes.
-        CloseRailFlyout(sender);
+        if ((sender as FrameworkElement)?.DataContext is ViewModels.NavEntry { Key: var page } && page == _vm.CurrentPage)
+            switch (page)
+            {
+                case "crashes": _vm.Crashes.CloseCaseCommand.Execute(null); break;
+                case "games": _vm.Games.ShowLibrary(); break;
+                case "timeline":
+                    _vm.Timeline.CloseChangeCommand.Execute(null);
+                    _vm.Timeline.CloseDriversCommand.Execute(null);
+                    break;
+            }
+        // Picked from the pages that came over the page: they go, the one already open too.
+        _vm.Sidebar.ClosePages();
     }
 
     private void SettingsMenu_Click(object sender, RoutedEventArgs e)
@@ -492,7 +491,7 @@ public partial class MainWindow : Window
                 "startup" => new StartupView { DataContext = _vm.Startup },
                 "gpu" => new PartView { DataContext = _vm.Gpu },
                 "cpu" => new PartView { DataContext = _vm.Cpu },
-                ViewModels.MergedPages.SecondGpu => new SecondGpuView { DataContext = _vm.Gpu2 },
+                ViewModels.SidebarViewModel.SecondGpuKey => new SecondGpuView { DataContext = _vm.Gpu2 },
                 ViewModels.SidebarViewModel.AllPagesKey => new AllPagesView { DataContext = _vm.AllPages },
                 "network" => new NetworkView { DataContext = _vm.Network },
                 "memory" => new MemoryView { DataContext = _vm.Memory },
@@ -506,8 +505,6 @@ public partial class MainWindow : Window
                 _ when _vm.FindCustomPage(page) is { } custom => new CustomPageView { DataContext = custom },
                 _ => new HomeView { DataContext = _vm.Home },
             };
-            // A tab's header names its page and lists its tabs (Crashes & Changes, CPU & GPU, On screen).
-            if (_vm.Sidebar.TabsOf(page) is { } tabs) Controls.PageHeader.SetTabs(view, tabs);
             _pages[page] = view;
         }
         PageHost.Content = view;

@@ -26,7 +26,7 @@ public sealed record AgentRun(DateTime Start, DateTime? Stop, string? Why, strin
 /// <summary>What a line about the agent is (its icon goes by it).</summary>
 public enum AgentLineKind { Crash, Stopped, Update, Restart, Resumed }
 
-/// <summary>A quiet line on Changes about RigSight's background agent: what happened to the recording, and the gap it left.</summary>
+/// <summary>A quiet line on Timeline about RigSight's background agent: what happened to the recording, and the gap it left.</summary>
 public sealed record AgentLine(DateTime Time, AgentLineKind Kind, string Title, string? Detail = null);
 
 /// <summary>

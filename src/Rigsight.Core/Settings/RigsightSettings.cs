@@ -321,10 +321,13 @@ public sealed class RigsightSettings
     /// </summary>
     public string? WhatsNewSeen { get; set; }
 
-    /// <summary>A tip the first time each page opens: on for a new install only (2026-10-30), never after an update.</summary>
+    /// <summary>A tip the first time each page opened, on a new install (1.0 to 1.24; not shown any more, kept as it was).</summary>
     public bool FirstVisitTips { get; set; }
 
-    /// <summary>The pages whose first-visit tip was closed.</summary>
+    /// <summary>Each page introduces itself the first time it opens: a new install only (2026-12-01), never after an update.</summary>
+    public bool PageIntros { get; set; }
+
+    /// <summary>What was seen for good: pages' introductions (by page) and the tips.</summary>
     public List<string> TipsSeen { get; set; } = [];
 
     /// <summary>

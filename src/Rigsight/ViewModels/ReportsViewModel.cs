@@ -46,7 +46,7 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
         foreach (var name in new[]
                  {
                      nameof(ActiveLine), nameof(GamesText), nameof(GamesLine), nameof(InternetText), nameof(InternetLine), nameof(HasEnergy), nameof(EnergyText), nameof(EnergyParts),
-                     nameof(TimeSplit), nameof(HasTimeSplit), nameof(TimeSplitNote), nameof(TimeRows), nameof(ShownInsights), nameof(TopInsights), nameof(HasMoreInsights), nameof(MoreInsightsText), nameof(UsualRows), nameof(HasUsual), nameof(UsualNow), nameof(ProblemsLine), nameof(ProblemsTone),
+                     nameof(TimeSplit), nameof(HasTimeSplit), nameof(TimeSplitNote), nameof(TimeRows), nameof(ShownInsights), nameof(HasMoreInsights), nameof(MoreInsightsText), nameof(UsualRows), nameof(HasUsual), nameof(UsualNow), nameof(ProblemsLine), nameof(ProblemsTone),
                      nameof(ProblemsText), nameof(UsualHoursName), nameof(HasPeriodTemps), nameof(BarsTitle), nameof(BarsTitleShown), nameof(TempsTitle),
                  })
             OnPropertyChanged(name);
@@ -292,22 +292,18 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     private List<Insight> _shownInsights = [];
     public List<Insight> ShownInsights => _shownInsights = Kept.Or(_shownInsights, [.. Insights.Where(i => !SaidOnThePage(i))]);
 
-    /// <summary>How many of them the card lists (1.24.0): the strongest, the rest in the hover of "+5 more".</summary>
-    internal const int InsightsShown = 3;
+    /// <summary>How many of them the card has room for, strongest first (see <see cref="Controls.FitRows"/>); the rest are in the hover of "+2 more".</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasMoreInsights), nameof(MoreInsightsText))] private int _insightsFit = int.MaxValue;
+    public bool HasMoreInsights => ShownInsights.Count > InsightsFit;
+    public string MoreInsightsText => Lang.T($"+{ShownInsights.Count - InsightsFit} more");
 
-    /// <summary>The strongest few, as they're ordered; all of them where only one would be left out.</summary>
-    public List<Insight> TopInsights => ShownInsights.Count <= InsightsShown + 1 ? ShownInsights : _topInsights = Kept.Or(_topInsights, [.. ShownInsights.Take(InsightsShown)]);
-    private List<Insight> _topInsights = [];
-    public bool HasMoreInsights => ShownInsights.Count > TopInsights.Count;
-    public string MoreInsightsText => Lang.T($"+{ShownInsights.Count - TopInsights.Count} more");
-
-    /// <summary>What "+5 more" holds: the rest, each with its icon.</summary>
+    /// <summary>What "+2 more" holds: the rest, each with its icon.</summary>
     public Func<Controls.RichTip> MoreInsightsTip => () =>
     {
         static Brush? Ink(Insight i) => new ResourceBrushConverter().Convert(InsightBrushConverter.KeyOf(i), typeof(Brush), null, System.Globalization.CultureInfo.CurrentCulture) as Brush;
         return new Controls.RichTip(InsightsTitle)
         {
-            Notes = [new Controls.RichNote(Lang.T("Also"), [.. ShownInsights.Skip(TopInsights.Count).Select(i =>
+            Notes = [new Controls.RichNote(Lang.T("Also"), [.. ShownInsights.Skip(InsightsFit).Select(i =>
                 new Controls.RichItem(new Controls.RichIcon(Glyph: i.Icon, Ink: Ink(i), Back: Controls.ChartPaint.Track), i.Text, Wrap: true))])],
         };
     };
@@ -420,8 +416,8 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     private int _appChanges;
     public bool HasAppChanges => AppChanges > 0;
     public bool HasChangeCard => HasChanges || HasAppChanges;
-    public string AppChangesText => AppChanges == 1 ? Lang.T("1 app or game updated, installed or removed, on Changes")
-        : Lang.T($"{AppChanges} apps and games updated, installed or removed, on Changes");
+    public string AppChangesText => AppChanges == 1 ? Lang.T("1 app or game updated, installed or removed, on Timeline")
+        : Lang.T($"{AppChanges} apps and games updated, installed or removed, on Timeline");
 
     /// <summary>Opens a change's before and after on the Timeline (set by the window).</summary>
     public Action<DateTime>? OpenChange { get; set; }

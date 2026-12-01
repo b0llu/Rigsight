@@ -475,13 +475,13 @@
         <!-- The text brightens in step with the shade behind it (see NavInk), not at once by a trigger. -->
         <Setter Property="ctl:NavInk.Follows" Value="True" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="Margin" Value="0,0,0,2" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="GroupName" Value="Nav" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <!-- The shade fades in on hover and stays while selected; the accent bar grows from its middle when
-                         the page is picked and shrinks away when another is. -->
+                    <!-- The shade fades in on hover; the bar grows from its middle when the page is picked and shrinks away when another is. -->
                     <Grid>
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
@@ -504,7 +504,6 @@
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Checked">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="Selected" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
                                         <DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0" />
                                     </Storyboard>
                                 </VisualState>
@@ -512,12 +511,11 @@
                                 <VisualState x:Name="Indeterminate" />
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <Border x:Name="Hover" Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Opacity="0" />
-                        <Border x:Name="Selected" Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Opacity="0" />
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Control}" Padding="12,10">
+                        <Border x:Name="Hover" Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Field}" Opacity="0" />
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Field}" Padding="10,8">
                             <Grid>
-                                <Border x:Name="Bar" Width="3" Height="16" CornerRadius="{x:Static ctl:Corner.Bar}" Margin="-12,0,0,0"
-                                        HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" RenderTransformOrigin="0.5,0.5">
+                                <Border x:Name="Bar" Width="3" Height="16" CornerRadius="{x:Static ctl:Corner.Bar}" Margin="-10,0,0,0"
+                                        HorizontalAlignment="Left" Background="{DynamicResource TextBrush}" RenderTransformOrigin="0.5,0.5">
                                     <Border.RenderTransform>
                                         <ScaleTransform ScaleY="0" />
                                     </Border.RenderTransform>
@@ -525,32 +523,17 @@
                                 <!-- The label fills the row, so an item can put something at its right edge (Settings' attention dot). -->
                                 <DockPanel x:Name="Row">
                                     <!-- An icon-font character, or a drawn icon (see FanIcon) where the font has none. -->
-                                    <ContentPresenter DockPanel.Dock="Left" Content="{TemplateBinding Tag}" VerticalAlignment="Center"
-                                                      TextElement.FontFamily="{StaticResource IconFont}" TextElement.FontSize="{x:Static ctl:IconSize.S16}"
+                                    <ContentPresenter DockPanel.Dock="Left" Content="{TemplateBinding Tag}" Width="17" VerticalAlignment="Center"
+                                                      TextElement.FontFamily="{StaticResource IconFont}" TextElement.FontSize="{x:Static ctl:IconSize.S14}"
                                                       TextElement.Foreground="{TemplateBinding Foreground}" />
-                                    <ContentPresenter x:Name="Label" Margin="12,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Stretch" TextElement.FontSize="{x:Static ctl:TextSize.Lead}" />
+                                    <ContentPresenter x:Name="Label" Margin="11,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Stretch" TextElement.FontSize="{x:Static ctl:TextSize.BodyPlus}" />
                                 </DockPanel>
                             </Grid>
                         </Border>
                     </Grid>
-                    <ControlTemplate.Triggers>
-                        <!-- Icons only: the icon alone, in the middle of the row. -->
-                        <Trigger Property="ctl:SidebarLook.Narrow" Value="True">
-                            <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
-                            <Setter TargetName="Row" Property="HorizontalAlignment" Value="Center" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
-        <Style.Triggers>
-            <!-- Icons only: the page's name is its hover, to the right of the narrow sidebar. -->
-            <Trigger Property="ctl:SidebarLook.Narrow" Value="True">
-                <Setter Property="ToolTip" Value="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource Self}}" />
-                <Setter Property="ToolTipService.Placement" Value="Right" />
-                <Setter Property="ToolTipService.InitialShowDelay" Value="250" />
-            </Trigger>
-        </Style.Triggers>
     </Style>
 
     <!-- An on/off chip: a reading on the Overlay page, a file in the Export box. -->
@@ -1163,95 +1146,58 @@
         </Style.Triggers>
     </Style>
 
-    <!-- A tab of a page made of tabs (Crashes & Changes, CPU & GPU, On screen), as Settings' tabs: its name with the accent
-         under it while picked, bold then. The row never shifts as another is picked: the bold name always holds its room. -->
-    <Style x:Key="PageTab" TargetType="RadioButton">
+    <!-- A tip's button, and the quiet one of two: outlined, its edge and back light up under the pointer. -->
+    <Style x:Key="OutlineButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource FaintBrush}" />
+        <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Body}" />
+        <Setter Property="Padding" Value="14,7" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Lead}" />
-        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="RadioButton">
+                <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8,8,0,0" Padding="14,9,14,11">
-                            <StackPanel Orientation="Horizontal">
-                                <Grid>
-                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Visibility="Hidden" />
-                                    <TextBlock x:Name="Name" Text="{Binding Title}" Foreground="{TemplateBinding Foreground}" />
-                                </Grid>
-                                <TextBlock Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="8,0,0,0" VerticalAlignment="Center"
-                                           Visibility="{Binding Note, Converter={StaticResource Vis}}" />
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="Line" Height="2" CornerRadius="{x:Static ctl:Corner.Hairline}" Margin="14,0,14,-1" VerticalAlignment="Bottom"
-                                Background="{DynamicResource AccentBrush}" Visibility="Collapsed" />
+                        <ctl:SmoothBorder x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Button}" />
+                        <ctl:SmoothBorder x:Name="Edge" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Button}" Opacity="0.5" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2Brush}" />
-                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                            <Setter TargetName="Edge" Property="Opacity" Value="0.9" />
                         </Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Line" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="Name" Property="FontWeight" Value="SemiBold" />
-                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.8" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
-    <!-- The top of a page made of tabs: the title (and the line under it where it stays), the tab's own buttons, the tabs. -->
+
+    <!-- The top of a page (PageHeader): its title, the line under it, its own buttons on the right. -->
     <Style TargetType="ctl:PageHeader">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ctl:PageHeader">
-                    <StackPanel>
-                        <DockPanel MinHeight="35">
-                            <ContentPresenter DockPanel.Dock="Right" VerticalAlignment="Top" Margin="16,0,0,0" />
-                            <StackPanel>
-                                <TextBlock x:Name="Head" Style="{StaticResource H1}" TextTrimming="CharacterEllipsis">
-                                    <TextBlock.Text>
-                                        <PriorityBinding>
-                                            <Binding Path="(ctl:PageHeader.Tabs).Title" RelativeSource="{RelativeSource TemplatedParent}" />
-                                            <Binding Path="Title" RelativeSource="{RelativeSource TemplatedParent}" />
-                                        </PriorityBinding>
-                                    </TextBlock.Text>
-                                </TextBlock>
-                                <TextBlock x:Name="Sub" Text="{TemplateBinding Subtitle}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </DockPanel>
-                        <Border x:Name="Row" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Margin="0,12,0,0" Visibility="Collapsed">
-                            <DockPanel>
-                                <TextBlock x:Name="RowNote" DockPanel.Dock="Right" Text="{TemplateBinding Note}" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" Margin="16,0,0,2" />
-                                <ItemsControl ItemsSource="{Binding (ctl:PageHeader.Tabs).Items, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False" Margin="-14,0,0,0" HorizontalAlignment="Left">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <!-- No group: the views not on screen would all count as one, and uncheck each other's tabs. Which one is picked comes from the page. -->
-                                            <RadioButton Style="{StaticResource PageTab}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                         ToolTip="{Binding Tip}" ToolTipService.InitialShowDelay="600" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Tip, TargetNullValue=''}" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                    <DockPanel MinHeight="35">
+                        <ContentPresenter DockPanel.Dock="Right" VerticalAlignment="Top" Margin="16,0,0,0" />
+                        <StackPanel>
+                            <TextBlock x:Name="Head" Text="{TemplateBinding Title}" Style="{StaticResource H1}" TextTrimming="CharacterEllipsis" />
+                            <DockPanel x:Name="Under" Margin="0,4,0,0">
+                                <TextBlock x:Name="RowNote" DockPanel.Dock="Right" Text="{TemplateBinding Note}" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Bottom" Margin="16,0,0,1" />
+                                <TextBlock x:Name="Sub" Text="{TemplateBinding Subtitle}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                             </DockPanel>
-                        </Border>
-                    </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="Subtitle" Value=""><Setter TargetName="Sub" Property="Visibility" Value="Collapsed" /></Trigger>
-                        <MultiDataTrigger>
-                            <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding (ctl:PageHeader.Tabs).ShowTabs, RelativeSource={RelativeSource Self}}" Value="True" />
-                                <Condition Binding="{Binding KeepSubtitle, RelativeSource={RelativeSource Self}}" Value="False" />
-                            </MultiDataTrigger.Conditions>
-                            <Setter TargetName="Sub" Property="Visibility" Value="Collapsed" />
-                        </MultiDataTrigger>
-                        <DataTrigger Binding="{Binding (ctl:PageHeader.Tabs).ShowTabs, RelativeSource={RelativeSource Self}}" Value="True">
-                            <Setter TargetName="Row" Property="Visibility" Value="Visible" />
-                        </DataTrigger>
+                        <Trigger Property="Note" Value=""><Setter TargetName="RowNote" Property="Visibility" Value="Collapsed" /></Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="Subtitle" Value="" />
+                                <Condition Property="Note" Value="" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Under" Property="Visibility" Value="Collapsed" />
+                        </MultiTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

@@ -110,7 +110,7 @@ public sealed partial class StartupViewModel : ObservableObject
 
     public StartupViewModel(ReportService reports) => _reports = reports;
 
-    /// <summary>Opens the Timeline at a day (a change's line, "N more on Changes").</summary>
+    /// <summary>Opens the Timeline at a day (a change's line, "N more on Timeline").</summary>
     public Action<DateTime>? OpenTimelineAt { get; init; }
 
     /// <summary>The sidebar's "Restart with admin" (no part of this page needs it since the sign-in logs are read).</summary>
@@ -558,7 +558,7 @@ public sealed partial class StartupViewModel : ObservableObject
             : StartupWords.AppsTooSoon(s.Apps.Max(a => a.Count));
 
         var changes = s.Changes.Take(6).Select(c => new StartupChangeRow(Glyph(c.Kind), BrushOf(c.Kind), c.Shown,
-            Lang.T($"{StartupWords.Day(c.Time, today)}, on Changes"), c.Time.Date)).ToList();
+            Lang.T($"{StartupWords.Day(c.Time, today)}, on Timeline"), c.Time.Date)).ToList();
         string verdict = StartupWords.Verdict(s);
         string verdictBrush = s.Verdict switch
         {
@@ -676,7 +676,7 @@ public sealed partial class StartupViewModel : ObservableObject
             return new StartupChangedApp(byName.GetValueOrDefault(name)?.Path, Letter(name), c.Shown, sub, c.Time.ToString("d MMM", CultureInfo.CurrentCulture));
         })];
         int more = changes.Count - 5;
-        MoreText = more > 0 ? Lang.T($"{more} more on Changes") : "";
+        MoreText = more > 0 ? Lang.T($"{more} more on Timeline") : "";
         _moreDay = more > 0 ? changes[5].Time.Date : null;
 
         // Each app's usual launch beside its name, where it has one (not for one that's turned off).

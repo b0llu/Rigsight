@@ -37,7 +37,7 @@ public enum ChangeKind
 }
 
 /// <summary>
-/// Something that changed on the PC, as a line on the Changes page and a possible cause of later crashes.
+/// Something that changed on the PC, as a line on the Timeline page and a possible cause of later crashes.
 /// <see cref="Title"/> reads by itself ("NVIDIA graphics driver 616.92", "7-Zip updated to 26.01").
 /// </summary>
 public sealed record SystemChange(DateTime Time, ChangeKind Kind, string Title)

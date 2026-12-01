@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using Rigsight.Core.Rewind;
 using Rigsight.Services;
 
@@ -99,11 +98,15 @@ public partial class RewindLayer : UserControl
             UIElement inner = new Viewbox { Stretch = Stretch.Fill, Child = face };
             // The two behind are dimmed, so the cover in front stands out.
             if (dim) inner = new Grid { Children = { inner, new Border { Background = new SolidColorBrush(Color.FromArgb(115, 0, 0, 0)) } } };
-            var box = new Border
+            var box = new Grid
             {
-                Width = 168, Height = 298, CornerRadius = new CornerRadius(12), ClipToBounds = true,
-                Child = inner,
-                Effect = new DropShadowEffect { BlurRadius = 40, ShadowDepth = 12, Opacity = 0.7, Color = Colors.Black },
+                Width = 168, Height = 298,
+                Children =
+                {
+                    // Behind the card, not an effect on it: that draws the card as a small picture, its text soft.
+                    new Controls.ShadowBorder { CornerRadius = new CornerRadius(12), Background = Brushes.Black, Blur = 40, Depth = 9, Direction = 270, Strength = 0.5 },
+                    new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Child = inner },
+                },
                 RenderTransformOrigin = new Point(0.5, 0.5),
                 RenderTransform = new RotateTransform(angle),
             };

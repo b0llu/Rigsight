@@ -86,8 +86,12 @@
                         <Grid Margin="28,0">
                             <Border x:Name="CardFrame" Width="362" Height="644" CornerRadius="{x:Static ctl:Corner.Sheet}" Cursor="Hand" MouseLeftButtonUp="Card_Click"
                                     Visibility="{Binding AtEnd, Converter={StaticResource Vis}, ConverterParameter=Invert}" AutomationProperties.Name="{ctl:T 'Next card'}">
-                                <Border.Effect><DropShadowEffect BlurRadius="60" ShadowDepth="18" Opacity="0.8" Color="Black" /></Border.Effect>
-                                <Border x:Name="CardHost" CornerRadius="{x:Static ctl:Corner.Sheet}" ClipToBounds="True" />
+                                <!-- Its shadow on a box of its own behind it. On the card itself the whole card was drawn as a picture of
+                                     362 px and stretched to the window, so its text was soft (the user, 2026-12-01). -->
+                                <Grid>
+                                    <ctl:ShadowBorder CornerRadius="{x:Static ctl:Corner.Sheet}" Background="Black" Blur="60" Depth="13" Direction="270" Strength="0.6" IsHitTestVisible="False" />
+                                    <Border x:Name="CardHost" CornerRadius="{x:Static ctl:Corner.Sheet}" ClipToBounds="True" />
+                                </Grid>
                             </Border>
                             <ctl:SmoothBorder Width="760" Height="644" CornerRadius="{x:Static ctl:Corner.Sheet}" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                                               Visibility="{Binding AtEnd, Converter={StaticResource Vis}}">
@@ -153,9 +157,11 @@
                                 <TextBlock Text="{Binding ShapeSize}" Width="96" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
                             </StackPanel>
                             <Grid x:Name="PreviewBox" Margin="18" ClipToBounds="False">
-                                <Border x:Name="PreviewFrame" CornerRadius="{x:Static ctl:Corner.Control}" ClipToBounds="True" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Border.Effect><DropShadowEffect BlurRadius="40" ShadowDepth="12" Opacity="0.7" Color="Black" /></Border.Effect>
-                                    <Border x:Name="PreviewHost" CornerRadius="{x:Static ctl:Corner.Control}" ClipToBounds="True" />
+                                <Border x:Name="PreviewFrame" CornerRadius="{x:Static ctl:Corner.Control}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Grid>
+                                        <ctl:ShadowBorder CornerRadius="{x:Static ctl:Corner.Control}" Background="Black" Blur="40" Depth="9" Direction="270" Strength="0.5" IsHitTestVisible="False" />
+                                        <Border x:Name="PreviewHost" CornerRadius="{x:Static ctl:Corner.Control}" ClipToBounds="True" />
+                                    </Grid>
                                 </Border>
                             </Grid>
                         </DockPanel>

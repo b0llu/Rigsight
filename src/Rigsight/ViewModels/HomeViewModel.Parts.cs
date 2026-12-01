@@ -179,15 +179,14 @@ public sealed partial class HomeViewModel
 
     private string? InFront => Live.IsStopped || Live.Activity is not { Name: { Length: > 0 } name, Present: true } ? null : Lang.T($"{name} in front");
 
-    public RichTip CpuTip => PartTip(Live.CpuName, CpuNowTemp, Live.CpuLoad, Live.CpuPower, Live.CpuClock, Lang.T("Clock"), Lang.T("CPU peak today"), Live.Today.CpuPeak, RestRange(gpu: false));
-    public RichTip GpuTip => PartTip(Live.GpuName, GpuNowTemp, Live.GpuLoad, Live.GpuPower, Live.GpuHotSpot, Lang.T("Hot spot"), Lang.T("GPU peak today"), Live.Today.GpuPeak, RestRange(gpu: true));
+    public RichTip CpuTip => PartTip(Lang.T("Click to open CPU."), Live.CpuName, CpuNowTemp, Live.CpuLoad, Live.CpuPower, Live.CpuClock, Lang.T("Clock"), Lang.T("CPU peak today"), Live.Today.CpuPeak, RestRange(gpu: false));
+    public RichTip GpuTip => PartTip(Lang.T("Click to open GPU."), Live.GpuName, GpuNowTemp, Live.GpuLoad, Live.GpuPower, Live.GpuHotSpot, Lang.T("Hot spot"), Lang.T("GPU peak today"), Live.Today.GpuPeak, RestRange(gpu: true));
 
     private (double Low, double High)? RestRange(bool gpu) => Today?.Usual is { RestUsual: { } rest } usual && PcUsual.RestReady(rest.Minutes)
         ? gpu ? usual.RestGpuRange : usual.RestCpuRange : null;
 
-    private RichTip PartTip(string name, double? temp, Models.SensorItem? load, Models.SensorItem? power, Models.SensorItem? third, string thirdLabel, string peakLabel, double? peak, (double Low, double High)? rest)
+    private RichTip PartTip(string foot, string name, double? temp, Models.SensorItem? load, Models.SensorItem? power, Models.SensorItem? third, string thirdLabel, string peakLabel, double? peak, (double Low, double High)? rest)
     {
-        string foot = Lang.T("Click to open CPU & GPU.");
         if (Live.IsStopped) return new RichTip(name) { Sub = NotRecordedText, Foot = foot };
         var facts = new List<RichFact>();
         bool unread = temp is null && NoAdmin && load is not null && name == Live.CpuName;

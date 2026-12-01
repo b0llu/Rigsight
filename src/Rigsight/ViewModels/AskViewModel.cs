@@ -2323,7 +2323,7 @@ public sealed partial class AskViewModel : ObservableObject
 
     private static readonly (string Page, string Name)[] StepPages =
     [
-        ("crashes", "Crashes"), ("timeline", "Changes"), ("timeline", "Timeline"), ("games", "Games"), ("reports", "Reports"), ("processes", "Processes"),
+        ("crashes", "Crashes"), ("timeline", "Timeline"), ("timeline", "Changes"), ("games", "Games"), ("reports", "Reports"), ("processes", "Processes"),
         ("memory", "Memory"), ("storage", "Storage"), ("temperatures", "Temperatures"), ("fans", "Fans"), ("network", "Network"), ("apps", "Apps"),
     ];
 

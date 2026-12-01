@@ -199,13 +199,13 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
         if (CaseTabs.FirstOrDefault(t => t.Row.Time.Date == day.Date) is { IsSelected: false } tab) await PickTab(tab);
     }
 
-    /// <summary>Opens a day on Changes (set by the window): a blue mark on the chart, a line of what changed before a crash.</summary>
+    /// <summary>Opens a day on Timeline (set by the window): a blue mark on the chart, a line of what changed before a crash.</summary>
     public Action<DateTime>? OpenChangesAt { get; set; }
 
     [RelayCommand]
     private void OpenChangesDay(DateTime day) => OpenChangesAt?.Invoke(day);
 
-    /// <summary>A line of an opened crash: a change opens its day on Changes, another time of the problem its own case.</summary>
+    /// <summary>A line of an opened crash: a change opens its day on Timeline, another time of the problem its own case.</summary>
     [RelayCommand]
     private async Task OpenLine(CaseLine line)
     {

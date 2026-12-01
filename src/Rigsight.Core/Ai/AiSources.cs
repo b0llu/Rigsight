@@ -119,7 +119,7 @@ public static partial class AiSources
         {
             "get_report" => ("reports", Lang.T("Reports"), Lang.T($"Report, {range}")),
             "get_crashes" => ("crashes", Lang.T("Crashes"), Lang.T($"Crashes, {range}")),
-            "get_changes" => ("timeline", Lang.T("Changes"), Lang.T($"Changes, {range}")),
+            "get_changes" => ("timeline", Lang.T("Timeline"), Lang.T($"Changes, {range}")),
             "list_games" => ("games", Lang.T("Games"), Lang.T("Your games")),
             "get_game" => ("games", Lang.T("Games"), AiArgs.Text(l.Args["name"]) ?? Lang.T("A game")),
             "get_temperatures" => ("temperatures", Lang.T("Temperatures"), Lang.T($"Temperatures, {range}")),
@@ -131,7 +131,7 @@ public static partial class AiSources
             "get_network" => ("network", Lang.T("Network"), Lang.T($"Internet, {range}")),
             "get_on_times" => ("reports", Lang.T("Reports"), Lang.T($"When it was on, {range}")),
             "get_running_now" => ("processes", Lang.T("Processes"), Lang.T("Running now")),
-            "get_moment" => ("timeline", Lang.T("Changes"), Moment(l)),
+            "get_moment" => ("timeline", Lang.T("Timeline"), Moment(l)),
             "get_pc_info" => ("", Lang.T("Your PC's parts"), Lang.T("CPU, GPU, motherboard, RAM")),
             "get_today" => ("home", Lang.T("Home"), Lang.T("Today so far")),
             "get_sensors_now" => ("sensors", Lang.T("All sensors"), Lang.T("Every reading now")),

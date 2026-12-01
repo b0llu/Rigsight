@@ -2,149 +2,220 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctl="clr-namespace:Rigsight.Controls">
-    <!-- All pages (approved mock-up 2026-11-24): every page under the sidebar's own headings, new pages first, each tile one
-         line under its name (its figure right now, or what it's for) so the tiles in a row are the same height, and a switch
-         that shows the page in the sidebar. A click anywhere else on a tile opens the page. -->
+    <!-- All pages (approved mock-up 2026-11-30): a list for each area, its pages in the sidebar's own order, each with one line
+         (its figure right now, or what it's for) and the switch that shows it in the sidebar. A press on a row opens the page.
+         Arrange puts a grip and a pencil on each page, a pencil on each area's name, and Reset at the foot. -->
     <UserControl.Resources>
-        <!-- A tab of a page, on the page's tile: a small box and its name, shaded under the pointer; the shade stays while the
-             find box names it. Its own press, so it never opens the page. -->
-        <Style x:Key="PartCheck" TargetType="CheckBox">
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Detail}" />
-            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <!-- Six dots, to drag a page by. -->
+        <GeometryGroup x:Key="GripDots">
+            <EllipseGeometry Center="5.5,3.5" RadiusX="1.2" RadiusY="1.2" />
+            <EllipseGeometry Center="10.5,3.5" RadiusX="1.2" RadiusY="1.2" />
+            <EllipseGeometry Center="5.5,8" RadiusX="1.2" RadiusY="1.2" />
+            <EllipseGeometry Center="10.5,8" RadiusX="1.2" RadiusY="1.2" />
+            <EllipseGeometry Center="5.5,12.5" RadiusX="1.2" RadiusY="1.2" />
+            <EllipseGeometry Center="10.5,12.5" RadiusX="1.2" RadiusY="1.2" />
+        </GeometryGroup>
+        <Style x:Key="Grip" TargetType="Thumb">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Cursor" Value="SizeAll" />
+            <Setter Property="Focusable" Value="True" />
+            <Setter Property="IsTabStop" Value="True" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Small}" Padding="3,0,7,0" Margin="-3,0,9,0">
-                            <StackPanel Orientation="Horizontal">
-                                <Border x:Name="Box" Width="14" Height="14" CornerRadius="{x:Static ctl:Corner.Tag}" BorderThickness="1.5" BorderBrush="{DynamicResource FaintBrush}" Background="Transparent" VerticalAlignment="Center">
-                                    <TextBlock x:Name="Tick" Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S9}" Foreground="{DynamicResource OnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-                                </Border>
-                                <ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
-                            </StackPanel>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Small}">
+                            <Path Width="16" Height="16" Data="{StaticResource GripDots}" Fill="{TemplateBinding Foreground}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                            <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                             </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                             </Trigger>
-                            <DataTrigger Binding="{Binding IsLit}" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
-                            </DataTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-    </UserControl.Resources>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-        <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
-            <DockPanel Margin="0,0,0,18">
-                <TextBox DockPanel.Dock="Right" Style="{StaticResource SearchBox}" Tag="{ctl:T 'Find a page'}" Width="300" VerticalAlignment="Center"
-                         Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{ctl:T 'Find a page'}" />
+        <Style x:Key="NameBox" TargetType="TextBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
+            <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Lead}" />
+            <Setter Property="MaxLength" Value="30" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Small}" Padding="5,3">
+                            <Grid>
+                                <!-- A page that keeps its own name shows it here, as readable as a typed one; faint only while the box is being typed in. -->
+                                <TextBlock x:Name="Placeholder" Text="{TemplateBinding Tag}" Foreground="{TemplateBinding Foreground}"
+                                           FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
+                                           VerticalAlignment="Center" Margin="2,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed" />
+                                <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource StrokeBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FaintBrush}" />
+                                <Setter TargetName="Placeholder" Property="Foreground" Value="{DynamicResource FaintBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="PageRow">
+            <Button x:Name="Row" Command="{Binding OpenCommand}" Cursor="Hand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinHeight="42" FocusVisualStyle="{StaticResource FocusRing}"
+                    AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Line}" ToolTipService.InitialShowDelay="600">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Button}" Padding="8,3">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2Brush}" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+                <DockPanel>
+                    <!-- The grip's place, kept on Home's row too so the names line up. -->
+                    <Border x:Name="GripPlace" DockPanel.Dock="Left" Width="24" Margin="-2,0,8,0" Visibility="Collapsed">
+                        <Thumb x:Name="Grip" Style="{StaticResource Grip}" Visibility="{Binding CanHide, Converter={StaticResource Vis}}"
+                               AutomationProperties.Name="{Binding Entry.Title, StringFormat={ctl:T 'Move {0} by dragging it or with the arrow keys'}}"
+                               DragStarted="Grip_DragStarted" DragDelta="Grip_DragDelta" DragCompleted="Grip_DragCompleted" PreviewKeyDown="Grip_PreviewKeyDown" />
+                    </Border>
+                    <ContentPresenter x:Name="PageIcon" DockPanel.Dock="Left" Content="{Binding Icon, Converter={StaticResource NavIcon}}" Width="18" Margin="0,0,12,0" VerticalAlignment="Center"
+                                      TextElement.FontFamily="{StaticResource IconFont}" TextElement.FontSize="{x:Static ctl:IconSize.S14}" TextElement.Foreground="{DynamicResource TextBrush}" />
+                    <!-- Home's row has no switch, and the room for one. -->
+                    <Border DockPanel.Dock="Right" MinWidth="58" Margin="10,0,0,0">
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IsShown}" VerticalAlignment="Center" HorizontalAlignment="Right" ToolTip="{ctl:T 'Show in the sidebar'}"
+                                  AutomationProperties.Name="{Binding Entry.Title, StringFormat={ctl:T 'Show {0}'}}" Visibility="{Binding CanHide, Converter={StaticResource Vis}}" />
+                    </Border>
+                    <Button x:Name="Pencil" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="28" Height="28" ToolTip="{ctl:T 'Rename'}" AutomationProperties.Name="{Binding Entry.Title, StringFormat={ctl:T 'Rename {0}'}}"
+                            Command="{Binding Entry.ToggleRenameCommand}" Margin="10,0,0,0" Visibility="Collapsed"><TextBlock Text="&#xE70F;" FontSize="{x:Static ctl:IconSize.S12}" /></Button>
+                    <TextBlock x:Name="PageName" DockPanel.Dock="Left" Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBox x:Name="NameEdit" DockPanel.Dock="Left" Style="{StaticResource NameBox}" Width="170" Margin="-8,0,0,0" Tag="{Binding Entry.BuiltInTitle}" Visibility="Collapsed"
+                             Text="{Binding Entry.Name, UpdateSourceTrigger=PropertyChanged}" IsVisibleChanged="NameEdit_IsVisibleChanged" KeyDown="NameEdit_KeyDown" LostKeyboardFocus="NameEdit_LostFocus"
+                             AutomationProperties.Name="{Binding Entry.BuiltInTitle, StringFormat={ctl:T 'Name of {0}'}}" />
+                    <ContentControl DockPanel.Dock="Left" Template="{StaticResource NewTag}" Margin="10,0,0,0" Focusable="False" Visibility="{Binding IsNewPage, Converter={StaticResource Vis}}" />
+                    <TextBlock x:Name="Line" Text="{Binding Line}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="12,1,0,0" />
+                </DockPanel>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsLive}" Value="True"><Setter TargetName="Line" Property="Foreground" Value="{DynamicResource MutedBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding IsShown}" Value="False">
+                    <Setter TargetName="PageName" Property="Foreground" Value="{DynamicResource FaintBrush}" />
+                    <Setter TargetName="PageIcon" Property="TextElement.Foreground" Value="{DynamicResource FaintBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DataContext.Sidebar.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                    <Setter TargetName="GripPlace" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Pencil" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Row" Property="Cursor" Value="Arrow" />
+                    <Setter TargetName="Row" Property="Focusable" Value="False" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Entry.IsRenaming}" Value="True">
+                    <Setter TargetName="PageName" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="NameEdit" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <DataTemplate x:Key="Area">
+            <ctl:SmoothBorder x:Name="Card" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Card}" Padding="12,12,12,10" Margin="0,0,0,14">
                 <StackPanel>
-                    <TextBlock Text="{ctl:T 'All pages'}" Style="{StaticResource H1}" />
-                    <TextBlock Text="{ctl:T 'The switch shows a page in your sidebar, under its heading.'}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                    <DockPanel Margin="8,0,8,6" MinHeight="30" LastChildFill="False">
+                        <TextBlock x:Name="AreaIcon" Text="{Binding Group.Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S15}" Width="18" Margin="0,0,12,0" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock x:Name="AreaName" Text="{Binding Group.Title}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBox x:Name="AreaEdit" Style="{StaticResource NameBox}" Width="190" Margin="-8,0,0,0" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Tag="{Binding Group.BuiltInName}" Visibility="Collapsed"
+                                 Text="{Binding Group.Name, UpdateSourceTrigger=PropertyChanged}" IsVisibleChanged="NameEdit_IsVisibleChanged" KeyDown="NameEdit_KeyDown" LostKeyboardFocus="NameEdit_LostFocus"
+                                 AutomationProperties.Name="{Binding Group.BuiltInName, StringFormat={ctl:T 'Name of {0}'}}" />
+                        <Button x:Name="AreaPencil" Style="{StaticResource IconButton}" Width="28" Height="28" ToolTip="{ctl:T 'Rename'}" AutomationProperties.Name="{Binding Group.Title, StringFormat={ctl:T 'Rename {0}'}}"
+                                Command="{Binding Group.ToggleRenameCommand}" Margin="8,0,0,0" Visibility="Collapsed"><TextBlock Text="&#xE70F;" FontSize="{x:Static ctl:IconSize.S12}" /></Button>
+                    </DockPanel>
+                    <ItemsControl x:Name="Pages" ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource PageRow}" Focusable="False" />
+                    <TextBlock Text="{ctl:T 'Drag a page here'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" Margin="8,8" Visibility="{Binding IsEmpty, Converter={StaticResource Vis}}" />
                 </StackPanel>
+            </ctl:SmoothBorder>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Group.Key}" Value="activity"><Setter TargetName="AreaIcon" Property="Foreground" Value="{DynamicResource PinkBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Group.Key}" Value="problems"><Setter TargetName="AreaIcon" Property="Foreground" Value="{DynamicResource PurpleBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Group.Key}" Value="hardware"><Setter TargetName="AreaIcon" Property="Foreground" Value="{DynamicResource GpuBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Group.Key}" Value="onscreen"><Setter TargetName="AreaIcon" Property="Foreground" Value="{DynamicResource CpuBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Sidebar.IsEditing}" Value="True"><Setter TargetName="AreaPencil" Property="Visibility" Value="Visible" /></DataTrigger>
+                <DataTrigger Binding="{Binding IsDropTarget}" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Group.IsRenaming}" Value="True">
+                    <Setter TargetName="AreaName" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="AreaEdit" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+    <DockPanel>
+        <!-- While arranging: Reset and how many pages show, at the foot however far the lists are scrolled. -->
+        <Border x:Name="ArrangeFoot" DockPanel.Dock="Bottom" Padding="32,10,32,18" Visibility="{Binding Sidebar.IsEditing, Converter={StaticResource Vis}}">
+            <DockPanel MaxWidth="{StaticResource PageWidth}">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Sidebar.ShownSummary}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                <Button Style="{StaticResource GhostButton}" Content="{ctl:T 'Reset to the usual sidebar'}" Command="{Binding Sidebar.ResetSidebarCommand}" HorizontalAlignment="Left" VerticalAlignment="Center" />
             </DockPanel>
+        </Border>
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel Margin="32,26,32,18" MaxWidth="{StaticResource PageWidth}">
+                <DockPanel Margin="0,0,0,18">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                        <TextBox Style="{StaticResource SearchBox}" Tag="{ctl:T 'Find a page'}" Width="240" VerticalAlignment="Center"
+                                 Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{ctl:T 'Find a page'}" />
+                        <Button Style="{StaticResource GhostButton}" Command="{Binding Sidebar.EditCommand}" Margin="8,0,0,0" AutomationProperties.Name="{ctl:T 'Arrange the sidebar'}"
+                                Visibility="{Binding Sidebar.IsEditing, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8CB;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{ctl:T 'Arrange'}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource AccentButton}" Content="{ctl:T 'Done'}" Command="{Binding Sidebar.CloseEditorCommand}" Margin="8,0,0,0" Visibility="{Binding Sidebar.IsEditing, Converter={StaticResource Vis}}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="{ctl:T 'All pages'}" Style="{StaticResource H1}" />
+                        <TextBlock Text="{ctl:T 'The switch shows a page in your sidebar.'}" Style="{StaticResource Muted}" Margin="0,4,0,0" Visibility="{Binding Sidebar.IsEditing, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                        <TextBlock Text="{ctl:T 'Drag a page by its grip, within its area or to another. The sidebar follows.'}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding Sidebar.IsEditing, Converter={StaticResource Vis}}" />
+                    </StackPanel>
+                </DockPanel>
 
-            <TextBlock Text="{ctl:T 'No page matches. Try another word, or ask about your PC at the top.'}" Style="{StaticResource Muted}"
-                       Visibility="{Binding NothingFound, Converter={StaticResource Vis}}" />
+                <TextBlock Text="{ctl:T 'No page matches. Try another word, or ask about your PC at the top.'}" Style="{StaticResource Muted}"
+                           Visibility="{Binding NothingFound, Converter={StaticResource Vis}}" />
 
-            <ItemsControl ItemsSource="{Binding Sections}" Focusable="False">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Margin="0,0,0,22">
-                            <TextBlock x:Name="Heading" Text="{Binding Heading}" Style="{StaticResource Caption}" Margin="2,0,0,10" />
-                            <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><UniformGrid Columns="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource TileColumns}}" /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Command="{Binding OpenCommand}" Cursor="Hand" Margin="0,0,10,10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                                AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Line}" ToolTipService.InitialShowDelay="600">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <ctl:SmoothBorder x:Name="Bd" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
-                                                                      CornerRadius="{x:Static ctl:Corner.Tile}" Padding="14,12">
-                                                        <ContentPresenter />
-                                                    </ctl:SmoothBorder>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2Brush}" />
-                                                        </Trigger>
-                                                        <Trigger Property="IsKeyboardFocused" Value="True">
-                                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <Border Style="{StaticResource IconBox}" VerticalAlignment="Center">
-                                                    <ContentPresenter Content="{Binding Icon, Converter={StaticResource NavIcon}}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                      TextElement.FontFamily="{StaticResource IconFont}" TextElement.FontSize="{x:Static ctl:IconSize.S15}"
-                                                                      TextElement.Foreground="{DynamicResource TextBrush}" />
-                                                </Border>
-                                                <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                                                        <ContentControl Template="{StaticResource NewTag}" Margin="8,0,0,0" Focusable="False"
-                                                                        Visibility="{Binding IsNewPage, Converter={StaticResource Vis}}" />
-                                                    </StackPanel>
-                                                    <!-- One line, never two: a long one is cut short, with the whole of it on hover. -->
-                                                    <TextBlock x:Name="Line" Text="{Binding Line}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}"
-                                                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,2,0,0" />
-                                                    <!-- A page made of tabs: a check per tab in that line's place, the line's own height so the tiles in a row stay even. -->
-                                                    <ItemsControl x:Name="Parts" ItemsSource="{Binding Parts}" Focusable="False" Visibility="Collapsed" Margin="0,2,0,0">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <CheckBox Style="{StaticResource PartCheck}" IsChecked="{Binding IsShown}" Content="{Binding Title}" ToolTip="{Binding Tip}"
-                                                                          ToolTipService.InitialShowDelay="600" AutomationProperties.Name="{Binding Tip}" />
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </StackPanel>
-                                                <CheckBox Grid.Column="2" Style="{StaticResource Switch}" IsChecked="{Binding IsShown}" VerticalAlignment="Center"
-                                                          AutomationProperties.Name="{ctl:T 'Show in the sidebar'}" ToolTip="{ctl:T 'Show in the sidebar'}"
-                                                          Visibility="{Binding CanHide, Converter={StaticResource Vis}}" />
-                                            </Grid>
-                                        </Button>
-                                        <DataTemplate.Triggers>
-                                            <DataTrigger Binding="{Binding IsLive}" Value="True">
-                                                <Setter TargetName="Line" Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding HasParts}" Value="True">
-                                                <Setter TargetName="Line" Property="Visibility" Value="Collapsed" />
-                                                <Setter TargetName="Parts" Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </DataTemplate.Triggers>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                        <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding IsNew}" Value="True">
-                                <Setter TargetName="Heading" Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                            </DataTrigger>
-                        </DataTemplate.Triggers>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
-    </ScrollViewer>
+                <!-- The line showing where a dragged page will land is drawn over the lists, and scrolls with them. -->
+                <Grid x:Name="Lists">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ItemsControl x:Name="LeftAreas" ItemsSource="{Binding Left}" ItemTemplate="{StaticResource Area}" Focusable="False" VerticalAlignment="Top" />
+                    <ItemsControl x:Name="RightAreas" Grid.Column="2" ItemsSource="{Binding Right}" ItemTemplate="{StaticResource Area}" Focusable="False" VerticalAlignment="Top" />
+                    <Canvas Grid.ColumnSpan="3" IsHitTestVisible="False">
+                        <Rectangle x:Name="DropLine" Height="2" RadiusX="1" RadiusY="1" Fill="{DynamicResource AccentBrush}" Visibility="Collapsed" />
+                    </Canvas>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </UserControl>

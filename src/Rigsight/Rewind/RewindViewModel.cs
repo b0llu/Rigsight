@@ -169,6 +169,7 @@ public sealed partial class RewindViewModel : ObservableObject
     /// </summary>
     private static async Task EnsureGamesAsync()
     {
+        await Task.Run(Core.Games.SteamPastGames.Load);
         if (Core.Apps.AppCatalog.InstalledGames.Count > 0) return;
         try { Core.Apps.AppCatalog.InstalledGames = await Task.Run(() => Core.Games.GameLibrary.Scan(Core.Games.GameSources.ThisPc(withArt: true))); }
         catch (Exception ex) { Log.Error("rewind", ex); }

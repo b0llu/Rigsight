@@ -261,8 +261,7 @@
                 </StackPanel>
             </DockPanel>
 
-            <!-- A page an update added, once (Later puts it off; its NEW tag stays until it's opened), or, once after the
-                 update that made tabs of seven pages, where they went (approved mock-up 2026-11-28). -->
+            <!-- A page an update added, once (Later puts it off; its NEW tag stays until it's opened). -->
             <ctl:SmoothBorder Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,18" DataContext="{Binding Sidebar}"
                               Visibility="{Binding HasCard, Converter={StaticResource Vis}}">
                 <DockPanel>
@@ -272,21 +271,10 @@
                                           TextElement.Foreground="{DynamicResource TextBrush}" />
                     </Border>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <Button Style="{StaticResource GhostButton}" Background="Transparent" Command="{Binding CardLaterCommand}" Margin="0,0,8,0">
-                            <TextBlock>
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="{ctl:T Later}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding CardIsPage}" Value="False"><Setter Property="Text" Value="{ctl:T Close}" /></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </Button>
+                        <Button Style="{StaticResource GhostButton}" Background="Transparent" Command="{Binding CardLaterCommand}" Margin="0,0,8,0" Content="{ctl:T Later}" />
                         <Button Style="{StaticResource AccentButton}" Content="{Binding CardOpenText}" Command="{Binding CardOpenCommand}" AutomationProperties.Name="{Binding CardOpenText}" />
                     </StackPanel>
-                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center" Background="Transparent" ToolTip="{Binding CardTip}">
+                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding CardTitle}" FontSize="{x:Static ctl:TextSize.BodyPlus}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding CardText}" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,0" />
                     </StackPanel>
@@ -637,9 +625,9 @@
                         <DockPanel Margin="0,0,0,7">
                             <Button DockPanel.Dock="Right" Style="{StaticResource CardLink}" VerticalAlignment="Center"
                                     Command="{Binding GoCommand}" CommandParameter="timeline"
-                                    AutomationProperties.Name="{ctl:T 'Open Changes'}">
+                                    AutomationProperties.Name="{ctl:T 'Open Timeline'}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{ctl:T 'Changes'}" />
+                                    <TextBlock Text="{ctl:T 'Timeline'}" />
                                     <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Margin="6,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>

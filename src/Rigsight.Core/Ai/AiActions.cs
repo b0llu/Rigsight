@@ -64,7 +64,7 @@ public static class AiActions
     /// <summary>The pages a button can open, with the name it shows.</summary>
     private static readonly Dictionary<string, string> Pages = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["crashes"] = Lang.Key("Crashes"), ["timeline"] = Lang.Key("Changes"), ["games"] = Lang.Key("Games"), ["reports"] = Lang.Key("Reports"), ["temperatures"] = Lang.Key("Temperatures"),
+        ["crashes"] = Lang.Key("Crashes"), ["timeline"] = Lang.Key("Timeline"), ["games"] = Lang.Key("Games"), ["reports"] = Lang.Key("Reports"), ["temperatures"] = Lang.Key("Temperatures"),
         ["fans"] = Lang.Key("Fans"), ["memory"] = Lang.Key("Memory"), ["storage"] = Lang.Key("Storage"), ["network"] = Lang.Key("Network"), ["processes"] = Lang.Key("Processes"),
         ["overlay"] = Lang.Key("Overlay"),
     };

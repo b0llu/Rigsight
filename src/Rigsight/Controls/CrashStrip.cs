@@ -59,7 +59,7 @@ public sealed record CrashPick(CrashColumn Column, IReadOnlyList<CrashMark> Mark
 /// a column far above the usual ones is cut near its top, so one bad day never flattens the rest. Or a row for each problem,
 /// to see what keeps coming back and what stopped. A blue mark under the columns a driver or Windows update was installed in.
 /// Tied to the list under it: the problems pointed at light their rows, and a row under the pointer keeps its own bright. A
-/// click opens the day's latest problem, the week or the month, and a blue mark its day on Changes.
+/// click opens the day's latest problem, the week or the month, and a blue mark its day on Timeline.
 /// </summary>
 public sealed class CrashStrip : FrameworkElement
 {
@@ -549,8 +549,8 @@ public sealed class CrashStrip : FrameworkElement
             Sub = c.Total == 0 ? Wording.NoProblems : c.Total == 1 ? Lang.T($"1 problem, of {all} in this period") : Lang.T($"{c.Total} problems, of {all} in this period"),
             Rows = RowsOf(c, c.Marks),
             Notes = NotesOf(columns, i),
-            Foot = !opens ? null : c.Total == 0 ? c.Days.Count == 1 ? Lang.T("Click to see this day on Changes") : Lang.T("Click to see the latest on Changes")
-                : c.HasUpdate ? Lang.T($"{click}. The blue mark opens Changes.") : click,
+            Foot = !opens ? null : c.Total == 0 ? c.Days.Count == 1 ? Lang.T("Click to see this day on Timeline") : Lang.T("Click to see the latest on Timeline")
+                : c.HasUpdate ? Lang.T($"{click}. The blue mark opens Timeline.") : click,
         };
     }
 

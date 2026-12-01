@@ -13,7 +13,7 @@ public sealed record CaseGap(DateTime From, DateTime To, string Why);
 /// <summary>A line in one of the case's lists: what, a second line under it, and what stands at its right.</summary>
 public sealed record CaseLine(string Title, string? Detail, string? Side)
 {
-    /// <summary>A change's line: the day it opens on Changes.</summary>
+    /// <summary>A change's line: the day it opens on Timeline.</summary>
     public DateTime? OpenDay { get; init; }
 
     /// <summary>One of the problem's other times: the crash it opens.</summary>

@@ -624,7 +624,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <!-- How many, since when: at the right end of the tabs. At the end of the row below it slid under the search box on a small window. -->
-        <ctl:PageHeader Title="{ctl:T 'Changes'}" Subtitle="{ctl:T 'What was installed, updated, removed or switched on this PC, day by day.'}" Note="{Binding CountText}">
+        <ctl:PageHeader Title="{ctl:T 'Timeline'}" Subtitle="{ctl:T 'What was installed, updated, removed or switched on this PC, day by day.'}" Note="{Binding CountText}">
             <DockPanel>
                 <Button Style="{StaticResource PageExportButton}" />
                 <!-- The tab's own question for the AI (mock-up board 5), left of Export. -->
@@ -900,11 +900,11 @@
         </Grid.RowDefinitions>
         <Border Padding="32,18,32,10">
             <DockPanel MaxWidth="{StaticResource PageWidth}">
-                <Button DockPanel.Dock="Left" Style="{StaticResource ActionButton}" Margin="-9,0,16,0" VerticalAlignment="Center" AutomationProperties.Name="{ctl:T 'Back to Changes'}"
+                <Button DockPanel.Dock="Left" Style="{StaticResource ActionButton}" Margin="-9,0,16,0" VerticalAlignment="Center" AutomationProperties.Name="{ctl:T 'Back to Timeline'}"
                         Command="{Binding CloseChangeCommand}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE72B;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,1,8,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{ctl:T 'Changes'}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
+                        <TextBlock Text="{ctl:T 'Timeline'}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
                 <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource ActionButton}" Margin="0,0,-9,0" VerticalAlignment="Center"
@@ -1286,10 +1286,10 @@
     <ScrollViewer x:Name="EveryScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Loaded="EveryScroller_Loaded">
         <StackPanel Margin="32,18,32,32" MaxWidth="{StaticResource PageWidth}" DataContext="{Binding EveryDriver}">
             <Button Style="{StaticResource ActionButton}" HorizontalAlignment="Left" Margin="-9,0,0,14" Command="{Binding DataContext.DriverBackCommand, ElementName=Page}"
-                    AutomationProperties.Name="{ctl:T 'Back to Changes'}">
+                    AutomationProperties.Name="{ctl:T 'Back to Timeline'}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE72B;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,1,8,0" VerticalAlignment="Center" />
-                    <TextBlock Text="{ctl:T 'Back to Changes'}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
+                    <TextBlock Text="{ctl:T 'Back to Timeline'}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
             <DockPanel>

@@ -174,11 +174,11 @@ public sealed partial class ShellViewModel : ObservableObject
         // The installer ends this window without warning: an answer under way is let go of first, so RigSight AI gives it back.
         Update.Leaving = Ask.LetGo;
         foreach (var config in Settings.Current.CustomPages) CustomPages.Add(CreateCustomPage(config));
-        Sidebar = new SidebarViewModel(Settings, page => CurrentPage = page, CustomPages) { TipOf = TabTip };
-        // The tabs of CPU & GPU name the PC's parts, and a second GPU has one of its own.
+        Sidebar = new SidebarViewModel(Settings, page => CurrentPage = page, CustomPages);
+        // A second GPU has a page of its own.
         Live.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LiveData.SystemSummary)) PartsFound(); };
         PartsFound();
-        Overlay.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(OverlayViewModel.Intro)) Sidebar.TipsChanged(); };
+        Notices.SaysChanged += () => Sidebar.SetSays(Notices.Says(DateTime.Now));
         AllPages = new AllPagesViewModel(Sidebar, Live, page => CurrentPage = page);
         // Ctrl+K finds pages too: what's typed in the Ask box lists the pages it names, above asking (approved mock-up 2026-11-24).
         Ask.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AskViewModel.BarDraft)) { OnPropertyChanged(nameof(BarPages)); OnPropertyChanged(nameof(HasBarPages)); } };
@@ -208,7 +208,7 @@ public sealed partial class ShellViewModel : ObservableObject
         var start = Settings.Current.StartPage;
         if (BuiltInPages.Any(p => p.Key == start) || FindCustomPage(start) is not null) _currentPage = start;
         foreach (var page in CustomPages) page.IsSelected = page.NavKey == _currentPage;
-        Sidebar.Select(_currentPage, byStart: true);
+        Sidebar.Select(_currentPage);
 
         Settings.Changed += () =>
         {
@@ -267,8 +267,8 @@ public sealed partial class ShellViewModel : ObservableObject
             else AgentPending = false;
         };
         launchCheck.Start();
-        Tips = new FirstVisitTipsViewModel(Settings, () => PageCovered);
-        Welcome = new WelcomeViewModel(Sidebar, Settings, askFirst: () => Ask.RequestBar(), later: Tips.ShowAskTip);
+        Tips = new FirstVisitTipsViewModel(Settings, () => PageCovered || Ask.IsOpen, () => Sidebar.PagesFloat);
+        Welcome = new WelcomeViewModel(Sidebar, Settings, example => { if (example is not null) Ask.BarDraft = example; Ask.RequestBar(); }, Tips.WelcomeEnds);
         WatchAskBar();
         FollowAgent();
     }
@@ -333,6 +333,12 @@ public sealed partial class ShellViewModel : ObservableObject
                 if (e.PropertyName is null || names.Contains(e.PropertyName)) { OnPropertyChanged(nameof(ShowAskBar)); OnPropertyChanged(nameof(PageCovered)); CoversChanged(); }
             };
         Watch(Ask, nameof(AskViewModel.InTopBar));
+        Ask.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(AskViewModel.IsOpen)) return;
+            if (Ask.IsOpen) Tips.Covered();
+            else { Tips.Release(); Tips.Visit(CurrentPage); }
+        };
         Watch(Update, nameof(UpdateViewModel.ShowOverlay));
         Watch(Plans, nameof(PlansViewModel.IsOpen), nameof(PlansViewModel.CancelOpen), nameof(PlansViewModel.SwitchOpen), nameof(PlansViewModel.BillingOpen));
         Watch(Rewind, nameof(Rewind.IsOpen));
@@ -411,25 +417,11 @@ public sealed partial class ShellViewModel : ObservableObject
     public PartViewModel Gpu { get; }
     public PartViewModel Cpu { get; }
 
-    /// <summary>The second GPU's tab, on a PC with one.</summary>
+    /// <summary>The second GPU's page, on a PC with one.</summary>
     public PartViewModel Gpu2 { get; }
 
-    private void PartsFound()
-    {
-        var second = Live.Gpus.ElementAtOrDefault(1);
-        Sidebar.SetParts(Live.CpuName, Live.GpuName, second?.Name, second?.Integrated == true);
-    }
+    private void PartsFound() => Sidebar.SetSecondGpu(Live.Gpus.ElementAtOrDefault(1)?.Name);
 
-    /// <summary>A tab's hover: the line its page had under its title. CPU and GPU have theirs on the page, so none.</summary>
-    private string? TabTip(string tab) => tab switch
-    {
-        "crashes" => Lang.T("App and game crashes, graphics driver resets, blue screens and sudden shut-offs, with what happened, what most likely caused it, and how sure that is."),
-        "timeline" => Lang.T("What was installed, updated, removed or switched on this PC, day by day."),
-        "widgets" => Lang.T("Readings on your desktop"),
-        "overlay" => Overlay.Intro,
-        "taskbar" => Lang.T("Readings next to the clock, always in view."),
-        _ => null,
-    };
 
     /// <summary>Opens one driver inside Timeline (the GPU page's "Every version"): the one-driver view of 1.22.0.</summary>
     private async void OpenDriverInTimeline(string key)
@@ -471,7 +463,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Storage?.SetLive(windowShown && CurrentPage == "storage");
         Gpu?.SetLive(windowShown && CurrentPage == "gpu");
         Cpu?.SetLive(windowShown && CurrentPage == "cpu");
-        Gpu2?.SetLive(windowShown && CurrentPage == MergedPages.SecondGpu);
+        Gpu2?.SetLive(windowShown && CurrentPage == SidebarViewModel.SecondGpuKey);
     }
 
     /// <summary>The window was minimised or brought back.</summary>
@@ -505,7 +497,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public AskViewModel Ask { get; }
 
     /// <summary>The pages what's typed in the Ask box names (at most four): a press opens one; Enter still asks.</summary>
-    public IReadOnlyList<PageResult> BarPages => Sidebar.Find(Ask.BarDraft);
+    public IReadOnlyList<NavEntry> BarPages => Sidebar.Find(Ask.BarDraft);
     public bool HasBarPages => BarPages.Count > 0;
 
     public PlansViewModel Plans { get; }
@@ -557,7 +549,6 @@ public sealed partial class ShellViewModel : ObservableObject
 
         var page = CreateCustomPage(new CustomPageConfig { Name = name, Grid = CustomPageConfig.CurrentGrid });
         CustomPages.Add(page);
-        if (Sidebar.DashboardsCollapsed) Sidebar.ToggleSectionCommand.Execute(SidebarViewModel.Dashboards); // show where it went
         if (preset is null) page.AddStarterTiles();
         else page.AddTiles(Models.DashboardPresets.TilesFor(preset, Presets.Available));
         page.IsEditing = preset is null || preset == Models.DashboardPresets.Blank; // a preset is ready as it is
@@ -587,8 +578,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private string _currentPage = "home";
 
     /// <summary>
-    /// The page on screen, by its key. A page made of tabs (see <see cref="MergedPages"/>) is its tab: setting the page's
-    /// own key opens the tab it was left on, and an old page's key opens that tab.
+    /// The page on screen, by its key. One of 1.24's pages that held others (see <see cref="OldPages"/>) opens one of those.
     /// </summary>
     public string CurrentPage
     {
@@ -603,7 +593,7 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Pages that can be chosen as the start page (besides dashboards).</summary>
     public static readonly IReadOnlyList<PageOption> BuiltInPages =
     [
-        new("home", Lang.T("Home")), new("reports", Lang.T("Reports")), new("apps", Lang.T("Apps")), new("processes", Lang.T("Processes")), new("crashes", Lang.T("Crashes")), new("timeline", Lang.T("Changes")),
+        new("home", Lang.T("Home")), new("reports", Lang.T("Reports")), new("apps", Lang.T("Apps")), new("processes", Lang.T("Processes")), new("crashes", Lang.T("Crashes")), new("timeline", Lang.T("Timeline")),
         new("temperatures", Lang.T("Temperatures")), new("power", Lang.T("Power")), new("fans", Lang.T("Fans")), new("memory", Lang.T("Memory")), new("storage", Lang.T("Storage")), new("network", Lang.T("Network")), new("sensors", Lang.T("All sensors")),
     ];
 
@@ -702,7 +692,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public void WindowClosing()
     {
         if (_standardNoteShown) StandardNoteSeen();
-        Sidebar.KeepTabs();
+        Sidebar.KeepPlaces();
     }
 
     private void StandardNoteSeen()

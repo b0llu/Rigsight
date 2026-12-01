@@ -490,7 +490,7 @@
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
                     <StackPanel>
                         <TextBlock Text="{ctl:T 'What stood out'}" Style="{StaticResource H2}" />
-                        <TextBlock Text="{ctl:T 'The same lines as on Changes. Each opens here.'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,4,0,8"
+                        <TextBlock Text="{ctl:T 'The same lines as on Timeline. Each opens here.'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,4,0,8"
                                    Visibility="{Binding HasMarks, Converter={StaticResource Vis}}" />
                         <ItemsControl ItemsSource="{Binding Marks}" Focusable="False">
                             <ItemsControl.ItemTemplate>

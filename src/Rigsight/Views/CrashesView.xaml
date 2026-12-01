@@ -130,7 +130,7 @@
             <Button x:Name="Line" Cursor="Hand" Margin="-8,0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}"
                     IsHitTestVisible="{Binding CanOpen}" Focusable="{Binding CanOpen}"
                     Command="{Binding DataContext.OpenLineCommand, ElementName=Page}" CommandParameter="{Binding}">
-                <!-- A change opens its day on Changes, another time of the problem its own case; the rest of the lists open nothing. -->
+                <!-- A change opens its day on Timeline, another time of the problem its own case; the rest of the lists open nothing. -->
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
                         <Grid>

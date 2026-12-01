@@ -159,182 +159,6 @@
         <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
             <Setter Property="Margin" Value="4,26,0,8" />
         </Style>
-
-        <!-- ── The sidebar editor ── -->
-
-        <!-- A page's grip: six dots. Dragged, it moves the page to any place in any group; focused, the arrow keys do
-             the same (see the code-behind). -->
-        <GeometryGroup x:Key="GripDots">
-            <EllipseGeometry Center="5.5,3.5" RadiusX="1.2" RadiusY="1.2" />
-            <EllipseGeometry Center="10.5,3.5" RadiusX="1.2" RadiusY="1.2" />
-            <EllipseGeometry Center="5.5,8" RadiusX="1.2" RadiusY="1.2" />
-            <EllipseGeometry Center="10.5,8" RadiusX="1.2" RadiusY="1.2" />
-            <EllipseGeometry Center="5.5,12.5" RadiusX="1.2" RadiusY="1.2" />
-            <EllipseGeometry Center="10.5,12.5" RadiusX="1.2" RadiusY="1.2" />
-        </GeometryGroup>
-        <Style x:Key="Grip" TargetType="Thumb">
-            <Setter Property="Width" Value="24" />
-            <Setter Property="Height" Value="30" />
-            <Setter Property="Cursor" Value="SizeAll" />
-            <Setter Property="Focusable" Value="True" />
-            <Setter Property="IsTabStop" Value="True" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Thumb">
-                        <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Small}">
-                            <Path Width="16" Height="16" Data="{StaticResource GripDots}" Fill="{TemplateBinding Foreground}"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsDragging" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- A name to type over: a plain line of text until pointed at or typed in. Emptied, it shows the built-in name
-             (its Tag) faintly, which is what the sidebar goes back to. -->
-        <Style x:Key="NameBox" TargetType="TextBox">
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
-            <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Lead}" />
-            <Setter Property="MaxLength" Value="30" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Small}" Padding="5,3">
-                            <Grid>
-                                <!-- A page that keeps its own name shows it here, as readable as a typed one; faint only while the box is being typed in. -->
-                                <TextBlock x:Name="Placeholder" Text="{TemplateBinding Tag}" Foreground="{TemplateBinding Foreground}"
-                                           FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
-                                           VerticalAlignment="Center" Margin="2,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed" />
-                                <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="Text" Value="">
-                                <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource StrokeBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FaintBrush}" />
-                                <Setter TargetName="Placeholder" Property="Foreground" Value="{DynamicResource FaintBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- One page in the Customize pop-up: grip, its sidebar icon, its name (typed in after the pencil), up and down,
-             rename, and its switch. Hidden, it's dimmed and says it still opens from links. The row is shaded while pointed at. -->
-        <DataTemplate x:Key="SidebarRow">
-            <Border x:Name="Row" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Field}" Margin="-8,0" Padding="4,3,8,3">
-                <DockPanel>
-                    <Thumb DockPanel.Dock="Left" Style="{StaticResource Grip}"
-                           AutomationProperties.Name="{Binding Title, StringFormat={ctl:T 'Move {0} by dragging it or with the arrow keys'}}"
-                           DragStarted="Grip_DragStarted" DragDelta="Grip_DragDelta" DragCompleted="Grip_DragCompleted" PreviewKeyDown="Grip_PreviewKeyDown" />
-                    <ContentPresenter x:Name="PageIcon" DockPanel.Dock="Left" Content="{Binding Icon, Converter={StaticResource NavIcon}}" Width="18" Margin="4,0,10,0" VerticalAlignment="Center"
-                                      TextElement.FontFamily="{StaticResource IconFont}" TextElement.FontSize="{x:Static ctl:IconSize.S15}" TextElement.Foreground="{DynamicResource MutedBrush}" />
-                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding IsShown}" IsEnabled="{Binding CanHide}" Margin="8,0,0,0"
-                              VerticalAlignment="Center" AutomationProperties.Name="{Binding Title, StringFormat={ctl:T 'Show {0}'}}" />
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Style="{StaticResource IconButton}" Width="28" Height="28" ToolTip="{ctl:T 'Move up'}" AutomationProperties.Name="{Binding Title, StringFormat={ctl:T 'Move {0} up'}}"
-                                Command="{Binding DataContext.MoveUpCommand, ElementName=EditorPanel}" CommandParameter="{Binding}"><TextBlock Text="&#xE70E;" FontSize="{x:Static ctl:IconSize.S11}" /></Button>
-                        <Button Style="{StaticResource IconButton}" Width="28" Height="28" ToolTip="{ctl:T 'Move down'}" AutomationProperties.Name="{Binding Title, StringFormat={ctl:T 'Move {0} down'}}"
-                                Command="{Binding DataContext.MoveDownCommand, ElementName=EditorPanel}" CommandParameter="{Binding}"><TextBlock Text="&#xE70D;" FontSize="{x:Static ctl:IconSize.S11}" /></Button>
-                        <Button Style="{StaticResource IconButton}" Width="28" Height="28" ToolTip="{ctl:T 'Rename'}" AutomationProperties.Name="{Binding Title, StringFormat={ctl:T 'Rename {0}'}}"
-                                Command="{Binding ToggleRenameCommand}"><TextBlock Text="&#xE70F;" FontSize="{x:Static ctl:IconSize.S12}" /></Button>
-                    </StackPanel>
-                    <Grid VerticalAlignment="Center">
-                        <WrapPanel x:Name="Shown" VerticalAlignment="Center">
-                            <TextBlock x:Name="PageName" Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
-                            <TextBlock Text="{ctl:T 'always shown'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
-                                       Visibility="{Binding CanHide, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                            <TextBlock Text="{ctl:T 'hidden · still opens from links'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"
-                                       Visibility="{Binding IsShown, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                        </WrapPanel>
-                        <TextBox x:Name="NameEdit" Style="{StaticResource NameBox}" Tag="{Binding BuiltInTitle}" Visibility="Collapsed"
-                                 Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" IsVisibleChanged="NameEdit_IsVisibleChanged"
-                                 KeyDown="NameEdit_KeyDown" LostKeyboardFocus="NameEdit_LostFocus"
-                                 AutomationProperties.Name="{Binding BuiltInTitle, StringFormat={ctl:T 'Name of {0}'}}" />
-                    </Grid>
-                </DockPanel>
-            </Border>
-            <DataTemplate.Triggers>
-                <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
-                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource Surface2Brush}" />
-                </Trigger>
-                <DataTrigger Binding="{Binding IsShown}" Value="False">
-                    <Setter TargetName="PageName" Property="Foreground" Value="{DynamicResource FaintBrush}" />
-                    <Setter TargetName="PageIcon" Property="TextElement.Foreground" Value="{DynamicResource FaintBrush}" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding IsRenaming}" Value="True">
-                    <Setter TargetName="Shown" Property="Visibility" Value="Collapsed" />
-                    <Setter TargetName="NameEdit" Property="Visibility" Value="Visible" />
-                </DataTrigger>
-            </DataTemplate.Triggers>
-        </DataTemplate>
-
-        <!-- One group in the pop-up: its heading (the top group's is "Your history", which the sidebar doesn't show), the pencil
-             that renames it and offers to hide it, its pages, and a box to drop a page in once every page has been moved out. -->
-        <DataTemplate x:Key="SidebarGroup">
-            <StackPanel Margin="0,0,0,4">
-                <DockPanel Margin="0,12,0,4">
-                    <Button x:Name="HeadingPencil" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="28" Height="28" ToolTip="{ctl:T 'Rename, or hide the heading'}"
-                            AutomationProperties.Name="{Binding BuiltInName, StringFormat={ctl:T 'Rename the {0} heading'}}" Command="{Binding ToggleRenameCommand}"
-                            Visibility="{Binding HasHeading, Converter={StaticResource Vis}}"><TextBlock Text="&#xE70F;" FontSize="{x:Static ctl:IconSize.S12}" /></Button>
-                    <CheckBox x:Name="HeadingSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding ShowHeading}" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed"
-                              AutomationProperties.Name="{Binding BuiltInName, StringFormat={ctl:T 'Show the {0} heading'}}">
-                        <TextBlock Text="{ctl:T 'Heading'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <Grid VerticalAlignment="Center">
-                        <TextBlock x:Name="HeadingText" Text="{Binding Heading}" FontSize="{x:Static ctl:TextSize.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" Margin="0,0,0,0" VerticalAlignment="Center" />
-                        <TextBlock x:Name="TopHeading" Text="{ctl:T 'YOUR HISTORY'}" FontSize="{x:Static ctl:TextSize.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Visibility="Collapsed" />
-                        <TextBox x:Name="HeadingEdit" Style="{StaticResource NameBox}" FontSize="{x:Static ctl:TextSize.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" Visibility="Collapsed"
-                                 CharacterCasing="Upper" Margin="-6,0,0,0" Tag="{Binding BuiltInHeading}" IsVisibleChanged="NameEdit_IsVisibleChanged" KeyDown="NameEdit_KeyDown"
-                                 Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                                 AutomationProperties.Name="{Binding BuiltInName, StringFormat={ctl:T 'Name of the {0} heading'}}" />
-                    </Grid>
-                </DockPanel>
-                <ItemsControl x:Name="Pages" ItemsSource="{Binding Pages}" ItemTemplate="{StaticResource SidebarRow}" Focusable="False" />
-                <Grid x:Name="DropBox" Margin="0,2" Visibility="{Binding ShowDropBox, Converter={StaticResource Vis}}">
-                    <Rectangle x:Name="DropEdge" RadiusX="6" RadiusY="6" StrokeThickness="1" StrokeDashArray="3 3" Stroke="{DynamicResource StrokeBrush}" />
-                    <TextBlock Text="{ctl:T 'Drag a page here'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" Margin="10,8" />
-                </Grid>
-            </StackPanel>
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding HasHeading}" Value="False">
-                    <Setter TargetName="HeadingText" Property="Visibility" Value="Collapsed" />
-                    <Setter TargetName="TopHeading" Property="Visibility" Value="Visible" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding IsRenaming}" Value="True">
-                    <Setter TargetName="HeadingText" Property="Visibility" Value="Collapsed" />
-                    <Setter TargetName="HeadingEdit" Property="Visibility" Value="Visible" />
-                    <Setter TargetName="HeadingSwitch" Property="Visibility" Value="Visible" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding ShowHeading}" Value="False">
-                    <Setter TargetName="HeadingText" Property="TextDecorations" Value="Strikethrough" />
-                </DataTrigger>
-            </DataTemplate.Triggers>
-        </DataTemplate>
     </UserControl.Resources>
 
     <Grid>
@@ -633,11 +457,15 @@
                         </Border>
                         <TextBlock Text="{ctl:T 'Temperature and usage colors'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
                     </DockPanel>
-                    <!-- The sidebar: what it shows, and Customize, which opens its pop-up over the page (below), never over the
-                         sidebar, so each change shows in the sidebar at once (approved mock-up, 2026-10-25). -->
+                    <!-- The sidebar: what it shows, and Arrange, which opens All pages to arrange it (approved mock-up 2026-11-30). -->
                     <DockPanel Style="{StaticResource Row}" DataContext="{Binding Sidebar}">
-                        <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="{ctl:T 'Customize'}" Command="{Binding EditCommand}"
-                                VerticalAlignment="Center" Margin="16,0,0,0" AutomationProperties.Name="{ctl:T 'Customize the sidebar'}" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Command="{Binding EditCommand}"
+                                VerticalAlignment="Center" Margin="16,0,0,0" AutomationProperties.Name="{ctl:T 'Arrange the sidebar'}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{ctl:T 'Arrange'}" />
+                                <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Margin="8,1,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="{ctl:T 'Sidebar'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding ShownSummary, StringFormat='· {0}'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0"
@@ -1059,7 +887,7 @@
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WorseChanges}" Margin="0,10" AutomationProperties.Name="{ctl:T 'A change made a game worse'}">
                         <StackPanel>
                             <TextBlock Text="{ctl:T 'A change made a game worse'}" Style="{StaticResource Title}" />
-                            <TextBlock Text="{ctl:T 'A driver or Windows update, as Changes finds it.'}" Style="{StaticResource Hint}" />
+                            <TextBlock Text="{ctl:T 'A driver or Windows update, as Timeline finds it.'}" Style="{StaticResource Hint}" />
                         </StackPanel>
                     </CheckBox>
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DriveFull}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Drive almost full'}">
@@ -2765,44 +2593,5 @@
         </Grid>
         </Grid>
     </ScrollViewer>
-
-        <!-- Customize the sidebar: a pop-up over the page, never over the sidebar (this view is the page), so every change shows
-             in the sidebar at once. Done, the x, Esc or a click beside it closes it (approved mock-up, 2026-10-25). -->
-        <Grid x:Name="EditorLayer" Visibility="Collapsed" Opacity="0">
-            <Border x:Name="EditorScrim" Background="#B8000000" MouseLeftButtonDown="EditorScrim_MouseLeftButtonDown" />
-            <Border x:Name="EditorPanel" Width="560" MaxHeight="780" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" DataContext="{Binding Sidebar}"
-                    Focusable="True" FocusVisualStyle="{x:Null}" KeyboardNavigation.TabNavigation="Cycle" AutomationProperties.Name="{ctl:T 'Customize the sidebar'}"
-                    CornerRadius="{x:Static ctl:Corner.Card}" BorderThickness="1.5" BorderBrush="{DynamicResource HoverBrush}" Background="{DynamicResource SurfaceBrush}">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="24,22,18,8">
-                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="{ctl:T 'Close'}" AutomationProperties.Name="{ctl:T 'Close the editor'}"
-                                Command="{Binding CloseEditorCommand}" VerticalAlignment="Top">
-                            <TextBlock Text="&#xE711;" />
-                        </Button>
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'Customize the sidebar'}" FontSize="{x:Static ctl:TextSize.DialogTitle}" FontWeight="SemiBold" />
-                            <TextBlock Text="{ctl:T 'Switch a page off to take it out; it still opens from links. Your sidebar on the left changes as you go.'}"
-                                       FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </DockPanel>
-                    <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource StrokeBrush}" Padding="24,12">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="{ctl:T 'Done'}" Command="{Binding CloseEditorCommand}" Margin="12,0,0,0" />
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding ShownSummary}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                            <Button Style="{StaticResource GhostButton}" Content="{ctl:T 'Reset to the usual sidebar'}" Command="{Binding ResetSidebarCommand}" HorizontalAlignment="Left" VerticalAlignment="Center" />
-                        </DockPanel>
-                    </Border>
-                    <ScrollViewer x:Name="EditorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                        <!-- The line showing where a dragged page will land is drawn over the rows, and scrolls with them. -->
-                        <Grid x:Name="EditorRows" Margin="24,0,24,12">
-                            <ItemsControl x:Name="EditorGroups" ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource SidebarGroup}" Focusable="False" />
-                            <Canvas IsHitTestVisible="False">
-                                <Rectangle x:Name="DropLine" Height="2" RadiusX="1" RadiusY="1" Fill="{DynamicResource AccentBrush}" Visibility="Collapsed" />
-                            </Canvas>
-                        </Grid>
-                    </ScrollViewer>
-                </DockPanel>
-            </Border>
-        </Grid>
     </Grid>
 </UserControl>

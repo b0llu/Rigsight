@@ -43,6 +43,8 @@ public sealed partial class NoticeRow : ObservableObject
     public Controls.RichTip? Tip => NoticeFold.Tip(_group);
     public bool HasTip { get; }
     public string Time => TimeText.At(n.Time, "h:mm tt");
+    internal DateTime At => n.Time;
+    internal bool IsWorthSaying => n.Level is NoticeLevel.Problem or NoticeLevel.Worth;
     /// <summary>Not read yet: a dot beside it until it's opened or everything is marked as read.</summary>
     [ObservableProperty] private bool _unseen;
     /// <summary>Held back (past the day's limit, or while Windows said not to disturb): only ever here. Not said under a row
@@ -165,7 +167,23 @@ public sealed partial class NoticesViewModel(ReportService reports, SettingsMode
 
     private bool IsUnread(long id) => id > settings.Current.NoticesSeen && !settings.Current.NoticesRead.Contains(id);
 
-    private void Count() => Unseen = Days.SelectMany(d => d.Rows).Count(r => r.Unseen);
+    private void Count()
+    {
+        Unseen = Days.SelectMany(d => d.Rows).Count(r => r.Unseen);
+        SaysChanged?.Invoke();
+    }
+
+    /// <summary>Which pages have something to say may have changed: notifications read, or new ones.</summary>
+    public event Action? SaysChanged;
+
+    /// <summary>
+    /// What the sidebar says a page has to say (approved mock-up 2026-11-30): problems and things worth knowing of the last
+    /// day, not read yet and not over, newest first.
+    /// </summary>
+    public IEnumerable<PageSay> Says(DateTime now) =>
+        from row in Days.SelectMany(d => d.Rows)
+        where row.Unseen && !row.IsGone && row.Page is not null && row.IsWorthSaying && now - row.At < TimeSpan.FromDays(1)
+        select new PageSay(row.Page!, row.Title, row.At, () => OpenRow(row));
 
     internal static string DayTitle(DateTime day, DateTime today)
     {
@@ -197,6 +215,7 @@ public sealed partial class NoticesViewModel(ReportService reports, SettingsMode
     {
         foreach (var row in Days.SelectMany(d => d.Rows)) row.Unseen = false;
         Unseen = 0;
+        SaysChanged?.Invoke();
         long newest = _newest;
         settings.Update(s => { if (newest > s.NoticesSeen) s.NoticesSeen = newest; s.NoticesRead.Clear(); });
     }

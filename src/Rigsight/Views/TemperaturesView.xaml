@@ -99,7 +99,7 @@
             </DockPanel>
 
             <!-- Heat first (1.24): two cards of one width with the same parts, which never change size. Clock, voltage, video
-                 memory and the load per thread are on CPU & GPU. -->
+                 memory and the load per thread are on CPU and GPU. -->
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

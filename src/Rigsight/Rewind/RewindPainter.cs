@@ -77,7 +77,16 @@ public static class RewindPainter
             var begin = TimeSpan.FromMilliseconds(80 * step);
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             e.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(450)) { BeginTime = begin });
-            shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(5 * u, 0, TimeSpan.FromMilliseconds(550)) { BeginTime = begin, EasingFunction = ease });
+            var rise = new DoubleAnimation(5 * u, 0, TimeSpan.FromMilliseconds(550)) { BeginTime = begin, EasingFunction = ease };
+            // In place, nothing is left on it: an ended fade still draws its piece as a see-through layer, its text soft.
+            rise.Completed += (_, _) =>
+            {
+                e.BeginAnimation(UIElement.OpacityProperty, null);
+                e.Opacity = 1;
+                shift.BeginAnimation(TranslateTransform.YProperty, null);
+                if (e.RenderTransform == shift) e.ClearValue(UIElement.RenderTransformProperty);
+            };
+            shift.BeginAnimation(TranslateTransform.YProperty, rise);
         }
     }
 
@@ -190,22 +199,25 @@ public static class RewindPainter
     {
         var body = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         // The top five's covers fanned out, the most played in the middle.
-        var covers = f.TopGames.Take(5).Select(g => Art(g.Path, banner: false, 400)).Where(a => a is not null).ToList();
+        var covers = f.TopGames.Take(5).Select(g => Art(g.Path, banner: false, 600)).Where(a => a is not null).ToList();
         // No games: the most used apps' icons fanned out the same way, each on a tile.
         var icons = covers.Count > 0 ? [] : f.TopGames.Concat(f.TopApps).Take(5).Select(a => Icon(a.Path)).Where(i => i is not null).ToList();
         if (covers.Count == 0 && icons.Count > 0)
         {
-            var fan = new Canvas { Height = 34 * u, Margin = new Thickness(0, 4 * u, 0, 6 * u) };
+            // Bigger, the fewer there are.
+            var (size, step) = icons.Count switch { 1 => (40.0, 0.0), 2 => (32, 25), 3 => (28, 22), 4 => (25, 18.5), _ => (22, 16.5) };
+            (size, step) = (size * u, step * u);
+            var fan = new Canvas { Height = size + 12 * u, Margin = new Thickness(0, 4 * u, 0, 6 * u) };
             int[] order = icons.Count switch { 1 => [0], 2 => [1, 0], 3 => [1, 0, 2], 4 => [2, 1, 0, 3], _ => [2, 1, 0, 3, 4] };
             int mid = order.Length / 2;
-            double step = 16.5 * u, start = (86 * u - (order.Length - 1) * step - 22 * u) / 2;
+            double start = (86 * u - (order.Length - 1) * step - size) / 2;
             for (int k = 0; k < order.Length; k++)
             {
                 var tile = new Border
                 {
-                    Width = 22 * u, Height = 22 * u, CornerRadius = new CornerRadius(5 * u), Background = Frozen(new SolidColorBrush(Color.FromArgb(235, 26, 22, 64))),
+                    Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.23), Background = Frozen(new SolidColorBrush(Color.FromArgb(235, 26, 22, 64))),
                     BorderBrush = White(0.18), BorderThickness = new Thickness(0.3 * u),
-                    Child = new Image { Source = icons[order[k]], Width = 13 * u, Height = 13 * u },
+                    Child = new Image { Source = icons[order[k]], Width = size * 0.6, Height = size * 0.6 },
                     RenderTransformOrigin = new Point(0.5, 0.5),
                     RenderTransform = new TransformGroup { Children = { new RotateTransform((k - mid) * 4), new TranslateTransform(0, Math.Abs(k - mid) * 1.6 * u) } },
                     Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 5 * u, ShadowDepth = 2 * u, Opacity = 0.5, Direction = 270 },
@@ -218,17 +230,21 @@ public static class RewindPainter
         }
         if (covers.Count > 0)
         {
-            var fan = new Canvas { Height = 44 * u, Margin = new Thickness(0, 4 * u, 0, 4 * u) };
+            // Bigger, the fewer there are (the user, 2026-12-01: three stood small in an empty card), the turned outer ones
+            // still well inside it.
+            var (wide, step) = covers.Count switch { 1 => (48.0, 0.0), 2 => (40, 25), 3 => (36, 20.5), 4 => (28, 14.5), _ => (27, 12) };
+            (wide, step) = (wide * u, step * u);
+            double tall = wide * 1.5;
+            var fan = new Canvas { Height = tall + 8 * u, Margin = new Thickness(0, 4 * u, 0, 4 * u) };
             int[] order = covers.Count switch { 1 => [0], 2 => [1, 0], 3 => [1, 0, 2], 4 => [2, 1, 0, 3], _ => [2, 1, 0, 3, 4] };
             int mid = order.Length / 2;
             // Centred in the card's 86 widths of room.
-            // Smaller and closer than first drawn, so the turned outer covers stay well inside the card.
-            double step = 12.5 * u, start = (86 * u - (order.Length - 1) * step - 24 * u) / 2;
+            double start = (86 * u - (order.Length - 1) * step - wide) / 2;
             for (int k = 0; k < order.Length; k++)
             {
                 var img = new Border
                 {
-                    Width = 24 * u, Height = 36 * u, CornerRadius = new CornerRadius(2 * u), ClipToBounds = true,
+                    Width = wide, Height = tall, CornerRadius = new CornerRadius(2 * u), ClipToBounds = true,
                     Background = Frozen(new ImageBrush(covers[order[k]]!) { Stretch = Stretch.UniformToFill }),
                     RenderTransformOrigin = new Point(0.5, 0.5),
                     RenderTransform = new TransformGroup { Children = { new RotateTransform((k - mid) * 6), new TranslateTransform(0, Math.Abs(k - mid) * 2.4 * u) } },
@@ -307,8 +323,7 @@ public static class RewindPainter
         var holder = new Grid { Height = 40 * u, Margin = new Thickness(0, 6 * u, 0, 0) };
         var glow = Radial(new Point(0.5, 0.5), 0.6, 0.6, accent is { } a ? Color.FromArgb(110, a.R, a.G, a.B) : Color.FromArgb(110, 0xB1, 0x8C, 0xFF));
         holder.Children.Add(new Border { Background = Frozen(glow), Margin = new Thickness(-7 * u, -6 * u, -7 * u, -6 * u) });
-        var game = exePath is null ? null : GameLibrary.Find(Core.Apps.AppCatalog.InstalledGames, exePath);
-        if (GamePictures.Picture(game?.Art.Logo, 900) is { } logo)
+        if (GamePictures.Picture(ArtOf(exePath).Logo, 900) is { } logo)
             holder.Children.Add(new Image
             {
                 Source = logo, Stretch = Stretch.Uniform, MaxWidth = 76 * u, MaxHeight = 34 * u, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
@@ -324,6 +339,17 @@ public static class RewindPainter
                     Width = 26 * u, Height = 39 * u, CornerRadius = new CornerRadius(2.4 * u),
                     Background = Frozen(new ImageBrush(cover) { Stretch = Stretch.UniformToFill }),
                     Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 6 * u, ShadowDepth = 2 * u, Opacity = 0.6, Direction = 270 },
+                },
+            });
+        else if (Icon(exePath) is { } icon)
+            // No launcher keeps a picture of it: its own icon, as RigSight kept it, so the glow is never empty.
+            holder.Children.Add(new Viewbox
+            {
+                Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Center,
+                Child = new Border
+                {
+                    Width = 30 * u, Height = 30 * u, CornerRadius = new CornerRadius(6.5 * u), Background = White(0.1), BorderBrush = White(0.18), BorderThickness = new Thickness(0.3 * u),
+                    Child = new Image { Source = icon, Width = 18 * u, Height = 18 * u },
                 },
             });
         return holder;
@@ -600,10 +626,15 @@ public static class RewindPainter
         }
         ct.Children.Add(stats);
         pc.Children.Add(ct);
-        var cardBorder = new Border
+        var cardBorder = new Grid
         {
-            CornerRadius = new CornerRadius(5 * u), Child = pc, BorderBrush = White(0.22), BorderThickness = new Thickness(0.5 * u), Margin = new Thickness(0, 4 * u, 0, 0),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10 * u, ShadowDepth = 4 * u, Opacity = 0.5, Direction = 270 },
+            Margin = new Thickness(0, 4 * u, 0, 0),
+            Children =
+            {
+                // Its shadow on a box behind it: as an effect on the card, its words were drawn as a picture and looked soft.
+                new Controls.ShadowBorder { CornerRadius = new CornerRadius(5 * u), Background = Frozen(new SolidColorBrush(Color.FromRgb(deep.R, deep.G, deep.B))), Blur = 10 * u, Depth = 3 * u, Direction = 270, Strength = 0.4 },
+                new Border { CornerRadius = new CornerRadius(5 * u), Child = pc, BorderBrush = White(0.22), BorderThickness = new Thickness(0.5 * u) },
+            },
         };
         outer.Children.Add(Rise(cardBorder, 1));
         return outer;
@@ -1128,9 +1159,16 @@ public static class RewindPainter
     private static ImageSource? Art(string? exePath, bool banner, int width)
     {
         if (exePath is null) return null;
-        var game = GameLibrary.Find(Core.Apps.AppCatalog.InstalledGames, exePath);
-        var path = banner ? game?.Art.Banner ?? game?.Art.Cover : game?.Art.Cover;
-        return GamePictures.Picture(path, width);
+        var art = ArtOf(exePath);
+        return GamePictures.Picture(banner ? art.Banner ?? art.Cover : art.Cover, width);
+    }
+
+    /// <summary>A game's pictures: its launcher's while it's installed, else what Steam still keeps of it (a month's most played may be gone by its end).</summary>
+    private static Core.Games.GameArt ArtOf(string? exePath)
+    {
+        if (exePath is null) return Core.Games.GameArt.None;
+        var art = GameLibrary.Find(Core.Apps.AppCatalog.InstalledGames, exePath)?.Art;
+        return art is { Cover: not null } or { Logo: not null } ? art : SteamPastGames.ArtOf(exePath);
     }
 
     private static ImageSource? Icon(string? path) => GamePictures.Icon(path) ?? (path is null ? null : IconCache.Get(path));

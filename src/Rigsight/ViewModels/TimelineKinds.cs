@@ -6,7 +6,7 @@ using Rigsight.Core.Stability;
 namespace Rigsight.ViewModels;
 
 /// <summary>
-/// How each kind of change looks on Changes (1.24.0, approved mock-up): one palette colour a kind, the same on the rows'
+/// How each kind of change looks on Timeline (1.24.0, approved mock-up): one palette colour a kind, the same on the rows'
 /// icons, the day dots, the calendar's dots and the kind list. Never green, amber or red: those stay the problems'.
 /// </summary>
 internal static class TimelineKinds

@@ -763,7 +763,7 @@
                                  holds something. Open shows it in File Explorer; Empty asks first, beside the button. -->
                             <DockPanel Margin="2,6" Visibility="{Binding HasBin, Converter={StaticResource Vis}}">
                                 <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Width="28" Height="28" Margin="0,0,12,0">
-                                    <TextBlock Text="&#xE74D;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource PinkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Text="&#xE74D;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{DynamicResource PinkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <Button x:Name="EmptyBin" DockPanel.Dock="Right" Padding="12,5" FontSize="{x:Static ctl:TextSize.Small}" MinWidth="72" Margin="8,0,0,0"
                                         VerticalAlignment="Center" Command="{Binding AskEmptyBinCommand}" AutomationProperties.Name="{ctl:T 'Empty the Recycle Bin'}">
@@ -841,7 +841,7 @@
                                                 AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Detail}" ToolTipService.InitialShowDelay="400">
                                             <DockPanel Margin="2,6">
                                                 <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Width="28" Height="28" Margin="0,0,12,0">
-                                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Border>
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="12,0,8,0" Typography.NumeralAlignment="Tabular" />
                                                 <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

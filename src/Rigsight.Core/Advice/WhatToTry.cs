@@ -80,7 +80,7 @@ public static class WhatToTry
     { Tag = TryTag.Bios, CantSee = true };
 
     private static TryStep CleanGraphicsDriver(string id) => Page(id, Lang.T("Try the next graphics driver, or the one before, with a clean install."), "timeline",
-        Lang.Key("Open Changes"), Lang.T("Changes shows each driver you had, and what changed with it."));
+        Lang.Key("Open Timeline"), Lang.T("Timeline shows each driver you had, and what changed with it."));
 
     private static TryStep UndoGpuOverclock(string id) => new(id, Lang.T("Undo any GPU overclock or undervolt while you test.")) { CantSee = true };
 
@@ -266,7 +266,7 @@ public static class WhatToTry
             {
                 (DriverArea.Network or DriverArea.Sound or DriverArea.Device or DriverArea.Bluetooth, 0) when !t.Step.Contains("Bluetooth off", StringComparison.Ordinal) =>
                     step with { Tag = TryTag.Windows, Do = TryDo.Windows, Target = "device-manager", Button = AiActions.Screen("device-manager")?.Label, CantSee = false },
-                (DriverArea.Graphics, 0) => step with { Do = TryDo.Page, Target = "timeline", Button = Lang.Key("Open Changes"), CantSee = false },
+                (DriverArea.Graphics, 0) => step with { Do = TryDo.Page, Target = "timeline", Button = Lang.Key("Open Timeline"), CantSee = false },
                 (DriverArea.Storage, 1) => step with { Do = TryDo.Page, Target = "storage", Button = Lang.Key("Open Storage"), CantSee = false },
                 (DriverArea.Power, 1) => step with { Tag = TryTag.Windows, Do = TryDo.Windows, Target = "power-mode", Button = AiActions.Screen("power-mode")?.Label, CantSee = false },
                 _ => step,

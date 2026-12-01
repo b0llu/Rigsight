@@ -312,7 +312,7 @@ internal sealed class CardStack(Func<(Rectangle Area, bool Cut)>? place = null) 
                     Relayout();
                     if (Interlocked.Decrement(ref _up) == 0) Emptied?.Invoke();
                 });
-            toast.Prepare();
+            toast.Prepare(ScaleOf((place ?? MainScreen)().Area));
             _open.Add(toast);
             _all.Add(toast);
             Log.Write("notice", $"Card {n.Kind}{(n.Figure is null ? "" : " with its figure")}: {(toast.Moves ? "slides in" : "appears at once, Windows' animations are off")}, {_open.Count} on screen");
@@ -340,7 +340,8 @@ internal sealed class CardStack(Func<(Rectangle Area, bool Cut)>? place = null) 
     {
         if (_open.Count == 0) return;
         var (area, cut) = (place ?? MainScreen)();
-        float dpi = _open[0].DeviceDpi / 96f;
+        float dpi = ScaleOf(area);
+        foreach (var t in _open) t.Rescale(dpi);
         int margin = (int)Math.Round(16 * dpi), gap = (int)Math.Round(10 * dpi);
         int y = area.Bottom - margin;
         for (int i = _open.Count - 1; i >= 0; i--)
@@ -364,6 +365,13 @@ internal sealed class CardStack(Func<(Rectangle Area, bool Cut)>? place = null) 
         var area = screen.WorkingArea;
         return (area, area.Right < screen.Bounds.Right
             || Screen.AllScreens.Any(s => s.Bounds.Left >= screen.Bounds.Right && s.Bounds.Top < area.Bottom && s.Bounds.Bottom > area.Top));
+    }
+
+    /// <summary>The scale of the screen the cards go on (1.25 for 125%).</summary>
+    private static float ScaleOf(Rectangle area)
+    {
+        if (Win32.GetDpiForMonitor(Win32.MonitorFromPoint(new Win32.POINT(area.Right - 1, area.Bottom - 1), Win32.MONITOR_DEFAULTTONEAREST), 0, out uint dpi, out _) == 0 && dpi > 0) return dpi / 96f;
+        return 1;
     }
 
     /// <summary>Frames drawn, and the longest time between two that followed one another, since it was made (any thread).</summary>
@@ -466,7 +474,7 @@ internal static class ToastMotion
 /// </summary>
 internal sealed class ToastForm : Form
 {
-    private const int WM_NCHITTEST = 0x84, WM_MOUSEMOVE = 0x200, WM_LBUTTONUP = 0x202, WM_RBUTTONUP = 0x205;
+    private const int WM_DPICHANGED = 0x2E0, WM_NCHITTEST = 0x84, WM_MOUSEMOVE = 0x200, WM_LBUTTONUP = 0x202, WM_RBUTTONUP = 0x205;
     private const int HTCLIENT = 1, HTTRANSPARENT = -1;
 
     private readonly Notice _notice;
@@ -528,11 +536,27 @@ internal sealed class ToastForm : Form
     }
 
     /// <summary>Draws the card, so its size is known before it's placed. Not shown yet.</summary>
-    public void Prepare()
+    /// <param name="scale">
+    /// The scale of the screen it goes on. Not its window's own: that's off every screen until then, with the scale of
+    /// whichever is nearest, the wrong one on a PC with two (issue #18).
+    /// </param>
+    public void Prepare(float scale)
     {
         _ = Handle;
+        _scale = scale;
         Render();
     }
+
+    /// <summary>The screen it's on has another scale now: drawn again for it.</summary>
+    public void Rescale(float scale)
+    {
+        if (_closed || scale == _scale) return;
+        _scale = scale;
+        Render();
+        if (_placed) Present();
+    }
+
+    private float _scale = 1;
 
     /// <summary>
     /// Puts the card's top-left at (<paramref name="x"/>, <paramref name="y"/>) on screen. The first time it slides in from
@@ -682,8 +706,7 @@ internal sealed class ToastForm : Form
     private void Render()
     {
         if (!IsHandleCreated || _closed) return;
-        float scale = DeviceDpi / 96f;
-        using var bmp = ToastRenderer.Render(_notice, scale, _hover, DarkMenuRenderer.Light, DarkMenuRenderer.Grey, out _closeRect, out _card);
+        using var bmp = ToastRenderer.Render(_notice, _scale, _hover, DarkMenuRenderer.Light, DarkMenuRenderer.Grey, out _closeRect, out _card);
         _surface.Set(bmp);
     }
 
@@ -701,6 +724,9 @@ internal sealed class ToastForm : Form
     {
         switch (m.Msg)
         {
+            // It's drawn for the screen it goes on (Prepare): the size Windows suggests here would only be in the way.
+            case WM_DPICHANGED:
+                return;
             case WM_NCHITTEST:
             {
                 // The shadow isn't the card: the pointer there goes to the card below it, if any.
@@ -914,7 +940,7 @@ internal static class ToastRenderer
         float textBottom = bodyY + bodyH;
         float figureY = textBottom + 10, figureH = 42;
         if (n.Figure is not null) textBottom = figureY + figureH;
-        float height = Math.Max(PadY + IconSize, textBottom) + PadY;
+        float height = MathF.Ceiling((Math.Max(PadY + IconSize, textBottom) + PadY) * scale) / scale;
 
         int w = (int)Math.Ceiling((CardWidth + Inset * 2) * scale), h = (int)Math.Ceiling((height + Inset * 2) * scale);
         var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
@@ -924,19 +950,23 @@ internal static class ToastRenderer
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         // No half-pixel offset: with it every glyph and the 1 px edge were drawn across two pixels, and the card looked
         // blurry (the user, 2026-11-28). Text lines also start on whole pixels (see Px).
-        g.PixelOffsetMode = PixelOffsetMode.None;
         g.Clear(Color.Transparent);
         g.ScaleTransform(scale, scale);
-        g.TranslateTransform(Inset, Inset);
+        g.TranslateTransform(Px(Inset, scale), Px(Inset, scale));
 
-        var cardRect = new RectangleF(0, 0, CardWidth, height);
+        // Shapes the other way round: with the half-pixel offset a side on a whole pixel is drawn on it, without it across two
+        // (the card's edge and its icon looked soft, issue #18). Every shape starts and ends on whole pixels.
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        float cardW = Px(CardWidth, scale);
+        var cardRect = new RectangleF(0, 0, cardW, height);
         using (var path = RoundRect(cardRect, Radius))
         {
             Shadow(g, cardRect, path, look);
             using var bg = new SolidBrush(look.Bg);
             g.FillPath(bg, path);
-            using var edge = new Pen(look.Edge, 1);
-            using var inner = RoundRect(new RectangleF(0.5f, 0.5f, CardWidth - 1, height - 1), Radius - 0.5f);
+            float line = MathF.Max(1, MathF.Floor(scale)) / scale;
+            using var edge = new Pen(look.Edge, line);
+            using var inner = RoundRect(new RectangleF(line / 2, line / 2, cardW - line, height - line), Radius - line / 2);
             g.DrawPath(edge, inner);
         }
 
@@ -951,7 +981,8 @@ internal static class ToastRenderer
             g.DrawLine(xp, cx + c, cy - c, cx - c, cy + c);
         }
 
-        Picture(g, n, new RectangleF(PadX, PadY, IconSize, IconSize), scale);
+        Picture(g, n, new RectangleF(Px(PadX, scale), Px(PadY, scale), Px(IconSize, scale), Px(IconSize, scale)), scale);
+        g.PixelOffsetMode = PixelOffsetMode.None;
 
         // The title and the sentence under it.
         using var trim = (StringFormat)StringFormat.GenericTypographic.Clone();
@@ -965,7 +996,7 @@ internal static class ToastRenderer
             g.DrawString(n.Body, bodyFont, bb, new RectangleF(Px(textX, scale), Px(bodyY, scale), textW, bodyH + 4), StringFormat.GenericTypographic);
         }
 
-        if (n.Figure is { } f) Figure(g, f, new RectangleF(textX, figureY, textW, figureH), look, scale);
+        if (n.Figure is { } f) Figure(g, f, new RectangleF(Px(textX, scale), Px(figureY, scale), Px(textW, scale), Px(figureH, scale)), look, scale);
 
         closeRect = new RectangleF((close.X + Inset) * scale, (close.Y + Inset) * scale, close.Width * scale, close.Height * scale);
         card = new Rectangle((int)Math.Round(Inset * scale), (int)Math.Round(Inset * scale), (int)Math.Round(CardWidth * scale), (int)Math.Round(height * scale));
@@ -1003,10 +1034,11 @@ internal static class ToastRenderer
 
     /// <summary>
     /// Text as the rest of Windows draws it: ClearType where it's on (it can be: the card under the text is solid), else
-    /// smoothed in grey.
+    /// smoothed in grey. Grey too on a screen standing upright, where ClearType's colours run the wrong way and blur the letters.
     /// </summary>
     private static TextRenderingHint TextHint =>
-        SystemInformation.IsFontSmoothingEnabled && SystemInformation.FontSmoothingType == 2 ? TextRenderingHint.ClearTypeGridFit : TextRenderingHint.AntiAliasGridFit;
+        SystemInformation.IsFontSmoothingEnabled && SystemInformation.FontSmoothingType == 2 && !(Screen.PrimaryScreen is { } s && s.Bounds.Height > s.Bounds.Width)
+            ? TextRenderingHint.ClearTypeGridFit : TextRenderingHint.AntiAliasGridFit;
 
     /// <summary>A soft shadow round the card, a little lower than it, fading out over the inset (none under the card itself).</summary>
     private static void Shadow(Graphics g, RectangleF card, GraphicsPath cardPath, Look look)
@@ -1048,20 +1080,46 @@ internal static class ToastRenderer
                 sg.SmoothingMode = SmoothingMode.HighQuality;
                 sg.DrawImage(icon, new Rectangle(0, 0, px, px));
             }
-            using var tb = new TextureBrush(sized, WrapMode.Clamp);
-            tb.TranslateTransform(r.X, r.Y);
-            tb.ScaleTransform(1 / scale, 1 / scale);
-            g.FillPath(tb, shape);
+            // Its corners rounded on the picture itself, then put down pixel for pixel (a texture brush under the card's own
+            // scale lay between pixels at 125% and 175%).
+            using var round = new Bitmap(px, px, PixelFormat.Format32bppArgb);
+            using (var rg = Graphics.FromImage(round))
+            using (var corner = RoundRect(new RectangleF(0, 0, px, px), IconRadius * scale))
+            using (var tb = new TextureBrush(sized, WrapMode.Clamp))
+            {
+                rg.SmoothingMode = SmoothingMode.AntiAlias;
+                rg.PixelOffsetMode = PixelOffsetMode.Half;
+                rg.FillPath(tb, corner);
+            }
+            Unscaled(g, round, r);
             return;
         }
         var own = IconOf(n);
         if (own == CardIcon.Logo)
         {
-            if (Logo((int)Math.Round(IconSize * scale)) is { } logo) g.DrawImage(logo, r);
+            int px = (int)Math.Round(r.Width * scale);
+            if (Logo(px) is { } logo)
+            {
+                if (logo.Width == px && logo.Height == px) Unscaled(g, logo, r);
+                else g.DrawImage(logo, r);
+            }
             return;
         }
         using (var tile = new SolidBrush(TileColor(n.Kind))) g.FillPath(tile, shape);
         CardIcons.Draw(g, own, RectangleF.Inflate(r, -5.5f, -5.5f), n.Fill);
+    }
+
+    /// <summary>A picture at its own size, its corner on the whole pixel <paramref name="r"/> starts at.</summary>
+    private static void Unscaled(Graphics g, Bitmap picture, RectangleF r)
+    {
+        var state = g.Save();
+        PointF[] at = [r.Location];
+        g.TransformPoints(CoordinateSpace.Device, CoordinateSpace.World, at);
+        g.ResetTransform();
+        g.InterpolationMode = InterpolationMode.NearestNeighbor;
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        g.DrawImage(picture, new Rectangle((int)MathF.Round(at[0].X), (int)MathF.Round(at[0].Y), picture.Width, picture.Height));
+        g.Restore(state);
     }
 
     /// <summary>
@@ -1070,9 +1128,11 @@ internal static class ToastRenderer
     /// </summary>
     private static void Figure(Graphics g, Core.Notices.NoticeFigure f, RectangleF r, Look look, float scale)
     {
+        g.PixelOffsetMode = PixelOffsetMode.Half;
         using (var panel = RoundRect(r, 8))
         using (var pb = new SolidBrush(look.FigureBg))
             g.FillPath(pb, panel);
+        g.PixelOffsetMode = PixelOffsetMode.None;
         using var bigFont = TextFont("Segoe UI Semibold", 15, scale);
         using var sideFont = TextFont("Segoe UI", 12, scale);
         using var labelFont = TextFont("Segoe UI", 11, scale);
@@ -1088,7 +1148,9 @@ internal static class ToastRenderer
         float sx = r.X + 10 + bigW + 10, sw = r.Right - 10 - sideW - 10 - sx, top = r.Y + 7;
         if (sw < 40) return;
         float X(double c) => sx + (float)(f.At(c) * sw);
-        using (var track = new SolidBrush(look.Track)) g.FillRectangle(track, sx, top + 8, sw, 2);
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        float lineY = Px(top + 8, scale), lineH = MathF.Max(1, MathF.Round(2 * scale)) / scale;
+        using (var track = new SolidBrush(look.Track)) g.FillRectangle(track, sx, lineY, sw, lineH);
         float lo = X(f.Low), hi = X(f.High);
         if (hi - lo < 10) (lo, hi) = ((lo + hi) / 2 - 5, (lo + hi) / 2 + 5);
         using (var band = new SolidBrush(look.Band))
@@ -1096,9 +1158,10 @@ internal static class ToastRenderer
             g.FillPath(band, bandPath);
         float v = X(f.Value), from = X(f.High);
         var amber = Over(look.Light);
-        using (var ov = new SolidBrush(amber)) g.FillRectangle(ov, from, top + 8, Math.Max(0, v - from), 2);
+        using (var ov = new SolidBrush(amber)) g.FillRectangle(ov, from, lineY, Math.Max(0, v - from), lineH);
         using (var ringB = new SolidBrush(look.DotRing)) g.FillEllipse(ringB, v - 7, top + 2, 14, 14);
         using (var dot = new SolidBrush(amber)) g.FillEllipse(dot, v - 5, top + 4, 10, 10);
+        g.PixelOffsetMode = PixelOffsetMode.None;
         float labelW = g.MeasureString(label, labelFont, 400, fmt).Width;
         float lx = Math.Clamp((X(f.Low) + X(f.High)) / 2 - labelW / 2, sx, Math.Max(sx, sx + sw - labelW));
         using (var fb = new SolidBrush(look.Faint)) g.DrawString(label, labelFont, fb, Px(lx, scale), Px(top + 16, scale), fmt);
