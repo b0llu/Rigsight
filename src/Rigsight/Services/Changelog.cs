@@ -186,6 +186,10 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.25.1", 12, 1,
+            fixedBugs: [Lang.T("A small empty box no longer shows beside All pages when the pointer moves onto it."),
+                Lang.T("The colored edge of a problem on Crashes and Reports follows its row's rounded corners."),
+                Lang.T("On Processes and Memory, the hand pointer shows only where a click does something, not over an opened app.")]),
         V("1.25.0", 12, 1,
             feature: new(Lang.T("New sidebar"), Lang.T("The sidebar now starts with only its areas. Hover over one to see its pages."),
                 [Lang.T("Hover over Activity, Problems, Hardware, On screen or Dashboards and its pages open beside it, then click the one you want."),

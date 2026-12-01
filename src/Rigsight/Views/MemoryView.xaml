@@ -105,6 +105,7 @@
         <!-- A row of the live list, as every list's (RowItem), with a faint amber shade when the app is above its usual
              (deeper under the pointer). -->
         <Style x:Key="LiveRow" TargetType="ListBoxItem" BasedOn="{StaticResource RowItem}">
+            <Setter Property="Cursor" Value="Arrow" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
@@ -426,7 +427,7 @@
                                 <StackPanel Margin="0,0,8,0">
                                     <!-- The row and its "above its usual" line open the app's processes as one: a click anywhere on them
                                          but the AI button (the user, 2026-11-14: the line and the gap above it didn't open it). -->
-                                    <StackPanel Background="Transparent" MouseLeftButtonUp="App_Click">
+                                    <StackPanel x:Name="Head" Background="Transparent" MouseLeftButtonUp="App_Click">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -513,6 +514,8 @@
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding CanExpand}" Value="True">
                                         <Setter TargetName="Chevron" Property="Visibility" Value="Visible" />
+                                        <!-- The hand is where a click opens it, not over its processes (the user, 2026-12-01). -->
+                                        <Setter TargetName="Head" Property="Cursor" Value="Hand" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsExpanded}" Value="True">
                                         <Setter TargetName="Chevron" Property="Visibility" Value="Visible" />

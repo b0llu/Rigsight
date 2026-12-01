@@ -9,7 +9,6 @@
         <Style x:Key="ProcItem" TargetType="ListBoxItem">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
@@ -433,7 +432,7 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel x:Name="Root" Margin="0,0,8,0">
-                                            <Border x:Name="Head" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Control}" Padding="10,8" MouseLeftButtonUp="App_Click" MouseRightButtonUp="App_RightClick">
+                                            <Border x:Name="Head" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Control}" Padding="10,8" Cursor="Hand" MouseLeftButtonUp="App_Click" MouseRightButtonUp="App_RightClick">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="3*" />

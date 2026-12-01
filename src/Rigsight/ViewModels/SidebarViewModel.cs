@@ -429,7 +429,7 @@ public sealed partial class SidebarViewModel : ObservableObject
     public int NewCount => _entries.Count(e => e.IsNewPage && !IsHidden(e.Key));
 
     /// <summary>The All pages row: "1 new" while a new page waits to be opened, else nothing (a count of pages that hold tabs told nobody anything, 2026-11-28).</summary>
-    public string AllPagesNote => NewCount switch { 0 => "", 1 => Lang.T("1 new"), var n => Lang.T($"{n} new") };
+    public string? AllPagesNote => NewCount switch { 0 => null, 1 => Lang.T("1 new"), var n => Lang.T($"{n} new") };
     public bool AllPagesHasNew => NewCount > 0;
 
     /// <summary>All pages is the page on screen: its row is marked like a page.</summary>
