@@ -53,6 +53,7 @@ public sealed partial class PresetPickerViewModel(LiveData live, Action<Dashboar
             "cpu-gauge" => live.CpuTemp is not null,
             "gpu-gauge" => live.GpuTemp is not null,
             "temp-chart" => live.CpuTemp is not null || live.GpuTemp is not null,
+            "usage-chart" => live.CpuLoad is not null || live.GpuLoad is not null || live.RamLoad is not null,
             "fans" => live.Fans.Count > 0,
             "drives" => live.Drives.Count > 0,
             "sensor" => live.Resolve(tile.Sensor) is not null,

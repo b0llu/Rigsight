@@ -205,6 +205,9 @@ public sealed partial class LiveData : ObservableObject
 
     public ObservableCollection<ChartSeries> TempSeries { get; } = [];
 
+    /// <summary>A dashboard's usage graph: the CPU's and the GPU's load and the memory in use (%), over the same time as the temperatures'.</summary>
+    public ObservableCollection<ChartSeries> UsageSeries { get; } = [];
+
     /// <summary>
     /// What the temperature graph's line is drawn from: each minute's average ("Avg"), its highest reading ("High") or
     /// its lowest ("Low").
@@ -217,13 +220,14 @@ public sealed partial class LiveData : ObservableObject
             if (value == ChartPlot) return;
             _settings.Update(s => s.ChartPlot = value);
             OnPropertyChanged();
-            OnPropertyChanged(nameof(ChartLegendLabel));
             UpdatePeaks();
+            ShowPoints();
         }
     }
 
     /// <summary>What the choice is between, in front of it: a point of the line is a minute, an hour (the last 7 or 30 days), a day (12 months).</summary>
-    public string ChartPlotLabel => ChartStepSeconds switch { 86400 => Lang.T("Each day's"), 3600 => Lang.T("Each hour's"), _ => Lang.T("Each minute's") };
+    public string ChartPlotLabel => ChartPointDays switch { 1 => Lang.T("Each day's"), 7 => Lang.T("Each week's"), _ => StepLabel };
+    private string StepLabel => ChartStepSeconds switch { 86400 => Lang.T("Each day's"), 3600 => Lang.T("Each hour's"), _ => Lang.T("Each minute's") };
 
     /// <summary>There's a choice to make: under an hour every reading is drawn as it was.</summary>
     public bool CanChartPlot => ChartWindowSeconds is 0 or >= 3600 or Core.Reports.ChartRange.Custom;
@@ -283,7 +287,7 @@ public sealed partial class LiveData : ObservableObject
         OnPropertyChanged(nameof(ChartDayLabel));
         OnPropertyChanged(nameof(CanChartNextDay));
         OnPropertyChanged(nameof(CanChartPreviousDay));
-        ColumnsRangeChanged();
+        PointsRangeChanged();
         UpdatePeaks();
         ChartRangeChanged?.Invoke();
     }
@@ -377,7 +381,7 @@ public sealed partial class LiveData : ObservableObject
             OnPropertyChanged(nameof(ChartDayLabel));
             OnPropertyChanged(nameof(CanChartNextDay));
             OnPropertyChanged(nameof(CanChartPreviousDay));
-            ColumnsRangeChanged();
+            PointsRangeChanged();
             UpdatePeaks();
             ChartRangeChanged?.Invoke();
         }
@@ -611,6 +615,7 @@ public sealed partial class LiveData : ObservableObject
         BoardTemps.Clear();
         _driveRows.Clear();
         TempSeries.Clear();
+        UsageSeries.Clear();
 
         var s = _settings.Current;
         var named = new Dictionary<string, int>();
@@ -718,6 +723,18 @@ public sealed partial class LiveData : ObservableObject
         // The hot spot's and the memory's line is their average too, where it was kept; before that, their highest.
         AddSeries(Lang.T("GPU hot spot"), GpuHotSpot, "PurpleColor", m => m.GpuHotAvg ?? m.GpuHotMax, m => (m.GpuHotAvg, m.GpuHotMax, m.GpuHotMin));
         AddSeries(Lang.T("GPU memory"), GpuMemJunction, "PinkColor", m => m.GpuMemAvg ?? m.GpuMemMax, m => (m.GpuMemAvg, m.GpuMemMax, m.GpuMemMin));
+        // A minute keeps the memory in use in GB: its share of what the PC has now.
+        double? RamShare(Rigsight.Core.Data.SystemMinute m) => m.RamUsed is double used && (RamUsed?.Value ?? 0) + (RamAvailable?.Value ?? 0) is var total and > 0 ? Math.Min(100, used / total * 100) : null;
+        void AddUsage(string label, SensorItem? sensor, string colorKey, Func<Rigsight.Core.Data.SystemMinute, double?> fromMinute)
+        {
+            if (sensor is null) return;
+            var series = new ChartSeries(label, sensor, colorKey, fromMinute);
+            series.LoadMinutes(_minutes, _minuteStep);
+            UsageSeries.Add(series);
+        }
+        AddUsage("CPU", CpuLoad, "CpuColor", m => m.CpuLoad);
+        AddUsage("GPU", GpuLoad, "GpuColor", m => m.GpuLoad);
+        AddUsage("RAM", RamLoad, "PurpleColor", RamShare);
         UpdatePeaks();
 
         _byKey.Clear();
@@ -939,12 +956,14 @@ public sealed partial class LiveData : ObservableObject
 
     private Controls.HeatWho? WhoFor(long fromMs, long toMs)
     {
-        if (_minuteStep != 60 || AppsById is not { } apps || _minutes.Count == 0) return null;
+        // A week's points are hours: what was in front in one is from its minutes, read with them.
+        var minutes = _minuteStep == 60 ? _minutes : _minuteStep == 3600 ? _weekMinutes : [];
+        if (AppsById is not { } apps || minutes.Count == 0) return null;
         long from = fromMs / 1000, to = (toMs + 999) / 1000;
-        int i = _minutes.BinarySearch(new Core.Data.SystemMinute { Ts = from }, MinuteByTime.Instance);
+        int i = minutes.BinarySearch(new Core.Data.SystemMinute { Ts = from }, MinuteByTime.Instance);
         if (i < 0) i = ~i;
         var inStretch = new List<Core.Data.SystemMinute>();
-        for (; i < _minutes.Count && _minutes[i].Ts < to; i++) inStretch.Add(_minutes[i]);
+        for (; i < minutes.Count && minutes[i].Ts < to; i++) inStretch.Add(minutes[i]);
         var front = Core.Reports.HeatWhoReader.FrontOf(inStretch, id => apps.TryGetValue(id, out var a) ? a : null);
         // An hour or more is said with how long each app was in front; a minute, or a few, without.
         return front.Count == 0 ? null : new Controls.HeatWho(front, Timed: toMs - fromMs >= 30 * 60_000);
@@ -980,8 +999,7 @@ public sealed partial class LiveData : ObservableObject
     /// <summary>The finer points read for <paramref name="stretch"/>, kept beside each line's own (see <see cref="ChartSeries.Zoomed"/>).</summary>
     public void LoadZoomHistory(List<Rigsight.Core.Data.SystemMinute> minutes, (DateTime From, DateTime To, int Step) stretch)
     {
-        foreach (var series in TempSeries) series.LoadZoomed(minutes, stretch);
-        ZoomLane(minutes, stretch.Step);
+        foreach (var series in TempSeries.Concat(UsageSeries)) series.LoadZoomed(minutes, stretch);
         Tick++;
     }
 
@@ -989,8 +1007,8 @@ public sealed partial class LiveData : ObservableObject
     {
         _minutes = minutes;
         _minuteStep = stepSeconds;
-        foreach (var series in TempSeries) series.LoadMinutes(minutes, stepSeconds);
-        LaneChanged();
+        foreach (var series in TempSeries.Concat(UsageSeries)) series.LoadMinutes(minutes, stepSeconds);
+        FindHot();
         UpdatePeaks();
         Tick++;
     }
@@ -1018,13 +1036,10 @@ public sealed partial class LiveData : ObservableObject
         }
     }
 
-    /// <summary>The word in front of the legend's figures: what they are, as the graph's choice goes.</summary>
-    public string ChartLegendLabel => ChartPlot switch { "High" => Lang.T("HIGHEST"), "Low" => Lang.T("LOWEST"), _ => Lang.T("AVERAGE") };
-
     private void SetPeak(ChartSeries series, (double Value, long At, long Named)? peak)
     {
         series.Peak = peak is { } p ? (p.Value, p.At) : null;
-        series.PeakText = Units.Format(SensorKind.Temperature, peak?.Value);
+        series.PeakText = peak is { } said ? Controls.ReadingStat.Words(Units.TempShort(said.Value), ChartPlot) : "—";
         if (peak is not { At: > 0 } at) { series.PeakWhen = ""; return; }
         var local = DateTimeOffset.FromUnixTimeMilliseconds(at.Named).LocalDateTime;
         var culture = System.Globalization.CultureInfo.CurrentCulture;

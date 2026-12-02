@@ -47,7 +47,7 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
                  {
                      nameof(ActiveLine), nameof(GamesText), nameof(GamesLine), nameof(InternetText), nameof(InternetLine), nameof(HasEnergy), nameof(EnergyText), nameof(EnergyParts),
                      nameof(TimeSplit), nameof(HasTimeSplit), nameof(TimeSplitNote), nameof(TimeRows), nameof(ShownInsights), nameof(HasMoreInsights), nameof(MoreInsightsText), nameof(UsualRows), nameof(HasUsual), nameof(UsualNow), nameof(ProblemsLine), nameof(ProblemsTone),
-                     nameof(ProblemsText), nameof(UsualHoursName), nameof(HasPeriodTemps), nameof(BarsTitle), nameof(BarsTitleShown), nameof(TempsTitle),
+                     nameof(ProblemsText), nameof(UsualHoursName), nameof(HasPeriodTemps), nameof(BarsTitle), nameof(BarsTitleShown), nameof(TempsTitle), nameof(TempsData), nameof(TempsLegend),
                  })
             OnPropertyChanged(name);
     }
@@ -514,10 +514,130 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     private bool ShownYear => Report is { } r ? ReportBuilder.IsLong(r.Range, r.From, r.To) : IsYear;
 
     /// <summary>The Temperatures card's title, by what its points are.</summary>
-    public string TempsTitle => ShownYear ? Lang.T("Temperatures per month") : ShownDay ? Lang.T("Temperatures per hour") : Lang.T("Temperatures per day");
+    public string TempsTitle => ShownYear ? Lang.T("Temperatures per month") : ShownDay ? Lang.T("Temperatures") : Lang.T("Temperatures per day");
 
     /// <summary>Any temperature recorded in the period: the card shows (none, and it says nothing).</summary>
     public bool HasPeriodTemps => Report?.Days.Any(d => d.CpuTempAvg is not null || d.GpuTempAvg is not null || d.CpuTempMax is not null) ?? false;
+
+    // ── The Temperatures card: the line every page draws them with (one chart language, 2026-12-01) ──
+
+    private static double Unix(DateTime t) => Core.Data.TimeUtil.ToUnix(t);
+
+    private static bool Hourly(IReadOnlyList<DayBucket> days) => days.Count >= 2 && days[1].Day == days[0].Day.AddHours(1);
+
+    /// <summary>The CPU's and the GPU's line: a day's minutes, or a point a day or a month, on the same columns as the bars above.</summary>
+    public Controls.ReadingData? TempsData => Report is { Days.Count: > 1 } r ? TempsOf(r) : null;
+
+    internal Controls.ReadingData TempsOf(Report r)
+    {
+        var days = r.Days;
+        bool hourly = Hourly(days), monthly = days[1].Day == days[0].Day.AddMonths(1);
+        var now = DateTime.Now;
+        DateTime End(int i) => i + 1 < days.Count ? days[i + 1].Day : hourly ? days[i].Day.AddHours(1) : monthly ? days[i].Day.AddMonths(1) : days[i].Day.AddDays(1);
+        double From(int i) => hourly ? Unix(days[i].Day) : i;
+        double To(int i) => hourly ? Unix(End(i)) : i + 1;
+
+        var (cpu, gpu) = (new List<Controls.ReadingPoint>(), new List<Controls.ReadingPoint>());
+        bool minutes = hourly && r.Temps.Count > 0;
+        if (minutes)
+            foreach (var t in r.Temps)
+            {
+                if (t.Cpu is double c) cpu.Add(new(Unix(t.Time) + 30, Units.Temp(c)));
+                if (t.Gpu is double g) gpu.Add(new(Unix(t.Time) + 30, Units.Temp(g)));
+            }
+        else
+            for (int i = 0; i < days.Count; i++)
+            {
+                double at = (From(i) + To(i)) / 2;
+                bool going = End(i) > now && !hourly;
+                if (days[i].CpuTempAvg is double c) cpu.Add(new(at, Units.Temp(c), Hollow: going));
+                if (days[i].GpuTempAvg is double g) gpu.Add(new(at, Units.Temp(g), Hollow: going));
+            }
+        var starts = days.Select(d => d.Day).ToList();
+        return new Controls.ReadingData
+        {
+            Lines = [new("CpuBrush", cpu), new("GpuBrush", gpu)],
+            From = From(0), To = To(days.Count - 1), Gap = minutes ? 150 : hourly ? 5400 : 1.01, Dots = !hourly,
+            Scale = Controls.ReadingScale.Temperatures(cpu.Concat(gpu).Select(p => p.Value)),
+            Ticks = hourly ? Controls.ReadingChart.HourTicks(starts[0], End(days.Count - 1), h => Unix(h) + 1800) : monthly ? Controls.ReadingChart.MonthTicks(starts) : Controls.ReadingChart.DayTicks(starts),
+            Slots = [.. days.Select((d, i) => new Controls.ReadingSlot(From(i), To(i), () => TempTip(d, hourly, monthly), !hourly && d.Day <= now && Any(d) ? () => OpenBar(d.Day) : null))],
+            Key = (r.Range, r.From, r.To, days.Count),
+        };
+    }
+
+    private static bool Any(DayBucket d) => d.CpuTempAvg is not null || d.GpuTempAvg is not null || d.OnSec > 0;
+
+    /// <summary>A click on a day's bar or point opens that day; on a month's, that month.</summary>
+    [RelayCommand]
+    private void OpenBar(DateTime day)
+    {
+        if (Report is not { Days: { Count: > 1 } days } || Hourly(days) || day > DateTime.Now) return;
+        bool monthly = days[1].Day == days[0].Day.AddMonths(1);
+        ShowPeriod(monthly ? ReportRange.Month : ReportRange.Day, monthly ? (day.AddMonths(1).AddDays(-1) is var last && last < DateTime.Today ? last : DateTime.Today) : day);
+    }
+
+    /// <summary>The figures of the period, in the legend.</summary>
+    public IReadOnlyList<Controls.LegendItem> TempsLegend => Report is { } r ? TempsLegendOf(r) : [];
+
+    private static List<Controls.LegendItem> TempsLegendOf(Report r)
+    {
+        var list = new List<Controls.LegendItem>();
+        void Add(string name, string ink, Func<DayBucket, double?> avg, Func<DayBucket, double?> high, Func<TempPoint, double?> minute)
+        {
+            // The average of its minutes; with only daily totals kept, of its days by how long the PC was on.
+            var of = r.Temps.Select(minute).OfType<double>().ToList();
+            var bars = r.Days.Where(d => avg(d) is not null).ToList();
+            if (bars.Count == 0) return;
+            double on = bars.Sum(d => Math.Max(1, d.OnSec)), mean = of.Count > 0 ? of.Average() : bars.Sum(d => avg(d)!.Value * Math.Max(1, d.OnSec)) / on;
+            string average = Units.TempShort(mean);
+            list.Add(new(name, Controls.ReadingStat.Words(average, Controls.ReadingStat.Average), ink));
+        }
+        Add("CPU", "CpuBrush", d => d.CpuTempAvg, d => d.CpuTempMax, t => t.Cpu);
+        Add("GPU", "GpuBrush", d => d.GpuTempAvg, d => d.GpuTempMax, t => t.Gpu);
+        return list;
+    }
+
+    /// <summary>An hour's, a day's or a month's hover: what was in front, and each part's average, highest and lowest.</summary>
+    private Controls.RichTip TempTip(DayBucket d, bool hourly, bool monthly)
+    {
+        string title = hourly ? Lang.T($"{TimeText.At(d.Day, "h tt")} to {TimeText.At(d.Day.AddHours(1), "h tt")}")
+            : monthly ? TimeText.At(d.Day, "MMMM yyyy") : d.Day == DateTime.Today ? Lang.T("Today") : d.Day.ToString("dddd d MMMM", System.Globalization.CultureInfo.CurrentCulture);
+        if (d.CpuTempAvg is null && d.GpuTempAvg is null)
+            return new Controls.RichTip(title)
+            {
+                Sub = d.Day > DateTime.Now ? Lang.T("Still to come") : hourly && Core.Data.TimeUtil.IsSkipped(d.Day) ? Wording.NoReading
+                    : (hourly ? Controls.DailyBars.WhyOf(Gaps, d.Day) : null) ?? Wording.NotRecorded,
+            };
+        static System.Windows.Media.Brush Ink(string key) => Converters.ResourceBrushConverter.Of(key) ?? System.Windows.Media.Brushes.Gray;
+        var rows = new List<Controls.RichRow>();
+        void Row(string name, string ink, double? avg, double? high, double? low)
+        {
+            if (avg is not double a) return;
+            string? under = high is not double h ? null : low is double l ? Lang.T($"{Units.TempShort(l)} to {Units.TempShort(h)}") : Lang.T($"highest {Units.TempShort(h)}");
+            rows.Add(new Controls.RichRow(Ink(ink), name, Lang.T($"{Units.TempShort(a)} average"), under));
+        }
+        Row("CPU", "CpuBrush", d.CpuTempAvg, d.CpuTempMax, d.CpuTempMin);
+        Row("GPU", "GpuBrush", d.GpuTempAvg, d.GpuTempMax, d.GpuTempMin);
+        return new Controls.RichTip(title)
+        {
+            Rows = rows,
+            Notes = d.Front.Count == 0 ? [] : [new Controls.RichNote(Lang.T("IN FRONT"), [.. d.Front.Select(a => new Controls.RichItem(
+                Services.IconCache.Get(a.Path) is { } image ? new Controls.RichIcon(Image: image) : new Controls.RichIcon(Letter: a.Name.Length > 0 ? a.Name[..1].ToUpperInvariant() : "?"), a.Name, Units.Duration(a.Sec)))])],
+            Foot = hourly ? null : monthly ? Lang.T("Click to open this month") : Lang.T("Click to open this day"),
+        };
+    }
+
+    /// <summary>What's said at a column pointed at in the bars above.</summary>
+    public Func<int, string> TempWords => i =>
+    {
+        if (Report is not { } r || i < 0 || i >= r.Days.Count) return "";
+        var d = r.Days[i];
+        var figures = new List<string>();
+        if (d.CpuTempAvg is double c) figures.Add($"CPU {Units.TempShort(c)}");
+        if (d.GpuTempAvg is double g) figures.Add($"GPU {Units.TempShort(g)}");
+        string both = string.Join(" · ", figures);
+        return figures.Count > 0 ? Lang.T($"{both} average") : d.Day > DateTime.Now ? Lang.T("Still to come") : Hourly(r.Days) && Core.Data.TimeUtil.IsSkipped(d.Day) ? Wording.NoReading : Wording.NotRecorded;
+    };
 
     /// <summary>What the day graph's dashed line is: "Usual Thursday".</summary>
     public string? UsualHoursName => Report?.UsualDay is { } day ? Lang.T($"Usual {Core.Reports.PeriodWords.DayName(day)}") : null;

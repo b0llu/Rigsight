@@ -405,7 +405,7 @@ public sealed partial class AiTools
         return sb.ToString();
     }
 
-    private static readonly HashSet<string> LiveKinds = ["cpu-gauge", "gpu-gauge", "temp-chart", "fans", "drives", "top-memory", "sensor"];
+    private static readonly HashSet<string> LiveKinds = ["cpu-gauge", "gpu-gauge", "temp-chart", "usage-chart", "fans", "drives", "top-memory", "sensor"];
     private static readonly HashSet<string> DayKinds = ["today", "most-used", "insights", "peaks"];
     private static readonly HashSet<string> NetKinds = ["net-speed", "net-now", "net-today", "net-apps", "net-chart", "net-drops"];
 

@@ -30,7 +30,10 @@ public sealed class MemoryUse
     /// <summary>Every hour, day or month of the stretch, oldest first.</summary>
     public IReadOnlyList<MemoryPoint> Points { get; init; } = [];
 
-    /// <summary>How many apps a bar's hover names.</summary>
+    /// <summary>The memory in use each minute (Unix seconds, GB), where the stretch is hours: a day is drawn from them.</summary>
+    public IReadOnlyList<(long Ts, double GB)> Minutes { get; init; } = [];
+
+    /// <summary>How many apps a point's hover names.</summary>
     public const int TopListed = 2;
 
     /// <param name="nameOf">An app's name as the person has it; its own without one.</param>
@@ -65,6 +68,7 @@ public sealed class MemoryUse
         return new MemoryUse
         {
             From = from, To = to, Step = step,
+            Minutes = step != AppRangeStep.Hours ? [] : [.. db.GetMinutes(f, t).Where(m => m.RamUsed is not null).Select(m => (m.Ts, m.RamUsed!.Value))],
             Points = [.. starts.Select((s, i) => new MemoryPoint(s, n[i], n[i] > 0 ? sum[i] / n[i] : 0, high[i],
                 [.. (peaks[i] ?? []).OrderByDescending(p => p.Value).Take(TopListed).Select(p => new MemoryTop(nameOf?.Invoke(apps[p.Key]) ?? apps[p.Key].Name, apps[p.Key].Path, p.Value))]))],
         };

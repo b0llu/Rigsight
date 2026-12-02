@@ -645,7 +645,6 @@ public sealed partial class LatencyViewModel : ObservableObject
         // violet for its own (1.22.0), brighter from 1 ms; calls over 1 ms are counts, in one blue.
         ChartBrush = Metric == ChartMetric.Wake ? "PurpleBrush" : "CpuBrush";
         ChartLongBrush = Metric == ChartMetric.Driver ? "WarmBrush" : null;
-        ShowLegend = Metric == ChartMetric.Driver;
         ChartTitle = (Metric, hourly) switch
         {
             (ChartMetric.Driver, true) => Lang.T("Longest driver delay each hour"),
@@ -689,10 +688,17 @@ public sealed partial class LatencyViewModel : ObservableObject
             slots.Add(new LatencyChartSlot(axis, title, value, lost, value is double v && Metric != ChartMetric.Over && v >= DriverRules.LongUs, tip, s.Start, s.End, rich));
         }
         Slots = slots;
+        // The bars' two colours, named (driver delays only), with how many of the hours or days are each.
+        string Count(int n) => hourly ? n == 1 ? Lang.T("1 hour") : Lang.T($"{n} hours") : n == 1 ? Lang.T("1 day") : Lang.T($"{n} days");
+        Legend = Metric != ChartMetric.Driver ? [] :
+        [
+            new(Lang.T("Under 1 ms"), Count(slots.Count(s => s.Value is not null && !s.Long)), "CpuBrush", LegendMark.Square),
+            new(Lang.T("1 ms or longer"), Count(slots.Count(s => s.Long)), "WarmBrush", LegendMark.Square),
+        ];
     }
 
-    /// <summary>The chart's legend: Under 1 ms and 1 ms or longer, for the driver delays.</summary>
-    [ObservableProperty] private bool _showLegend = true;
+    /// <summary>The chart's legend; empty where it has one colour.</summary>
+    [ObservableProperty] private IReadOnlyList<LegendItem> _legend = [];
 
     /// <summary>
     /// An hour's hover (1.22.0, the approved mock-up): the hour, the game in front with its own icon, the chart's figure

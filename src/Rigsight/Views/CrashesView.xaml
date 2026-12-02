@@ -12,9 +12,9 @@
             <Setter Property="Margin" Value="0,4,0,0" />
         </Style>
         <Style x:Key="Legend" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Label}" />
+            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Small}" />
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-            <Setter Property="Margin" Value="6,0,14,0" />
+            <Setter Property="Margin" Value="7,0,22,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
@@ -279,17 +279,18 @@
                 <!-- When they happened -->
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,13,0,0" Visibility="{Binding ShowTimeline, Converter={StaticResource Vis}}">
                     <StackPanel>
-                        <!-- The title keeps its room; the key wraps in what is left. -->
-                        <DockPanel Margin="0,0,0,10">
-                            <TextBlock Text="{ctl:T 'When they happened'}" Style="{StaticResource H2}" DockPanel.Dock="Left" Margin="0,0,16,0" />
-                            <Border Style="{StaticResource SegmentHost}" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,20,0">
+                        <DockPanel>
+                            <Border Style="{StaticResource SegmentHost}" DockPanel.Dock="Right" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton Style="{StaticResource Segment}" GroupName="CrashChart" Content="{ctl:T 'By time'}"
                                                  IsChecked="{Binding ByProblem, Converter={StaticResource Equals}, ConverterParameter=False}" />
                                     <RadioButton Style="{StaticResource Segment}" GroupName="CrashChart" Content="{ctl:T 'By problem'}" IsChecked="{Binding ByProblem}" />
                                 </StackPanel>
                             </Border>
-                            <WrapPanel VerticalAlignment="Center" HorizontalAlignment="Right">
+                            <TextBlock Text="{ctl:T 'When they happened'}" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <!-- One row under the title, as on every page; how many of each are in the tiles above. -->
+                            <WrapPanel Margin="0,8,0,10" MinHeight="22">
                                 <StackPanel Orientation="Horizontal">
                                     <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.CriticalBrush}" VerticalAlignment="Center" />
                                     <TextBlock Text="{ctl:T 'Blue screen / sudden shut-off'}" Style="{StaticResource Legend}" />
@@ -316,7 +317,6 @@
                                     <TextBlock Text="{ctl:T 'Driver or Windows update'}" Style="{StaticResource Legend}" Margin="6,0,0,0" />
                                 </StackPanel>
                             </WrapPanel>
-                        </DockPanel>
                         <Grid MinHeight="90">
                             <ctl:CrashStrip x:Name="Strip" Days="{Binding Days}" Since="{Binding Since}" ByProblem="{Binding ByProblem}"
                                             OpenCommand="{Binding OpenPickCommand}" ChangesCommand="{Binding OpenChangesDayCommand}"

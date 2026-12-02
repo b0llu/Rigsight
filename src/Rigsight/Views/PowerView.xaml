@@ -230,20 +230,11 @@
                 <!-- ── The chart ── -->
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
                     <StackPanel>
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Margin="0,0,16,0" Visibility="{Binding ChartHasCpu, Converter={StaticResource Vis}}">
-                                    <Ellipse Width="9" Height="9" Fill="{DynamicResource CpuBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                    <TextBlock Text="{ctl:T CPU}" Style="{StaticResource Muted}" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Visibility="{Binding ChartHasGpu, Converter={StaticResource Vis}}">
-                                    <Ellipse Width="9" Height="9" Fill="{DynamicResource GpuBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                    <TextBlock Text="{ctl:T GPU}" Style="{StaticResource Muted}" />
-                                </StackPanel>
-                            </StackPanel>
-                            <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" />
-                        </DockPanel>
-                        <ctl:PowerChart Height="310" Margin="0,14,0,0" Slots="{Binding Slots}" IsLines="{Binding IsDay}" AutomationProperties.Name="{Binding ChartTitle}" />
+                        <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" />
+                        <ctl:ChartLegend ItemsSource="{Binding Legend}" />
+                        <!-- Watts are a reading, so hours are lines; energy adds up, so days are bars. -->
+                        <ctl:ReadingChart Height="300" Panel.ZIndex="1" Data="{Binding Lines}" AutomationProperties.Name="{Binding ChartTitle}" Visibility="{Binding Lines, Converter={StaticResource Vis}}" />
+                        <ctl:PowerChart Height="300" Panel.ZIndex="1" Slots="{Binding Slots}" AutomationProperties.Name="{Binding ChartTitle}" Visibility="{Binding Lines, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                     </StackPanel>
                 </ctl:SmoothBorder>
 

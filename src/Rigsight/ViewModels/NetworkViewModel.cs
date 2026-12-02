@@ -62,7 +62,7 @@ public sealed partial class NetAppRow : ObservableObject
 }
 
 /// <summary>A colour of the chart and what it stands for.</summary>
-public sealed record NetLegend(string BrushKey, string Text, double Opacity = 1)
+public sealed record NetLegend(string BrushKey, string Text, double Opacity = 1, string Value = "")
 {
     /// <summary>Drawn hatched, as on the internet strip.</summary>
     public bool Hatched { get; init; }
@@ -1029,7 +1029,10 @@ public sealed partial class NetworkViewModel : ObservableObject
         ColourUsing();
     }
 
-    /// <summary>The colours' names next to the graph's title: the apps with their own (or in front and background), or the ping's marks.</summary>
+    /// <summary>What an app used over the period shown, for its name in the legend.</summary>
+    private string UsedBy(long app) => Bins.SelectMany(b => b.Apps).Where(a => a.App == app).Sum(a => a.Down + a.Up) is var bytes and > 0 ? Units.Data(bytes) : "";
+
+    /// <summary>The colours' names under the graph's title: the apps with their own (or in front and background), or the ping's marks.</summary>
     private void FillLegend()
     {
         IReadOnlyList<NetLegend> legend = IsPingView
@@ -1041,8 +1044,8 @@ public sealed partial class NetworkViewModel : ObservableObject
                .. Bins.Any(b => b.Game is not null) ? [new NetLegend("TextBrush", Lang.T("Playing"), 0.15)] : Array.Empty<NetLegend>()]
             : WholeOnly
             ? [new("SkyBrush", Lang.T("This PC")), new("SkyBrush", Lang.T("While you were away"), 0.45)]
-            : [.. ColorApps.Take(NetBarsChart.AppBrushKeys.Length).Select((id, i) => (Key: NetBarsChart.AppBrushKeys[i], Name: AppNames.GetValueOrDefault(id)))
-                    .Where(l => l.Name is not null).Select(l => new NetLegend(l.Key, l.Name!)),
+            : [.. ColorApps.Take(NetBarsChart.AppBrushKeys.Length).Select((id, i) => (Id: id, Key: NetBarsChart.AppBrushKeys[i], Name: AppNames.GetValueOrDefault(id)))
+                    .Where(l => l.Name is not null).Select(l => new NetLegend(l.Key, l.Name!, Value: UsedBy(l.Id))),
                new(NetBarsChart.OtherBrushKey, Lang.T("Every other app"))];
         if (!IsPingView && Bins.Any(b => b.UnrecordedMinutes >= NetBarsChart.MinUnrecorded)) legend = [.. legend, new NetLegend("MutedBrush", Lang.T("Not recorded"), 0.7)];
         if (Link.Any(c => c.ShortGap)) legend = [.. legend, new NetLegend("MutedBrush", Lang.T("Short gap"), 0.8) { Hatched = true }];

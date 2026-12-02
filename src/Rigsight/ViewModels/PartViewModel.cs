@@ -19,7 +19,12 @@ using Rigsight.Services;
 namespace Rigsight.ViewModels;
 
 /// <summary>The GPU or CPU page's history for a period, with the names and files of the apps it mentions.</summary>
-public sealed record PartPage(PartReport Report, IReadOnlyDictionary<long, string> Names, IReadOnlyDictionary<long, string?> Paths);
+public sealed record PartPage(PartReport Report, IReadOnlyDictionary<long, string> Names, IReadOnlyDictionary<long, string?> Paths)
+{
+    /// <summary>A day's minutes, where the period is one (or two); none otherwise.</summary>
+    public IReadOnlyList<SystemMinute> Minutes { get; init; } = [];
+    public IReadOnlySet<long> Games { get; init; } = new HashSet<long>();
+}
 
 /// <summary>
 /// A live tile at the top of the GPU or CPU page: its caps label beside a coloured icon square (theme brushes by name), the
@@ -575,14 +580,30 @@ public sealed partial class PartViewModel : ObservableObject
     /// <summary>What the chart shows (Temperature first, as the mock-up opens).</summary>
     [ObservableProperty] private PartMetric _metric = PartMetric.Temperature;
 
-    partial void OnMetricChanged(PartMetric value) => FillChart();
+    partial void OnMetricChanged(PartMetric value)
+    {
+        OnPropertyChanged(nameof(HasStats));
+        OnPropertyChanged(nameof(HasLowest));
+        FillChart();
+    }
 
-    [ObservableProperty] private IReadOnlyList<PartChartSlot> _slots = [];
-    /// <summary>The driver updates and new parts in the period (1.23.0), over the chart.</summary>
-    [ObservableProperty] private IReadOnlyList<PartChartMark> _marks = [];
-    /// <summary>The legend's "◆ Driver update" and "Your GPU before", shown only with a mark of that kind.</summary>
-    [ObservableProperty] private bool _hasDriverMarks;
-    [ObservableProperty] private bool _hasOldPart;
+    /// <summary>The chart: a day's minutes as one line (bright with a game in front), or two lines over days or weeks.</summary>
+    [ObservableProperty] private ReadingData? _chart;
+    [ObservableProperty] private IReadOnlyList<LegendItem> _legend = [];
+
+    /// <summary>What a point of the lines is: its average, its highest or (temperatures) its lowest, for as long as the app runs.</summary>
+    [ObservableProperty] private string _stat = ReadingStat.Average;
+    partial void OnStatChanged(string value) => FillChart();
+
+    /// <summary>
+    /// No switch on these pages since 2026-12-02 (the user: choosing Average, Highest, Lowest "feels odd" here): the line is
+    /// the average, a day's highest is in its hover. Temperatures keeps its switch, the page for highs and lows.
+    /// </summary>
+    public bool HasStats => false;
+    public bool HasLowest => PartReport.IsTemperature(Metric);
+
+    /// <summary>The choice, or the average where there's none of it.</summary>
+    private string StatShown => !HasStats || Stat == ReadingStat.Lowest && !HasLowest ? ReadingStat.Average : Stat;
 
     public string OldLegend => IsGpu ? Lang.T("Your GPU before") : Lang.T("Your CPU before");
     [ObservableProperty] private string _chartTitle = "";
@@ -597,9 +618,13 @@ public sealed partial class PartViewModel : ObservableObject
     /// <summary>Only the load is on record, for want of admin rights (1.24); empty otherwise.</summary>
     [ObservableProperty] private string _historyNote = "";
 
-    /// <summary>The soft bars' name: an hour has one bar (no game in front), a day or a week a pair (everything else).</summary>
+    /// <summary>The soft line's name: within a day, with no game in front; over days or weeks, everything else.</summary>
     public string RestLegend => IsHourly ? Lang.T("No game in front") : Lang.T("Everything else");
-    partial void OnIsHourlyChanged(bool value) => OnPropertyChanged(nameof(RestLegend));
+    partial void OnIsHourlyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(RestLegend));
+        OnPropertyChanged(nameof(HasStats));
+    }
 
     /// <summary>The part's own colour, for the chart, its legend and the hover (a theme brush's name).</summary>
     public string PartBrush => IsGpu ? "GpuBrush" : "CpuBrush";
@@ -613,7 +638,7 @@ public sealed partial class PartViewModel : ObservableObject
         var r = _page?.Report;
         HasHistory = r is { HasAny: true };
         OnPropertyChanged(nameof(EmptyText));
-        if (r is null) { Slots = []; Marks = []; Apps = []; return; }
+        if (r is null) { Chart = null; Legend = []; Apps = []; return; }
         HasTemperature = r.Has(PartMetric.Temperature);
         HasLoad = r.Has(PartMetric.Load);
         HasPower = r.Has(PartMetric.Power);
@@ -654,45 +679,182 @@ public sealed partial class PartViewModel : ObservableObject
         var r = page.Report;
         IsHourly = r.Step == PartStep.Hour;
         ChartTitle = PartReport.Title(Metric, r.Step);
-        var metric = Metric;
-        // Temperatures in the unit picked (°F too), the rest as read.
-        double Shown(double v) => PartReport.IsTemperature(metric) ? Units.Temp(v) : v;
-        PartBar? Bar(PartSide? side, bool game) =>
-            side?.Of(metric) is { Average: double avg } s ? new PartBar(Shown(avg), s.Max is double h ? Shown(h) : null, game) : null;
-        var list = new List<PartChartSlot>(r.Slots.Count);
-        int every = Math.Max(1, (int)Math.Ceiling(r.Slots.Count / 8.0));
+        (Chart, Legend) = (ChartOf(page), LegendOf(page));
+    }
+
+    // Temperatures in the unit picked (°F too), the rest as read.
+    private double Shown(double v) => PartReport.IsTemperature(Metric) ? Units.Temp(v) : v;
+
+    private ReadingScale ScaleOf(IEnumerable<double> values) => PartReport.IsTemperature(Metric) ? ReadingScale.Temperatures(values)
+        : Metric == PartMetric.Load ? new ReadingScale(0, 100, 25, v => $"{v:0}%")
+        : ReadingScale.FromZero(values, v => v == 0 ? "0" : Metric switch
+        {
+            PartMetric.Power => $"{v:0} W",
+            PartMetric.Fan => $"{v.ToString("N0", CultureInfo.CurrentCulture)} RPM",
+            _ => $"{v.ToString("N0", CultureInfo.CurrentCulture)} MHz",
+        });
+
+    private double? Of(PartSum s) => StatShown switch { ReadingStat.Highest => s.Max, ReadingStat.Lowest => s.Min, _ => s.Average };
+
+    private ReadingData ChartOf(PartPage page)
+    {
+        var r = page.Report;
+        object key = (r.From, r.To, r.Step);
+        if (r.Step == PartStep.Hour) return MinutesOf(page, key);
+
+        // Days or weeks: the time with a game in front and everything else, a line each, so the two sit side by side.
+        var now = DateTime.Now;
+        var (games, rest) = (new List<ReadingPoint>(), new List<ReadingPoint>());
         for (int i = 0; i < r.Slots.Count; i++)
         {
             var s = r.Slots[i];
-            int index = i;
-            string axis = r.Step switch
+            void Add(List<ReadingPoint> line, PartSide? side)
             {
-                PartStep.Hour => i % 3 == 0 ? TimeText.At(s.From, "h tt") : "",
-                PartStep.Week => i == 0 || s.From.Month != r.Slots[i - 1].From.Month ? s.From.ToString("MMM", CultureInfo.CurrentCulture) : "",
-                _ when r.Slots.Count <= 7 => s.From.ToString("ddd d", CultureInfo.CurrentCulture),
-                _ => i % every == 0 ? s.From.ToString("d MMM", CultureInfo.CurrentCulture) : "",
-            };
-            var slot = s;
-            if (r.Step == PartStep.Hour)
-            {
-                // An hour is one bar: the whole hour's figures, in the game's colour when a game was in front for most of it.
-                bool game = (s.Games?.Minutes ?? 0) >= (s.Rest?.Minutes ?? 0) && s.Games is not null;
-                list.Add(new PartChartSlot(axis, false, Bar(s.All, game), null, !s.Recorded && !s.Ahead, () => TipOf(slot, index, r.Step, page), s.Old));
+                if (side is not { } of || Of(of.Of(Metric)) is not double v) return;
+                line.Add(new(i + 0.5, Shown(v), Hollow: of.Minutes < LiveData.FullMinutes || s.To > now, Old: s.Old));
             }
-            else list.Add(new PartChartSlot(axis, true, Bar(s.Games, true), Bar(s.Rest, false), !s.Recorded && !s.Ahead, () => TipOf(slot, index, r.Step, page), s.Old));
+            Add(games, s.Games);
+            Add(rest, s.Rest);
         }
-        Slots = list;
-        Marks = MarksOf(page);
-        HasDriverMarks = r.Marks.Any(m => m.Kind == PartMarkKind.Driver);
-        HasOldPart = r.Slots.Any(s => s.Old && s.Recorded);
+        var starts = r.Slots.Select(s => s.From).ToList();
+        return new ReadingData
+        {
+            Lines = [new ChartReading(PartBrush, rest, 2, Soft: true), new ChartReading(PartBrush, games)],
+            From = 0, To = r.Slots.Count, Gap = 1.01, Dots = true, Key = key,
+            Scale = ScaleOf(games.Concat(rest).Select(p => p.Value)),
+            Ticks = r.Step == PartStep.Week ? ReadingChart.WeekTicks(starts) : ReadingChart.DayTicks(starts),
+            Slots = [.. r.Slots.Select((s, i) => new ReadingSlot(i, i + 1, () => TipOf(s, i, r.Step, page), s.Recorded && !s.Ahead ? () => OpenSlot(s, r.Step) : null))],
+            Marks = MarksOf(page, m => m.Slot),
+            Empty = EmptyText,
+        };
+    }
+
+    /// <summary>A click on a day or a week: the page goes to it.</summary>
+    private void OpenSlot(PartSlot s, PartStep step)
+    {
+        _quiet = true;
+        if (step == PartStep.Day) Anchor = s.From;
+        else (CustomFrom, CustomTo) = (s.From, s.To < DateTime.Today.AddDays(1) ? s.To : DateTime.Today.AddDays(1));
+        Unit = step == PartStep.Day ? ReportRange.Day : ReportRange.Custom;
+        _quiet = false;
+        OnPropertyChanged(nameof(RangeNote));
+        _ = RefreshAsync();
+    }
+
+    /// <summary>A day's minutes: one line, bright while a game was in front. A fan's are its hours (its minutes are the Fans page's).</summary>
+    private ReadingData MinutesOf(PartPage page, object key)
+    {
+        var r = page.Report;
+        var points = new List<ReadingPoint>();
+        if (Metric == PartMetric.Fan)
+        {
+            foreach (var s in r.Slots)
+                if (s.All?.Of(Metric).Average is double v)
+                    points.Add(new((TimeUtil.ToUnix(s.From) + TimeUtil.ToUnix(s.To)) / 2.0, v, Soft: (s.Games?.Minutes ?? 0) < (s.Rest?.Minutes ?? 0), Old: s.Old));
+        }
+        else
+            foreach (var m in page.Minutes)
+                if (MinuteOf(m) is double v)
+                    points.Add(new(m.Ts + 30, Shown(v), Soft: !IsGame(page, m), Old: r.Swap is { } swap && TimeUtil.FromUnix(m.Ts) < swap.At));
+        double Mid(DateTime h) => TimeUtil.ToUnix(h);
+        var byTime = page.Minutes.ToDictionary(m => (double)(m.Ts + 30));
+        return new ReadingData
+        {
+            Lines = [new ChartReading(PartBrush, points)],
+            From = TimeUtil.ToUnix(r.From), To = TimeUtil.ToUnix(r.To), Gap = Metric == PartMetric.Fan ? 5400 : 150, Key = key,
+            Scale = ScaleOf(points.Select(p => p.Value)),
+            Ticks = ReadingChart.HourTicks(r.From, r.To, Mid),
+            Slots = Metric == PartMetric.Fan ? [.. r.Slots.Select((s, i) => new ReadingSlot(TimeUtil.ToUnix(s.From), TimeUtil.ToUnix(s.To), () => TipOf(s, i, r.Step, page)))] : [],
+            PointTip = at => byTime.TryGetValue(at, out var m) ? MinuteTip(m, page) : new RichTip(Minute(at)),
+            GapTip = at => new RichTip(Minute(at)) { Sub = TimeUtil.FromUnix((long)at) > DateTime.Now ? Lang.T("Still to come") : Wording.NotRecorded },
+            Marks = MarksOf(page, m => TimeUtil.ToUnix(r.Slots[m.Slot].From)),
+            Empty = EmptyText,
+        };
+    }
+
+    private static bool IsGame(PartPage page, SystemMinute m) => m.FgApp is long app && m.ActiveSec > 0 && page.Games.Contains(app);
+
+    private static string Minute(double at)
+    {
+        var t = TimeUtil.FromUnix((long)at);
+        return $"{t.ToString("ddd d MMM", CultureInfo.CurrentCulture)}, {TimeText.At(t, "h:mm tt")}";
+    }
+
+    private double? MinuteOf(SystemMinute m) => (Metric, IsGpu, StatShown) switch
+    {
+        (PartMetric.Temperature, false, ReadingStat.Highest) => m.CpuTempMax, (PartMetric.Temperature, false, ReadingStat.Lowest) => m.CpuTempMin, (PartMetric.Temperature, false, _) => m.CpuTemp,
+        (PartMetric.Temperature, true, ReadingStat.Highest) => m.GpuTempMax, (PartMetric.Temperature, true, ReadingStat.Lowest) => m.GpuTempMin, (PartMetric.Temperature, true, _) => m.GpuTemp,
+        (PartMetric.HotSpot, _, ReadingStat.Highest) => m.GpuHotMax, (PartMetric.HotSpot, _, ReadingStat.Lowest) => m.GpuHotMin, (PartMetric.HotSpot, _, _) => m.GpuHotAvg,
+        (PartMetric.MemoryJunction, _, ReadingStat.Highest) => m.GpuMemMax, (PartMetric.MemoryJunction, _, ReadingStat.Lowest) => m.GpuMemMin, (PartMetric.MemoryJunction, _, _) => m.GpuMemAvg,
+        (PartMetric.Load, false, _) => m.CpuLoad, (PartMetric.Load, true, _) => m.GpuLoad,
+        (PartMetric.Power, false, _) => m.CpuPower, (PartMetric.Power, true, _) => m.GpuPower,
+        (PartMetric.Clock, false, _) => m.CpuClock, (PartMetric.Clock, true, _) => m.GpuClock,
+        _ => null,
+    };
+
+    /// <summary>A minute's hover: what was in front, the figure, and what else the part did then.</summary>
+    private RichTip MinuteTip(SystemMinute m, PartPage page)
+    {
+        string? name = m.FgApp is long app && page.Names.TryGetValue(app, out var n) && n.Length > 0 ? n : null;
+        var facts = new List<RichFact>();
+        void Fact(PartMetric metric, double? v)
+        {
+            if (metric != Metric && v is double d) facts.Add(new(PartReport.Name(metric), PartReport.Figure(metric, d)));
+        }
+        if (PartReport.IsTemperature(Metric))
+        {
+            var (high, low) = Metric switch { PartMetric.HotSpot => (m.GpuHotMax, m.GpuHotMin), PartMetric.MemoryJunction => (m.GpuMemMax, m.GpuMemMin), _ => IsGpu ? (m.GpuTempMax, m.GpuTempMin) : (m.CpuTempMax, m.CpuTempMin) };
+            if (StatShown != ReadingStat.Highest && high is double h) facts.Add(new(Wording.Highest, PartReport.Figure(Metric, h)));
+            if (StatShown != ReadingStat.Lowest && low is double l) facts.Add(new(Wording.Lowest, PartReport.Figure(Metric, l)));
+        }
+        Fact(PartMetric.Temperature, IsGpu ? m.GpuTemp : m.CpuTemp);
+        Fact(PartMetric.Load, IsGpu ? m.GpuLoad : m.CpuLoad);
+        Fact(PartMetric.Power, IsGpu ? m.GpuPower : m.CpuPower);
+        Fact(PartMetric.Clock, IsGpu ? m.GpuClock : m.CpuClock);
+        return new RichTip(Minute(m.Ts))
+        {
+            Sub = name is null ? null : Lang.T($"{name} in front"),
+            SubIcon = name is null ? null : IconOf(page, m.FgApp!.Value),
+            Big = MinuteOf(m) is double v ? PartReport.Figure(Metric, v) : "—",
+            BigWord = StatShown switch { ReadingStat.Highest => Lang.T("highest"), ReadingStat.Lowest => Lang.T("lowest"), _ => Lang.T("average") },
+            Facts = facts,
+            Foot = page.Report.UsualFor(Metric)?.Words(page.Report.UsualPart),
+        };
+    }
+
+    /// <summary>The legend: each side with its figures over the period, and the kinds of mark it has.</summary>
+    private List<LegendItem> LegendOf(PartPage page)
+    {
+        var r = page.Report;
+        // Only the part counted: never added up across a new part.
+        PartSide? Total(Func<PartSlot, PartSide?> pick) => r.Slots.Where(r.Counts).Select(pick).OfType<PartSide>().Aggregate((PartSide?)null, (a, s) => a is null ? s : a + s);
+        string Words(PartSide? side)
+        {
+            if (side is not { } s || s.Of(Metric) is not { Average: double avg } sum) return Lang.T("none");
+            string average = PartReport.Figure(Metric, avg);
+            return StatShown switch
+            {
+                ReadingStat.Lowest => sum.Min is double low ? ReadingStat.Words(PartReport.Figure(Metric, low), ReadingStat.Lowest) : "—",
+                ReadingStat.Highest => sum.Max is double high ? ReadingStat.Words(PartReport.Figure(Metric, high), ReadingStat.Highest) : "—",
+                _ => ReadingStat.Words(average, ReadingStat.Average),
+            };
+        }
+        var list = new List<LegendItem>
+        {
+            new(Lang.T("With a game in front"), Words(Total(s => s.Games)), PartBrush),
+            new(RestLegend, Words(Total(s => s.Rest)), PartBrush, Opacity: ReadingChart.SoftOpacity),
+        };
+        if (r.Slots.Any(s => s.Old && s.Recorded)) list.Add(new(OldLegend, Ink: "MutedBrush", Opacity: 0.6));
+        if (r.Marks.Any(m => m.Kind == PartMarkKind.Driver)) list.Add(new(Lang.T("Driver update"), Mark: LegendMark.Update));
+        return list;
     }
 
     // ── The marks: a driver update, a new part ──
 
-    private List<PartChartMark> MarksOf(PartPage page)
+    private List<ReadingMark> MarksOf(PartPage page, Func<PartMark, double> at)
     {
         var r = page.Report;
-        var list = new List<PartChartMark>(r.Marks.Count);
+        var list = new List<ReadingMark>(r.Marks.Count);
         foreach (var m in r.Marks)
         {
             var mark = m;
@@ -700,12 +862,12 @@ public sealed partial class PartViewModel : ObservableObject
             {
                 var (label, shortLabel) = PartMarks.DriverLabel(m);
                 string? key = m.DeviceKey ?? _driver?.Key;
-                list.Add(new PartChartMark(m.Slot, false, label, shortLabel, null, () => DriverTip(mark, page), key is null || OpenDriver is null ? null : () => OpenDriver(key)));
+                list.Add(new ReadingMark(at(m), false, label, shortLabel, () => DriverTip(mark, page), key is null || OpenDriver is null ? null : () => OpenDriver(key)));
             }
             else
             {
                 var (pill, shortPill) = PartMarks.PillLabels(Part, m);
-                list.Add(new PartChartMark(m.Slot, true, pill, shortPill, null, () => NewPartTip(mark, page), null));
+                list.Add(new ReadingMark(at(m), true, pill, shortPill, () => NewPartTip(mark, page), null));
             }
         }
         return list;
@@ -787,7 +949,7 @@ public sealed partial class PartViewModel : ObservableObject
         if (!s.Recorded) return new RichTip(title) { Big = Wording.NotRecorded };
         Brush full = ResourceBrushConverter.Of(PartBrush) ?? ChartPaint.CpuBrush;
         Brush soft = full.Clone();
-        soft.Opacity = 0.38;
+        soft.Opacity = ReadingChart.SoftOpacity;
         soft.Freeze();
         string Name(long id) => page.Names.TryGetValue(id, out var n) ? n : "";
         RichIcon IconOf(long id)
@@ -803,13 +965,15 @@ public sealed partial class PartViewModel : ObservableObject
             if (games.Count > 0) { sub = Lang.T($"{Name(games[0].App)} in front"); subIcon = IconOf(games[0].App); }
             else sub = Lang.T("No game in front");
         }
-        else sub = PartReport.TimeSplit(s);
+        // A day's or a week's split is on each side's own label (2026-12-02: the sentence under the date wrapped and said the sides twice).
+        else sub = null;
 
         var facts = new List<RichFact>();
         void Side(PartSide? side, string label, Brush brush)
         {
             if (PartReport.SideWords(side, Metric) is not var (avg, high)) return;
-            facts.Add(new RichFact(label, avg, Wide: true, Icon: new RichIcon(Back: brush), Detail: high.Length > 0 ? high : null));
+            facts.Add(new RichFact(label, avg, Wide: true, Icon: new RichIcon(Back: brush), Detail: high.Length > 0 ? high : null,
+                Corner: step != PartStep.Hour && side is { Minutes: > 0 } some ? Units.Duration(some.Minutes * 60.0) : null));
         }
         Side(s.Games, Lang.T("With a game in front"), full);
         Side(s.Rest, step == PartStep.Hour ? Lang.T("No game in front") : Lang.T("Everything else"), soft);
@@ -825,8 +989,9 @@ public sealed partial class PartViewModel : ObservableObject
             Facts = facts,
             Notes = notes,
             Mark = driver is null ? null : PartMarks.DayLine(driver, step),
-            Aside = s.Old ? PartMarks.OldLine(Part, s.OldName) : null,
-            Foot = !s.Old ? page.Report.UsualFor(Metric)?.Words(page.Report.UsualPart) : null,
+            Aside = s.Old ? PartMarks.OldLine(Part, s.OldName) : step != PartStep.Hour ? page.Report.UsualFor(Metric)?.Words(page.Report.UsualPart) : null,
+            Foot = step != PartStep.Hour ? step == PartStep.Week ? Lang.T("Click to open this week") : Lang.T("Click to open this day")
+                : !s.Old ? page.Report.UsualFor(Metric)?.Words(page.Report.UsualPart) : null,
         };
     }
 
@@ -869,8 +1034,7 @@ public sealed partial class PartViewModel : ObservableObject
         foreach (var m in AllMetrics)
         {
             if (!r.Has(m)) continue;
-            string label = m switch { PartMetric.Temperature => Lang.T("Temperature"), PartMetric.Load => Lang.T("Load"), PartMetric.Power => Lang.T("Power"),
-                PartMetric.HotSpot => Lang.T("Hot spot"), PartMetric.MemoryJunction => Lang.T("Memory junction"), PartMetric.Fan => Lang.T("Fan"), _ => Lang.T("Clock") };
+            string label = PartReport.Name(m);
             if (PartReport.SideWords(games, m) is var (ga, gh)) facts.Add(new(label, ga, Lang.T($"With a game in front, {gh}")));
             if (PartReport.SideWords(rest, m) is var (ra, rh)) facts.Add(new(label, ra, Lang.T($"Everything else, {rh}")));
         }

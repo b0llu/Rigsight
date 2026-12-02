@@ -437,10 +437,7 @@
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,0,0,18">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,6">
-                            <!-- The switch keeps its room; the legend wraps in what is left. -->
-                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Top">
-                                <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
-                                <Border Style="{StaticResource SegmentHost}" Margin="16,0,0,0" VerticalAlignment="Center">
+                                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton Style="{StaticResource Segment}" GroupName="NetView" Content="{ctl:T 'Usage'}"
                                                      IsChecked="{Binding View, Converter={StaticResource Equals}, ConverterParameter=Usage}" />
@@ -448,6 +445,8 @@
                                                      IsChecked="{Binding View, Converter={StaticResource Equals}, ConverterParameter=Ping}" />
                                     </StackPanel>
                                 </Border>
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Top">
+                                <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
                                 <!-- Zoomed in: the stretch shown and the way back. The button keeps its place while hidden. -->
                                 <TextBlock Text="{Binding ZoomText}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" Margin="16,0,10,0" />
                                 <Button Command="{Binding ResetZoomCommand}" VerticalAlignment="Center" FontSize="{x:Static ctl:TextSize.Small}" AutomationProperties.Name="{Binding ResetText}">
@@ -467,7 +466,8 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <ItemsControl ItemsSource="{Binding Legend}" Focusable="False" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0">
+                        </DockPanel>
+                            <ItemsControl ItemsSource="{Binding Legend}" Focusable="False" Margin="0,8,-22,6" MinHeight="22">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <WrapPanel />
@@ -477,7 +477,9 @@
                                     <DataTemplate DataType="{x:Type vm:NetLegend}">
                                         <StackPanel Orientation="Horizontal" Margin="0,2">
                                             <Rectangle x:Name="Mark" Style="{StaticResource Swatch}" Fill="{Binding BrushKey, Converter={StaticResource ResourceBrush}}" Opacity="{Binding Opacity}" />
-                                            <TextBlock Text="{Binding Text}" Style="{StaticResource LegendText}" />
+                                            <TextBlock Text="{Binding Text}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="7,0,0,0" />
+                                            <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="7,0,0,0" Visibility="{Binding Value, Converter={StaticResource Vis}}" />
+                                            <FrameworkElement Width="22" />
                                         </StackPanel>
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding Hatched}" Value="True">
@@ -487,7 +489,6 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </DockPanel>
                         <!-- The Ping view says the period's ping in a sentence first; both say what dragging and clicking do. -->
                         <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8">
                             <Run Text="{Binding LineText, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" /><Run Text="{Binding ChartHint, Mode=OneWay}" />

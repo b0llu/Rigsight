@@ -111,12 +111,10 @@ public sealed class LatencyChart : FanChartBase
         double Y(double v) => plot.Bottom - plot.Height * Math.Clamp(v / top, 0, 1);
         double X(int i) => plot.Left + slotW * (i + 0.5);
 
-        // Not recorded, as on Temperatures: a thin strip along the foot of the chart (shaded top to bottom, the empty
-        // stretches were what the eye went to), and a small red mark where the PC shut off suddenly or Windows crashed.
-        var strip = Faded(LabelBrush, 0.45);
+        // Not recorded, as on Temperatures: nothing drawn (the hover says why), and a small red mark where the PC shut off
+        // suddenly or Windows crashed.
         foreach (var (i, j) in Gaps(slots))
         {
-            dc.DrawRectangle(strip, null, new Rect(plot.Left + slotW * i, plot.Bottom - 3, slotW * (j - i), 3));
             if (!BeforeRecording(slots, j) && Reason(slots, i, j) is Core.Stability.GapReason.ShutOff or Core.Stability.GapReason.Crashed)
             {
                 double x = Math.Round(plot.Left + slotW * i) + 0.5;

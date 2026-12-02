@@ -198,50 +198,34 @@
                      week or a month, a month a bar on a year (issue #9, 2026-11-06). -->
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,13,0,0">
                     <StackPanel>
-                        <!-- The dashed line's name at the right, as the Temperatures card's key (2026-11-06, the user's pick: on
-                             the line it found no free spot when every day was near the average, and sat on a bar). -->
-                        <DockPanel Margin="0,0,0,12">
-                            <!-- An hour on with nothing in use, named only where one is drawn (1.24.0). -->
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"
-                                        Visibility="{Binding Key, ElementName=ActiveBars, Converter={StaticResource Vis}}">
-                                <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="5 4" VerticalAlignment="Center" Margin="0,1,7,0" />
+                        <!-- The colours are named in Where the time went above; here only the marks, one row under the title as on every
+                             page. An hour on with nothing in use is named only where one is drawn (1.24.0). -->
+                        <TextBlock Text="{Binding BarsTitleShown}" Style="{StaticResource H2}" />
+                        <WrapPanel Margin="0,8,0,10">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,22,2" Visibility="{Binding Key, ElementName=ActiveBars, Converter={StaticResource Vis}}">
+                                <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="3 3" VerticalAlignment="Center" Margin="0,1,7,0" />
                                 <TextBlock Text="{Binding Key, ElementName=ActiveBars}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
                             </StackPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
-                                        Visibility="{Binding HasIdle, ElementName=ActiveBars, Converter={StaticResource Vis}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,22,2" Visibility="{Binding HasIdle, ElementName=ActiveBars, Converter={StaticResource Vis}}">
                                 <Border Width="12" Height="3" CornerRadius="{x:Static ctl:Corner.Hairline}" Background="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="0,1,7,0" />
                                 <TextBlock Text="{ctl:T 'On, nothing in use'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
                             </StackPanel>
-                            <TextBlock Text="{Binding BarsTitleShown}" Style="{StaticResource H2}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <ctl:DailyBars x:Name="ActiveBars" ctl:Roomy.Height="220" Days="{Binding Report.Days}" Only="{Binding PickedKinds}" ShowTemps="False"
+                        </WrapPanel>
+                        <ctl:DailyBars x:Name="ActiveBars" ctl:Roomy.Height="200" OpenCommand="{Binding OpenBarCommand}" Days="{Binding Report.Days}" Only="{Binding PickedKinds}" ShowTemps="False"
                                        Usual="{Binding Report.UsualHours}" UsualName="{Binding UsualHoursName}" UsualDay="{Binding Report.UsualDay}"
                                        ShowIdle="True" Gaps="{Binding Gaps}" Live="{Binding LiveRefresh}" Linked="{Binding Hovered, ElementName=TempBars}" />
                     </StackPanel>
                 </ctl:SmoothBorder>
 
                 <!-- Temperatures: its own card under the bars, on the same columns, so the heat lines up with what was being done
-                     (2026-11-06, mock-up ReK33EVbdKbsoarY7jwYXQ). Each bar a CPU and a GPU bar from lowest to highest with the
-                     average across (mock-up Gvq1nXbE8Ubq4W1Q2CHzQb, A): all three figures show, so no Average / Highest /
-                     Lowest switch. A column pointed at in either graph is lit in both. -->
+                     (2026-11-06). The line every page draws a temperature with (2026-12-01); a column pointed at in either graph
+                     is lit in both. -->
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,13,0,0" Visibility="{Binding HasPeriodTemps, Converter={StaticResource Vis}}">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,12">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse Width="8" Height="8" Fill="{DynamicResource CpuBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="CPU" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="6,0,16,0" VerticalAlignment="Center" />
-                                <Ellipse Width="8" Height="8" Fill="{DynamicResource GpuBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="GPU" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="6,0,16,0" VerticalAlignment="Center" />
-                                <!-- The mark, as drawn: a bar from lowest to highest with a line across at the average. -->
-                                <Grid Width="12" Height="16" VerticalAlignment="Center" Margin="0,0,6,0">
-                                    <Border Width="6" Height="14" CornerRadius="{x:Static ctl:Corner.Bar}" Background="{DynamicResource MutedBrush}" Opacity="0.4" />
-                                    <Border Width="10" Height="2.4" CornerRadius="{x:Static ctl:Corner.Hairline}" Background="{DynamicResource MutedBrush}" />
-                                </Grid>
-                                <TextBlock Text="{ctl:T 'Lowest to highest, line at the average'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding TempsTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <ctl:PeriodTemps x:Name="TempBars" ctl:Roomy.Height="200" Days="{Binding Report.Days}" Gaps="{Binding Gaps}" Linked="{Binding Hovered, ElementName=ActiveBars}" />
+                        <TextBlock Text="{Binding TempsTitle}" Style="{StaticResource H2}" />
+                        <ctl:ChartLegend ItemsSource="{Binding TempsLegend}" />
+                        <ctl:ReadingChart x:Name="TempBars" ctl:Roomy.Height="200" Panel.ZIndex="1" PlotLeft="40" Data="{Binding TempsData}" LinkedWords="{Binding TempWords}" Linked="{Binding Hovered, ElementName=ActiveBars}"
+                                          AutomationProperties.Name="{Binding TempsTitle}" />
                     </StackPanel>
                 </ctl:SmoothBorder>
 

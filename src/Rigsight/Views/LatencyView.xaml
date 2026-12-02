@@ -1,788 +1,780 @@
-﻿<UserControl x:Class="Rigsight.Views.LatencyView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ctl="clr-namespace:Rigsight.Controls"
-             xmlns:models="clr-namespace:Rigsight.Models"
-             x:Name="Page">
-    <UserControl.Resources>
-        <!-- A heading of Drivers right now that sorts (1.23.0): muted, the one sorted by in the text colour with its arrow. -->
-        <Style x:Key="LiveSortHead" TargetType="RadioButton">
-            <Setter Property="GroupName" Value="LatencyLiveSort" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="HorizontalAlignment" Value="Right" />
-            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <StackPanel Orientation="Horizontal" Background="Transparent">
-                            <TextBlock Text="{TemplateBinding Content}" FontSize="{x:Static ctl:TextSize.Caption}" FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
-                            <TextBlock x:Name="Arrow" Text="&#xE70D;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S8}" Margin="5,1,0,0" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" Visibility="Collapsed" />
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </UserControl.Resources>
-    <!-- The Latency page (issue #15, approved mock-up 2026-11-24): right now, the period's longest delay, each hour's longest,
-         every driver, and what stood out; any driver opens in place of the list until Back. -->
-    <Grid>
-    <ScrollViewer x:Name="ListScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                  Visibility="{Binding IsListShown, Converter={StaticResource Vis}}">
-        <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
-            <DockPanel Margin="0,0,0,14">
-                <Button Style="{StaticResource PageExportButton}" />
-                <StackPanel>
-                    <TextBlock Text="{ctl:T Latency}" Style="{StaticResource H1}" />
-                    <TextBlock Text="{ctl:T 'How long drivers kept a CPU core busy, and how long apps waited to run.'}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
-                </StackPanel>
-            </DockPanel>
-            <!-- ── Right now: the driver delay and the app wake-up check, live while the page is open. Above the period and
-                 the In games filter, as Network has its live strip (1.22.0): what's live first, then what the filters change. ── -->
-            <!-- RigSight's background agent not running: one plain message in place of everything live (1.24); the history below stays. -->
-            <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,4,0,0" Visibility="{Binding AgentMissing, Converter={StaticResource Vis}}">
-                <DockPanel Margin="0,4">
-                    <ctl:TintSquare DockPanel.Dock="Left" Width="36" Height="36" GlyphSize="16" Radius="9" Margin="0,0,16,0" VerticalAlignment="Top" Glyph="&#xE7E8;" Ink="{DynamicResource MutedBrush}" />
-                    <StackPanel>
-                        <TextBlock Text="{ctl:T 'RigSight\'s background agent isn\'t running'}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                        <TextBlock Text="{ctl:T 'Nothing live can be shown until it starts again.'}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,5,0,0" />
-                        <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Content="{ctl:T 'Start agent'}" Command="{Binding RestartWithAdmin}" />
-                    </StackPanel>
-                </DockPanel>
-            </ctl:SmoothBorder>
-            <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,4,0,0" Visibility="{Binding ShowLive, Converter={StaticResource Vis}}">
-                <StackPanel>
-                    <TextBlock Text="{ctl:T 'Right now'}" Style="{StaticResource H2}" />
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="34" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <DockPanel Height="24">
-                                <ctl:TintSquare DockPanel.Dock="Left" Width="22" Height="22" GlyphSize="10.5" Radius="6" Margin="0,0,9,0" Glyph="&#xE950;" Ink="{DynamicResource CpuBrush}" />
-                                <TextBlock Text="{ctl:T 'DRIVER DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <StackPanel Visibility="{Binding LiveDrivers, Converter={StaticResource Vis}}">
-                                <!-- The figure glides (1.24); 1 ms or more lights it amber for a moment. Its words sit on its baseline. -->
-                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                    <TextBlock ctl:LiveText.Text="{Binding LiveDriverNumber}" FontSize="{x:Static ctl:TextSize.Jumbo}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                    <TextBlock Text="{ctl:T 'ms'}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="6,0,0,7" />
-                                    <TextBlock Text="{ctl:T 'the last 2 seconds'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Bottom" Margin="10,0,0,8" />
-                                </StackPanel>
-                                <TextBlock Text="{Binding LiveDriverWho}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
-                                <ctl:LiveStrip Height="88" Margin="0,12,0,0" Bars="{Binding LiveDriverBars}" LitDriver="{Binding LitDriver}" Stroke="{DynamicResource CpuBrush}" LongBrush="{DynamicResource WarmBrush}" AutomationProperties.Name="{ctl:T 'Driver delay over the last 2 minutes'}" />
-                                <TextBlock Text="{Binding LiveDriverNote}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                            </StackPanel>
-                            <!-- Nothing to measure with: no admin rights (the shield, with Restart with admin), or the timings not coming in for now. -->
-                            <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Card}" Padding="16,14" Margin="0,12,0,0"
-                                    Visibility="{Binding LiveDrivers, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                                <DockPanel>
-                                    <ctl:TintSquare x:Name="NeedsIcon" DockPanel.Dock="Left" Width="30" Height="30" GlyphSize="14" Radius="8" Margin="0,0,14,0" VerticalAlignment="Top">
-                                        <ctl:TintSquare.Style>
-                                            <Style TargetType="ctl:TintSquare">
-                                                <Setter Property="Glyph" Value="&#xE916;" />
-                                                <Setter Property="Ink" Value="{DynamicResource MutedBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding LiveNeedsAdmin}" Value="True">
-                                                        <Setter Property="Glyph" Value="&#xE83D;" />
-                                                        <Setter Property="Ink" Value="{DynamicResource CpuBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </ctl:TintSquare.Style>
-                                    </ctl:TintSquare>
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding LiveMissingTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding LiveMissingText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,3,0,0" />
-                                        <Button Style="{StaticResource GhostButton}" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,10,0,0" Content="{ctl:T 'Restart with admin'}"
-                                                Command="{Binding RestartWithAdmin}" Visibility="{Binding ShowLiveRestart, Converter={StaticResource Vis}}" />
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <DockPanel Height="24">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <TextBlock Text="{ctl:T 'Wake-up check'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WakeOn}" AutomationProperties.Name="{ctl:T 'App wake-up check'}" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <ctl:TintSquare DockPanel.Dock="Left" Width="22" Height="22" GlyphSize="10.5" Radius="6" Margin="0,0,9,0" Glyph="&#xE916;" Ink="{DynamicResource PurpleBrush}" />
-                                <TextBlock Text="{ctl:T 'APP WAKE-UP DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <StackPanel Visibility="{Binding WakeOn, Converter={StaticResource Vis}}">
-                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                    <TextBlock ctl:LiveText.Text="{Binding LiveWakeNumber}" FontSize="{x:Static ctl:TextSize.Jumbo}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                    <TextBlock Text="{ctl:T 'ms'}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="6,0,0,7" />
-                                    <TextBlock Text="{ctl:T 'the last 2 seconds'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Bottom" Margin="10,0,0,8" />
-                                </StackPanel>
-                                <TextBlock Text="{Binding LiveWakeNote}" Style="{StaticResource Muted}" />
-                                <ctl:LiveStrip Height="88" Margin="0,12,0,0" Bars="{Binding LiveWakeBars}" IsLine="True" Filled="True" Stroke="{DynamicResource PurpleBrush}" AutomationProperties.Name="{ctl:T 'App wake-up delay over the last 2 minutes'}" />
-                                <TextBlock Text="{Binding WakeHow}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                            </StackPanel>
-                            <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Card}" Padding="16" Margin="0,12,0,0"
-                                    Visibility="{Binding WakeOff, Converter={StaticResource Vis}}">
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="{ctl:T 'Turn on'}" Command="{Binding TurnWakeOnCommand}" VerticalAlignment="Center" Margin="14,0,0,0" />
-                                    <TextBlock Text="{Binding WakeOffText}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </Border>
-                        </StackPanel>
-                    </Grid>
-
-                    <!-- ── Drivers right now (1.23.0, issue #18 item 11, approved mock-up "New"): every driver of the last 10
-                         seconds, busiest first, any of which opens as on Drivers. The rows are kept and change in place every
-                         2 seconds; only their order moves. Shown with the driver strip (no driver timings, no list). ── -->
-                    <StackPanel Margin="0,28,0,0" Visibility="{Binding LiveDrivers, Converter={StaticResource Vis}}">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource CpuBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBlock Text="{ctl:T 'Under 1 ms'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource WarmBrush}" VerticalAlignment="Center" Margin="18,0,6,0" />
-                                <TextBlock Text="{ctl:T '1 ms or longer'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="{ctl:T 'Drivers right now'}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="{ctl:T 'The last 10 seconds, updated every 2 seconds'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="12,1,0,0" />
-                            </StackPanel>
-                        </DockPanel>
-                        <ctl:Spinner Late="True" Width="22" Height="22" StrokeThickness="2.5" HorizontalAlignment="Center" Margin="0,24,0,12"
-                                     Visibility="{Binding LiveRowsSpin, Converter={StaticResource Vis}}" />
-                        <TextBlock Text="{ctl:T 'No driver timings have come in yet.'}" Style="{StaticResource Muted}" Margin="10,14,0,0"
-                                   Visibility="{Binding LiveRowsNone, Converter={StaticResource Vis}}" />
-                        <TextBlock Text="{ctl:T 'No driver ran in the last 10 seconds.'}" Style="{StaticResource Muted}" Margin="10,14,0,0"
-                                   Visibility="{Binding LiveRowsEmpty, Converter={StaticResource Vis}}" />
-                        <StackPanel Visibility="{Binding LiveRowsShown, Converter={StaticResource Vis}}">
-                            <Grid Margin="10,14,24,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="44" />
-                                    <ColumnDefinition Width="1.5*" />
-                                    <ColumnDefinition Width="1.2*" />
-                                    <ColumnDefinition Width="110" />
-                                    <ColumnDefinition Width="120" />
-                                    <ColumnDefinition Width="130" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="1" Text="{ctl:T 'DRIVER'}" Style="{StaticResource Caption}" />
-                                <RadioButton Grid.Column="3" Style="{StaticResource LiveSortHead}" Content="{ctl:T 'TIME BUSY'}" AutomationProperties.Name="{ctl:T 'Sort by time busy'}"
-                                             IsChecked="{Binding LiveDriverSort, Converter={StaticResource Equals}, ConverterParameter=Busy}" />
-                                <RadioButton Grid.Column="4" Style="{StaticResource LiveSortHead}" Content="{ctl:T 'LONGEST CALL'}" AutomationProperties.Name="{ctl:T 'Sort by longest call'}"
-                                             IsChecked="{Binding LiveDriverSort, Converter={StaticResource Equals}, ConverterParameter=Longest}" />
-                                <RadioButton Grid.Column="5" Style="{StaticResource LiveSortHead}" Content="{ctl:T 'CALLS A SECOND'}" AutomationProperties.Name="{ctl:T 'Sort by calls a second'}"
-                                             IsChecked="{Binding LiveDriverSort, Converter={StaticResource Equals}, ConverterParameter=Calls}" />
-                            </Grid>
-                            <!-- About nine rows, then the box scrolls. -->
-                            <ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                                <ItemsControl ItemsSource="{Binding LiveDriverRows}" Focusable="False" Margin="0,0,14,0">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <!-- Under the pointer its bars light up; a click keeps them lit, with Open on the row (1.24). -->
-                                            <Button Style="{StaticResource FlatRowButton}" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}" Command="{Binding DataContext.PinLiveDriverCommand, ElementName=Page}" CommandParameter="{Binding}"
-                                                    AutomationProperties.Name="{Binding Who}" AutomationProperties.HelpText="{ctl:T 'Keep its bars lit'}" MouseEnter="LiveRow_Enter" MouseLeave="LiveRow_Leave">
-                                                <Grid>
-                                                <Border Background="{DynamicResource CpuSoftBrush}" CornerRadius="{x:Static ctl:Corner.Button}" Opacity="0.6" Visibility="{Binding IsLit, Converter={StaticResource Vis}}" />
-                                                <Border Width="3" CornerRadius="1.5" HorizontalAlignment="Left" Margin="0,6" Background="{DynamicResource CpuBrush}" Visibility="{Binding IsLit, Converter={StaticResource Vis}}" />
-                                                <Grid Margin="10,7">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="44" />
-                                                        <ColumnDefinition Width="1.5*" />
-                                                        <ColumnDefinition Width="1.2*" />
-                                                        <ColumnDefinition Width="110" />
-                                                        <ColumnDefinition Width="120" />
-                                                        <ColumnDefinition Width="130" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <!-- Its kind's colour on its icon, as on Drivers. -->
-                                                    <Border Style="{StaticResource IconBox}" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{Binding IconBack, Converter={StaticResource ResourceBrush}}">
-                                                        <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" />
-                                                    </Border>
-                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
-                                                        <TextBlock Text="{Binding Who}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
-                                                        <TextBlock Text="{Binding File}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
-                                                    </StackPanel>
-                                                    <!-- Its time busy against the busiest driver's, one blue for every driver. -->
-                                                    <Border Grid.Column="2" Background="Transparent" Padding="0,0,12,0" ToolTipService.InitialShowDelay="200" ToolTipService.ShowDuration="60000">
-                                                        <Border.ToolTip>
-                                                            <ToolTip DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" Placement="Bottom">
-                                                                <ToolTip.Template>
-                                                                    <ControlTemplate TargetType="ToolTip">
-                                                                        <ctl:RichTipBox Tip="{Binding Tip}" />
-                                                                    </ControlTemplate>
-                                                                </ToolTip.Template>
-                                                            </ToolTip>
-                                                        </Border.ToolTip>
-                                                        <ProgressBar Style="{StaticResource Bar}" Height="8" Maximum="1" ctl:GlideBar.Value="{Binding Share}"
-                                                                     Foreground="{DynamicResource CpuBrush}" VerticalAlignment="Center" IsHitTestVisible="False" />
-                                                    </Border>
-                                                    <TextBlock Grid.Column="3" ctl:LiveText.Text="{Binding Busy}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                    <!-- The longest call's level as a small dot, blue under 1 ms and amber from 1 ms; the figure stays white. -->
-                                                    <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                        <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,1,6,0">
-                                                            <Ellipse.Style>
-                                                                <Style TargetType="Ellipse">
-                                                                    <Setter Property="Fill" Value="{DynamicResource CpuBrush}" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsLong}" Value="True">
-                                                                            <Setter Property="Fill" Value="{DynamicResource WarmBrush}" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Ellipse.Style>
-                                                        </Ellipse>
-                                                        <TextBlock ctl:LiveText.Text="{Binding Longest}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                                    </StackPanel>
-                                                    <Button Grid.Column="5" Cursor="Hand" HorizontalAlignment="Left" VerticalAlignment="Center" FocusVisualStyle="{StaticResource FocusRing}" Margin="14,0,0,0"
-                                                            Command="{Binding DataContext.OpenLiveDriverCommand, ElementName=Page}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Who, StringFormat={ctl:T 'Open {0}'}}"
-                                                            Visibility="{Binding IsLit, Converter={StaticResource Vis}}">
-                                                        <Button.Template>
-                                                            <ControlTemplate TargetType="Button">
-                                                                <Border Background="Transparent" Padding="8,5">
-                                                                    <StackPanel Orientation="Horizontal">
-                                                                        <TextBlock x:Name="Word" Text="{ctl:T Open}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                                                        <TextBlock x:Name="Arrow" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S8}" Foreground="{DynamicResource MutedBrush}" Margin="5,1,0,0" VerticalAlignment="Center" />
-                                                                    </StackPanel>
-                                                                </Border>
-                                                                <ControlTemplate.Triggers>
-                                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                                        <Setter TargetName="Word" Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                                                        <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                                                    </Trigger>
-                                                                </ControlTemplate.Triggers>
-                                                            </ControlTemplate>
-                                                        </Button.Template>
-                                                    </Button>
-                                                    <TextBlock Grid.Column="5" ctl:LiveText.Text="{Binding Calls}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                </Grid>
-                                                </Grid>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </StackPanel>
-                    </StackPanel>
-                </StackPanel>
-            </ctl:SmoothBorder>
-
-            <DockPanel Margin="0,26,0,18">
-                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton Style="{StaticResource Segment}" GroupName="LatencyFilter" Content="{ctl:T 'All'}"
-                                     IsChecked="{Binding Filter, Converter={StaticResource Equals}, ConverterParameter=All}" />
-                        <RadioButton Style="{StaticResource Segment}" GroupName="LatencyFilter" Content="{ctl:T 'In games'}"
-                                     IsChecked="{Binding Filter, Converter={StaticResource Equals}, ConverterParameter=InGames}" />
-                        <RadioButton Style="{StaticResource Segment}" GroupName="LatencyFilter" Content="{ctl:T 'Outside games'}"
-                                     IsChecked="{Binding Filter, Converter={StaticResource Equals}, ConverterParameter=OutsideGames}" />
-                    </StackPanel>
-                </Border>
-                <DockPanel>
-                    <ctl:PeriodPicker DockPanel.Dock="Left" IsBusy="{Binding IsLoading}" Unit="{Binding Unit}" Anchor="{Binding Anchor}" MinDate="{Binding FirstDay}"
-                                      CustomFrom="{Binding CustomFrom}" CustomTo="{Binding CustomTo}" />
-                    <TextBlock Text="{Binding RangeNote}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="30,0,12,0" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
-                </DockPanel>
-            </DockPanel>
-
-            <ctl:Spinner Late="True" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" Margin="0,80,0,0"
-                         Visibility="{Binding ShowLoading, Converter={StaticResource Vis}}" />
-
-            <!-- No admin rights and nothing recorded: one message in place of the driver parts. -->
-            <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding ShowNoAdmin, Converter={StaticResource Vis}}">
-                <StackPanel HorizontalAlignment="Center" Margin="0,30">
-                    <TextBlock Text="&#xE7EF;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S28}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
-                    <TextBlock Text="{ctl:T 'Driver delays need RigSight to run as administrator.'}" Style="{StaticResource H2}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,4" />
-                    <TextBlock Text="{ctl:T 'Windows only gives driver timings to apps with admin rights. App wake-up delays are still recorded.'}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                    <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Center" Margin="0,14,0,0" Content="{ctl:T 'Restart with admin'}"
-                            Command="{Binding RestartWithAdmin}" Visibility="{Binding ShowRestartAdmin, Converter={StaticResource Vis}}" />
-                </StackPanel>
-            </ctl:SmoothBorder>
-            <!-- Admin rights, but nothing recorded in these days. -->
-            <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding ShowNothing, Converter={StaticResource Vis}}">
-                <StackPanel HorizontalAlignment="Center" Margin="0,30">
-                    <TextBlock Text="&#xE916;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S28}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
-                    <TextBlock Text="{ctl:T 'Not recorded'}" Style="{StaticResource H2}" HorizontalAlignment="Center" Margin="0,12,0,4" />
-                    <TextBlock Text="{ctl:T 'No driver delays were recorded in these days.'}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-                </StackPanel>
-            </ctl:SmoothBorder>
-
-            <StackPanel Visibility="{Binding ShowDrivers, Converter={StaticResource Vis}}">
-                <!-- ── The longest delay of the period, and what else to know about it ── -->
-                <ctl:SmoothBorder Style="{StaticResource Card}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="420" />
-                            <ColumnDefinition Width="34" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <DockPanel Height="24">
-                                <ctl:TintSquare DockPanel.Dock="Left" Width="22" Height="22" GlyphSize="10.5" Radius="6" Margin="0,0,9,0" Glyph="{Binding LongestIcon}" Ink="{Binding LongestTint, Converter={StaticResource ResourceBrush}}" />
-                                <TextBlock Text="{ctl:T 'LONGEST DRIVER DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <TextBlock Margin="0,6,0,0">
-                                <Run Text="{Binding LongestNumber, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Jumbo}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" ms" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource MutedBrush}" />
-                            </TextBlock>
-                            <TextBlock Text="{Binding LongestWho}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                            <TextBlock Text="{Binding LongestFile}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                            <TextBlock Text="{Binding LongestWhen}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="{Binding LongestWhen, Converter={StaticResource Vis}}" />
-                        </StackPanel>
-                        <ItemsControl Grid.Column="2" ItemsSource="{Binding Lines}" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel Margin="0,0,0,10">
-                                        <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top"
-                                                Background="{Binding IconBack, Converter={StaticResource ResourceBrush}}">
-                                            <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center"
-                                                       Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
-                                        </Border>
-                                        <TextBlock Text="{Binding Text}" FontSize="{x:Static ctl:TextSize.BodyPlus}" TextWrapping="Wrap" VerticalAlignment="Center">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Warm}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource WarmBrush}" />
-                                                            <Setter Property="FontWeight" Value="SemiBold" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Quiet}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Grid>
-                </ctl:SmoothBorder>
-
-                <!-- ── Each hour's longest ── -->
-                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
-                    <StackPanel>
-                        <DockPanel>
-                            <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencyMetric" Content="{ctl:T 'Driver delay'}"
-                                                 IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Driver}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencyMetric" Content="{ctl:T 'App wake-up delay'}"
-                                                 IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Wake}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencyMetric" Content="{ctl:T 'Over 1 ms'}"
-                                                 IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Over}" />
-                                </StackPanel>
-                            </Border>
-                            <!-- The bars' two colours, named (1.23.0, the owner's "Blue and amber"): driver delays only. -->
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0"
-                                        Visibility="{Binding ShowLegend, Converter={StaticResource Vis}}">
-                                <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource CpuBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBlock Text="{ctl:T 'Under 1 ms'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource WarmBrush}" VerticalAlignment="Center" Margin="18,0,6,0" />
-                                <TextBlock Text="{ctl:T '1 ms or longer'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <TextBlock Text="{Binding ChartNote}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,6,0,0" Visibility="{Binding ChartNote, Converter={StaticResource Vis}}" />
-                        <ctl:LatencyChart Height="240" Margin="0,14,0,0" Slots="{Binding Slots}" IsMs="{Binding ChartIsMs}" Guidance="{Binding ChartShowsGuidance}" BarBrush="{Binding ChartBrush, Converter={StaticResource ResourceBrush}}" LongBrush="{Binding ChartLongBrush, Converter={StaticResource ResourceBrush}}" GapReason="{Binding GapReason}" RecordedFrom="{Binding ChartRecordedFrom}" AutomationProperties.Name="{Binding ChartTitle}" />
-                    </StackPanel>
-                </ctl:SmoothBorder>
-
-                <!-- ── Every driver, in a box of its own height; any opens ── -->
-                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
-                    <StackPanel>
-                        <DockPanel>
-                            <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencySort" Content="{ctl:T 'Longest'}"
-                                                 IsChecked="{Binding Sort, Converter={StaticResource Equals}, ConverterParameter=Longest}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencySort" Content="{ctl:T 'Over 1 ms'}"
-                                                 IsChecked="{Binding Sort, Converter={StaticResource Equals}, ConverterParameter=Over}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencySort" Content="{ctl:T 'Busy in total'}"
-                                                 IsChecked="{Binding Sort, Converter={StaticResource Equals}, ConverterParameter=Busy}" />
-                                </StackPanel>
-                            </Border>
-                            <StackPanel>
-                                <TextBlock Text="{ctl:T Drivers}" Style="{StaticResource H2}" />
-                                <TextBlock Text="{Binding DriversNote}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,4,0,0" />
-                            </StackPanel>
-                        </DockPanel>
-                        <Grid Margin="10,14,24,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="44" />
-                                <ColumnDefinition Width="5*" />
-                                <ColumnDefinition Width="*" MinWidth="78" MaxWidth="110" />
-                                <ColumnDefinition Width="*" MinWidth="82" MaxWidth="110" />
-                                <ColumnDefinition Width="*" MinWidth="108" MaxWidth="130" />
-                                <ColumnDefinition Width="*" MinWidth="122" MaxWidth="150" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="1" Text="{ctl:T 'DRIVER'}" Style="{StaticResource Caption}" />
-                            <TextBlock Grid.Column="2" Text="{ctl:T 'LONGEST'}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
-                            <TextBlock Grid.Column="3" Text="{ctl:T 'OVER 1 MS'}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
-                            <TextBlock Grid.Column="4" Text="{ctl:T 'BUSY IN TOTAL'}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
-                            <TextBlock Grid.Column="5" Text="{ctl:T 'USUAL LONGEST'}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
-                        </Grid>
-                        <ScrollViewer MaxHeight="470" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                            <ItemsControl ItemsSource="{Binding DriverRows}" Focusable="False" Margin="0,0,14,0">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource FlatRowButton}" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}" Command="{Binding DataContext.OpenDriverCommand, ElementName=Page}" CommandParameter="{Binding}"
-                                                AutomationProperties.Name="{Binding Who}" AutomationProperties.HelpText="{ctl:T 'Open its details'}" ToolTip="{Binding Tip}">
-                                            <Grid Margin="10,7">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="44" />
-                                                    <ColumnDefinition Width="5*" />
-                                                    <ColumnDefinition Width="*" MinWidth="78" MaxWidth="110" />
-                                                    <ColumnDefinition Width="*" MinWidth="82" MaxWidth="110" />
-                                                    <ColumnDefinition Width="*" MinWidth="108" MaxWidth="130" />
-                                                    <ColumnDefinition Width="*" MinWidth="122" MaxWidth="150" />
-                                                </Grid.ColumnDefinitions>
-                                                <!-- Its kind's colour on its icon (graphics cyan, network indigo, sound pink, storage blue; 1.22.0). -->
-                                                <Border Style="{StaticResource IconBox}" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{Binding IconBack, Converter={StaticResource ResourceBrush}}">
-                                                    <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" />
-                                                </Border>
-                                                <Grid Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="1.6*" />
-                                                        <ColumnDefinition Width="*" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <StackPanel Margin="0,0,14,0">
-                                                        <TextBlock Text="{Binding Who}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
-                                                        <TextBlock Text="{Binding File}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
-                                                    </StackPanel>
-                                                    <!-- Its longest against the period's longest, one blue for every driver. -->
-                                                    <ProgressBar Grid.Column="1" Style="{StaticResource Bar}" Height="8" Maximum="1" Value="{Binding Share, Mode=OneWay}"
-                                                                 Foreground="{DynamicResource CpuBrush}" VerticalAlignment="Center" IsHitTestVisible="False" />
-                                                </Grid>
-                                                <TextBlock Grid.Column="2" Text="{Binding Longest}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="3" Text="{Binding Over}" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding HasOver}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                                                    <Setter Property="FontWeight" Value="SemiBold" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                                <TextBlock Grid.Column="4" Text="{Binding Busy}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="5" Text="{Binding Usual}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </StackPanel>
-                </ctl:SmoothBorder>
-
-                <!-- ── What stood out: the Timeline's driver lines and updates that changed driver delays ── -->
-                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
-                    <StackPanel>
-                        <TextBlock Text="{ctl:T 'What stood out'}" Style="{StaticResource H2}" />
-                        <TextBlock Text="{ctl:T 'The same lines as on Timeline. Each opens here.'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,4,0,8"
-                                   Visibility="{Binding HasMarks, Converter={StaticResource Vis}}" />
-                        <ItemsControl ItemsSource="{Binding Marks}" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource FlatRowButton}" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}" Command="{Binding DataContext.OpenMarkCommand, ElementName=Page}" CommandParameter="{Binding}"
-                                            AutomationProperties.Name="{Binding Title}">
-                                        <DockPanel Margin="10,8">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding When}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Top" Margin="12,6,0,0" />
-                                            <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top" Background="{Binding IconBack, Converter={StaticResource ResourceBrush}}">
-                                                <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" />
-                                            </Border>
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding Detail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <!-- The plays where a driver stood out at stutters (1.24): all there is for In games, after the marks on All. Each opens on Games. -->
-                        <TextBlock Text="{ctl:T 'Plays where a driver stood out at stutters.'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,4,0,8"
-                                   Visibility="{Binding HasPlays, Converter={StaticResource Vis}}" />
-                        <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                            <ItemsControl ItemsSource="{Binding Plays}" Focusable="False">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource FlatRowButton}" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}" Command="{Binding DataContext.OpenPlayRowCommand, ElementName=Page}" CommandParameter="{Binding}"
-                                                AutomationProperties.Name="{Binding Title}">
-                                            <DockPanel Margin="10,8">
-                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,6,0,0">
-                                                    <TextBlock Text="{Binding Play.Share}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" />
-                                                    <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}" Margin="8,1,0,0" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                                <Grid DockPanel.Dock="Left" Width="30" Height="30" Margin="0,0,12,0" VerticalAlignment="Top">
-                                                    <Border CornerRadius="{x:Static ctl:Corner.Choice}" Background="{DynamicResource Surface2Brush}" Visibility="{Binding HasIcon, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                                                        <TextBlock Text="{Binding Letter}" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Border>
-                                                    <Image Source="{Binding Play.Path, Converter={StaticResource ExeIcon}}" Style="{StaticResource AppIcon}" Width="26" Height="26" HorizontalAlignment="Center"
-                                                           Visibility="{Binding HasIcon, Converter={StaticResource Vis}}" />
-                                                </Grid>
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                                                    <TextBlock Text="{Binding Play.Sentence}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                                </StackPanel>
-                                            </DockPanel>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                        <StackPanel HorizontalAlignment="Center" Margin="0,20" Visibility="{Binding NothingStoodOut, Converter={StaticResource Vis}}">
-                            <TextBlock Text="&#xE823;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S28}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding MarksEmptyTitle}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" Margin="0,10,0,4" />
-                            <TextBlock Text="{Binding MarksEmptyText}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="560" />
-                        </StackPanel>
-                    </StackPanel>
-                </ctl:SmoothBorder>
-            </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
-
-    <!-- ── An opened driver: in place of the list until Back (to Timeline when it came from there) ── -->
-    <ctl:LazyTab Shown="{Binding IsOpen}"><ctl:LazyTab.Body><DataTemplate>
-    <Grid Loaded="Driver_Loaded">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition />
-        </Grid.RowDefinitions>
-        <Border Padding="32,18,32,10">
-            <DockPanel MaxWidth="{StaticResource PageWidth}">
-                <Button DockPanel.Dock="Left" Style="{StaticResource ActionButton}" Margin="-9,0,16,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Opened.BackName}"
-                        Command="{Binding CloseDriverCommand}">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE72B;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,1,8,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Opened.BackText}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Border />
-            </DockPanel>
-        </Border>
-        <ScrollViewer x:Name="DriverScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="32,4,32,32" MaxWidth="{StaticResource PageWidth}" DataContext="{Binding Opened}">
-                <!-- A Timeline driver line: what happened then, as the Timeline showed it. -->
-                <Border Margin="0,0,0,26" Visibility="{Binding IsMark, Converter={StaticResource Vis}}">
-                    <StackPanel DataContext="{Binding Mark}">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource AiButton}" Content="{ctl:T 'Explain this'}" CommandParameter="{Binding Ask}" VerticalAlignment="Top" Margin="16,4,0,0"
-                                    AutomationProperties.Name="{ctl:T 'Explain this'}" />
-                            <StackPanel>
-                                <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding When}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" />
-                            </StackPanel>
-                        </DockPanel>
-
-                        <ItemsControl ItemsSource="{Binding Facts}" Margin="-6,16,-6,0" Focusable="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="6,0">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" Foreground="{DynamicResource FaintBrush}" />
-                                            <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,6,0,0"
-                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
-                                            <TextBlock Text="{Binding Under}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                    </ctl:SmoothBorder>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <Grid Margin="0,13,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="13" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <ctl:SmoothBorder Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <TextBlock Text="{ctl:T 'What this driver is'}" Style="{StaticResource H2}" />
-                                    <TextBlock Text="{Binding What}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                                    <TextBlock Text="{Binding WhyItMatters}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-
-                                    <TextBlock Text="{ctl:T 'Also busy longer than usual then'}" Style="{StaticResource H2}" Margin="0,18,0,0" />
-                                    <ItemsControl ItemsSource="{Binding Others}" Margin="0,6,0,0" Focusable="False">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Padding="0,8">
-                                                    <DockPanel>
-                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="12,0,0,0" />
-                                                        <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-                                                    </DockPanel>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Text="{ctl:T 'No other driver.'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"
-                                               Visibility="{Binding HasOthers, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-
-                                    <TextBlock Text="{ctl:T 'Changes in the 7 days before'}" Style="{StaticResource H2}" Margin="0,18,0,0" />
-                                    <ItemsControl ItemsSource="{Binding Changes}" Margin="0,6,0,0" Focusable="False">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Padding="0,8">
-                                                    <DockPanel>
-                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                                                        <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                                                    </DockPanel>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Text="{ctl:T 'No driver, Windows, BIOS or hardware change.'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"
-                                               Visibility="{Binding HasChanges, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                                </StackPanel>
-                            </ctl:SmoothBorder>
-                            <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" />
-                                    <Grid Height="{x:Static models:DelayView.ChartHeight}" Margin="0,14,0,0">
-                                        <ItemsControl ItemsSource="{Binding Bars}" Focusable="False">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <!-- The whole column takes the pointer, so an hour's hover is easy to hit however short its bar. -->
-                                                    <Grid Background="Transparent" ToolTip="{Binding Tip}" ToolTipService.InitialShowDelay="0">
-                                                        <Border Height="{Binding Height}" VerticalAlignment="Bottom" Margin="2,0" CornerRadius="2,2,0,0"
-                                                                Background="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
-                                                    </Grid>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <Border VerticalAlignment="Bottom" BorderBrush="{DynamicResource FaintBrush}" BorderThickness="0,1,0,0" IsHitTestVisible="False"
-                                                Margin="{Binding UsualMargin}" Opacity="0.8" />
-                                    </Grid>
-                                    <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" />
-                                    <Grid Margin="0,4,0,0">
-                                        <TextBlock Text="{ctl:T '12 AM'}" FontSize="{x:Static ctl:TextSize.Mini}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Left" />
-                                        <TextBlock Text="{ctl:T '12 PM'}" FontSize="{x:Static ctl:TextSize.Mini}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{ctl:T '11 PM'}" FontSize="{x:Static ctl:TextSize.Mini}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Right" />
-                                    </Grid>
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <Border Width="16" Height="1" BorderBrush="{DynamicResource FaintBrush}" BorderThickness="0,1,0,0" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                        <TextBlock Text="{Binding UsualText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                                    </StackPanel>
-
-                                    <!-- What to try (1.21.0): Latency's tips as the shared block. -->
-                                    <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="0,20,0,0" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
-                                </StackPanel>
-                            </ctl:SmoothBorder>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- The driver over the period. -->
-                <DockPanel>
-                    <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,4,14,0" VerticalAlignment="Top">
-                        <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" />
-                    </Border>
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding Period}" Style="{StaticResource Muted}" VerticalAlignment="Top" Margin="16,6,0,0" />
-                    <StackPanel>
-                        <TextBlock Text="{Binding Who}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding File}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                    </StackPanel>
-                </DockPanel>
-
-                <!-- Its four figures in one soft panel (the card rule: no lines, spacing). -->
-                <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Card}" Padding="6,16" Margin="0,16,0,0">
-                    <ItemsControl ItemsSource="{Binding Facts}" Focusable="False">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="16,0">
-                                    <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" Foreground="{DynamicResource MutedBrush}" />
-                                    <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,2"
-                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
-                                    <TextBlock Text="{Binding Under}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </Border>
-
-                <Grid Margin="0,13,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="13" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <ctl:SmoothBorder Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'How long its calls took'}" Style="{StaticResource H2}" />
-                            <ItemsControl ItemsSource="{Binding Buckets}" Margin="0,8,0,0" Focusable="False" Visibility="{Binding HasBuckets, Converter={StaticResource Vis}}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="0,6,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="130" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="110" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
-                                            <ProgressBar Grid.Column="1" Style="{StaticResource Bar}" Height="8" Maximum="1" Value="{Binding Share, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{Binding Count}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="{ctl:T 'Bars are drawn on a log scale, so the rare long calls still show.'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}"
-                                       TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding HasBuckets, Converter={StaticResource Vis}}" />
-                            <TextBlock Text="{Binding BucketsNote}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                       Visibility="{Binding BucketsNote, Converter={StaticResource Vis}}" />
-
-                            <TextBlock Text="{ctl:T 'What this driver is'}" Style="{StaticResource H2}" Margin="0,20,0,0" />
-                            <TextBlock Text="{Binding What}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                            <TextBlock Text="{Binding WhyItMatters}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-
-                            <TextBlock Text="{ctl:T 'Changes in the 7 days before'}" Style="{StaticResource H2}" Margin="0,20,0,0" />
-                            <ItemsControl ItemsSource="{Binding Changes}" Margin="0,4,0,0" Focusable="False">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel Margin="0,8,0,0">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="{ctl:T 'No driver, Windows, BIOS or hardware change.'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"
-                                       Visibility="{Binding HasChanges, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                        </StackPanel>
-                    </ctl:SmoothBorder>
-                    <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" />
-                            <ctl:LatencyChart Height="200" Margin="0,14,0,0" Slots="{Binding Slots}" BarBrush="{DynamicResource CpuBrush}" LongBrush="{DynamicResource WarmBrush}" GapReason="{Binding DataContext.GapReason, ElementName=Page}" RecordedFrom="{Binding DataContext.DriverRecordedFrom, ElementName=Page}" AutomationProperties.Name="{Binding ChartTitle}" />
-                            <TextBlock Text="{Binding UsualText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-
-                            <!-- What to try (1.21.0): Latency's tips as the shared block. -->
-                            <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="0,20,0,0" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
-                        </StackPanel>
-                    </ctl:SmoothBorder>
-                </Grid>
-            </StackPanel>
-        </ScrollViewer>
-    </Grid>
-    </DataTemplate></ctl:LazyTab.Body></ctl:LazyTab>
-    </Grid>
-</UserControl>
+﻿<UserControl x:Class="Rigsight.Views.LatencyView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Rigsight.Controls"
+             xmlns:models="clr-namespace:Rigsight.Models"
+             x:Name="Page">
+    <UserControl.Resources>
+        <!-- A heading of Drivers right now that sorts (1.23.0): muted, the one sorted by in the text colour with its arrow. -->
+        <Style x:Key="LiveSortHead" TargetType="RadioButton">
+            <Setter Property="GroupName" Value="LatencyLiveSort" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <TextBlock Text="{TemplateBinding Content}" FontSize="{x:Static ctl:TextSize.Caption}" FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="Arrow" Text="&#xE70D;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S8}" Margin="5,1,0,0" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" Visibility="Collapsed" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <!-- The Latency page (issue #15, approved mock-up 2026-11-24): right now, the period's longest delay, each hour's longest,
+         every driver, and what stood out; any driver opens in place of the list until Back. -->
+    <Grid>
+    <ScrollViewer x:Name="ListScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                  Visibility="{Binding IsListShown, Converter={StaticResource Vis}}">
+        <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
+            <DockPanel Margin="0,0,0,14">
+                <Button Style="{StaticResource PageExportButton}" />
+                <StackPanel>
+                    <TextBlock Text="{ctl:T Latency}" Style="{StaticResource H1}" />
+                    <TextBlock Text="{ctl:T 'How long drivers kept a CPU core busy, and how long apps waited to run.'}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                </StackPanel>
+            </DockPanel>
+            <!-- ── Right now: the driver delay and the app wake-up check, live while the page is open. Above the period and
+                 the In games filter, as Network has its live strip (1.22.0): what's live first, then what the filters change. ── -->
+            <!-- RigSight's background agent not running: one plain message in place of everything live (1.24); the history below stays. -->
+            <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,4,0,0" Visibility="{Binding AgentMissing, Converter={StaticResource Vis}}">
+                <DockPanel Margin="0,4">
+                    <ctl:TintSquare DockPanel.Dock="Left" Width="36" Height="36" GlyphSize="16" Radius="9" Margin="0,0,16,0" VerticalAlignment="Top" Glyph="&#xE7E8;" Ink="{DynamicResource MutedBrush}" />
+                    <StackPanel>
+                        <TextBlock Text="{ctl:T 'RigSight\'s background agent isn\'t running'}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{ctl:T 'Nothing live can be shown until it starts again.'}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                        <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Content="{ctl:T 'Start agent'}" Command="{Binding RestartWithAdmin}" />
+                    </StackPanel>
+                </DockPanel>
+            </ctl:SmoothBorder>
+            <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,4,0,0" Visibility="{Binding ShowLive, Converter={StaticResource Vis}}">
+                <StackPanel>
+                    <TextBlock Text="{ctl:T 'Right now'}" Style="{StaticResource H2}" />
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="34" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <DockPanel Height="24">
+                                <ctl:TintSquare DockPanel.Dock="Left" Width="22" Height="22" GlyphSize="10.5" Radius="6" Margin="0,0,9,0" Glyph="&#xE950;" Ink="{DynamicResource CpuBrush}" />
+                                <TextBlock Text="{ctl:T 'DRIVER DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <StackPanel Visibility="{Binding LiveDrivers, Converter={StaticResource Vis}}">
+                                <!-- The figure glides (1.24); 1 ms or more lights it amber for a moment. Its words sit on its baseline. -->
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <TextBlock ctl:LiveText.Text="{Binding LiveDriverNumber}" FontSize="{x:Static ctl:TextSize.Jumbo}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="{ctl:T 'ms'}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="6,0,0,7" />
+                                    <TextBlock Text="{ctl:T 'the last 2 seconds'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Bottom" Margin="10,0,0,8" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding LiveDriverWho}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                <ctl:LiveStrip Height="88" Margin="0,12,0,0" Bars="{Binding LiveDriverBars}" LitDriver="{Binding LitDriver}" Stroke="{DynamicResource CpuBrush}" LongBrush="{DynamicResource WarmBrush}" AutomationProperties.Name="{ctl:T 'Driver delay over the last 2 minutes'}" />
+                                <TextBlock Text="{Binding LiveDriverNote}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            </StackPanel>
+                            <!-- Nothing to measure with: no admin rights (the shield, with Restart with admin), or the timings not coming in for now. -->
+                            <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Card}" Padding="16,14" Margin="0,12,0,0"
+                                    Visibility="{Binding LiveDrivers, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                <DockPanel>
+                                    <ctl:TintSquare x:Name="NeedsIcon" DockPanel.Dock="Left" Width="30" Height="30" GlyphSize="14" Radius="8" Margin="0,0,14,0" VerticalAlignment="Top">
+                                        <ctl:TintSquare.Style>
+                                            <Style TargetType="ctl:TintSquare">
+                                                <Setter Property="Glyph" Value="&#xE916;" />
+                                                <Setter Property="Ink" Value="{DynamicResource MutedBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding LiveNeedsAdmin}" Value="True">
+                                                        <Setter Property="Glyph" Value="&#xE83D;" />
+                                                        <Setter Property="Ink" Value="{DynamicResource CpuBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ctl:TintSquare.Style>
+                                    </ctl:TintSquare>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding LiveMissingTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding LiveMissingText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                        <Button Style="{StaticResource GhostButton}" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,10,0,0" Content="{ctl:T 'Restart with admin'}"
+                                                Command="{Binding RestartWithAdmin}" Visibility="{Binding ShowLiveRestart, Converter={StaticResource Vis}}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <DockPanel Height="24">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <TextBlock Text="{ctl:T 'Wake-up check'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WakeOn}" AutomationProperties.Name="{ctl:T 'App wake-up check'}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <ctl:TintSquare DockPanel.Dock="Left" Width="22" Height="22" GlyphSize="10.5" Radius="6" Margin="0,0,9,0" Glyph="&#xE916;" Ink="{DynamicResource PurpleBrush}" />
+                                <TextBlock Text="{ctl:T 'APP WAKE-UP DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <StackPanel Visibility="{Binding WakeOn, Converter={StaticResource Vis}}">
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <TextBlock ctl:LiveText.Text="{Binding LiveWakeNumber}" FontSize="{x:Static ctl:TextSize.Jumbo}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="{ctl:T 'ms'}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="6,0,0,7" />
+                                    <TextBlock Text="{ctl:T 'the last 2 seconds'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Bottom" Margin="10,0,0,8" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding LiveWakeNote}" Style="{StaticResource Muted}" />
+                                <ctl:LiveStrip Height="88" Margin="0,12,0,0" Bars="{Binding LiveWakeBars}" IsLine="True" Filled="True" Stroke="{DynamicResource PurpleBrush}" AutomationProperties.Name="{ctl:T 'App wake-up delay over the last 2 minutes'}" />
+                                <TextBlock Text="{Binding WakeHow}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            </StackPanel>
+                            <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Card}" Padding="16" Margin="0,12,0,0"
+                                    Visibility="{Binding WakeOff, Converter={StaticResource Vis}}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="{ctl:T 'Turn on'}" Command="{Binding TurnWakeOnCommand}" VerticalAlignment="Center" Margin="14,0,0,0" />
+                                    <TextBlock Text="{Binding WakeOffText}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- ── Drivers right now (1.23.0, issue #18 item 11, approved mock-up "New"): every driver of the last 10
+                         seconds, busiest first, any of which opens as on Drivers. The rows are kept and change in place every
+                         2 seconds; only their order moves. Shown with the driver strip (no driver timings, no list). ── -->
+                    <StackPanel Margin="0,28,0,0" Visibility="{Binding LiveDrivers, Converter={StaticResource Vis}}">
+                        <!-- The frame every chart has (2026-12-02): the title, then its key in a row under it. -->
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{ctl:T 'Drivers right now'}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{ctl:T 'The last 10 seconds, updated every 2 seconds'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="12,1,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource CpuBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="{ctl:T 'Under 1 ms'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource WarmBrush}" VerticalAlignment="Center" Margin="22,0,6,0" />
+                            <TextBlock Text="{ctl:T '1 ms or longer'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <ctl:Spinner Late="True" Width="22" Height="22" StrokeThickness="2.5" HorizontalAlignment="Center" Margin="0,24,0,12"
+                                     Visibility="{Binding LiveRowsSpin, Converter={StaticResource Vis}}" />
+                        <TextBlock Text="{ctl:T 'No driver timings have come in yet.'}" Style="{StaticResource Muted}" Margin="10,14,0,0"
+                                   Visibility="{Binding LiveRowsNone, Converter={StaticResource Vis}}" />
+                        <TextBlock Text="{ctl:T 'No driver ran in the last 10 seconds.'}" Style="{StaticResource Muted}" Margin="10,14,0,0"
+                                   Visibility="{Binding LiveRowsEmpty, Converter={StaticResource Vis}}" />
+                        <StackPanel Visibility="{Binding LiveRowsShown, Converter={StaticResource Vis}}">
+                            <Grid Margin="10,14,24,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="1.5*" />
+                                    <ColumnDefinition Width="1.2*" />
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="130" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="1" Text="{ctl:T 'DRIVER'}" Style="{StaticResource Caption}" />
+                                <RadioButton Grid.Column="3" Style="{StaticResource LiveSortHead}" Content="{ctl:T 'TIME BUSY'}" AutomationProperties.Name="{ctl:T 'Sort by time busy'}"
+                                             IsChecked="{Binding LiveDriverSort, Converter={StaticResource Equals}, ConverterParameter=Busy}" />
+                                <RadioButton Grid.Column="4" Style="{StaticResource LiveSortHead}" Content="{ctl:T 'LONGEST CALL'}" AutomationProperties.Name="{ctl:T 'Sort by longest call'}"
+                                             IsChecked="{Binding LiveDriverSort, Converter={StaticResource Equals}, ConverterParameter=Longest}" />
+                                <RadioButton Grid.Column="5" Style="{StaticResource LiveSortHead}" Content="{ctl:T 'CALLS A SECOND'}" AutomationProperties.Name="{ctl:T 'Sort by calls a second'}"
+                                             IsChecked="{Binding LiveDriverSort, Converter={StaticResource Equals}, ConverterParameter=Calls}" />
+                            </Grid>
+                            <!-- About nine rows, then the box scrolls. -->
+                            <ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                <ItemsControl ItemsSource="{Binding LiveDriverRows}" Focusable="False" Margin="0,0,14,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <!-- Under the pointer its bars light up; a click keeps them lit, with Open on the row (1.24). -->
+                                            <Button Style="{StaticResource FlatRowButton}" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}" Command="{Binding DataContext.PinLiveDriverCommand, ElementName=Page}" CommandParameter="{Binding}"
+                                                    AutomationProperties.Name="{Binding Who}" AutomationProperties.HelpText="{ctl:T 'Keep its bars lit'}" MouseEnter="LiveRow_Enter" MouseLeave="LiveRow_Leave">
+                                                <Grid>
+                                                <Border Background="{DynamicResource CpuSoftBrush}" CornerRadius="{x:Static ctl:Corner.Button}" Opacity="0.6" Visibility="{Binding IsLit, Converter={StaticResource Vis}}" />
+                                                <Border Width="3" CornerRadius="1.5" HorizontalAlignment="Left" Margin="0,6" Background="{DynamicResource CpuBrush}" Visibility="{Binding IsLit, Converter={StaticResource Vis}}" />
+                                                <Grid Margin="10,7">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="44" />
+                                                        <ColumnDefinition Width="1.5*" />
+                                                        <ColumnDefinition Width="1.2*" />
+                                                        <ColumnDefinition Width="110" />
+                                                        <ColumnDefinition Width="120" />
+                                                        <ColumnDefinition Width="130" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <!-- Its kind's colour on its icon, as on Drivers. -->
+                                                    <Border Style="{StaticResource IconBox}" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{Binding IconBack, Converter={StaticResource ResourceBrush}}">
+                                                        <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                                                        <TextBlock Text="{Binding Who}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                                        <TextBlock Text="{Binding File}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                                    </StackPanel>
+                                                    <!-- Its time busy against the busiest driver's, one blue for every driver. -->
+                                                    <Border Grid.Column="2" Background="Transparent" Padding="0,0,12,0" ToolTipService.InitialShowDelay="200" ToolTipService.ShowDuration="60000">
+                                                        <Border.ToolTip>
+                                                            <ToolTip DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" Placement="Bottom">
+                                                                <ToolTip.Template>
+                                                                    <ControlTemplate TargetType="ToolTip">
+                                                                        <ctl:RichTipBox Tip="{Binding Tip}" />
+                                                                    </ControlTemplate>
+                                                                </ToolTip.Template>
+                                                            </ToolTip>
+                                                        </Border.ToolTip>
+                                                        <ProgressBar Style="{StaticResource Bar}" Height="8" Maximum="1" ctl:GlideBar.Value="{Binding Share}"
+                                                                     Foreground="{DynamicResource CpuBrush}" VerticalAlignment="Center" IsHitTestVisible="False" />
+                                                    </Border>
+                                                    <TextBlock Grid.Column="3" ctl:LiveText.Text="{Binding Busy}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                    <!-- The longest call's level as a small dot, blue under 1 ms and amber from 1 ms; the figure stays white. -->
+                                                    <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                        <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,1,6,0">
+                                                            <Ellipse.Style>
+                                                                <Style TargetType="Ellipse">
+                                                                    <Setter Property="Fill" Value="{DynamicResource CpuBrush}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsLong}" Value="True">
+                                                                            <Setter Property="Fill" Value="{DynamicResource WarmBrush}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Ellipse.Style>
+                                                        </Ellipse>
+                                                        <TextBlock ctl:LiveText.Text="{Binding Longest}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="5" Cursor="Hand" HorizontalAlignment="Left" VerticalAlignment="Center" FocusVisualStyle="{StaticResource FocusRing}" Margin="14,0,0,0"
+                                                            Command="{Binding DataContext.OpenLiveDriverCommand, ElementName=Page}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Who, StringFormat={ctl:T 'Open {0}'}}"
+                                                            Visibility="{Binding IsLit, Converter={StaticResource Vis}}">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border Background="Transparent" Padding="8,5">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <TextBlock x:Name="Word" Text="{ctl:T Open}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                                                        <TextBlock x:Name="Arrow" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S8}" Foreground="{DynamicResource MutedBrush}" Margin="5,1,0,0" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="Word" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                                        <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                    </Button>
+                                                    <TextBlock Grid.Column="5" ctl:LiveText.Text="{Binding Calls}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                </Grid>
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </ctl:SmoothBorder>
+
+            <DockPanel Margin="0,26,0,18">
+                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Style="{StaticResource Segment}" GroupName="LatencyFilter" Content="{ctl:T 'All'}"
+                                     IsChecked="{Binding Filter, Converter={StaticResource Equals}, ConverterParameter=All}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="LatencyFilter" Content="{ctl:T 'In games'}"
+                                     IsChecked="{Binding Filter, Converter={StaticResource Equals}, ConverterParameter=InGames}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="LatencyFilter" Content="{ctl:T 'Outside games'}"
+                                     IsChecked="{Binding Filter, Converter={StaticResource Equals}, ConverterParameter=OutsideGames}" />
+                    </StackPanel>
+                </Border>
+                <DockPanel>
+                    <ctl:PeriodPicker DockPanel.Dock="Left" IsBusy="{Binding IsLoading}" Unit="{Binding Unit}" Anchor="{Binding Anchor}" MinDate="{Binding FirstDay}"
+                                      CustomFrom="{Binding CustomFrom}" CustomTo="{Binding CustomTo}" />
+                    <TextBlock Text="{Binding RangeNote}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="30,0,12,0" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                </DockPanel>
+            </DockPanel>
+
+            <ctl:Spinner Late="True" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" Margin="0,80,0,0"
+                         Visibility="{Binding ShowLoading, Converter={StaticResource Vis}}" />
+
+            <!-- No admin rights and nothing recorded: one message in place of the driver parts. -->
+            <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding ShowNoAdmin, Converter={StaticResource Vis}}">
+                <StackPanel HorizontalAlignment="Center" Margin="0,30">
+                    <TextBlock Text="&#xE7EF;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S28}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="{ctl:T 'Driver delays need RigSight to run as administrator.'}" Style="{StaticResource H2}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,4" />
+                    <TextBlock Text="{ctl:T 'Windows only gives driver timings to apps with admin rights. App wake-up delays are still recorded.'}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                    <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Center" Margin="0,14,0,0" Content="{ctl:T 'Restart with admin'}"
+                            Command="{Binding RestartWithAdmin}" Visibility="{Binding ShowRestartAdmin, Converter={StaticResource Vis}}" />
+                </StackPanel>
+            </ctl:SmoothBorder>
+            <!-- Admin rights, but nothing recorded in these days. -->
+            <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding ShowNothing, Converter={StaticResource Vis}}">
+                <StackPanel HorizontalAlignment="Center" Margin="0,30">
+                    <TextBlock Text="&#xE916;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S28}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="{ctl:T 'Not recorded'}" Style="{StaticResource H2}" HorizontalAlignment="Center" Margin="0,12,0,4" />
+                    <TextBlock Text="{ctl:T 'No driver delays were recorded in these days.'}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
+            </ctl:SmoothBorder>
+
+            <StackPanel Visibility="{Binding ShowDrivers, Converter={StaticResource Vis}}">
+                <!-- ── The longest delay of the period, and what else to know about it ── -->
+                <ctl:SmoothBorder Style="{StaticResource Card}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="420" />
+                            <ColumnDefinition Width="34" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <DockPanel Height="24">
+                                <ctl:TintSquare DockPanel.Dock="Left" Width="22" Height="22" GlyphSize="10.5" Radius="6" Margin="0,0,9,0" Glyph="{Binding LongestIcon}" Ink="{Binding LongestTint, Converter={StaticResource ResourceBrush}}" />
+                                <TextBlock Text="{ctl:T 'LONGEST DRIVER DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Margin="0,6,0,0">
+                                <Run Text="{Binding LongestNumber, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Jumbo}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" ms" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource MutedBrush}" />
+                            </TextBlock>
+                            <TextBlock Text="{Binding LongestWho}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            <TextBlock Text="{Binding LongestFile}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding LongestWhen}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="{Binding LongestWhen, Converter={StaticResource Vis}}" />
+                        </StackPanel>
+                        <ItemsControl Grid.Column="2" ItemsSource="{Binding Lines}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top"
+                                                Background="{Binding IconBack, Converter={StaticResource ResourceBrush}}">
+                                            <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center"
+                                                       Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding Text}" FontSize="{x:Static ctl:TextSize.BodyPlus}" TextWrapping="Wrap" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Warm}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarmBrush}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Quiet}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </ctl:SmoothBorder>
+
+                <!-- ── Each hour's longest ── -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
+                    <StackPanel>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencyMetric" Content="{ctl:T 'Driver delay'}"
+                                                 IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Driver}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencyMetric" Content="{ctl:T 'App wake-up delay'}"
+                                                 IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Wake}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencyMetric" Content="{ctl:T 'Over 1 ms'}"
+                                                 IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Over}" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding ChartNote}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,6,0,0" Visibility="{Binding ChartNote, Converter={StaticResource Vis}}" />
+                        <ctl:ChartLegend ItemsSource="{Binding Legend}" />
+                        <ctl:LatencyChart Height="300" Slots="{Binding Slots}" IsMs="{Binding ChartIsMs}" Guidance="{Binding ChartShowsGuidance}" BarBrush="{Binding ChartBrush, Converter={StaticResource ResourceBrush}}" LongBrush="{Binding ChartLongBrush, Converter={StaticResource ResourceBrush}}" GapReason="{Binding GapReason}" RecordedFrom="{Binding ChartRecordedFrom}" AutomationProperties.Name="{Binding ChartTitle}" />
+                    </StackPanel>
+                </ctl:SmoothBorder>
+
+                <!-- ── Every driver, in a box of its own height; any opens ── -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
+                    <StackPanel>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencySort" Content="{ctl:T 'Longest'}"
+                                                 IsChecked="{Binding Sort, Converter={StaticResource Equals}, ConverterParameter=Longest}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencySort" Content="{ctl:T 'Over 1 ms'}"
+                                                 IsChecked="{Binding Sort, Converter={StaticResource Equals}, ConverterParameter=Over}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="LatencySort" Content="{ctl:T 'Busy in total'}"
+                                                 IsChecked="{Binding Sort, Converter={StaticResource Equals}, ConverterParameter=Busy}" />
+                                </StackPanel>
+                            </Border>
+                            <StackPanel>
+                                <TextBlock Text="{ctl:T Drivers}" Style="{StaticResource H2}" />
+                                <TextBlock Text="{Binding DriversNote}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                        <Grid Margin="10,14,24,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="44" />
+                                <ColumnDefinition Width="5*" />
+                                <ColumnDefinition Width="*" MinWidth="78" MaxWidth="110" />
+                                <ColumnDefinition Width="*" MinWidth="82" MaxWidth="110" />
+                                <ColumnDefinition Width="*" MinWidth="108" MaxWidth="130" />
+                                <ColumnDefinition Width="*" MinWidth="122" MaxWidth="150" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="1" Text="{ctl:T 'DRIVER'}" Style="{StaticResource Caption}" />
+                            <TextBlock Grid.Column="2" Text="{ctl:T 'LONGEST'}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Column="3" Text="{ctl:T 'OVER 1 MS'}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Column="4" Text="{ctl:T 'BUSY IN TOTAL'}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Column="5" Text="{ctl:T 'USUAL LONGEST'}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
+                        </Grid>
+                        <ScrollViewer MaxHeight="470" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding DriverRows}" Focusable="False" Margin="0,0,14,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource FlatRowButton}" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}" Command="{Binding DataContext.OpenDriverCommand, ElementName=Page}" CommandParameter="{Binding}"
+                                                AutomationProperties.Name="{Binding Who}" AutomationProperties.HelpText="{ctl:T 'Open its details'}" ToolTip="{Binding Tip}">
+                                            <Grid Margin="10,7">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="44" />
+                                                    <ColumnDefinition Width="5*" />
+                                                    <ColumnDefinition Width="*" MinWidth="78" MaxWidth="110" />
+                                                    <ColumnDefinition Width="*" MinWidth="82" MaxWidth="110" />
+                                                    <ColumnDefinition Width="*" MinWidth="108" MaxWidth="130" />
+                                                    <ColumnDefinition Width="*" MinWidth="122" MaxWidth="150" />
+                                                </Grid.ColumnDefinitions>
+                                                <!-- Its kind's colour on its icon (graphics cyan, network indigo, sound pink, storage blue; 1.22.0). -->
+                                                <Border Style="{StaticResource IconBox}" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{Binding IconBack, Converter={StaticResource ResourceBrush}}">
+                                                    <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" />
+                                                </Border>
+                                                <Grid Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.6*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Margin="0,0,14,0">
+                                                        <TextBlock Text="{Binding Who}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                                        <TextBlock Text="{Binding File}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                                    </StackPanel>
+                                                    <!-- Its longest against the period's longest, one blue for every driver. -->
+                                                    <ProgressBar Grid.Column="1" Style="{StaticResource Bar}" Height="8" Maximum="1" Value="{Binding Share, Mode=OneWay}"
+                                                                 Foreground="{DynamicResource CpuBrush}" VerticalAlignment="Center" IsHitTestVisible="False" />
+                                                </Grid>
+                                                <TextBlock Grid.Column="2" Text="{Binding Longest}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Over}" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasOver}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Grid.Column="4" Text="{Binding Busy}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="5" Text="{Binding Usual}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </ctl:SmoothBorder>
+
+                <!-- ── What stood out: the Timeline's driver lines and updates that changed driver delays ── -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{ctl:T 'What stood out'}" Style="{StaticResource H2}" />
+                        <TextBlock Text="{ctl:T 'The same lines as on Timeline. Each opens here.'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,4,0,8"
+                                   Visibility="{Binding HasMarks, Converter={StaticResource Vis}}" />
+                        <ItemsControl ItemsSource="{Binding Marks}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource FlatRowButton}" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}" Command="{Binding DataContext.OpenMarkCommand, ElementName=Page}" CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding Title}">
+                                        <DockPanel Margin="10,8">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding When}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Top" Margin="12,6,0,0" />
+                                            <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top" Background="{Binding IconBack, Converter={StaticResource ResourceBrush}}">
+                                                <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Detail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <!-- The plays where a driver stood out at stutters (1.24): all there is for In games, after the marks on All. Each opens on Games. -->
+                        <TextBlock Text="{ctl:T 'Plays where a driver stood out at stutters.'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,4,0,8"
+                                   Visibility="{Binding HasPlays, Converter={StaticResource Vis}}" />
+                        <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Plays}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource FlatRowButton}" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}" Command="{Binding DataContext.OpenPlayRowCommand, ElementName=Page}" CommandParameter="{Binding}"
+                                                AutomationProperties.Name="{Binding Title}">
+                                            <DockPanel Margin="10,8">
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,6,0,0">
+                                                    <TextBlock Text="{Binding Play.Share}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" />
+                                                    <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}" Margin="8,1,0,0" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <Grid DockPanel.Dock="Left" Width="30" Height="30" Margin="0,0,12,0" VerticalAlignment="Top">
+                                                    <Border CornerRadius="{x:Static ctl:Corner.Choice}" Background="{DynamicResource Surface2Brush}" Visibility="{Binding HasIcon, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                                        <TextBlock Text="{Binding Letter}" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <Image Source="{Binding Play.Path, Converter={StaticResource ExeIcon}}" Style="{StaticResource AppIcon}" Width="26" Height="26" HorizontalAlignment="Center"
+                                                           Visibility="{Binding HasIcon, Converter={StaticResource Vis}}" />
+                                                </Grid>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Play.Sentence}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <StackPanel HorizontalAlignment="Center" Margin="0,20" Visibility="{Binding NothingStoodOut, Converter={StaticResource Vis}}">
+                            <TextBlock Text="&#xE823;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S28}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding MarksEmptyTitle}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" Margin="0,10,0,4" />
+                            <TextBlock Text="{Binding MarksEmptyText}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="560" />
+                        </StackPanel>
+                    </StackPanel>
+                </ctl:SmoothBorder>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+
+    <!-- ── An opened driver: in place of the list until Back (to Timeline when it came from there) ── -->
+    <ctl:LazyTab Shown="{Binding IsOpen}"><ctl:LazyTab.Body><DataTemplate>
+    <Grid Loaded="Driver_Loaded">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+        <Border Padding="32,18,32,10">
+            <DockPanel MaxWidth="{StaticResource PageWidth}">
+                <Button DockPanel.Dock="Left" Style="{StaticResource ActionButton}" Margin="-9,0,16,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Opened.BackName}"
+                        Command="{Binding CloseDriverCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72B;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,1,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Opened.BackText}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Border />
+            </DockPanel>
+        </Border>
+        <ScrollViewer x:Name="DriverScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="32,4,32,32" MaxWidth="{StaticResource PageWidth}" DataContext="{Binding Opened}">
+                <!-- A Timeline driver line: what happened then, as the Timeline showed it. -->
+                <Border Margin="0,0,0,26" Visibility="{Binding IsMark, Converter={StaticResource Vis}}">
+                    <StackPanel DataContext="{Binding Mark}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource AiButton}" Content="{ctl:T 'Explain this'}" CommandParameter="{Binding Ask}" VerticalAlignment="Top" Margin="16,4,0,0"
+                                    AutomationProperties.Name="{ctl:T 'Explain this'}" />
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding When}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <ItemsControl ItemsSource="{Binding Facts}" Margin="-6,16,-6,0" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="6,0">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" Foreground="{DynamicResource FaintBrush}" />
+                                            <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,6,0,0"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
+                                            <TextBlock Text="{Binding Under}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </ctl:SmoothBorder>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Grid Margin="0,13,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="13" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ctl:SmoothBorder Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="{ctl:T 'What this driver is'}" Style="{StaticResource H2}" />
+                                    <TextBlock Text="{Binding What}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="{Binding WhyItMatters}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+                                    <TextBlock Text="{ctl:T 'Also busy longer than usual then'}" Style="{StaticResource H2}" Margin="0,18,0,0" />
+                                    <ItemsControl ItemsSource="{Binding Others}" Margin="0,6,0,0" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="12,0,0,0" />
+                                                        <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{ctl:T 'No other driver.'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"
+                                               Visibility="{Binding HasOthers, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+
+                                    <TextBlock Text="{ctl:T 'Changes in the 7 days before'}" Style="{StaticResource H2}" Margin="0,18,0,0" />
+                                    <ItemsControl ItemsSource="{Binding Changes}" Margin="0,6,0,0" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{ctl:T 'No driver, Windows, BIOS or hardware change.'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"
+                                               Visibility="{Binding HasChanges, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                </StackPanel>
+                            </ctl:SmoothBorder>
+                            <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" />
+                                    <Grid Height="{x:Static models:DelayView.ChartHeight}" Margin="0,14,0,0">
+                                        <ItemsControl ItemsSource="{Binding Bars}" Focusable="False">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <!-- The whole column takes the pointer, so an hour's hover is easy to hit however short its bar. -->
+                                                    <Grid Background="Transparent" ToolTip="{Binding Tip}" ToolTipService.InitialShowDelay="0">
+                                                        <Border Height="{Binding Height}" VerticalAlignment="Bottom" Margin="2,0" CornerRadius="2,2,0,0"
+                                                                Background="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Border VerticalAlignment="Bottom" BorderBrush="{DynamicResource FaintBrush}" BorderThickness="0,1,0,0" IsHitTestVisible="False"
+                                                Margin="{Binding UsualMargin}" Opacity="0.8" />
+                                    </Grid>
+                                    <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" />
+                                    <Grid Margin="0,4,0,0">
+                                        <TextBlock Text="{ctl:T '12 AM'}" FontSize="{x:Static ctl:TextSize.Mini}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Left" />
+                                        <TextBlock Text="{ctl:T '12 PM'}" FontSize="{x:Static ctl:TextSize.Mini}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{ctl:T '11 PM'}" FontSize="{x:Static ctl:TextSize.Mini}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Border Width="16" Height="1" BorderBrush="{DynamicResource FaintBrush}" BorderThickness="0,1,0,0" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding UsualText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
+                                    </StackPanel>
+
+                                    <!-- What to try (1.21.0): Latency's tips as the shared block. -->
+                                    <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="0,20,0,0" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
+                                </StackPanel>
+                            </ctl:SmoothBorder>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- The driver over the period. -->
+                <DockPanel>
+                    <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,4,14,0" VerticalAlignment="Top">
+                        <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" />
+                    </Border>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Period}" Style="{StaticResource Muted}" VerticalAlignment="Top" Margin="16,6,0,0" />
+                    <StackPanel>
+                        <TextBlock Text="{Binding Who}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding File}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Its four figures in one soft panel (the card rule: no lines, spacing). -->
+                <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Card}" Padding="6,16" Margin="0,16,0,0">
+                    <ItemsControl ItemsSource="{Binding Facts}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="16,0">
+                                    <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,2"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
+                                    <TextBlock Text="{Binding Under}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+
+                <Grid Margin="0,13,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="13" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ctl:SmoothBorder Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{ctl:T 'How long its calls took'}" Style="{StaticResource H2}" />
+                            <ItemsControl ItemsSource="{Binding Buckets}" Margin="0,8,0,0" Focusable="False" Visibility="{Binding HasBuckets, Converter={StaticResource Vis}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,6,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="130" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="110" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                                            <ProgressBar Grid.Column="1" Style="{StaticResource Bar}" Height="8" Maximum="1" Value="{Binding Share, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Count}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{ctl:T 'Bars are drawn on a log scale, so the rare long calls still show.'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}"
+                                       TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding HasBuckets, Converter={StaticResource Vis}}" />
+                            <TextBlock Text="{Binding BucketsNote}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Visibility="{Binding BucketsNote, Converter={StaticResource Vis}}" />
+
+                            <TextBlock Text="{ctl:T 'What this driver is'}" Style="{StaticResource H2}" Margin="0,20,0,0" />
+                            <TextBlock Text="{Binding What}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding WhyItMatters}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+                            <TextBlock Text="{ctl:T 'Changes in the 7 days before'}" Style="{StaticResource H2}" Margin="0,20,0,0" />
+                            <ItemsControl ItemsSource="{Binding Changes}" Margin="0,4,0,0" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,8,0,0">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{ctl:T 'No driver, Windows, BIOS or hardware change.'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"
+                                       Visibility="{Binding HasChanges, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                        </StackPanel>
+                    </ctl:SmoothBorder>
+                    <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" />
+                            <ctl:LatencyChart Height="200" Margin="0,14,0,0" Slots="{Binding Slots}" BarBrush="{DynamicResource CpuBrush}" LongBrush="{DynamicResource WarmBrush}" GapReason="{Binding DataContext.GapReason, ElementName=Page}" RecordedFrom="{Binding DataContext.DriverRecordedFrom, ElementName=Page}" AutomationProperties.Name="{Binding ChartTitle}" />
+                            <TextBlock Text="{Binding UsualText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+                            <!-- What to try (1.21.0): Latency's tips as the shared block. -->
+                            <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="0,20,0,0" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
+                        </StackPanel>
+                    </ctl:SmoothBorder>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+    </DataTemplate></ctl:LazyTab.Body></ctl:LazyTab>
+    </Grid>
+</UserControl>

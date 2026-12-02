@@ -199,7 +199,7 @@ public sealed class StartupChart : FrameworkElement
         double top = Math.Max(Top, 1), slot = Slot(bars.Count), bw = Math.Min(26, slot * 0.62);
 
         // The scale: a line at each third of the top.
-        var grid = new Pen(ChartPaint.Grid, 1);
+        var grid = new Pen(ChartPaint.Grid, 1) { DashStyle = new DashStyle([3, 4], 0) };
         grid.Freeze();
         for (int k = 0; k <= 3; k++)
         {

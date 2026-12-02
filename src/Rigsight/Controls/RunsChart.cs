@@ -386,7 +386,7 @@ public sealed class RunsChart : FrameworkElement
         double railBase = h - Bottom, plotBottom = railBase - (laneRoom + (Rail - laneRoom) * Zoom);
         double Y(double v) => Top + (hi - v) * (plotBottom - Top) / (hi - lo);
 
-        var grid = new Pen(ChartPaint.Grid, 1);
+        var grid = new Pen(ChartPaint.Grid, 1) { DashStyle = new DashStyle([3, 4], 0) };
         for (int k = 0; k <= 4; k++)
         {
             double v = Math.Round(lo + (hi - lo) * k / 4), y = Math.Round(Y(v)) + 0.5;

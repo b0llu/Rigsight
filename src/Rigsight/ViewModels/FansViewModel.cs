@@ -1,4 +1,5 @@
-﻿using System.Collections.ObjectModel;
+﻿using Rigsight.Controls;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -31,7 +32,8 @@ public sealed record FanTodayFact(string Id, string Label, string Value, string 
 }
 
 /// <summary>An item of the Today card's legend: a level (its swatch's height and strength) or the starts' mark, with what it means on hover.</summary>
-public sealed record FanLevelKey(string Name, string Tip, double Height, double Strength, bool IsTick = false, bool Gpu = false);
+/// <param name="Value">The level's time over the period shown ("14h 20m"); empty on a day and over months.</param>
+public sealed record FanLevelKey(string Name, string Tip, double Height, double Strength, bool IsTick = false, bool Gpu = false, string Value = "");
 
 /// <summary>An app on a fan's "what makes it spin": the fan's average speed while that app worked the chip it follows.</summary>
 public sealed record FanAppRow(string Name, string RpmText, double Share, bool Dim);
@@ -85,8 +87,8 @@ public sealed record FanDetail(
     /// <summary>Beside its range today: its usual speed ("usually 1,765 RPM, the 30 days before"); empty with none.</summary>
     public string UsualLine { get; init; } = "";
 
-    /// <summary>The two charts' height: 220, or 170 on a day a card's fans never turned.</summary>
-    public double ChartHeight { get; init; } = 220;
+    /// <summary>The two charts' height: 200, or 170 on a day a card's fans never turned.</summary>
+    public double ChartHeight { get; init; } = 200;
 
     /// <summary>On the day's chart when the fans stood still most of it: "Stood still until 6:52 PM, the GPU under 50°".</summary>
     public string StillLine { get; init; } = "";
@@ -269,12 +271,12 @@ public sealed partial class FansViewModel : ObservableObject
     // ── The period the page shows (Day, Week or Month; today unless picked otherwise, like Home) ──
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDay), nameof(IsYear), nameof(RangeNote), nameof(PeriodCaption), nameof(Days), nameof(DayOfChart), nameof(CurveEmptyText))]
+    [NotifyPropertyChangedFor(nameof(IsDay), nameof(IsYear), nameof(RangeNote), nameof(PeriodCaption), nameof(StripTitle), nameof(Days), nameof(DayOfChart), nameof(CurveEmptyText))]
     private ReportRange _unit = ReportRange.Day;
 
     /// <summary>Any day in the period.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RangeNote), nameof(PeriodCaption), nameof(Days), nameof(DayOfChart), nameof(CurveEmptyText))]
+    [NotifyPropertyChangedFor(nameof(RangeNote), nameof(PeriodCaption), nameof(StripTitle), nameof(Days), nameof(DayOfChart), nameof(CurveEmptyText))]
     private DateTime _anchor = DateTime.Today;
 
     /// <summary>The first day with fan speeds recorded (the picker goes no further back).</summary>
@@ -306,6 +308,11 @@ public sealed partial class FansViewModel : ObservableObject
     /// <summary>The period as a caption ("TODAY", "THIS WEEK", "MON, 29 SEP").</summary>
     public string PeriodCaption => Controls.PeriodPicker.Text(Unit, Anchor, CustomFrom, CustomTo).ToUpperInvariant();
 
+    /// <summary>The strip's title (2026-12-02: "LAST 30 DAYS" didn't say what it shows): how loud the fans were, by the minute, the day or the month.</summary>
+    public string StripTitle => IsDay ? Lang.T("How loud they were, minute by minute") : IsYear ? Lang.T("How loud they were each month") : Lang.T("How loud they were each day");
+
+    private static int LevelOf(string name) => name == Controls.FanStrip.LevelName(FanLevel.Silent) ? 0 : name == Controls.FanStrip.LevelName(FanLevel.Quiet) ? 1 : name == Controls.FanStrip.LevelName(FanLevel.Busy) ? 2 : 3;
+
     /// <summary>The day the speed chart shows (a Day period).</summary>
     public DateTime DayOfChart => Period.From;
 
@@ -319,7 +326,7 @@ public sealed partial class FansViewModel : ObservableObject
     // A custom range: read once both ends are set; what depends on its length is told again.
     private void CustomChanged()
     {
-        foreach (var name in new[] { nameof(IsDay), nameof(IsYear), nameof(RangeNote), nameof(PeriodCaption), nameof(Days), nameof(DayOfChart), nameof(CurveEmptyText) })
+        foreach (var name in new[] { nameof(IsDay), nameof(IsYear), nameof(RangeNote), nameof(PeriodCaption), nameof(StripTitle), nameof(Days), nameof(DayOfChart), nameof(CurveEmptyText) })
             OnPropertyChanged(name);
         if (!_quiet && IsCustom) _ = RefreshAsync();
     }
@@ -333,6 +340,7 @@ public sealed partial class FansViewModel : ObservableObject
         if (anchor != Anchor) { Anchor = anchor; return; }
         OnPropertyChanged(nameof(RangeNote));
         OnPropertyChanged(nameof(PeriodCaption));
+        OnPropertyChanged(nameof(StripTitle));
         _ = RefreshAsync();
     }
 
@@ -405,10 +413,74 @@ public sealed partial class FansViewModel : ObservableObject
 
     /// <summary>The row whose details and chart show.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ChartSeries), nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(ChartSeries), nameof(HasSelection), nameof(DaysChart), nameof(DaysLegend))]
     private FanCard? _selected;
 
     public IReadOnlyList<ChartSeries> ChartSeries => Selected?.Series ?? [];
+
+    /// <summary>What a point of the days' line is ("Avg" or "High"), for as long as the app runs.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DaysChart), nameof(DaysLegend))]
+    private string _daysStat = ReadingStat.Average;
+
+    /// <summary>The fan's speed each day, or each month of a year.</summary>
+    /// <remarks>The average since 2026-12-02 (no Average and Highest switch: a day's fastest is in its hover).</remarks>
+    public ReadingData? DaysChart => Selected?.Detail is { Days.Count: > 0 } d ? DaysOf(Selected, d, ReadingStat.Average) : null;
+    public IReadOnlyList<LegendItem> DaysLegend => Selected?.Detail is { Days.Count: > 0 } d ? DaysLegendOf(Selected, d, ReadingStat.Average) : [];
+
+    private static string InkOf(FanCard card) => card.IsGpu ? "GpuBrush" : "CpuBrush";
+
+    internal static ReadingData DaysOf(FanCard card, FanDetail detail, string stat)
+    {
+        var days = detail.Days;
+        bool high = stat == ReadingStat.Highest;
+        var now = DateTime.Now;
+        DateTime End(FanDayBar d) => detail.Monthly ? d.Day.AddMonths(1) : d.Day.AddDays(1);
+        var points = new List<ReadingPoint>();
+        for (int i = 0; i < days.Count; i++)
+            if ((high ? days[i].Fastest : days[i].Average) is double v) points.Add(new(i + 0.5, v, Hollow: End(days[i]) > now, Old: days[i].Earlier));
+        var starts = days.Select(d => d.Day).ToList();
+        return new ReadingData
+        {
+            Lines = [new ChartReading(InkOf(card), points)],
+            From = 0, To = days.Count, Gap = 1.01, Dots = true,
+            Scale = ReadingScale.FromZero(points.Select(p => p.Value), v => v == 0 ? "0" : FanCard.Rpm(v)),
+            Ticks = detail.Monthly ? ReadingChart.MonthTicks(starts) : ReadingChart.DayTicks(starts),
+            Slots = [.. days.Select((d, i) => new ReadingSlot(i, i + 1, () => DayTip(days, i, detail.Monthly)))],
+            Empty = Wording.NotRecorded,
+            Key = (card.Title, days[0].Day, days.Count),
+        };
+    }
+
+    private static List<LegendItem> DaysLegendOf(FanCard card, FanDetail detail, string stat)
+    {
+        var list = new List<LegendItem>();
+        // Of its setting now: never averaged across a change of it.
+        var now = detail.Days.Where(d => !d.Earlier).ToList();
+        var (averages, fastest) = (now.Select(d => d.Average).OfType<double>().ToList(), now.Select(d => d.Fastest).OfType<double>().ToList());
+        string figure = stat == ReadingStat.Highest ? fastest.Count > 0 ? ReadingStat.Words(FanCard.Rpm(fastest.Max()), ReadingStat.Highest) : "—"
+            : averages.Count == 0 ? "—" : ReadingStat.Words(FanCard.Rpm(averages.Average()), ReadingStat.Average);
+        list.Add(new(card.Title, figure, InkOf(card)));
+        if (detail.Days.Any(d => d.Earlier && d.Average is not null)) list.Add(new(Lang.T("Before its setting changed"), Ink: "MutedBrush", Opacity: 0.6));
+        return list;
+    }
+
+    /// <summary>A day's hover: its average big, its fastest, the days before it, and whether it's of an earlier setting.</summary>
+    private static RichTip DayTip(IReadOnlyList<FanDayBar> days, int i, bool monthly)
+    {
+        var d = days[i];
+        var facts = new List<RichFact>();
+        if (d.Average is not null && d.Fastest is double top) facts.Add(new(Lang.T("Fastest"), FanCard.Rpm(top)));
+        var before = days.Take(i).Select(x => x.Average).OfType<double>().ToList();
+        if (d.Average is not null && before.Count > 0) facts.Add(new(monthly ? Lang.T("The months before") : Lang.T("The days before"), FanCard.Rpm(before.Average())));
+        return new RichTip(!monthly && d.Day == DateTime.Today ? Lang.T("Today") : TimeText.At(d.Day, monthly ? "MMMM yyyy" : "ddd d MMM"))
+        {
+            Big = d.Average is double avg ? FanCard.Rpm(avg) : d.Fastest is double f ? FanCard.Rpm(f) : Wording.NotRecorded,
+            BigWord = d.Average is not null ? Lang.T("average") : d.Fastest is not null ? Lang.T("fastest") : "",
+            Facts = facts,
+            Mark = d.Earlier ? Lang.T("Before its setting changed") : null,
+        };
+    }
 
     // The period's minutes and apps, for the day chart's hover.
     private Dictionary<long, SystemMinute> _chartMinutes = [];
@@ -761,6 +833,11 @@ public sealed partial class FansViewModel : ObservableObject
                 : await Task.Run(() => DetailOf(card, current, minutes, curveDays, fanDays, apps, s, from, to, changed, known, words.Day, words.Now));
             if (id != _load) return;
             card.Detail = detail;
+            if (card == Selected)
+            {
+                OnPropertyChanged(nameof(DaysChart));
+                OnPropertyChanged(nameof(DaysLegend));
+            }
             card.UpdateState(Live.CpuTemp?.Value, Live.GpuTemp?.Value);
             shown.Add(card);
         }
@@ -1156,7 +1233,11 @@ public sealed partial class FansViewModel : ObservableObject
             if (run.Longest.Minutes > 0) marks["sil"] = new(days.IndexOf(TimeUtil.FromUnix(run.Longest.From).Date), 0, null);
             Strip = new Controls.FanStripData { IsDay = false, Bars = bars, GpuTicks = kind == FanStartKind.GpuFans, Marks = marks };
         }
-        LevelKeys = Legend(kind, IsDay);
+        var keys = Legend(kind, IsDay);
+        // Over days, each level with its time in them (one chart language: a legend says the period's figure).
+        if (!IsDay && Strip is { IsDay: false, Bars: var shown })
+            keys = [.. keys.Select(k => k.IsTick ? k : k with { Value = Units.Duration(shown.Sum(b => b.Levels[LevelOf(k.Name)]) * 60.0) })];
+        LevelKeys = keys;
         SetFacts(kind);
     }
 
@@ -1404,7 +1485,7 @@ public sealed partial class FansViewModel : ObservableObject
         // Headings in the page's caption style (capitals).
         string firstLabel = card.IsGpu && follows == FanFollows.Gpu && silent is not null ? Lang.T("Starts spinning") : Lang.T("Follows");
         return new FanDetail(followsValue, followsNote, still, stillNote, thirdLabel, thirdValue, thirdNote,
-            onGpu ? Lang.T("SPEED AT EACH GPU TEMPERATURE") : Lang.T("SPEED AT EACH CPU TEMPERATURE"), dots, tempBins, line, lineLabel, silent,
+            onGpu ? Lang.T("Speed at each GPU temperature") : Lang.T("Speed at each CPU temperature"), dots, tempBins, line, lineLabel, silent,
             card.IsGroup ? Lang.T("WHAT MAKES THEM SPIN") : Lang.T("WHAT MAKES IT SPIN"), rows, "", steady, bars)
         {
             Facts = [new(firstLabel, followsValue, followsNote), new(Lang.T("Stood still"), still, stillNote), new(thirdLabel, thirdValue, thirdNote), .. more],
@@ -1415,7 +1496,7 @@ public sealed partial class FansViewModel : ObservableObject
             Band = band,
             Four = four,
             UsualLine = usualLine,
-            ChartHeight = day && card.IsGpu && turning.Count == 0 ? 170 : 220,
+            ChartHeight = day && card.IsGpu && turning.Count == 0 ? 170 : 200,
             StillLine = stillLine,
             CurveWaits = card.IsGpu && turning.Count == 0 && points.Count > 0 && starts0 is double past ? Lang.T($"The curve fills in once the GPU warms past {Units.TempShort(past)}.") : "",
             Faster = faster,
@@ -1515,7 +1596,7 @@ public sealed partial class FansViewModel : ObservableObject
         };
         return new FanDetail(followsValue, followsNote, average is double av ? Units.Format(SensorKind.Fan, av) : "—", Lang.T("Across every day of the 12 months"),
             Lang.T("Fastest"), top is null ? "—" : Units.Format(SensorKind.Fan, top.RpmMax), fastestWhen,
-            onGpu ? Lang.T("SPEED AT EACH GPU TEMPERATURE · IN GAMES") : Lang.T("SPEED AT EACH CPU TEMPERATURE · IN GAMES"), dots, tempBins, [], "", null,
+            onGpu ? Lang.T("Speed at each GPU temperature in games") : Lang.T("Speed at each CPU temperature in games"), dots, tempBins, [], "", null,
             card.IsGroup ? Lang.T("WHAT MADE THEM SPIN") : Lang.T("WHAT MADE IT SPIN"), rows, "", steady, bars)
         {
             StillLabel = Lang.T("Average"),

@@ -6,24 +6,6 @@
     <!-- The GPU page and the CPU page (1.23.0, approved mock-up section 10): live tiles, each core right now (CPU), then the
          period, one chart that follows it, and what works the part hardest. One view, two pages: the part decides. -->
     <UserControl.Resources>
-        <!-- The part's own colour: the CPU's blue, the GPU's cyan. -->
-        <Style x:Key="PartSwatch" TargetType="Border">
-            <Setter Property="Width" Value="10" />
-            <Setter Property="Height" Value="10" />
-            <Setter Property="CornerRadius" Value="2" />
-            <Setter Property="Margin" Value="0,0,6,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="{DynamicResource CpuBrush}" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsGpu}" Value="True"><Setter Property="Background" Value="{DynamicResource GpuBrush}" /></DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="LegendText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Detail}" />
-            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="0,0,18,0" />
-        </Style>
         <!-- A column's heading in What works it hardest: small capitals, faint. -->
         <Style x:Key="ColumnHeading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{x:Static ctl:TextSize.MiniPlus}" />
@@ -187,11 +169,12 @@
             </ctl:SmoothBorder>
 
             <StackPanel Visibility="{Binding ShowHistory, Converter={StaticResource Vis}}">
-                <!-- ── One chart that follows the period: a bar an hour on Day, a pair a day, a pair a week on Year ── -->
+                <!-- ── One chart that follows the period: a day's minutes, two lines over days, or over weeks on Year ── -->
                 <ctl:SmoothBorder Style="{StaticResource Card}">
                     <StackPanel>
                         <DockPanel>
-                            <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
+                            <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
+                            <Border Style="{StaticResource SegmentHost}" VerticalAlignment="Center" Margin="14,0,0,0">
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Title}" Content="{ctl:T 'Temperature'}" Visibility="{Binding HasTemperature, Converter={StaticResource Vis}}"
                                                  IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Temperature}" />
@@ -209,48 +192,11 @@
                                                  IsChecked="{Binding Metric, Converter={StaticResource Equals}, ConverterParameter=Fan}" />
                                 </StackPanel>
                             </Border>
+                            </WrapPanel>
                             <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
                         </DockPanel>
-                        <ctl:PartChart Height="300" Margin="0,14,0,0" Panel.ZIndex="1" Slots="{Binding Slots}" Marks="{Binding Marks}" Metric="{Binding Metric}" AutomationProperties.Name="{Binding ChartTitle}">
-                            <ctl:PartChart.Style>
-                                <Style TargetType="ctl:PartChart">
-                                    <Setter Property="Brush" Value="{DynamicResource CpuBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsGpu}" Value="True"><Setter Property="Brush" Value="{DynamicResource GpuBrush}" /></DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ctl:PartChart.Style>
-                        </ctl:PartChart>
-                        <!-- The legend: the two kinds of bar, the highest's whisker, the not-recorded hatch, and what a bar is. -->
-                        <DockPanel Margin="0,10,0,0">
-                            <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Each bar is the average'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
-                            <WrapPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <Border Style="{StaticResource PartSwatch}" />
-                                    <TextBlock Text="{ctl:T 'With a game in front'}" Style="{StaticResource LegendText}" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <Border Style="{StaticResource PartSwatch}" Opacity="0.38" />
-                                    <TextBlock Text="{Binding RestLegend}" Style="{StaticResource LegendText}" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <Canvas Width="14" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
-                                        <Line X1="2" X2="12" Y1="2" Y2="2" Stroke="{DynamicResource MutedBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                        <Line X1="7" X2="7" Y1="2" Y2="12" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1" Opacity="0.7" />
-                                    </Canvas>
-                                    <TextBlock Text="{ctl:T 'Highest'}" Style="{StaticResource LegendText}" />
-                                </StackPanel>
-                                <!-- The marks, only when the period has one: an older part's faint bars, a driver update's diamond. -->
-                                <StackPanel Orientation="Horizontal" Visibility="{Binding HasOldPart, Converter={StaticResource Vis}}">
-                                    <Border Style="{StaticResource PartSwatch}" Opacity="0.35" />
-                                    <TextBlock Text="{Binding OldLegend}" Style="{StaticResource LegendText}" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Visibility="{Binding HasDriverMarks, Converter={StaticResource Vis}}">
-                                    <Path Data="M5,0 L10,5 L5,10 L0,5 Z" Fill="{DynamicResource FpsMarkTextBrush}" Width="10" Height="10" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{ctl:T 'Driver update'}" Style="{StaticResource LegendText}" />
-                                </StackPanel>
-                            </WrapPanel>
-                        </DockPanel>
+                        <ctl:ChartLegend ItemsSource="{Binding Legend}" />
+                        <ctl:ReadingChart Height="300" Panel.ZIndex="1" Data="{Binding Chart}" AutomationProperties.Name="{Binding ChartTitle}" />
                         <DockPanel Margin="0,12,0,0" Visibility="{Binding HistoryNote, Converter={StaticResource Vis}}">
                             <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Center">
                                 <TextBlock Text="&#xEA18;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />

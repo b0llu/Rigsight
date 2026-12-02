@@ -313,15 +313,12 @@
                     <!-- Above the card under it: a tall hover reaches over its top. -->
                     <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Panel.ZIndex="1">
                         <StackPanel>
-                            <!-- The average day's dashed line named at the right, as on Reports. -->
-                            <DockPanel Margin="0,0,0,10">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
-                                            Visibility="{Binding Key, ElementName=AppBars, Converter={StaticResource Vis}}">
-                                    <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="5 4" VerticalAlignment="Center" Margin="0,1,7,0" />
-                                    <TextBlock Text="{Binding Key, ElementName=AppBars}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
-                            </DockPanel>
+                            <!-- The average day's dashed line named in the row under the title, as on Reports. -->
+                            <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,10" Visibility="{Binding Key, ElementName=AppBars, Converter={StaticResource Vis}}">
+                                <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="3 3" VerticalAlignment="Center" Margin="0,1,7,0" />
+                                <TextBlock Text="{Binding Key, ElementName=AppBars}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
+                            </StackPanel>
                             <ctl:DailyBars x:Name="AppBars" ctl:Roomy.Height="170" Days="{Binding SelectedChart}" Panel.ZIndex="1" Rich="{Binding ColumnTip, Mode=OneTime}" Lit="{Binding LitColumns}" Live="{Binding LiveRefresh}" />
                         </StackPanel>
                     </ctl:SmoothBorder>

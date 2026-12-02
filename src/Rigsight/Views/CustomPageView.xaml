@@ -2,7 +2,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctl="clr-namespace:Rigsight.Controls"
-             xmlns:svc="clr-namespace:Rigsight.Services">
+             xmlns:svc="clr-namespace:Rigsight.Services"
+             xmlns:core="clr-namespace:Rigsight.Core;assembly=Rigsight.Core">
     <UserControl.Resources>
         <ctl:TileTemplateSelector x:Key="TileFrameSelector" Chrome="True" />
         <ctl:TileTemplateSelector x:Key="TileContentSelector" />
@@ -148,6 +149,28 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <ctl:LineChart Series="{Binding Live.TempSeries}" Version="{Binding Live.Tick}" WindowSeconds="{Binding Live.ChartWindowSeconds}" Day="{Binding Live.ChartDay}" CustomFrom="{Binding Live.ChartCustomFrom}" CustomTo="{Binding Live.ChartCustomTo}" />
+            </DockPanel>
+        </DataTemplate>
+
+        <!-- How busy the parts are and the memory in use, as the temperature graph (a share: 0 to 100%). -->
+        <DataTemplate x:Key="Tile.usage-chart">
+            <DockPanel>
+                <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Live.UsageSeries}" Margin="0,-4,0,6">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                                <Ellipse Width="7" Height="7" Fill="{Binding Brush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Label}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ctl:LineChart Kind="{x:Static core:SensorKind.Load}" Series="{Binding Live.UsageSeries}" Version="{Binding Live.Tick}" WindowSeconds="{Binding Live.ChartWindowSeconds}" Day="{Binding Live.ChartDay}" CustomFrom="{Binding Live.ChartCustomFrom}" CustomTo="{Binding Live.ChartCustomTo}" />
             </DockPanel>
         </DataTemplate>
 

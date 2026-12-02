@@ -12,7 +12,11 @@ using Rigsight.Services;
 namespace Rigsight.ViewModels;
 
 /// <summary>The Power page's facts for a period, with the names and paths of the apps it mentions.</summary>
-public sealed record PowerPage(PowerReport Report, IReadOnlyDictionary<long, string> Names, IReadOnlyDictionary<long, string?> Paths);
+public sealed record PowerPage(PowerReport Report, IReadOnlyDictionary<long, string> Names, IReadOnlyDictionary<long, string?> Paths)
+{
+    /// <summary>A day's minutes, where the period is hours; none otherwise.</summary>
+    public IReadOnlyList<SystemMinute> Minutes { get; init; } = [];
+}
 
 /// <summary>A label and its value in "How the CPU and GPU ran".</summary>
 public sealed record PowerFact(string Label, string Value);
@@ -222,6 +226,7 @@ public sealed partial class PowerViewModel : ObservableObject
         ChartHasGpu = r.HasGpu;
         ChartTitle = r.Step switch { PowerStep.Hour => r.Period == PowerPeriod.Day ? Lang.T("Power through the day") : Lang.T("Power each hour"), PowerStep.Month => Lang.T("Energy each month"), _ => Lang.T("Energy each day") };
         Slots = SlotsOf(r, Name);
+        ShowLines();
 
         // How each part ran.
         CpuMissing = r.HasCpu ? "" : Missing(cpu: true);
@@ -260,6 +265,89 @@ public sealed partial class PowerViewModel : ObservableObject
         AppsNote = r.HasCpu && r.HasGpu ? Lang.T("The CPU + GPU energy in the time each app was in front, not what the app itself drew.")
             : r.HasCpu ? Lang.T("The CPU energy in the time each app was in front, not what the app itself drew.")
             : Lang.T("The GPU energy in the time each app was in front, not what the app itself drew.");
+    }
+
+    /// <summary>A day's watts: its minutes, the CPU's and the GPU's line (bars of kWh are days and months).</summary>
+    [ObservableProperty] private ReadingData? _lines;
+    [ObservableProperty] private IReadOnlyList<LegendItem> _legend = [];
+
+    private void ShowLines()
+    {
+        if (_page is not { } page) return;
+        var r = page.Report;
+        bool hours = r.Step == PowerStep.Hour;
+        var legend = new List<LegendItem>();
+        void Add(bool has, string name, string ink, double? average, double? highest, double? wh)
+        {
+            if (!has) return;
+            string figure = !hours ? wh is double w ? PowerReport.Kwh(w) : "" : average is not double a ? "" : ReadingStat.Words(PowerReport.Watts(a), ReadingStat.Average);
+            legend.Add(new(name, figure, ink));
+        }
+        Add(r.HasCpu, "CPU", "CpuBrush", r.Parts.Cpu.Average, r.Parts.Cpu.Highest, r.CpuWh);
+        Add(r.HasGpu, "GPU", "GpuBrush", r.Parts.Gpu.Average, r.Parts.Gpu.Highest, r.GpuWh);
+        Legend = legend;
+        if (!hours) { Lines = null; return; }
+
+        double Unix(DateTime t) => TimeUtil.ToUnix(t);
+        List<ReadingPoint> Points(Func<SystemMinute, double?> pick) => [.. page.Minutes.Where(m => pick(m) is not null).Select(m => new ReadingPoint(m.Ts + 30, pick(m)!.Value))];
+        var lines = new List<ChartReading>();
+        if (r.HasCpu) lines.Add(new("CpuBrush", Points(m => m.CpuPower)));
+        if (r.HasGpu) lines.Add(new("GpuBrush", Points(m => m.GpuPower)));
+        Lines = new ReadingData
+        {
+            Lines = lines, From = Unix(r.From), To = Unix(r.To), Gap = 150,
+            Scale = ReadingScale.FromZero(lines.SelectMany(l => l.Points).Select(p => p.Value), v => v == 0 ? "0" : $"{v:0} W"),
+            Ticks = ReadingChart.HourTicks(r.From, r.To, Unix),
+            // By the point with the guide line (2026-12-02: an hour lit with its two averages was a weak hover).
+            PointTip = at => MinuteTip(page, (long)at - 30),
+            Key = (r.From, r.To),
+        };
+    }
+
+    /// <summary>
+    /// A minute's hover on a day's watts: what was in front, the CPU and GPU together and each one's share, the energy of
+    /// that clock hour up to the minute, how busy the CPU was, and the minute against the day's average.
+    /// </summary>
+    private static RichTip MinuteTip(PowerPage page, long ts)
+    {
+        var minutes = page.Minutes;
+        var m = minutes.FirstOrDefault(x => x.Ts == ts);
+        var when = TimeUtil.FromUnix(ts);
+        string time = TimeText.At(when, "h:mm tt");
+        string title = when.Date == DateTime.Today ? Lang.T($"Today, {time}") : Lang.T($"{when.ToString("ddd d MMM", CultureInfo.CurrentCulture)}, {time}");
+        if (m is null) return new RichTip(title) { Big = Wording.NotRecorded };
+        string app = m.FgApp is long id && page.Names.TryGetValue(id, out var n) ? n : "";
+        RichIcon? icon = app.Length == 0 ? null : IconCache.Get(page.Paths.GetValueOrDefault(m.FgApp!.Value)) is { } img ? new RichIcon(Image: img) : new RichIcon(Letter: app[..1].ToUpperInvariant());
+        static double Both(SystemMinute x) => (x.CpuPower ?? 0) + (x.GpuPower ?? 0);
+        double total = Both(m);
+        Brush cpu = ChartPaint.CpuBrush, gpu = ChartPaint.Brush(ChartPaint.Gpu);
+        var rows = new List<RichRow>();
+        var split = new List<(Brush, double)>();
+        string Share(double w) => total > 0 ? Lang.T($"{Math.Round(w / total * 100):0}% of it") : "";
+        bool two = m.CpuPower is not null && m.GpuPower is not null;
+        if (m.GpuPower is double g) { rows.Add(new RichRow(gpu, "GPU", PowerReport.Watts(g), two ? Share(g) : null)); split.Add((gpu, g)); }
+        if (m.CpuPower is double c) { rows.Add(new RichRow(cpu, "CPU", PowerReport.Watts(c), two ? Share(c) : null)); split.Add((cpu, c)); }
+        // The clock hour's energy up to this minute (each minute's watts for a minute).
+        long hour = ts - ((ts % 3600) + 3600) % 3600;
+        double wh = minutes.Where(x => x.Ts >= hour && x.Ts <= ts).Sum(x => Both(x) / 60);
+        var facts = new List<RichFact> { new(Lang.T("This hour so far"), PowerReport.Kwh(wh)) };
+        if (m.CpuLoad is double load) facts.Add(new RichFact(Lang.T("CPU load"), $"{Math.Round(load):0}%"));
+        var recorded = minutes.Where(x => x.CpuPower is not null || x.GpuPower is not null).ToList();
+        double average = recorded.Count > 0 ? recorded.Average(Both) : 0, diff = total - average;
+        string against = recorded.Count == 0 ? "" : Math.Abs(diff) < 5 ? Lang.T($"About the day's average of {PowerReport.Watts(average)}")
+            : diff > 0 ? Lang.T($"{PowerReport.Watts(diff)} more than the day's average of {PowerReport.Watts(average)}")
+            : Lang.T($"{PowerReport.Watts(-diff)} less than the day's average of {PowerReport.Watts(average)}");
+        return new RichTip(title)
+        {
+            Sub = app.Length > 0 ? Lang.T($"{app} in front") : Lang.T("Nothing in front"),
+            SubIcon = icon,
+            Big = PowerReport.Watts(total),
+            BigWord = two ? Lang.T("CPU and GPU together") : m.CpuPower is not null ? "CPU" : "GPU",
+            Split = split.Count > 1 ? split : [],
+            Rows = rows,
+            Facts = facts,
+            Aside = against.Length > 0 ? against : null,
+        };
     }
 
     /// <summary>Every slot of the period (hours of a day, days, months), the ones not recorded empty, with its hover lines.</summary>
@@ -488,7 +576,11 @@ public sealed partial class PowerViewModel : ObservableObject
         if (Price() is not var (perKwh, code) || _page is null) { CostText = ""; PriceText = ""; return; }
         CostText = Lang.T($"Estimated cost {Money.Format(_page.Report.Wh / 1000 * perKwh, code)}");
         PriceText = Lang.T($"{Money.Price(perKwh, code)} per kWh");
-        if (_page.Report.Buckets.Count > 0) Slots = SlotsOf(_page.Report, id => _page.Names.TryGetValue(id, out var n) ? n : "");
+        if (_page.Report.Buckets.Count > 0)
+        {
+            Slots = SlotsOf(_page.Report, id => _page.Names.TryGetValue(id, out var n) ? n : "");
+            ShowLines();
+        }
     }
 
     /// <summary>The price's box is open, floating under its line (from "Add your electricity price" or Change).</summary>

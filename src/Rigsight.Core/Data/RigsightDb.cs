@@ -1377,7 +1377,7 @@ public sealed partial class RigsightDb : IDisposable
                    {(HasHotAvgs && _hasGpuMem.Value ? "CASE WHEN count(gpu_mem_avg) = count(gpu_mem_max) THEN avg(gpu_mem_avg) END" : "NULL")},
                    {(HasHotLows ? "CASE WHEN count(gpu_hot_min) = count(gpu_hot_max) THEN min(gpu_hot_min) END" : "NULL")},
                    {(HasHotLows && _hasGpuMem.Value ? "CASE WHEN count(gpu_mem_min) = count(gpu_mem_max) THEN min(gpu_mem_min) END" : "NULL")},
-                   avg(cpu_load), avg(gpu_load), avg(cpu_power), avg(gpu_power)
+                   avg(cpu_load), avg(gpu_load), avg(cpu_power), avg(gpu_power), avg(ram_used)
             FROM system_minute WHERE ts >= $from AND ts < $to GROUP BY 1 ORDER BY 1
             """, ("$from", from), ("$to", to), ("$off", offset));
         using var r = cmd.ExecuteReader();
@@ -1392,6 +1392,8 @@ public sealed partial class RigsightDb : IDisposable
                 GpuHotAvg = D(r, 9), GpuMemAvg = D(r, 10), GpuHotMin = D(r, 11), GpuMemMin = D(r, 12),
                 // The loads and powers (1.24): the lane and the hover under the temperature chart.
                 CpuLoad = D(r, 13), GpuLoad = D(r, 14), CpuPower = D(r, 15), GpuPower = D(r, 16),
+                // The memory in use (a dashboard's usage graph).
+                RamUsed = D(r, 17),
             });
         }
         return list;

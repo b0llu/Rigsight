@@ -137,7 +137,7 @@ public sealed class HeatGrid : FrameworkElement
         var empty = ChartPaint.Track;
         var outline = new Pen(ChartPaint.TextBrush, 1);
         outline.Freeze();
-        var steps = new[] { Tinted(ChartPaint.ReadCool, 0.5), Tinted(ChartPaint.ReadGood, 0.5), Tinted(ChartPaint.ReadWarm, 0.85), Tinted(ChartPaint.ReadHot, 1) };
+        var steps = Steps();
         var hours = ByHour;
         for (int row = 0; row < Days; row++)
         {
@@ -158,10 +158,40 @@ public sealed class HeatGrid : FrameworkElement
         }
     }
 
+    /// <summary>The four steps' boxes: cool, fine, warm, hot (the key under the title draws the same).</summary>
+    internal static Brush[] Steps() => [Tinted(ChartPaint.ReadCool, 0.5), Tinted(ChartPaint.ReadGood, 0.5), Tinted(ChartPaint.ReadWarm, 0.85), Tinted(ChartPaint.ReadHot, 1)];
+
     private static Brush Tinted(SolidColorBrush brush, double opacity)
     {
         var tinted = new SolidColorBrush(brush.Color) { Opacity = opacity };
         tinted.Freeze();
         return tinted;
+    }
+}
+
+/// <summary>
+/// The heat grid's key, in its legend row under the title (2026-12-02: the colours had none): a box in each step's own
+/// colour with its name, Cool, Fine, Warm and Hot, the steps the rest of the app colours a temperature by.
+/// </summary>
+public sealed class HeatKey : FrameworkElement
+{
+    // With a context: "Hot" alone is already the hot spot's short name in the tray.
+    private static string[] Names => [Lang.C("heat step", "Cool"), Lang.C("heat step", "Fine"), Lang.C("heat step", "Warm"), Lang.C("heat step", "Hot")];
+    private const double Box = 9, Space = 7, Between = 22;
+
+    protected override Size MeasureOverride(Size available) =>
+        new(Names.Sum(n => Box + Space + ChartPaint.Width(this, n, 12, ChartPaint.Muted)) + Between * (Names.Length - 1), 18);
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var steps = HeatGrid.Steps();
+        double x = 0, mid = ActualHeight / 2;
+        for (int i = 0; i < Names.Length; i++)
+        {
+            dc.DrawRoundedRectangle(steps[i], null, new Rect(x, mid - Box / 2, Box, Box), 2, 2);
+            x += Box + Space;
+            ChartPaint.Text(dc, this, Names[i], new Point(x, mid), 12, ChartPaint.Muted, middle: true);
+            x += ChartPaint.Width(this, Names[i], 12, ChartPaint.Muted) + Between;
+        }
     }
 }

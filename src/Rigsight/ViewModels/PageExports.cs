@@ -551,7 +551,7 @@ public static class PageExports
             string? key = tile.Kind switch
             {
                 // Every reading kept by the minute is in the one file: temperatures, load, power, RAM and video memory in use.
-                "cpu-gauge" or "gpu-gauge" or "temp-chart" => "minutes",
+                "cpu-gauge" or "gpu-gauge" or "temp-chart" or "usage-chart" => "minutes",
                 "fans" => "fans",
                 "drives" => "drives",
                 "top-memory" => "memory",

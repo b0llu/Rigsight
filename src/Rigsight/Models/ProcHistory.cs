@@ -92,6 +92,25 @@ public sealed partial class ProcHistory : ObservableObject, Views.IDayRange
     public HourLineScale CpuScale => IsDays ? HourLineScale.Seconds : HourLineScale.Percent;
     partial void OnIsDaysChanged(bool value) => OnPropertyChanged(nameof(CpuScale));
 
+    /// <summary>
+    /// The frame every chart has (one chart language, 2026-12-02): each chart's title, its legend's figure and its usual,
+    /// and a label under each point. Today: "CPU" and "Memory" with the figure now; over days: "CPU time" in all and the
+    /// memory's average.
+    /// </summary>
+    [ObservableProperty] private string _cpuTitle = "";
+    [ObservableProperty] private string _memTitle = "";
+    [ObservableProperty] private string _memAverage = "";
+    [ObservableProperty] private IReadOnlyList<LegendItem> _cpuUsualLegend = [];
+    [ObservableProperty] private IReadOnlyList<LegendItem> _memUsualLegend = [];
+    [ObservableProperty] private IReadOnlyList<string> _cpuLabels = [];
+    [ObservableProperty] private IReadOnlyList<string> _memLabels = [];
+
+    private static IReadOnlyList<LegendItem> UsualLegend(string? said) => said is { Length: > 0 } ? [LegendItem.Usual(Lang.T("Its usual"), said)] : [];
+
+    /// <summary>"12 AM", "1 AM"… an hour of today each, the last "Now".</summary>
+    private static List<string> HourLabels(int count, DateTime now) =>
+        [.. Enumerable.Range(0, count).Select(h => h == count - 1 ? Lang.T("Now") : TimeText.At(now.Date.AddHours(h), "h tt"))];
+
     /// <summary>The words under the charts, at the left and the right ("12 AM" and "Now", or the first day and "Today").</summary>
     [ObservableProperty] private string _axisFrom = "";
     [ObservableProperty] private string _axisTo = "";
@@ -218,6 +237,10 @@ public sealed partial class ProcHistory : ObservableObject, Views.IDayRange
             HasCpuChart = cpu.Count(h => h is not null) >= 2;
             AxisFrom = Lang.T("12 AM");
             AxisTo = Lang.T("Now");
+            (CpuTitle, MemTitle, MemAverage) = ("CPU", Lang.T("Memory"), "");
+            (CpuLabels, MemLabels) = (HourLabels(cpu.Count, now), HourLabels(hours.Count, now));
+            CpuUsualLegend = UsualLegend(past?.CpuUsualPct is double cu ? $"{AppLoad.Pct(cu)}%" : null);
+            MemUsualLegend = UsualLegend(past is null ? null : UsualText(past));
             CpuNow = HasCpuChart ? row.CpuText : "";
             MemNow = HasChart ? row.MemText : "";
         }
@@ -248,6 +271,13 @@ public sealed partial class ProcHistory : ObservableObject, Views.IDayRange
             }
             AxisFrom = DayName(days[0].Day, n);
             AxisTo = Lang.T("Today");
+            var mems = days.Select(d => d.MemMb).OfType<double>().ToList();
+            (CpuTitle, MemTitle, MemAverage) = (Lang.T("CPU time"), Lang.T("Memory"), mems.Count > 0 ? Units.Megabytes(mems.Average()) : "—");
+            // The last day is today, as the words under the charts always said it.
+            var dayLabels = days.Select((d, i) => i == days.Count - 1 ? Lang.T("Today") : ReadingChart.DayWord(d.Day, n)).ToList();
+            (CpuLabels, MemLabels) = (dayLabels, dayLabels);
+            CpuUsualLegend = UsualLegend(past.CpuUsualDayMs is double cd ? Lang.T($"{CpuTime(cd / 1000.0)} a day") : null);
+            MemUsualLegend = UsualLegend(UsualText(past));
         }
         IsLoading = loading;
         if (past is not null) ReadAt = now;
@@ -275,6 +305,17 @@ public sealed partial class ProcHistory : ObservableObject, Views.IDayRange
         CpuCaption = Lang.T($"CPU TIME, {name}");
         MemCaption = Lang.T($"MEMORY, {name}");
         (AxisFrom, AxisTo) = Axis(range.From, range.To, range.Step, now);
+        var mems = points.Select(p => p.MemMb).OfType<double>().ToList();
+        (CpuTitle, MemTitle, MemAverage) = (Lang.T("CPU time"), Lang.T("Memory"), mems.Count > 0 ? Units.Megabytes(mems.Average()) : "—");
+        var labels = points.Select(p => range.Step switch
+        {
+            AppRangeStep.Hours => TimeText.At(p.Start, "h tt"),
+            AppRangeStep.Days => p.Start.Date == now.Date ? Lang.T("Today") : ReadingChart.DayWord(p.Start, points.Count),
+            _ => p.Start.ToString("MMM", CultureInfo.CurrentCulture),
+        }).ToList();
+        (CpuLabels, MemLabels) = (labels, labels);
+        CpuUsualLegend = UsualLegend(range.CpuUsualMs is double ms2 ? CpuTime(ms2 / 1000.0) : null);
+        MemUsualLegend = UsualLegend(range.MemUsualMb is double mu ? Units.Megabytes(mu) : null);
     }
 
     /// <summary>

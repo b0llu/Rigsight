@@ -7,12 +7,12 @@ namespace Rigsight.Services;
 // What the Temperatures page's history needs beside its temperatures (1.24).
 public sealed partial class ReportService
 {
-    /// <summary>The columns of a long range (see <see cref="HeatColumns"/>), or null where it couldn't be read.</summary>
-    public Task<List<HeatColumn>?> HeatColumnsAsync(DateTime from, DateTime to, int days, IReadOnlyList<Core.Stability.RecordGap> gaps,
+    /// <summary>The points of a long range (see <see cref="HeatPoints"/>), or null where it couldn't be read.</summary>
+    public Task<List<HeatPoint>?> HeatPointsAsync(DateTime from, DateTime to, int days, IReadOnlyList<Core.Stability.RecordGap> gaps,
         IReadOnlyDictionary<long, (string Name, string? Path, bool IsGame)> apps) => Run(db =>
     {
-        var spans = HeatColumns.Spans(from, to, days, db.FirstMinuteTime() is long first ? TimeUtil.FromUnix(first) : null);
-        return spans.Count == 0 ? [] : HeatColumns.Of(db.ReadHeatMinutes(Math.Max(TimeUtil.ToUnix(from), TimeUtil.ToUnix(spans[0].From)), Math.Min(TimeUtil.ToUnix(to), TimeUtil.NowUnix() + 60)), spans, gaps, apps);
+        var spans = HeatPoints.Spans(from, to, days, db.FirstMinuteTime() is long first ? TimeUtil.FromUnix(first) : null);
+        return spans.Count == 0 ? [] : HeatPoints.Of(db.ReadHeatMinutes(Math.Max(TimeUtil.ToUnix(from), TimeUtil.ToUnix(spans[0].From)), Math.Min(TimeUtil.ToUnix(to), TimeUtil.NowUnix() + 60)), spans, gaps, apps);
     });
 
     /// <summary>Where the record has gaps in [from, to), to the minute (Unix seconds).</summary>

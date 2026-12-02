@@ -452,8 +452,8 @@
                         <StackPanel Visibility="{Binding DataContext.IsDay, ElementName=Page, Converter={StaticResource Vis}}">
                             <!-- Zoomed in (a drag across the graph): the stretch shown and "Whole day". They hang over the
                                  caption's line without making it taller, so the two charts stay level and nothing moves. -->
-                            <DockPanel Margin="0,0,0,10">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,-10" VerticalAlignment="Center">
+                            <DockPanel MinHeight="32">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding ZoomText, ElementName=SpeedChart}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Small}"
                                                VerticalAlignment="Center" Margin="0,0,10,0" />
                                     <Button Command="{Binding ResetZoomCommand, ElementName=SpeedChart}" AutomationProperties.Name="{Binding ResetText, ElementName=SpeedChart}"
@@ -476,13 +476,28 @@
                                 </StackPanel>
                                 <TextBlock Text="{ctl:T 'SPEED THROUGH THE DAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
                             </DockPanel>
-                            <Grid Height="{Binding Detail.ChartHeight, FallbackValue=220}">
+                            <ItemsControl ItemsSource="{Binding Series}" Focusable="False" Margin="0,4,-22,6" MinHeight="22">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,2,22,2">
+                                            <Ellipse Width="8" Height="8" Fill="{Binding Brush}" VerticalAlignment="Center" Margin="1,0" />
+                                            <TextBlock Text="{Binding Label}" Margin="7,0,0,0" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Grid Height="{Binding Detail.ChartHeight, FallbackValue=200}">
                             <ctl:LineChart x:Name="SpeedChart" CanZoom="True" FitFan="True" Kind="{x:Static core:SensorKind.Fan}" WindowSeconds="0"
                                            Day="{Binding DataContext.DayOfChart, ElementName=Page}"
                                            Series="{Binding DataContext.ChartSeries, ElementName=Page}" Who="{Binding DataContext.ChartWho, ElementName=Page}" Also="{Binding DataContext.ChartAlso, ElementName=Page}"
                                            Version="{Binding DataContext.Live.Tick, ElementName=Page}" />
                             <!-- Most of the day still: the stretch named on it (not on a zoomed part). -->
-                            <TextBlock Text="{Binding Detail.StillLine}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="44,0,0,32" IsHitTestVisible="False">
+                            <TextBlock Text="{Binding Detail.StillLine}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="62,0,0,32" IsHitTestVisible="False">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Style.Triggers>
@@ -496,41 +511,36 @@
                             </Grid>
                         </StackPanel>
                         <StackPanel Visibility="{Binding DataContext.IsDay, ElementName=Page, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                            <DockPanel Margin="0,0,0,10">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{Binding Series[0].Brush}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{ctl:T average}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" Margin="5,0,10,0" />
-                                    <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{DynamicResource HoverBrush}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{ctl:T fastest}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" Margin="5,0,0,0" />
-                                </StackPanel>
-                                <TextBlock>
+                            <DockPanel MinHeight="32">
+                                <TextBlock VerticalAlignment="Center">
                                     <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                                            <Setter Property="Text" Value="{ctl:T 'SPEED EACH DAY'}" />
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource H2}">
+                                            <Setter Property="Text" Value="{ctl:T 'Speed each day'}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Detail.Monthly}" Value="True">
-                                                    <Setter Property="Text" Value="{ctl:T 'SPEED EACH MONTH'}" />
+                                                    <Setter Property="Text" Value="{ctl:T 'Speed each month'}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
                             </DockPanel>
-                            <ctl:FanDaysChart Height="220" Panel.ZIndex="1" Days="{Binding Detail.Days}" Monthly="{Binding Detail.Monthly}" Brush="{Binding Series[0].Brush}" />
+                            <ctl:ChartLegend ItemsSource="{Binding DataContext.DaysLegend, ElementName=Page}" Margin="0,4,0,6" />
+                            <ctl:ReadingChart Height="{Binding Detail.ChartHeight, FallbackValue=200}" Panel.ZIndex="1" PlotLeft="62" Data="{Binding DataContext.DaysChart, ElementName=Page}" AutomationProperties.Name="{ctl:T 'Speed each day'}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <DockPanel Margin="0,0,0,10">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <Ellipse Width="6" Height="6" Fill="{Binding Series[0].Brush}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding Detail.DotsLabel}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
-                                    <StackPanel Orientation="Horizontal" Margin="14,0,0,0" Visibility="{Binding Detail.HasUsual, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
-                                        <Line X1="0" X2="14" Y1="0" Y2="0" Stroke="{DynamicResource FaintBrush}" StrokeThickness="1.5" StrokeDashArray="3 2" VerticalAlignment="Center" />
-                                        <TextBlock Text="{ctl:T 'Your usual'}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
-                                    </StackPanel>
+                            <Grid MinHeight="32">
+                                <TextBlock Text="{Binding Detail.CurveTitle}" Style="{StaticResource H2}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,6" MinHeight="22">
+                                <Ellipse Width="8" Height="8" Fill="{Binding Series[0].Brush}" VerticalAlignment="Center" Margin="1,0" />
+                                <TextBlock Text="{Binding Detail.DotsLabel}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="7,0,22,0" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding Detail.HasUsual, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
+                                    <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="3 3" VerticalAlignment="Center" />
+                                    <TextBlock Text="{ctl:T 'Your usual'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="7,0,0,0" />
                                 </StackPanel>
-                                <TextBlock Text="{Binding Detail.CurveTitle}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
-                            </DockPanel>
-                            <ctl:FanCurveChart Height="{Binding Detail.ChartHeight, FallbackValue=220}" Panel.ZIndex="1" Sub="{Binding Detail.CurveSub}" WaitText="{Binding Detail.CurveWaits}" Faster="{Binding Detail.Faster}" Steady="{Binding Detail.IsSteady}" Dots="{Binding Detail.Dots}" Bins="{Binding Detail.Bins}" Line="{Binding Detail.Line}" LineLabel="{Binding Detail.LineLabel}" EmptyText="{Binding DataContext.CurveEmptyText, ElementName=Page}"
+                            </StackPanel>
+                            <ctl:FanCurveChart Height="{Binding Detail.ChartHeight, FallbackValue=200}" Panel.ZIndex="1" Sub="{Binding Detail.CurveSub}" WaitText="{Binding Detail.CurveWaits}" Faster="{Binding Detail.Faster}" Steady="{Binding Detail.IsSteady}" Dots="{Binding Detail.Dots}" Bins="{Binding Detail.Bins}" Line="{Binding Detail.Line}" LineLabel="{Binding Detail.LineLabel}" EmptyText="{Binding DataContext.CurveEmptyText, ElementName=Page}"
                                                SilentBelow="{Binding Detail.SilentBelow}" Brush="{Binding Series[0].Brush}" />
                             <TextBlock Text="{Binding Detail.FasterLine}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource CpuBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
                                        Visibility="{Binding Detail.HasFaster, Converter={StaticResource Vis}, FallbackValue=Collapsed}" />
@@ -599,8 +609,9 @@
                      minute (a bar a day or a month for longer periods), and three facts side by side; hovering one marks its stretch. ── -->
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Visibility="{Binding HasToday, Converter={StaticResource Vis}}">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,12">
-                            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding LevelKeys}" Focusable="False" VerticalAlignment="Center">
+                        <!-- The frame every chart has (2026-12-02): its title, then each level with its time over the period. -->
+                        <TextBlock Text="{Binding StripTitle}" Style="{StaticResource H2}" />
+                        <ItemsControl ItemsSource="{Binding LevelKeys}" Focusable="False" Margin="-14,8,0,12" MinHeight="22">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <WrapPanel />
@@ -612,8 +623,10 @@
                                             <Rectangle x:Name="Swatch" Width="10" Height="{Binding Height}" RadiusX="2" RadiusY="2" Fill="{DynamicResource SkyBrush}" Opacity="{Binding Strength}"
                                                        VerticalAlignment="Center" Margin="0,0,6,0" />
                                             <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="Time" Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="7,0,0,0" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Value}" Value=""><Setter TargetName="Time" Property="Visibility" Value="Collapsed" /></DataTrigger>
                                             <DataTrigger Binding="{Binding IsTick}" Value="True">
                                                 <Setter TargetName="Swatch" Property="Width" Value="2" />
                                                 <Setter TargetName="Swatch" Property="RadiusX" Value="1" />
@@ -631,8 +644,6 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="{Binding PeriodCaption}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
-                        </DockPanel>
                         <ctl:FanStrip x:Name="Strip" Height="112" Data="{Binding Strip}" AutomationProperties.Name="{ctl:T 'How loud the fans ran'}" />
                         <ItemsControl ItemsSource="{Binding TodayFacts}" Margin="-5,11,-5,-5" Focusable="False">
                             <ItemsControl.ItemsPanel>

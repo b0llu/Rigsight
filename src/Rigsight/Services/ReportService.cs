@@ -67,12 +67,14 @@ public sealed partial class ReportService(SettingsModel settings)
                 Log.Write(area, $"History marks {from:d MMM} to {to:d MMM}: {report.Marks.Count(m => m.Kind == Core.Parts.PartMarkKind.Driver)} driver update(s), "
                     + $"{report.Marks.Count(m => m.Kind == Core.Parts.PartMarkKind.NewPart)} new part(s); last new part "
                     + $"{(report.Swap is { } w ? $"{w.NewName} at {w.At:d MMM HH:mm}" : "none")}, figures counted from {report.CountedFrom:d MMM HH:mm}");
-            var ids = report.Apps.Select(a => a.App).Concat(report.Slots.SelectMany(x => x.GameTimes).Select(g => g.App))
+            // A day is drawn from its minutes.
+            var minutes = report.Step == Core.Parts.PartStep.Hour ? db.GetMinutes(TimeUtil.ToUnix(from), TimeUtil.ToUnix(to)) : [];
+            var ids = report.Apps.Select(a => a.App).Concat(report.Slots.SelectMany(x => x.GameTimes).Select(g => g.App)).Concat(minutes.Select(m => m.FgApp).OfType<long>())
                 .Concat(report.Marks.SelectMany(m => m.Before.ByGame.Keys.Concat(m.After.ByGame.Keys))).Distinct().ToList();
             var names = ids.ToDictionary(id => id, id => ReportBuilder.NameOf(apps, s, id));
             var paths = ids.ToDictionary(id => id, id => apps.TryGetValue(id, out var a) ? a.Path : null);
             IconCache.Warm(paths.Values);
-            return new ViewModels.PartPage(report, names, paths);
+            return new ViewModels.PartPage(report, names, paths) { Minutes = minutes, Games = games };
         });
     }
 
@@ -93,7 +95,11 @@ public sealed partial class ReportService(SettingsModel settings)
             var paths = apps.ToDictionary(kv => kv.Key, kv => kv.Value.Path);
             return new ViewModels.PowerPage(report, report.Apps.Select(a => a.App).Concat(report.Buckets.Where(b => b.TopApp is not null).Select(b => b.TopApp!.Value))
                 .Concat(report.Battery.Stretches.SelectMany(s => s.Minutes).Select(m => m.App).OfType<long>().Where(apps.ContainsKey))
-                .Distinct().ToDictionary(id => id, Name), paths);
+                .Distinct().ToDictionary(id => id, Name), paths)
+            {
+                // A day is drawn from its minutes.
+                Minutes = report.Step == PowerStep.Hour ? db.GetMinutes(TimeUtil.ToUnix(report.From), TimeUtil.ToUnix(report.To)) : [],
+            };
         });
     }
 

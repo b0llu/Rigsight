@@ -1591,4 +1591,52 @@
             </Grid>
         </Button>
     </DataTemplate>
+
+    <!-- A chart's legend, the same on every page (one chart language, 2026-12-01): one row under the title, from the left. -->
+    <DataTemplate x:Key="LegendItemTemplate" DataType="{x:Type ctl:LegendItem}">
+        <StackPanel Orientation="Horizontal" Margin="0,2,22,2">
+            <Grid x:Name="Swatch" Width="10" VerticalAlignment="Center" Margin="0,0,7,0" Opacity="{Binding Opacity}">
+                <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{Binding Ink, Converter={StaticResource ResourceBrush}}" />
+                <Border x:Name="Square" Width="9" Height="9" CornerRadius="{x:Static ctl:Corner.Hairline}" Background="{Binding Ink, Converter={StaticResource ResourceBrush}}" Visibility="Collapsed" />
+                <Line x:Name="Usual" X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="3 3" VerticalAlignment="Center" Visibility="Collapsed" />
+                <Path x:Name="Stop" Data="M0,8 L10,8 L5,0 Z" Fill="{DynamicResource HotBrush}" VerticalAlignment="Center" Visibility="Collapsed" />
+                <Path x:Name="Update" Data="M5,0 L10,5 L5,10 L0,5 Z" Fill="{DynamicResource FpsMarkTextBrush}" VerticalAlignment="Center" Visibility="Collapsed" />
+            </Grid>
+            <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+            <TextBlock x:Name="Value" Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="7,0,0,0" />
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Value}" Value=""><Setter TargetName="Value" Property="Visibility" Value="Collapsed" /></DataTrigger>
+            <DataTrigger Binding="{Binding Mark}" Value="Square">
+                <Setter TargetName="Dot" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Square" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Mark}" Value="Usual">
+                <Setter TargetName="Swatch" Property="Width" Value="17" />
+                <Setter TargetName="Dot" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Usual" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Mark}" Value="Stop">
+                <Setter TargetName="Dot" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Stop" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Mark}" Value="Update">
+                <Setter TargetName="Dot" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Update" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Mark}" Value="None"><Setter TargetName="Swatch" Property="Visibility" Value="Collapsed" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+    <Style TargetType="ctl:ChartLegend">
+        <Setter Property="MinHeight" Value="22" />
+        <Setter Property="Margin" Value="0,8,-22,10" />
+        <Setter Property="ItemTemplate" Value="{StaticResource LegendItemTemplate}" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <WrapPanel />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

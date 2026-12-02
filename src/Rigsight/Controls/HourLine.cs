@@ -12,11 +12,12 @@ namespace Rigsight.Controls;
 public enum HourLineScale { Megabytes, Percent, Seconds }
 
 /// <summary>
-/// An app's figures through today, hour by hour from midnight to now, as a line with a dashed line at its usual (the
-/// Processes page, under an opened app); or day by day as bars (<see cref="Bars"/>), where a day nothing was recorded
-/// is a flat grey line. Drawn in the text's own colour unless given a <see cref="Stroke"/> (the CPU's own).
-/// It stands on a ground line, with a round top written faintly at the top left and a dot at now (the user, 2026-11-16:
-/// CPU today "looks floating in air"): the top is never under 10% or 512 MB, so a rise from 0.3% to 3% isn't a cliff.
+/// An app's figures on Processes, under an opened app: through today hour by hour as a line, or day by day: CPU time as
+/// bars (<see cref="Bars"/>: time adds up), memory as a line through each day's average (<see cref="Centred"/>: a reading).
+/// Drawn in the frame every chart has (one chart language, 2026-12-02): a dashed grid with its figures at the left, a
+/// label under the points (<see cref="Labels"/>, as many as fit, the last always), a dashed line at the usual, a soft
+/// fill under a line, and a hover lighting a bar's column or a line's thin guide. The top is a round figure, never under
+/// 10% or 512 MB, so a rise from 0.3% to 3% isn't a cliff. A day nothing was recorded is a flat grey line at the foot.
 /// </summary>
 public sealed class HourLine : FrameworkElement
 {
@@ -50,6 +51,16 @@ public sealed class HourLine : FrameworkElement
     public bool Bars { get => (bool)GetValue(BarsProperty); set => SetValue(BarsProperty, value); }
     public Brush? Stroke { get => (Brush?)GetValue(StrokeProperty); set => SetValue(StrokeProperty, value); }
 
+    /// <summary>What's written under the points, one for each; empty: nothing.</summary>
+    public static readonly DependencyProperty LabelsProperty = DependencyProperty.Register(
+        nameof(Labels), typeof(IReadOnlyList<string>), typeof(HourLine), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public IReadOnlyList<string>? Labels { get => (IReadOnlyList<string>?)GetValue(LabelsProperty); set => SetValue(LabelsProperty, value); }
+
+    /// <summary>A line's points stand in the middle of their slots, under their labels (days), with a dot each.</summary>
+    public static readonly DependencyProperty CentredProperty = DependencyProperty.Register(
+        nameof(Centred), typeof(bool), typeof(HourLine), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+    public bool Centred { get => (bool)GetValue(CentredProperty); set => SetValue(CentredProperty, value); }
+
     public static readonly DependencyProperty ScaleProperty = DependencyProperty.Register(
         nameof(Scale), typeof(HourLineScale), typeof(HourLine), new FrameworkPropertyMetadata(HourLineScale.Megabytes, FrameworkPropertyMetadataOptions.AffectsRender));
     /// <summary>What the figures are, for the round top and how it's written.</summary>
@@ -78,8 +89,26 @@ public sealed class HourLine : FrameworkElement
         _ => Units.Megabytes(top),
     };
 
-    /// <summary>Room over the line for the top's figure.</summary>
-    private const double TopRoom = 12;
+    private const double Top = 6, Foot = 20, Right = 4;
+
+    private FormattedText Text(string text, Brush brush) => new(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+        new Typeface(TextElement.GetFontFamily(this), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), TextSize.Mini, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+
+    /// <summary>The chart's round top for its figures now.</summary>
+    private double TopNow(IReadOnlyList<double?> values) => TopFor(Math.Max(values.Max(v => v ?? 0), Usual ?? 0), Scale);
+
+    /// <summary>A grid line's figure: "0", "5%", "1 GB", "30m".</summary>
+    private string Tick(double v) => v <= 0 ? "0" : TopText(v, Scale);
+
+    /// <summary>Where the points go: right of the grid's figures, over the labels.</summary>
+    private Rect Plot(IReadOnlyList<double?> values)
+    {
+        double top = TopNow(values);
+        double left = Math.Ceiling(new[] { Tick(0), Tick(top / 2), Tick(top) }.Max(t => Text(t, ChartPaint.Label).Width)) + 8;
+        return new Rect(left, Top, Math.Max(1, ActualWidth - left - Right), Math.Max(1, ActualHeight - Top - Foot));
+    }
+
+    private bool Slots => Bars || Centred;
 
     // Like every chart, it answers the pointer: the hour under it and what the app held then.
     private readonly ToolTip _tip = new() { Placement = PlacementMode.Relative, IsHitTestVisible = false };
@@ -101,26 +130,29 @@ public sealed class HourLine : FrameworkElement
         _rich.IsOpen = false;
     }
 
-    private double XOf(int hour, int count) => Bars
-        ? (hour + 0.5) * ActualWidth / Math.Max(1, count)
-        : count < 2 ? 0 : 1 + (ActualWidth - 2) * hour / (count - 1);
+    private double XOf(int i, int count, Rect plot) => Slots
+        ? plot.Left + (i + 0.5) * plot.Width / Math.Max(1, count)
+        : count < 2 ? plot.Left : plot.Left + plot.Width * i / (count - 1);
 
     /// <summary>The point or bar under <paramref name="x"/>.</summary>
-    private int IndexAt(double x, int count) => Bars
-        ? Math.Clamp((int)(x / ActualWidth * count), 0, count - 1)
-        : Math.Clamp((int)Math.Round((x - 1) / (ActualWidth - 2) * (count - 1)), 0, count - 1);
+    private int IndexAt(double x, int count, Rect plot) => Slots
+        ? Math.Clamp((int)((x - plot.Left) / plot.Width * count), 0, count - 1)
+        : Math.Clamp((int)Math.Round((x - plot.Left) / plot.Width * (count - 1)), 0, count - 1);
 
-    private int Least => Bars ? 1 : 2;
+    private int Least => Slots ? 1 : 2;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         if (Values is not { } values || values.Count < Least || ActualWidth < 4) return;
         double x = e.GetPosition(this).X;
-        _hover = IndexAt(x, values.Count);
+        var plot = Plot(values);
+        _hover = IndexAt(x, values.Count, plot);
         if (RichAt(_hover) is { } rich)
         {
             _tip.IsOpen = false;
-            ShowRich(rich, Column(_hover, values.Count));
+            // Beside a bar's lit column, or a line's guide.
+            var column = Column(_hover, values.Count, plot);
+            ShowRich(rich, Bars ? column : new Rect(XOf(_hover, values.Count, plot) - 2, column.Top, 4, column.Height));
             InvalidateVisual();
             return;
         }
@@ -135,11 +167,11 @@ public sealed class HourLine : FrameworkElement
 
     internal RichTip? RichAt(int i) => Rich is { } rich && i >= 0 && i < rich.Count ? rich[i] : null;
 
-    /// <summary>The point's own column: what lights under the pointer.</summary>
-    private Rect Column(int i, int count)
+    /// <summary>The point's own column: what lights under the pointer on bars.</summary>
+    private Rect Column(int i, int count, Rect plot)
     {
-        double slot = Bars ? ActualWidth / Math.Max(1, count) : (ActualWidth - 2) / Math.Max(1, count - 1);
-        return Rect.Intersect(new Rect(XOf(i, count) - slot / 2, 0, slot, ActualHeight), new Rect(RenderSize));
+        double slot = Slots ? plot.Width / Math.Max(1, count) : plot.Width / Math.Max(1, count - 1);
+        return Rect.Intersect(new Rect(XOf(i, count, plot) - slot / 2, plot.Top, slot, plot.Height), plot);
     }
 
     /// <summary>The rich hover beside the lit column: at its right, or at its left where the window ends first.</summary>
@@ -174,107 +206,151 @@ public sealed class HourLine : FrameworkElement
     {
         // Transparent background so the whole area answers the pointer.
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-        if (Values is not { } values || values.Count < Least || ActualWidth < 4 || ActualHeight < 8) return;
+        if (Values is not { } values || values.Count < Least || ActualWidth < 60 || ActualHeight < 40) return;
 
-        bool rich = _hover >= 0 && _hover < values.Count && RichAt(_hover) is not null;
-        if (rich) RichHover.Lit(dc, Column(_hover, values.Count));
-        double top = TopFor(Math.Max(values.Max(v => v ?? 0), Usual ?? 0), Scale);
-        double floor = ActualHeight - 1;
-        double YOf(double v) => floor - Math.Min(v, top) / top * (floor - TopRoom);
+        var plot = Plot(values);
+        double top = TopNow(values);
+        double floor = plot.Bottom;
+        double YOf(double v) => floor - Math.Min(v, top) / top * plot.Height;
 
-        // The ground under the whole day, and the top's figure.
-        var ground = new Pen(ChartPaint.Faint, 1);
-        ground.Freeze();
-        dc.PushOpacity(0.35);
-        dc.DrawLine(ground, new Point(0, floor + 0.5), new Point(ActualWidth, floor + 0.5));
-        dc.Pop();
-        var topText = new FormattedText(TopText(top, Scale), System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface(TextElement.GetFontFamily(this), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), TextSize.Mini, ChartPaint.Label,
-            VisualTreeHelper.GetDpi(this).PixelsPerDip);
-        dc.DrawText(topText, new Point(1, -1));
+        // The dashed grid with its figures, as on every chart.
+        var grid = new Pen(ChartPaint.Grid, 1) { DashStyle = new DashStyle([3, 4], 0) };
+        grid.Freeze();
+        foreach (double v in new[] { 0, top / 2, top })
+        {
+            double y = Math.Round(YOf(v)) + 0.5;
+            dc.DrawLine(grid, new Point(plot.Left, y), new Point(plot.Right, y));
+            var t = Text(Tick(v), ChartPaint.Label);
+            dc.DrawText(t, new Point(plot.Left - 8 - t.Width, y - t.Height / 2));
+        }
+        DrawLabels(dc, values.Count, plot);
+
+        bool hovered = _hover >= 0 && _hover < values.Count;
+        if (hovered && Bars) RichHover.Lit(dc, Column(_hover, values.Count, plot));
 
         if (Usual is { } usual && usual > 0)
         {
-            var dashed = new Pen(ChartPaint.Faint, 1) { DashStyle = new DashStyle([3, 4], 0) };
+            var dashed = new Pen(ChartPaint.Muted, 1.2) { DashStyle = new DashStyle([4, 3], 0) };
             dashed.Freeze();
             double y = Math.Round(YOf(usual)) + 0.5;
-            dc.DrawLine(dashed, new Point(1, y), new Point(ActualWidth - 1, y));
+            dc.PushOpacity(0.75);
+            dc.DrawLine(dashed, new Point(plot.Left, y), new Point(plot.Right, y));
+            dc.Pop();
         }
 
         var brush = Stroke ?? ChartPaint.TextBrush;
         if (Bars)
         {
-            DrawBars(dc, values, brush, floor, YOf);
+            DrawBars(dc, values, brush, floor, YOf, plot);
             return;
         }
 
         var color = brush is SolidColorBrush solid ? solid.Color : ChartPaint.Res("TextColor", 0xFF);
+        var at = new Point?[values.Count];
+        for (int i = 0; i < values.Count; i++) if (values[i] is double v) at[i] = new Point(XOf(i, values.Count, plot), YOf(v));
+        // Gentle curves where days sit close (a month), straight otherwise (one chart language).
+        bool curve = Centred && values.Count > 10;
         var line = new StreamGeometry();
         var area = new StreamGeometry();
         using (var l = line.Open())
         using (var a = area.Open())
         {
-            int runStart = -1;
-            for (int h = 0; h <= values.Count; h++)
+            for (int i = 0; i < values.Count; i++)
             {
-                bool has = h < values.Count && values[h] is not null;
-                if (has)
+                if (at[i] is not { } first || i > 0 && at[i - 1] is not null) continue;
+                int end = i;
+                while (end + 1 < values.Count && at[end + 1] is not null) end++;
+                var run = at[i..(end + 1)].Select(p => p!.Value).ToArray();
+                double[]? slope = curve && run.Length > 2 ? ReadingChart.Slopes(run, _ => true) : null;
+                l.BeginFigure(first, isFilled: false, isClosed: false);
+                a.BeginFigure(new Point(first.X, floor), isFilled: true, isClosed: true);
+                a.LineTo(first, isStroked: false, isSmoothJoin: false);
+                for (int k = 1; k < run.Length; k++)
                 {
-                    var point = new Point(XOf(h, values.Count), YOf(values[h]!.Value));
-                    if (runStart < 0)
+                    if (slope is null)
                     {
-                        runStart = h;
-                        l.BeginFigure(point, isFilled: false, isClosed: false);
-                        a.BeginFigure(new Point(point.X, floor), isFilled: true, isClosed: true);
-                        a.LineTo(point, isStroked: false, isSmoothJoin: false);
+                        l.LineTo(run[k], true, true);
+                        a.LineTo(run[k], false, false);
+                        continue;
                     }
-                    else
-                    {
-                        l.LineTo(point, isStroked: true, isSmoothJoin: true);
-                        a.LineTo(point, isStroked: false, isSmoothJoin: false);
-                    }
+                    double h = (run[k].X - run[k - 1].X) / 3;
+                    Point c1 = new(run[k - 1].X + h, run[k - 1].Y + slope[k - 1] * h), c2 = new(run[k].X - h, run[k].Y - slope[k] * h);
+                    l.BezierTo(c1, c2, run[k], true, true);
+                    a.BezierTo(c1, c2, run[k], false, false);
                 }
-                else if (runStart >= 0)
-                {
-                    a.LineTo(new Point(XOf(h - 1, values.Count), floor), isStroked: false, isSmoothJoin: false);
-                    // An hour on its own between two gaps is a dot's worth of line.
-                    if (runStart == h - 1) l.LineTo(new Point(XOf(h - 1, values.Count) + 0.01, YOf(values[h - 1]!.Value)), isStroked: true, isSmoothJoin: false);
-                    runStart = -1;
-                }
+                // An hour or a day on its own between two gaps is a dot's worth of line.
+                if (run.Length == 1) l.LineTo(new Point(first.X + 0.01, first.Y), true, false);
+                a.LineTo(new Point(run[^1].X, floor), isStroked: false, isSmoothJoin: false);
             }
         }
         line.Freeze();
         area.Freeze();
-        dc.DrawGeometry(ChartGeometry.FadeFill(color, 0.26), null, area);
-        var pen = new Pen(brush, 1.6) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        dc.DrawGeometry(ChartGeometry.FadeFill(color, 0.24), null, area);
+        var pen = new Pen(brush, 2) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         pen.Freeze();
         dc.DrawGeometry(null, pen, line);
-        // A dot at now, ringed in the card's colour so it stands off the line.
-        if (values[^1] is { } last)
+        var ringBrush = new SolidColorBrush(ChartPaint.Res("SurfaceColor", 0x0A));
+        ringBrush.Freeze();
+        if (Centred)
         {
-            var ring = new Pen(new SolidColorBrush(ChartPaint.Res("SurfaceColor", 0x0A)), 1.5);
+            // A day's dot on each point, as on every chart of days.
+            foreach (var p in at.OfType<Point>())
+            {
+                dc.DrawEllipse(ringBrush, null, p, 4.6, 4.6);
+                dc.DrawEllipse(brush, null, p, 3.4, 3.4);
+            }
+        }
+        else if (at[^1] is { } now)
+        {
+            // A dot at now, ringed in the card's colour so it stands off the line.
+            var ring = new Pen(ringBrush, 1.5);
             ring.Freeze();
-            dc.DrawEllipse(brush, ring, new Point(XOf(values.Count - 1, values.Count), YOf(last)), 3, 3);
+            dc.DrawEllipse(brush, ring, now, 3, 3);
         }
 
-        if (_hover >= 0 && _hover < values.Count)
+        if (hovered)
         {
-            double x = Math.Round(XOf(_hover, values.Count)) + 0.5;
-            if (!rich) dc.DrawLine(new Pen(ChartPaint.Cursor, 1), new Point(x, 0), new Point(x, ActualHeight));
-            if (values[_hover] is { } v) dc.DrawEllipse(brush, null, new Point(XOf(_hover, values.Count), YOf(v)), 2.5, 2.5);
+            // A line's hover is a thin guide with a dot on the line (2026-12-02); the lit column is for bars.
+            double x = Math.Round(XOf(_hover, values.Count, plot)) + 0.5;
+            var guide = new Pen(ChartPaint.Cursor, 1);
+            guide.Freeze();
+            dc.DrawLine(guide, new Point(x, plot.Top), new Point(x, plot.Bottom));
+            if (at[_hover] is { } p)
+            {
+                dc.DrawEllipse(ringBrush, null, p, 6, 6);
+                dc.DrawEllipse(brush, null, p, 4, 4);
+            }
+        }
+    }
+
+    /// <summary>The labels under the points: every k-th from the last, k as small as lets them all fit, the last bright.</summary>
+    private void DrawLabels(DrawingContext dc, int count, Rect plot)
+    {
+        if (Labels is not { Count: > 0 } labels) return;
+        int n = Math.Min(labels.Count, count);
+        if (n == 0) return;
+        double widest = labels.Take(n).Max(t => Text(t, ChartPaint.Label).Width) + 10;
+        double apart = n < 2 ? double.MaxValue : Math.Abs(XOf(1, count, plot) - XOf(0, count, plot));
+        int every = apart >= widest ? 1 : (int)Math.Ceiling(widest / Math.Max(1, apart));
+        for (int i = n - 1; i >= 0; i -= every)
+        {
+            if (labels[i].Length == 0) continue;
+            var t = Text(labels[i], i == n - 1 ? ChartPaint.TextBrush : ChartPaint.Label);
+            double x = Math.Clamp(XOf(i, count, plot) - t.Width / 2, plot.Left - 4, ActualWidth - t.Width);
+            dc.DrawText(t, new Point(x, plot.Bottom + 5));
         }
     }
 
     /// <summary>A bar a day; a day not recorded is a flat grey line along the foot, the bar under the pointer full and the rest a touch lighter.</summary>
-    private void DrawBars(DrawingContext dc, IReadOnlyList<double?> values, Brush brush, double floor, Func<double, double> yOf)
+    private void DrawBars(DrawingContext dc, IReadOnlyList<double?> values, Brush brush, double floor, Func<double, double> yOf, Rect plot)
     {
-        double slot = ActualWidth / values.Count;
-        double gap = Math.Min(4, slot * 0.3), width = Math.Max(1, slot - gap);
+        double slot = plot.Width / values.Count;
+        double gap = Math.Min(8, slot * 0.2), width = Math.Max(1, slot - gap);
         var missing = new Pen(ChartPaint.Faint, 2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         missing.Freeze();
         for (int i = 0; i < values.Count; i++)
         {
-            double left = i * slot + gap / 2;
+            double left = plot.Left + i * slot + gap / 2;
             if (values[i] is not { } v)
             {
                 dc.DrawLine(missing, new Point(left + 1, floor - 1), new Point(left + width - 1, floor - 1));
@@ -282,9 +358,9 @@ public sealed class HourLine : FrameworkElement
             }
             if (v <= 0) continue;
             double y = Math.Min(yOf(v), floor - 2); // the least bar still shows
-            if (i != _hover) dc.PushOpacity(_hover >= 0 ? 0.55 : 0.85);
-            dc.DrawRoundedRectangle(brush, null, new Rect(left, y, width, floor + 1 - y), 1.5, 1.5);
-            if (i != _hover) dc.Pop();
+            if (i != _hover && _hover >= 0) dc.PushOpacity(0.7);
+            dc.DrawRoundedRectangle(brush, null, new Rect(left, y, width, floor - y), 3, 3);
+            if (i != _hover && _hover >= 0) dc.Pop();
         }
     }
 }

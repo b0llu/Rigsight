@@ -228,7 +228,7 @@
                 <ctl:CardPair Margin="0,20,0,0" Threshold="860" Gap="44" FirstShare="0.51">
                 <!-- The card's own period (1.24): it changes this chart and the list beside it, and nothing else on the page. -->
                 <DockPanel>
-                    <ctl:TextAndSide DockPanel.Dock="Top" MinText="130" Gap="10" Margin="0,0,0,10">
+                    <ctl:TextAndSide DockPanel.Dock="Top" MinText="130" Gap="10">
                         <TextBlock Text="{ctl:T 'Memory in use'}" Style="{StaticResource H2}" VerticalAlignment="Center" />
                         <Border x:Name="PeriodHost" HorizontalAlignment="Left" Style="{StaticResource SegmentHost}">
                             <StackPanel Orientation="Horizontal">
@@ -252,18 +252,11 @@
                             </StackPanel>
                         </Border>
                     </ctl:TextAndSide>
-                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
-                        <Rectangle Width="9" Height="9" RadiusX="2" RadiusY="2" VerticalAlignment="Center" Fill="{DynamicResource PurpleBrush}" />
-                        <TextBlock Text="{ctl:T Average}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,14,0" />
-                        <Rectangle Width="9" Height="9" RadiusX="2" RadiusY="2" VerticalAlignment="Center" Fill="{DynamicResource PurpleBrush}" Opacity="0.28" />
-                        <TextBlock Text="{ctl:T Highest}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,14,0" />
-                        <StackPanel Orientation="Horizontal" Visibility="{Binding UsualKnown, Converter={StaticResource Vis}}">
-                            <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="3 3" VerticalAlignment="Center" Margin="0,1,1,0" />
-                            <TextBlock Text="{ctl:T 'Your usual'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
-                        </StackPanel>
-                    </StackPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,8,0,10" MinHeight="32">
+                        <ctl:ChartLegend ItemsSource="{Binding Legend}" Margin="0" VerticalAlignment="Center" />
+                    </DockPanel>
                     <!-- As tall as the list beside it leaves; its place is kept until it has been read. -->
-                    <ctl:MemoryUseChart x:Name="UseChart" MinHeight="200" Bars="{Binding Bars}" Usual="{Binding UsualMiddle}" Brush="{DynamicResource PurpleBrush}" />
+                    <ctl:ReadingChart x:Name="UseChart" MinHeight="200" Panel.ZIndex="1" Data="{Binding Chart}" AutomationProperties.Name="{ctl:T 'Memory in use'}" />
                 </DockPanel>
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" MinHeight="32" Margin="0,0,0,8">

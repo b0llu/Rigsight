@@ -186,6 +186,19 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.26.0", 12, 2,
+            added: [Lang.T("A Usage graph tile for dashboards shows how busy the CPU and GPU are and how much memory is in use.")],
+            better: [Lang.T("Charts on every page now read the same way, with readings as lines, amounts as bars and a legend under each title."),
+                Lang.T("Pointing at a line shows a thin guide with a dot on each line, instead of lighting a whole column."),
+                Lang.T("Charts of days have a soft fill under the bright line, and gentle curves over a month."),
+                Lang.T("CPU, GPU, Memory and Fans draw each day's average, with its highest in the hover, while Temperatures keeps its switch."),
+                Lang.T("Temperatures over 30 days shows a point a day for each part, in games, outside games or both."),
+                Lang.T("The hover on Temperatures' history shows the app in front with its icon, like the other charts."),
+                Lang.T("The strip of apps under Temperatures' history is gone, so the chart answers the pointer faster."),
+                Lang.T("Processes draws an opened app's memory as a line through each day, beside its CPU time as bars."),
+                Lang.T("Power's day hover shows the CPU and GPU together, each one's share, the hour's energy so far and the day's average."),
+                Lang.T("The hour-by-hour week on Temperatures has a key to its colours, from cool to hot."),
+                Lang.T("On Fans, the strip says how loud the fans were each day, with each level's time and a scale in hours.")]),
         V("1.25.1", 12, 1,
             fixedBugs: [Lang.T("A small empty box no longer shows beside All pages when the pointer moves onto it."),
                 Lang.T("The colored edge of a problem on Crashes and Reports follows its row's rounded corners."),

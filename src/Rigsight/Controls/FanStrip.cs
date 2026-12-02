@@ -47,7 +47,8 @@ public sealed class FanStripData
 public sealed class FanStrip : FrameworkElement
 {
     /// <summary>The four levels' strength and height (share of the strip), Silent to Loud.</summary>
-    internal static readonly double[] Strength = [0.32, 0.55, 0.8, 1], Tall = [0.28, 0.5, 0.74, 1];
+    // Shades far enough apart to tell Busy from Loud on a bar (2026-12-02).
+    internal static readonly double[] Strength = [0.2, 0.42, 0.68, 1], Tall = [0.28, 0.5, 0.74, 1];
 
     private const double TickTop = 2, TickH = 10, BarTop = 20, Base = 78, LabelY = 98;
 
@@ -106,7 +107,8 @@ public sealed class FanStrip : FrameworkElement
         if (Data is not { } d || ActualWidth <= 0) return -1;
         int n = d.IsDay ? d.Levels.Length : d.Bars.Count;
         if (n == 0) return -1;
-        return Math.Clamp((int)Math.Floor(x / ActualWidth * n), 0, n - 1);
+        double left = d.IsDay ? 0 : Gutter;
+        return Math.Clamp((int)Math.Floor((x - left) / Math.Max(1, ActualWidth - left) * n), 0, n - 1);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -271,12 +273,19 @@ public sealed class FanStrip : FrameworkElement
         int n = bars.Count;
         if (n == 0) return;
         const double bottom = 86, room = 78;
-        double gap = n > 12 ? 3 : 8, bw = (w - gap * (n - 1)) / n;
-        double X(int i) => i * (bw + gap);
-        var basePen = new Pen(Track, 1);
-        basePen.Freeze();
-        dc.DrawLine(basePen, new Point(0, bottom + 0.5), new Point(w, bottom + 0.5));
-        double max = Math.Max(1, bars.Max(b => b.Levels.Sum()));
+        double gap = n > 12 ? 3 : 8, bw = (w - Gutter - gap * (n - 1)) / n;
+        double X(int i) => Gutter + i * (bw + gap);
+        // A dashed grid with its hours at the left, as on every chart (2026-12-02): a round top over the fullest bar.
+        double fullest = Math.Max(1, bars.Max(b => b.Levels.Sum()));
+        double max = HoursTop(fullest);
+        var grid = new Pen(ChartPaint.Grid, 1) { DashStyle = new DashStyle([3, 4], 0) };
+        grid.Freeze();
+        foreach (double v in new[] { 0, max / 2, max })
+        {
+            double y = Math.Round(bottom - v / max * room) + 0.5;
+            dc.DrawLine(grid, new Point(Gutter, y), new Point(w, y));
+            ChartPaint.Text(dc, this, v <= 0 ? "0" : Core.Units.Duration(v * 60), new Point(Gutter - 8, y), 10.5, Label, ChartPaint.Align.Right);
+        }
         for (int i = 0; i < n; i++)
         {
             var b = bars[i];
@@ -295,6 +304,16 @@ public sealed class FanStrip : FrameworkElement
             pen.Freeze();
             dc.DrawRoundedRectangle(null, pen, new Rect(X(i) - 2, 2, bw + 4, bottom - 1), 3, 3);
         }
+    }
+
+    /// <summary>Room at the left of the bars for the grid's hours.</summary>
+    private const double Gutter = 40;
+
+    /// <summary>A round top in minutes over the fullest bar: whole hours that halve evenly (2h, 4h, 6h… 24h).</summary>
+    internal static double HoursTop(double minutes)
+    {
+        foreach (int h in new[] { 1, 2, 4, 6, 8, 12, 16, 20, 24 }) if (h * 60 >= minutes) return h * 60;
+        return Math.Ceiling(minutes / 240) * 240;
     }
 
     /// <summary>A label under the strip: an hour, a day, a month (the current one in the text's colour).</summary>

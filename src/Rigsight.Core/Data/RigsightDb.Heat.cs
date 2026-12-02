@@ -2,7 +2,7 @@ using Rigsight.Core.Reports;
 
 namespace Rigsight.Core.Data;
 
-// What the Temperatures page's history reads beside its points: the minutes its columns are made of, and where the record has gaps.
+// What the Temperatures page's history reads beside its points: the minutes its long ranges' points are made of, and where the record has gaps.
 public sealed partial class RigsightDb
 {
     /// <summary>The temperatures of [from, to), minute by minute, one at a time (a year is half a million).</summary>

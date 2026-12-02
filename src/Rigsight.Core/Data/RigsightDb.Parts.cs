@@ -4,11 +4,11 @@ namespace Rigsight.Core.Data;
 /// One metric of a part over some minutes: the sum and count of its readings (the average) and its highest (for a
 /// temperature, the minutes' own highest readings; for load, power and clock, the highest minute).
 /// </summary>
-public readonly record struct PartSum(double Sum, int N, double? Max)
+public readonly record struct PartSum(double Sum, int N, double? Max, double? Min = null)
 {
     public double? Average => N > 0 ? Sum / N : null;
     public static PartSum operator +(PartSum a, PartSum b) =>
-        new(a.Sum + b.Sum, a.N + b.N, a.Max is double x ? b.Max is double y ? Math.Max(x, y) : x : b.Max);
+        new(a.Sum + b.Sum, a.N + b.N, a.Max is double x ? b.Max is double y ? Math.Max(x, y) : x : b.Max, a.Min is double u ? b.Min is double v ? Math.Min(u, v) : u : b.Min);
 }
 
 /// <summary>
@@ -41,11 +41,12 @@ public sealed partial class RigsightDb
     // which the Fans page already keeps; a minute with no reading (or a GPU without one) counts in none of them.
     private string GpuMore(bool gpu, IReadOnlyList<long> fans)
     {
-        if (!gpu) return "0, 0, NULL, 0, 0, NULL, 0, 0, NULL";
-        string hot = HasHotAvgs ? "total(s.gpu_hot_avg), count(s.gpu_hot_avg), max(s.gpu_hot_max)" : "0, 0, NULL";
-        string mem = HasHotAvgs ? "total(s.gpu_mem_avg), count(s.gpu_mem_avg), max(s.gpu_mem_max)" : "0, 0, NULL";
+        if (!gpu) return "0, 0, NULL, NULL, 0, 0, NULL, NULL, 0, 0, NULL, NULL";
+        string Low(string column) => HasHotLows ? $"min(s.{column})" : "NULL";
+        string hot = HasHotAvgs ? $"total(s.gpu_hot_avg), count(s.gpu_hot_avg), max(s.gpu_hot_max), {Low("gpu_hot_min")}" : "0, 0, NULL, NULL";
+        string mem = HasHotAvgs ? $"total(s.gpu_mem_avg), count(s.gpu_mem_avg), max(s.gpu_mem_max), {Low("gpu_mem_min")}" : "0, 0, NULL, NULL";
         string One(string column) => fans.Count == 1 ? $"f0.{column}" : $"coalesce({string.Join(", ", fans.Select((_, i) => $"f{i}.{column}"))})";
-        string fan = fans.Count > 0 ? $"total({One("rpm_avg")}), count({One("rpm_avg")}), max({One("rpm_max")})" : "0, 0, NULL";
+        string fan = fans.Count > 0 ? $"total({One("rpm_avg")}), count({One("rpm_avg")}), max({One("rpm_max")}), NULL" : "0, 0, NULL, NULL";
         return $"{hot}, {mem}, {fan}";
     }
 
@@ -101,20 +102,20 @@ public sealed partial class RigsightDb
     public List<PartBucket> GetPartBuckets(long from, long to, bool gpu, bool hourly, IReadOnlyCollection<long> games, IReadOnlyList<long>? fans = null)
     {
         string C(string n) => PartColumn(gpu, n);
-        string clock = HasClocks ? $"total({C("clock")}), count({C("clock")}), max({C("clock")})" : "0, 0, NULL";
+        string clock = HasClocks ? $"total({C("clock")}), count({C("clock")}), max({C("clock")}), NULL" : "0, 0, NULL, NULL";
         using var cmd = Cmd($"""
             SELECT {PartStretch(hourly)} AS b, {IsGame(games)} AS g, count(*),
-                   total({C("temp")}), count({C("temp")}), max(coalesce({C("temp_max")}, {C("temp")})),
-                   total({C("load")}), count({C("load")}), max({C("load")}),
-                   total({C("power")}), count({C("power")}), max({C("power")}),
+                   total({C("temp")}), count({C("temp")}), max(coalesce({C("temp_max")}, {C("temp")})), {(HasTempLows ? $"min({C("temp_min")})" : "NULL")},
+                   total({C("load")}), count({C("load")}), max({C("load")}), NULL,
+                   total({C("power")}), count({C("power")}), max({C("power")}), NULL,
                    {clock}, {GpuMore(gpu, fans ?? [])}
             FROM system_minute s{FanJoin(gpu, fans ?? [])} WHERE s.ts >= $from AND s.ts < $to GROUP BY b, g ORDER BY b
             """, ("$from", from), ("$to", to), ("$off", LocalOffset(from)));
         using var r = cmd.ExecuteReader();
         var list = new List<PartBucket>();
-        PartSum Sum(int i) => new(r.GetDouble(i), r.GetInt32(i + 1), D(r, i + 2));
+        PartSum Sum(int i) => new(r.GetDouble(i), r.GetInt32(i + 1), D(r, i + 2), D(r, i + 3));
         while (r.Read())
-            list.Add(new PartBucket(r.GetInt64(0), !r.IsDBNull(1) && r.GetInt64(1) == 1, r.GetInt32(2), Sum(3), Sum(6), Sum(9), Sum(12), Sum(15), Sum(18), Sum(21)));
+            list.Add(new PartBucket(r.GetInt64(0), !r.IsDBNull(1) && r.GetInt64(1) == 1, r.GetInt32(2), Sum(3), Sum(7), Sum(11), Sum(15), Sum(19), Sum(23), Sum(27)));
         return list;
     }
 
@@ -140,19 +141,19 @@ public sealed partial class RigsightDb
     {
         if (games.Count == 0 || to <= from) return [];
         string C(string n) => PartColumn(gpu, n);
-        string clock = HasClocks ? $"total({C("clock")}), count({C("clock")}), max({C("clock")})" : "0, 0, NULL";
+        string clock = HasClocks ? $"total({C("clock")}), count({C("clock")}), max({C("clock")}), NULL" : "0, 0, NULL, NULL";
         using var cmd = Cmd($"""
             SELECT s.fg_app, count(*),
-                   total({C("temp")}), count({C("temp")}), max(coalesce({C("temp_max")}, {C("temp")})),
-                   total({C("load")}), count({C("load")}), max({C("load")}),
-                   total({C("power")}), count({C("power")}), max({C("power")}),
+                   total({C("temp")}), count({C("temp")}), max(coalesce({C("temp_max")}, {C("temp")})), {(HasTempLows ? $"min({C("temp_min")})" : "NULL")},
+                   total({C("load")}), count({C("load")}), max({C("load")}), NULL,
+                   total({C("power")}), count({C("power")}), max({C("power")}), NULL,
                    {clock}, {GpuMore(gpu, fans ?? [])}
             FROM system_minute s{FanJoin(gpu, fans ?? [])} WHERE s.ts >= $from AND s.ts < $to AND {IsGame(games)} GROUP BY s.fg_app
             """, ("$from", from), ("$to", to));
         using var r = cmd.ExecuteReader();
         var list = new List<PartAppSums>();
-        PartSum Sum(int i) => new(r.GetDouble(i), r.GetInt32(i + 1), D(r, i + 2));
-        while (r.Read()) list.Add(new PartAppSums(r.GetInt64(0), r.GetInt32(1), Sum(2), Sum(5), Sum(8), Sum(11), Sum(14), Sum(17), Sum(20)));
+        PartSum Sum(int i) => new(r.GetDouble(i), r.GetInt32(i + 1), D(r, i + 2), D(r, i + 3));
+        while (r.Read()) list.Add(new PartAppSums(r.GetInt64(0), r.GetInt32(1), Sum(2), Sum(6), Sum(10), Sum(14), Sum(18), Sum(22), Sum(26)));
         return list;
     }
 

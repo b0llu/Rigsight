@@ -14,6 +14,9 @@ public abstract class FanChartBase : FrameworkElement
 {
     protected const double AxisWidth = 44, AxisHeight = 22, Top = 8;
 
+    /// <summary>The room a speed's scale takes, its unit on every line ("2,250 RPM").</summary>
+    internal const double RpmWidth = 62;
+
     public static readonly DependencyProperty BrushProperty = DependencyProperty.Register(
         nameof(Brush), typeof(Brush), typeof(FanChartBase), new FrameworkPropertyMetadata(Brushes.SeaGreen, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty GridBrushProperty = DependencyProperty.Register(
@@ -117,14 +120,14 @@ public abstract class FanChartBase : FrameworkElement
     protected Rect Plot(DrawingContext dc, double top, double bottom = 0, int rows = 4)
     {
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-        var plot = new Rect(AxisWidth, Top, Math.Max(1, ActualWidth - AxisWidth - 6), Math.Max(1, ActualHeight - AxisHeight - Top));
+        var plot = new Rect(RpmWidth, Top, Math.Max(1, ActualWidth - RpmWidth - 6), Math.Max(1, ActualHeight - AxisHeight - Top));
         var pen = new Pen(GridBrush, 1) { DashStyle = new DashStyle([3, 4], 0) };
         pen.Freeze();
         for (int i = 0; i <= rows; i++)
         {
             double y = Math.Round(plot.Bottom - plot.Height * i / rows) + 0.5;
             dc.DrawLine(pen, new Point(plot.Left, y), new Point(plot.Right, y));
-            Label(dc, (bottom + (top - bottom) * i / rows).ToString("N0", CultureInfo.CurrentCulture), new Point(plot.Left - 8, y), LabelBrush, right: true);
+            Label(dc, bottom + (top - bottom) * i / rows is var v and > 0 ? $"{v.ToString("N0", CultureInfo.CurrentCulture)} RPM" : "0", new Point(plot.Left - 8, y), LabelBrush, right: true);
         }
         return plot;
     }
@@ -193,7 +196,7 @@ public sealed class FanCurveChart : FanChartBase
 
     protected override void OnRender(DrawingContext dc)
     {
-        if (ActualWidth < AxisWidth + 40 || ActualHeight < AxisHeight + 40) return;
+        if (ActualWidth < RpmWidth + 40 || ActualHeight < AxisHeight + 40) return;
         var dots = Dots ?? [];
         var line = Line ?? [];
         if (dots.Count == 0 && line.Count == 0)
@@ -326,71 +329,3 @@ public sealed class FanCurveChart : FanChartBase
 /// <summary>One day on the 30-day chart: its average speed and its fastest (null bars: nothing recorded that day).
 /// A day under an earlier speed setting is drawn faint (the page's figures are of the setting since).</summary>
 public sealed record FanDayBar(DateTime Day, double? Average, double? Fastest, bool Earlier = false);
-
-/// <summary>A fan's last 30 days: a bar per day, its average over the fastest it reached, empty days a tick. Hover a day for its numbers.</summary>
-public sealed class FanDaysChart : FanChartBase
-{
-    public static readonly DependencyProperty DaysProperty = DependencyProperty.Register(
-        nameof(Days), typeof(IReadOnlyList<FanDayBar>), typeof(FanDaysChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
-    public static readonly DependencyProperty GhostBrushProperty = DependencyProperty.Register(
-        nameof(GhostBrush), typeof(Brush), typeof(FanDaysChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    /// <summary>A bar a month (the Day of each bar is its month's first): labelled and hovered as months.</summary>
-    public static readonly DependencyProperty MonthlyProperty = DependencyProperty.Register(
-        nameof(Monthly), typeof(bool), typeof(FanDaysChart), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    /// <summary>What the bar's value is called in the hover ("Average", or "At 70°" for a trend at one temperature).</summary>
-    public static readonly DependencyProperty ValueLabelProperty = DependencyProperty.Register(
-        nameof(ValueLabel), typeof(string), typeof(FanDaysChart), new FrameworkPropertyMetadata(Core.Wording.Average, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    public FanDaysChart() => SetResourceReference(GhostBrushProperty, "HoverBrush");
-
-    public bool Monthly { get => (bool)GetValue(MonthlyProperty); set => SetValue(MonthlyProperty, value); }
-    public string ValueLabel { get => (string)GetValue(ValueLabelProperty); set => SetValue(ValueLabelProperty, value); }
-    public IReadOnlyList<FanDayBar>? Days { get => (IReadOnlyList<FanDayBar>?)GetValue(DaysProperty); set => SetValue(DaysProperty, value); }
-    public Brush GhostBrush { get => (Brush)GetValue(GhostBrushProperty); set => SetValue(GhostBrushProperty, value); }
-
-    protected override void OnRender(DrawingContext dc)
-    {
-        var days = Days ?? [];
-        if (days.Count == 0 || ActualWidth < AxisWidth + 40 || ActualHeight < AxisHeight + 30) return;
-        double top = RpmTop(days.Max(d => d.Fastest ?? d.Average ?? 0));
-        var plot = Plot(dc, top);
-        double slot = plot.Width / days.Count, bar = Math.Max(2, slot * 0.6);
-        double Y(double r) => plot.Bottom - plot.Height * Math.Clamp(r, 0, top) / top;
-        int? hovered = HoverX is double hx && hx >= plot.Left && hx < plot.Right ? (int)((hx - plot.Left) / slot) : null;
-        for (int i = 0; i < days.Count; i++)
-        {
-            double x = plot.Left + slot * i + (slot - bar) / 2;
-            var d = days[i];
-            if (i == hovered) dc.DrawRoundedRectangle(Faded(GhostBrush, 0.5), null, new Rect(plot.Left + slot * i, plot.Top, slot, plot.Height), 4, 4);
-            if (d.Average is null && d.Fastest is null)
-            {
-                dc.DrawRectangle(GridBrush, null, new Rect(x, plot.Bottom - 2, bar, 2));
-                continue;
-            }
-            if (d.Fastest is double f) dc.DrawRoundedRectangle(GhostBrush, null, new Rect(x, Y(f), bar, plot.Bottom - Y(f)), 3, 3);
-            if (d.Average is double a) dc.DrawRoundedRectangle(d.Earlier ? Faded(Brush, 0.35) : Brush, null, new Rect(x, Y(a), bar, plot.Bottom - Y(a)), 3, 3);
-        }
-        var labels = Monthly ? Enumerable.Range(0, days.Count).Where(i => days.Count <= 12 || i % 2 == 0) : new[] { 0, days.Count / 2, days.Count - 1 }.Distinct();
-        foreach (int i in labels)
-            Label(dc, days[i].Day.ToString(Monthly ? "MMM" : "d MMM", CultureInfo.CurrentCulture), new Point(plot.Left + slot * (i + 0.5), plot.Bottom + 12), LabelBrush, center: true);
-
-        if (hovered is int h && h < days.Count)
-        {
-            var d = days[h];
-            // As every chart's hover (1.24): the day, its average big, its fastest, and whether it's of an earlier setting.
-            var facts = new List<RichFact>();
-            if (d.Average is not null && d.Fastest is double top0) facts.Add(new(Lang.T("Fastest"), $"{top0:N0} RPM"));
-            var before = days.Take(h).Select(x => x.Average).OfType<double>().ToList();
-            if (d.Average is not null && before.Count > 0) facts.Add(new(Monthly ? Lang.T("The months before") : Lang.T("The days before"), $"{before.Average():N0} RPM"));
-            RichHover.Draw(dc, this, new RichTip(TimeText.At(d.Day, Monthly ? "MMMM yyyy" : "ddd d MMM"))
-            {
-                Big = d.Average is double avg ? $"{avg:N0} RPM" : d.Fastest is double f2 ? $"{f2:N0} RPM" : Core.Wording.NotRecorded,
-                BigWord = d.Average is not null ? ValueLabel.ToLower(CultureInfo.CurrentCulture) : d.Fastest is not null ? Lang.T("fastest") : "",
-                Facts = facts,
-                Mark = d.Earlier ? Lang.T("Before its setting changed") : null,
-            }, new Rect(plot.Left + slot * h, plot.Top, slot, plot.Height), new Rect(0, -60, ActualWidth, ActualHeight + 60));
-        }
-    }
-}

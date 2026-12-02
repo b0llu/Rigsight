@@ -1,694 +1,616 @@
-<UserControl x:Class="Rigsight.Views.TemperaturesView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ctl="clr-namespace:Rigsight.Controls"
-             xmlns:svc="clr-namespace:Rigsight.Services"
-             xmlns:sys="clr-namespace:System;assembly=System.Runtime">
-    <UserControl.Resources>
-        <!-- A reading of a card in a small box of its own (the user, 2026-11-30: without its edge one graph ran into the next):
-             its caps label, the reading (the heat in its reading's colour, the load and power in grey), the day's range or
-             why there's none, and its last minute. -->
-        <DataTemplate x:Key="HeatTile">
-            <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10,10,10,11">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" FontSize="{x:Static ctl:TextSize.MiniPlus}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
-                    <TextBlock x:Name="Figure" Grid.Row="1" ctl:LiveText.Text="{Binding Value}" Style="{StaticResource TileValue}" HorizontalAlignment="Left">
-                        <TextBlock.Foreground>
-                            <MultiBinding Converter="{StaticResource ScaledTempBrush}">
-                                <Binding Path="Reading" />
-                                <Binding Path="Scale" />
-                            </MultiBinding>
-                        </TextBlock.Foreground>
-                    </TextBlock>
-                    <TextBlock Grid.Row="2" Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" MinHeight="15" Margin="0,1,0,0"
-                               TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
-                    <ctl:Sparkline Grid.Row="3" Height="26" Margin="0,8,0,0" VerticalAlignment="Bottom" Source="{Binding Source}" Version="{Binding Version}" Kind="{Binding Kind}"
-                                   Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Stroke="{Binding Ink, Converter={StaticResource ResourceBrush}}" />
-                </Grid>
-            </Border>
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding IsContext}" Value="True">
-                    <Setter TargetName="Figure" Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Source}" Value="{x:Null}">
-                    <Setter TargetName="Figure" Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                </DataTrigger>
-            </DataTemplate.Triggers>
-        </DataTemplate>
-        <!-- An app named under the history: its icon, how long it was in front and the highest temperatures then. -->
-        <DataTemplate x:Key="FrontName">
-            <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Field}" Padding="8,4" Margin="0,0,10,2">
-                <StackPanel Orientation="Horizontal">
-                    <Grid Width="18" Height="18" Margin="0,0,9,0">
-                            <Image x:Name="Picture" Source="{Binding Path, Converter={StaticResource ExeIcon}}" Style="{StaticResource AppIcon}" Width="18" Height="18" Margin="0" />
-                            <!-- An app whose icon is gone (a game taken off the PC): its letter, not a hole. -->
-                            <Border x:Name="Letter" Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Tag}" Visibility="Collapsed">
-                                <TextBlock Text="{Binding Letter}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                        </Grid>
-                    <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding Time}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="9,0,0,0"
-                               Visibility="{Binding Time, Converter={StaticResource Vis}}" />
-                    <StackPanel Orientation="Horizontal" Background="Transparent" VerticalAlignment="Center" ToolTip="{ctl:T 'Highest while it was in front'}">
-                        <TextBlock FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" Margin="9,0,0,0" Visibility="{Binding Cpu, Converter={StaticResource Vis}}">
-                            <Run Text="CPU" /> <Run Text="{Binding Cpu, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                        </TextBlock>
-                        <TextBlock FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" Margin="7,0,0,0" Visibility="{Binding Gpu, Converter={StaticResource Vis}}">
-                            <Run Text="GPU" /> <Run Text="{Binding Gpu, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                        </TextBlock>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-            <DataTemplate.Triggers>
-                <Trigger SourceName="Picture" Property="Source" Value="{x:Null}">
-                    <Setter TargetName="Letter" Property="Visibility" Value="Visible" />
-                </Trigger>
-                <Trigger SourceName="Bd" Property="IsMouseOver" Value="True">
-                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
-                </Trigger>
-                <DataTrigger Binding="{Binding IsLit}" Value="True">
-                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
-                </DataTrigger>
-            </DataTemplate.Triggers>
-        </DataTemplate>
-        <Style x:Key="BlockKey" TargetType="Border">
-            <Setter Property="Width" Value="10" />
-            <Setter Property="Height" Value="10" />
-            <Setter Property="CornerRadius" Value="3" />
-            <Setter Property="Margin" Value="0,0,8,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="{DynamicResource TextBrush}" />
-        </Style>
-    </UserControl.Resources>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
-            <DockPanel Margin="0,0,0,20">
-                <Button Style="{StaticResource PageExportButton}" />
-                <!-- The page's own question for the AI (mock-up board 5), left of Export. -->
-                <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Are my temps okay?'}" CommandParameter="{x:Static svc:PageAsks.Temperatures}" AutomationProperties.Name="{ctl:T 'Are my temps okay?'}" />
-                <StackPanel>
-                    <TextBlock Text="{ctl:T Temperatures}" Style="{StaticResource H1}" />
-                    <TextBlock Text="{Binding TempSummary}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
-                </StackPanel>
-            </DockPanel>
-
-            <!-- Heat first (1.24): two cards of one width with the same parts, which never change size. Clock, voltage, video
-                 memory and the load per thread are on CPU and GPU. -->
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="18" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <ctl:SmoothBorder Style="{StaticResource Card}">
-                    <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" MinHeight="30" Margin="0,0,0,14">
-                            <Border Style="{StaticResource Badge}" Background="{DynamicResource CpuSoftBrush}">
-                                <TextBlock Text="CPU" Style="{StaticResource BadgeText}" Foreground="{DynamicResource CpuBrush}" />
-                            </Border>
-                            <TextBlock Text="{Binding CpuName}" Style="{StaticResource H2}" Margin="12,0,0,0" ctl:TrimmedText.ToolTip="True" />
-                        </DockPanel>
-                        <Grid>
-                            <!-- None of its heat is read: one plain line for the whole card. -->
-                            <DockPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,24" Visibility="{Binding HasCpuHeat, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                                <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top">
-                                    <TextBlock Text="&#xEA18;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
-                                </Border>
-                                <TextBlock Text="{Binding CpuMissing}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <!-- The figure and its one bar (now, today's range, the limit), then the other readings (2026-11-30). -->
-                            <DockPanel Visibility="{Binding HasCpuHeat, Converter={StaticResource Vis}}">
-                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
-                                    <TextBlock DockPanel.Dock="Left" ctl:LiveText.Text="{Binding CpuTemp.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Lead60}" FontWeight="SemiBold" MinWidth="128"
-                                               LineHeight="60" LineStackingStrategy="BlockLineHeight" VerticalAlignment="Center" Margin="0,-4,0,4" Typography.NumeralAlignment="Tabular"
-                                               Foreground="{Binding CpuTemp.Value, Converter={StaticResource TempBrush}}" />
-                                    <StackPanel VerticalAlignment="Center">
-                                        <ctl:HeatBar Title="{Binding CpuName}" Value="{Binding CpuTemp.Value}" Low="{Binding CpuTemp.Min}" High="{Binding CpuTemp.Max}" Limit="{Binding CpuLimit}"
-                                                     LimitNote="{ctl:T 'Your alert limit'}" Brush="{Binding CpuTemp.Value, Converter={StaticResource TempBrush}}" AutomationProperties.Name="{Binding CpuTemp.RangeText}" />
-                                        <DockPanel MinHeight="17" Margin="0,3,0,0">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding CpuLimitText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" />
-                                            <TextBlock Text="{Binding CpuTemp.RangeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
-                                        </DockPanel>
-                                    </StackPanel>
-                                </DockPanel>
-                                <ItemsControl ItemsSource="{Binding CpuTiles}" ItemTemplate="{StaticResource HeatTile}" Focusable="False">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <ctl:FullRows MinCellWidth="120" Gap="8" RowGap="8" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                </ItemsControl>
-                            </DockPanel>
-                        </Grid>
-                    </DockPanel>
-                </ctl:SmoothBorder>
-
-                <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
-                    <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" MinHeight="30" Margin="0,0,0,14">
-                            <!-- Several GPUs (a processor's graphics and a card, or two cards): switch between them, at the row's right end. -->
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,-6,0" VerticalAlignment="Center" ToolTip="{Binding GpuPositionText}"
-                                        Visibility="{Binding HasSeveralGpus, Converter={StaticResource Vis}}">
-                                <TextBlock Text="{Binding GpuPlaceText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <Button Style="{StaticResource IconButton}" Width="28" Height="28" Command="{Binding PreviousGpuCommand}" AutomationProperties.Name="{ctl:T 'Previous GPU'}">
-                                    <TextBlock Text="&#xE76B;" />
-                                </Button>
-                                <Button Style="{StaticResource IconButton}" Width="28" Height="28" Command="{Binding NextGpuCommand}" AutomationProperties.Name="{ctl:T 'Next GPU'}">
-                                    <TextBlock Text="&#xE76C;" />
-                                </Button>
-                            </StackPanel>
-                            <Border Style="{StaticResource Badge}" Background="{DynamicResource GpuSoftBrush}">
-                                <TextBlock Text="GPU" Style="{StaticResource BadgeText}" Foreground="{DynamicResource GpuBrush}" />
-                            </Border>
-                            <TextBlock Text="{Binding SelectedGpu.Name, FallbackValue=GPU}" Style="{StaticResource H2}" Margin="12,0,0,0" ctl:TrimmedText.ToolTip="True" />
-                        </DockPanel>
-                        <Grid>
-                            <!-- None of its heat is read: one plain line for the whole card. -->
-                            <DockPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,24" Visibility="{Binding HasGpuHeat, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                                <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top">
-                                    <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
-                                </Border>
-                                <TextBlock Text="{Binding GpuMissing}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <!-- The figure and its one bar (now, today's range, the limit), then the other readings (2026-11-30). -->
-                            <DockPanel Visibility="{Binding HasGpuHeat, Converter={StaticResource Vis}}">
-                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
-                                    <TextBlock DockPanel.Dock="Left" ctl:LiveText.Text="{Binding SelectedGpu.Temp.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Lead60}" FontWeight="SemiBold" MinWidth="128"
-                                               LineHeight="60" LineStackingStrategy="BlockLineHeight" VerticalAlignment="Center" Margin="0,-4,0,4" Typography.NumeralAlignment="Tabular"
-                                               Foreground="{Binding SelectedGpu.Temp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
-                                    <StackPanel VerticalAlignment="Center">
-                                        <ctl:HeatBar Title="{Binding SelectedGpu.Name}" Value="{Binding SelectedGpu.Temp.Value}" Low="{Binding SelectedGpu.Temp.Min}" High="{Binding SelectedGpu.Temp.Max}" Limit="{Binding GpuLimit}"
-                                                     LimitNote="{ctl:T 'Your alert limit'}" Brush="{Binding SelectedGpu.Temp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" AutomationProperties.Name="{Binding SelectedGpu.Temp.RangeText}" />
-                                        <DockPanel MinHeight="17" Margin="0,3,0,0">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding GpuLimitText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" />
-                                            <TextBlock Text="{Binding SelectedGpu.Temp.RangeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
-                                        </DockPanel>
-                                    </StackPanel>
-                                </DockPanel>
-                                <ItemsControl ItemsSource="{Binding GpuTiles}" ItemTemplate="{StaticResource HeatTile}" Focusable="False">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <ctl:FullRows MinCellWidth="120" Gap="8" RowGap="8" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                </ItemsControl>
-                            </DockPanel>
-                        </Grid>
-                    </DockPanel>
-                </ctl:SmoothBorder>
-            </Grid>
-
-            <!-- History -->
-            <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                        <!-- One row of controls at the right, as on every page: what the line is, then the period last. The
-                             period's button opens the range menu (every range up to now, then Custom range…); the arrows
-                             step back from today, the last 7 days, 30 days or 12 months by their own length. -->
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <!-- What the line is, from an hour up (under that every reading is drawn): a short spike is in a minute's
-                             highest and hardly moves its average. -->
-                        <!-- Hidden, not gone, on the 5 minute view: its place is kept, so the chart doesn't jump when it comes and goes. -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding CanChartPlot}" Value="False">
-                                            <Setter Property="Visibility" Value="Hidden" />
-                                        </DataTrigger>
-                                        <!-- A column has all three (in its hover). -->
-                                        <DataTrigger Binding="{Binding IsChartColumns}" Value="True">
-                                            <Setter Property="Visibility" Value="Hidden" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
-                            <TextBlock Text="{Binding ChartPlotLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                            <Border Style="{StaticResource SegmentHost}">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="ChartPlot" Content="{ctl:T Average}"
-                                                 IsChecked="{Binding ChartPlot, Converter={StaticResource Equals}, ConverterParameter=Avg}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="ChartPlot" Content="{ctl:T Highest}"
-                                                 IsChecked="{Binding ChartPlot, Converter={StaticResource Equals}, ConverterParameter=High}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="ChartPlot" Content="{ctl:T Lowest}"
-                                                 IsChecked="{Binding ChartPlot, Converter={StaticResource Equals}, ConverterParameter=Low}" />
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                        <ctl:DatePager x:Name="ChartPager" Label="{Binding ChartDayLabel}" Date="{Binding ChartDay}" MinDate="{Binding ChartHistoryStart}"
-                                       CanGoPrevious="{Binding CanChartPreviousDay}" CanGoNext="{Binding CanChartNextDay}"
-                                       PreviousCommand="{Binding ChartPreviousDayCommand}" NextCommand="{Binding ChartNextDayCommand}"
-                                       LabelText="{ctl:T 'Pick a range'}" />
-                        <ctl:RangeEditor x:Name="ChartRangeEditor" />
-                        <!-- The range menu: a line each, the one shown ticked. It floats over the card (nothing moves). -->
-                        <Popup x:Name="RangeMenu" PlacementTarget="{Binding ElementName=ChartPager}" Placement="Custom" StaysOpen="False"
-                               AllowsTransparency="True" PopupAnimation="Fade" Closed="RangeMenu_Closed">
-                            <ctl:ShadowBorder Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
-                                    CornerRadius="{x:Static ctl:Corner.Tile}" Padding="6" MinWidth="210" Margin="0,0,8,8">
-                                <StackPanel Button.Click="RangeMenu_Click">
-                                    <StackPanel.Resources>
-                                        <!-- A line of the menu: a tick on the range shown, then its words. -->
-                                        <Style TargetType="Button">
-                                            <Setter Property="Cursor" Value="Hand" />
-                                            <Setter Property="Focusable" Value="False" />
-                                            <Setter Property="HorizontalAlignment" Value="Stretch" />
-                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                            <Setter Property="Command" Value="{Binding PickChartRangeCommand}" />
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="Button">
-                                                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Field}" Padding="10,8">
-                                                            <DockPanel>
-                                                                <TextBlock x:Name="Tick" DockPanel.Dock="Left" Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}"
-                                                                           Foreground="{DynamicResource AccentBrush}" Width="16" TextAlignment="Center" Visibility="Hidden" />
-                                                                <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" TextElement.FontSize="{x:Static ctl:TextSize.Body}"
-                                                                                  TextElement.Foreground="{TemplateBinding Foreground}" />
-                                                            </DockPanel>
-                                                        </Border>
-                                                        <ControlTemplate.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
-                                                            </Trigger>
-                                                            <!-- The tick: Tag holds a true or false (a plain "True" here would be text, never equal to it). -->
-                                                            <Trigger Property="Tag">
-                                                                <Trigger.Value><sys:Boolean>True</sys:Boolean></Trigger.Value>
-                                                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
-                                                            </Trigger>
-                                                        </ControlTemplate.Triggers>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                        <Style x:Key="MenuRule" TargetType="Border">
-                                            <Setter Property="Height" Value="1" />
-                                            <Setter Property="Margin" Value="4,5" />
-                                            <Setter Property="Background" Value="{DynamicResource StrokeBrush}" />
-                                        </Style>
-                                    </StackPanel.Resources>
-                                    <Button Content="{ctl:T 'Last 5 minutes'}" CommandParameter="300"
-                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=300}" />
-                                    <Button Content="{ctl:T 'Last hour'}" CommandParameter="3600"
-                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=3600}" />
-                                    <Button Content="{ctl:T 'Last 6 hours'}" CommandParameter="21600"
-                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=21600}" />
-                                    <Button Content="{ctl:T 'Last 24 hours'}" CommandParameter="86400"
-                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=86400}" />
-                                    <Border Style="{StaticResource MenuRule}" />
-                                    <Button Content="{ctl:T Today}" CommandParameter="0"
-                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=0}" />
-                                    <Button Content="{ctl:T 'Last 7 days'}" CommandParameter="604800"
-                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=604800}" />
-                                    <Button Content="{ctl:T 'Last 30 days'}" CommandParameter="2592000"
-                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=2592000}" />
-                                    <Button Content="{ctl:T 'Last 12 months'}" CommandParameter="31536000"
-                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=31536000}" />
-                                    <Border Style="{StaticResource MenuRule}" />
-                                    <Button Content="{ctl:T 'Custom range…'}" CommandParameter="-1"
-                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=-1}" />
-                                </StackPanel>
-                            </ctl:ShadowBorder>
-                        </Popup>
-                        </StackPanel>
-                        <!-- Zoomed in (a drag across the graph): the stretch shown and the way back to the period picked. They
-                             sit after the title, in the room before the pickers; the button keeps its place while hidden. -->
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{ctl:T History}" Style="{StaticResource H2}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding ZoomText, ElementName=HistoryChart}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}"
-                                       VerticalAlignment="Center" Margin="16,0,10,0" />
-                            <Button Command="{Binding ResetZoomCommand, ElementName=HistoryChart}" AutomationProperties.Name="{Binding ResetText, ElementName=HistoryChart}"
-                                    VerticalAlignment="Center" FontSize="{x:Static ctl:TextSize.Small}">
-                                <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
-                                        <Setter Property="Visibility" Value="Hidden" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsZoomed, ElementName=HistoryChart}" Value="True">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE71F;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,0,8,0" />
-                                    <TextBlock Text="{Binding ResetText, ElementName=HistoryChart}" />
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
-                    </DockPanel>
-                    <!-- The columns' own legend, and what the lower plot shows. -->
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" MinHeight="32" Visibility="{Binding IsChartColumns, Converter={StaticResource Vis}}">
-                        <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" Visibility="{Binding ColumnsHaveChoice, Converter={StaticResource Vis}}">
-                            <StackPanel Orientation="Horizontal">
-                                <RadioButton Style="{StaticResource Segment}" GroupName="ColumnsLower" Content="GPU" IsChecked="{Binding ColumnsLower, Converter={StaticResource Equals}, ConverterParameter=Gpu}" />
-                                <RadioButton Style="{StaticResource Segment}" GroupName="ColumnsLower" Content="{ctl:T 'Hot spot'}" IsChecked="{Binding ColumnsLower, Converter={StaticResource Equals}, ConverterParameter=Hot}"
-                                             Visibility="{Binding ColumnsHaveHot, Converter={StaticResource Vis}}" />
-                                <RadioButton Style="{StaticResource Segment}" GroupName="ColumnsLower" Content="{ctl:T Memory}" IsChecked="{Binding ColumnsLower, Converter={StaticResource Equals}, ConverterParameter=Mem}"
-                                             Visibility="{Binding ColumnsHaveMem, Converter={StaticResource Vis}}" />
-                            </StackPanel>
-                        </Border>
-                        <Grid VerticalAlignment="Center">
-                            <WrapPanel Visibility="{Binding ColumnsHaveGames, Converter={StaticResource Vis}}">
-                                <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
-                                    <Border Style="{StaticResource BlockKey}" />
-                                    <TextBlock Text="{ctl:T 'With a game in front'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <Border Style="{StaticResource BlockKey}" Opacity="0.3" />
-                                    <TextBlock Text="{ctl:T 'The rest of the time'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                                </StackPanel>
-                            </WrapPanel>
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding ColumnsHaveGames, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                                <Border Style="{StaticResource BlockKey}" />
-                                <TextBlock Text="{ctl:T 'Where it sat half of the time'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                            </StackPanel>
-                        </Grid>
-                    </DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" Visibility="{Binding IsChartColumns, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                    <!-- From an hour up the legend says of each line what the choice on the right makes the graph's points:
-                         its average over the time shown, or its highest (lowest) in it and when, with that word in front.
-                         On the five minutes there is no choice, and the legend only names the lines. -->
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding ChartLegendLabel}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,14,0"
-                               Visibility="{Binding CanChartPlot, Converter={StaticResource Vis}}" />
-                    <ItemsControl ItemsSource="{Binding TempSeries}" VerticalAlignment="Center">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,22,0">
-                                    <Ellipse Width="8" Height="8" Fill="{Binding Brush}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding Label}" Margin="8,0,6,0" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                                    <TextBlock x:Name="Peak" Text="{Binding PeakText}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Visibility="Collapsed" />
-                                    <TextBlock x:Name="When" Text="{Binding PeakWhen}" Margin="6,0,0,0" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Visibility="Collapsed" />
-                                </StackPanel>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding DataContext.CanChartPlot, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
-                                        <Setter TargetName="Peak" Property="Visibility" Value="Visible" />
-                                        <Setter TargetName="When" Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    </DockPanel>
-                    <!-- Every app of the lane by name (2026-11-30): the pointer on one lights its stretches. And a chip that sat hot
-                         while doing little, marked on the chart by a click. -->
-                    <StackPanel DockPanel.Dock="Bottom">
-                        <ctl:FrontNames Margin="-8,10,0,-4" Chart="{Binding ElementName=HistoryChart}" Apps="{Binding ChartApps}" Version="{Binding LaneVersion}" ItemTemplate="{StaticResource FrontName}"
-                                        Visibility="{Binding IsChartColumns, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                        </ctl:FrontNames>
-                        <ctl:FrontNames Margin="-8,10,0,-4" Chart="{Binding ElementName=HistoryColumns}" Apps="{Binding ChartApps}" Version="{Binding LaneVersion}" ItemTemplate="{StaticResource FrontName}"
-                                        Visibility="{Binding IsChartColumns, Converter={StaticResource Vis}}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                        </ctl:FrontNames>
-                        <Button Command="{Binding ToggleHotCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Cursor="Hand" Margin="-10,12,-10,-6" Visibility="{Binding HasHot, Converter={StaticResource Vis}}" AutomationProperties.Name="{Binding HotText}">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Control}" Padding="10,8">
-                                        <DockPanel>
-                                            <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Background="{Binding HotBack, Converter={StaticResource ResourceBrush}}" Margin="0,0,12,0" VerticalAlignment="Top">
-                                                <TextBlock Text="&#xE9CA;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{Binding HotInk, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" />
-                                            </Border>
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding HotLinkText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="16,0,0,0" />
-                                            <TextBlock Text="{Binding HotText}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                        </DockPanel>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding HotMarked}" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2Brush}" />
-                                        </DataTrigger>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Button.Template>
-                        </Button>
-                    </StackPanel>
-                    <Grid Panel.ZIndex="1">
-                        <ctl:LineChart x:Name="HistoryChart" ctl:Roomy.Height="324" Panel.ZIndex="1" Series="{Binding TempSeries}" Version="{Binding Tick}" WindowSeconds="{Binding ChartWindowSeconds}" Day="{Binding ChartDay}"
-                                       CustomFrom="{Binding ChartCustomFrom}" CustomTo="{Binding ChartCustomTo}"
-                                       Plot="{Binding ChartPlot}" GapReason="{Binding ChartGapReason}" EmptyText="{Binding ChartEmptyText}" CanZoom="True" Who="{Binding ChartWho}" More="{Binding ChartMore}" Marked="{Binding HotMark}" Fronts="{Binding ChartFronts}" FrontTip="{Binding ChartFrontTip}"
-                                       DetailWanted="{Binding ChartDetail, Mode=OneWayToSource}"
-                                       GapOf="{Binding ChartGapOf}" Stops="{Binding ChartStops}" Shade="False" Visibility="{Binding IsChartColumns, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                        <!-- 30 days and more: a column a day or a week (2026-11-30). -->
-                        <ctl:HeatColumnsChart x:Name="HistoryColumns" ctl:Roomy.Height="440" Columns="{Binding ChartColumns}" Days="{Binding ChartColumnDays}" Lower="{Binding ColumnsLowerShown}"
-                                              Tip="{Binding ChartColumnTip}" OpenCommand="{Binding OpenColumnCommand}" EmptyText="{Binding ChartEmptyText}"
-                                              AutomationProperties.Name="{ctl:T History}" Visibility="{Binding IsChartColumns, Converter={StaticResource Vis}}" />
-                        <ctl:Spinner Late="True" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding ChartColumnsPending, Converter={StaticResource Vis}}" />
-                    </Grid>
-                </DockPanel>
-            </ctl:SmoothBorder>
-
-            <!-- The drives right under the graph (fans have their own page), in rows that come out full: the card is only as tall
-                 as they need (2026-11-30: beside Over the months, three drives were spread over its height). -->
-            <Grid Margin="0,18,0,0">
-                <!-- Each against its own limit: a drive at 45° may be fine or near its limit, and the bar says which. -->
-                <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding DrivesShown, Converter={StaticResource Vis}}">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,14">
-                            <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Now, against each drive\'s limit'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{ctl:T Drives}" Style="{StaticResource H2}" />
-                        </DockPanel>
-                        <ItemsControl ItemsSource="{Binding DriveTemps}" Focusable="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <ctl:FullRows MinCellWidth="210" Most="3" Gap="34" RowGap="24" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel>
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" ctl:LiveText.Text="{Binding Sensor.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" VerticalAlignment="Top" Margin="14,-3,0,0">
-                                                <TextBlock.Foreground>
-                                                    <MultiBinding Converter="{StaticResource ScaledTempBrush}">
-                                                        <Binding Path="Sensor.Value" />
-                                                        <Binding Path="Steps" />
-                                                    </MultiBinding>
-                                                </TextBlock.Foreground>
-                                            </TextBlock>
-                                            <StackPanel>
-                                                <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Name}" Style="{StaticResource Body}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Detail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
-                                                           MinHeight="16" Margin="0,1,0,0" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                        <ctl:HeatBar Margin="0,6,0,3" Title="{Binding Name}" Value="{Binding Sensor.Value}" Low="{Binding Sensor.Min}" High="{Binding Sensor.Max}" Maximum="{Binding Top}"
-                                                     Limit="{Binding Limit}" LimitNote="{Binding LimitTip}" AutomationProperties.Name="{Binding Sensor.RangeText}">
-                                            <ctl:HeatBar.Brush>
-                                                <MultiBinding Converter="{StaticResource ScaledTempBrush}">
-                                                    <Binding Path="Sensor.Value" />
-                                                    <Binding Path="Steps" />
-                                                </MultiBinding>
-                                            </ctl:HeatBar.Brush>
-                                        </ctl:HeatBar>
-                                        <DockPanel MinHeight="17">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding LimitText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" />
-                                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="{Binding Sensor.RangeText}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Sensor.HasNoReading}" Value="True">
-                                                                <Setter Property="Text" Value="{Binding Sensor.Reading}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </DockPanel>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </ctl:SmoothBorder>
-
-                <!-- No drive gives a temperature (the agent has no admin rights, or the PC gives none): the card says so in
-                     its place, so the drives' temperatures don't read as taken off the page. -->
-                <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding DrivesShown, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                    <StackPanel>
-                        <TextBlock Text="{ctl:T Drives}" Style="{StaticResource H2}" Margin="0,0,0,12" />
-                        <TextBlock Text="{Binding DrivesMissing}"
-                                   Style="{StaticResource Muted}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </ctl:SmoothBorder>
-
-            </Grid>
-
-            <!-- How far each chip climbs above its rest under the same load, week by week or month by month, against its usual
-                 from its first weeks (approved mock-up, 2026-11-14). Both lines share one scale, side by side from 900 px. -->
-            <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
-                <StackPanel>
-                    <DockPanel>
-                        <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Top">
-                            <StackPanel Orientation="Horizontal">
-                                <RadioButton Style="{StaticResource Segment}" GroupName="CoolingPeriod" Content="{ctl:T Weeks}"
-                                             IsChecked="{Binding CoolingPeriod, Converter={StaticResource Equals}, ConverterParameter=Weeks}" />
-                                <RadioButton Style="{StaticResource Segment}" GroupName="CoolingPeriod" Content="{ctl:T Months}"
-                                             IsChecked="{Binding CoolingPeriod, Converter={StaticResource Equals}, ConverterParameter=Months}" />
-                            </StackPanel>
-                        </Border>
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="{ctl:T 'Over the months'}" Style="{StaticResource H2}" />
-                            <TextBlock Text="{ctl:T 'How far each part climbs above its resting temperature under the same load.'}" FontSize="{x:Static ctl:TextSize.Small}"
-                                       Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </DockPanel>
-                    <ctl:Spinner Late="True" Width="20" Height="20" StrokeThickness="2" HorizontalAlignment="Center" Margin="0,60"
-                                 Visibility="{Binding HasCooling, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                    <ItemsControl ItemsSource="{Binding Cooling}" Focusable="False" Margin="0,16,0,0">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <ctl:CardPair Threshold="860" Gap="44" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <DockPanel>
-                                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding HasFacts, Converter={StaticResource Vis}}">
-                                        <TextBlock Text="{Binding LoadText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,22,0" />
-                                        <TextBlock Text="{Binding RestText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                                    </StackPanel>
-                                    <Grid VerticalAlignment="Top">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="170" />
-                                            <ColumnDefinition Width="18" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <Grid HorizontalAlignment="Left">
-                                                <Border CornerRadius="5" Background="{Binding Brush, Converter={StaticResource ResourceBrush}}" Opacity="0.16" />
-                                                <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="Bold" Margin="8,2"
-                                                           Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
-                                            </Grid>
-                                            <TextBlock x:Name="Big" Text="{Binding BigText}" FontSize="{x:Static ctl:TextSize.Hero}" FontWeight="SemiBold" Margin="0,8,0,0" />
-                                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0">
-                                                <Run x:Name="Lead" Text="{Binding LeadText, Mode=OneWay}" /><Run Text="{Binding TailText, Mode=OneWay}" />
-                                            </TextBlock>
-                                        </StackPanel>
-                                        <ctl:WearLine Grid.Column="2" Height="110" Weeks="{Binding Points}" BandLow="{Binding Row.BandLow}" BandHigh="{Binding Row.BandHigh}"
-                                                      ScaleLow="{Binding ScaleLow}" ScaleSpan="{Binding ScaleSpan}" Stroke="{Binding Brush, Converter={StaticResource ResourceBrush}}"
-                                                      Moved="{Binding IsWarmer}" FirstLabel="{Binding FirstLabel}" LastLabel="{Binding LastLabel}" Tips="{Binding Tips}" OldCount="{Binding OldCount}" SwapLabel="{Binding SwapLabel}"
-                                                      AutomationProperties.Name="{Binding ChartName}" />
-                                    </Grid>
-                                </DockPanel>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding IsWarmer}" Value="True">
-                                        <Setter TargetName="Big" Property="Foreground" Value="{DynamicResource WarmBrush}" />
-                                        <Setter TargetName="Lead" Property="Foreground" Value="{DynamicResource WarmBrush}" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <!-- What to try for a part that runs warmer (1.21.0), across both: Home's amber heat line opens here. -->
-                    <ItemsControl ItemsSource="{Binding Cooling}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="0,16,0,0" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock Text="{ctl:T 'A warmer room lifts load and rest together, so this gap shows the cooling itself. A slow climb can come from dust or aging thermal paste.'}"
-                               FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,14,0,0" />
-                </StackPanel>
-            </ctl:SmoothBorder>
-
-            <!-- The week by hour, and the motherboard's sensors: one above the other on a narrow window. -->
-            <ctl:CardPair Margin="0,18,0,0" Threshold="860" FirstShare="0.53">
-                <ctl:SmoothBorder Style="{StaticResource Card}">
-                    <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                            <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Each box is an hour\'s average'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{ctl:T 'Warmest hours this week'}" Style="{StaticResource H2}" />
-                        </DockPanel>
-                        <!-- As tall as the board beside it leaves. -->
-                        <ctl:HeatGrid MinHeight="170" Hours="{Binding HeatWeek}" AutomationProperties.Name="{ctl:T 'The last seven days, hour by hour'}" />
-                    </DockPanel>
-                </ctl:SmoothBorder>
-                <!-- The board's sensors (mock-up 2026-11-30): each chip a small heading over its own, in the same columns, warmest
-                     first, each with its bar and its range today. Past the height of three rows or so it scrolls. -->
-                <ctl:SmoothBorder Style="{StaticResource Card}">
-                    <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-                            <TextBlock DockPanel.Dock="Right" ctl:TrimmedText.ToolTip="True" Text="{Binding BoardName}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}"
-                                       TextTrimming="CharacterEllipsis" MaxWidth="260" VerticalAlignment="Center" Margin="12,0,0,0" />
-                            <TextBlock Text="{ctl:T Motherboard}" Style="{StaticResource H2}" />
-                        </DockPanel>
-                        <Grid>
-                            <TextBlock Text="{Binding BoardMissing}" Style="{StaticResource Muted}" TextWrapping="Wrap"
-                                       Visibility="{Binding BoardShown, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                            <ScrollViewer MaxHeight="390" ctl:WheelChain.Enabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
-                                          Visibility="{Binding BoardShown, Converter={StaticResource Vis}}">
-                                <ItemsControl ItemsSource="{Binding BoardChips}" Focusable="False" Margin="0,-20,0,0">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <StackPanel Margin="0,20,0,0">
-                                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,12" ctl:TrimmedText.ToolTip="True" TextTrimming="CharacterEllipsis">
-                                                    <Run Text="{Binding Chip, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CountText, Mode=OneWay}" />
-                                                </TextBlock>
-                                                <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False">
-                                                    <ItemsControl.ItemsPanel>
-                                                        <ItemsPanelTemplate>
-                                                            <ctl:TileWrap MinTileWidth="136" Gap="18" Most="3" />
-                                                        </ItemsPanelTemplate>
-                                                    </ItemsControl.ItemsPanel>
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <StackPanel>
-                                                                <DockPanel>
-                                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Sensor.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Margin="8,0,0,0">
-                                                                        <TextBlock.Foreground>
-                                                                            <MultiBinding Converter="{StaticResource ScaledTempBrush}">
-                                                                                <Binding Path="Sensor.Value" />
-                                                                                <Binding Path="Steps" />
-                                                                            </MultiBinding>
-                                                                        </TextBlock.Foreground>
-                                                                    </TextBlock>
-                                                                    <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Name}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" />
-                                                                </DockPanel>
-                                                                <ctl:HeatBar Margin="0,1,0,0" Title="{Binding Name}" Value="{Binding Sensor.Value}" Low="{Binding Sensor.Min}" High="{Binding Sensor.Max}" Maximum="90"
-                                                                             AutomationProperties.Name="{Binding Sensor.RangeText}">
-                                                                    <ctl:HeatBar.Brush>
-                                                                        <MultiBinding Converter="{StaticResource ScaledTempBrush}">
-                                                                            <Binding Path="Sensor.Value" />
-                                                                            <Binding Path="Steps" />
-                                                                        </MultiBinding>
-                                                                    </ctl:HeatBar.Brush>
-                                                                </ctl:HeatBar>
-                                                                <TextBlock Text="{Binding Sensor.RangeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" MinHeight="16" />
-                                                            </StackPanel>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </Grid>
-                    </DockPanel>
-                </ctl:SmoothBorder>
-            </ctl:CardPair>
-        </StackPanel>
-    </ScrollViewer>
-</UserControl>
+<UserControl x:Class="Rigsight.Views.TemperaturesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Rigsight.Controls"
+             xmlns:svc="clr-namespace:Rigsight.Services"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <UserControl.Resources>
+        <!-- A reading of a card in a small box of its own (the user, 2026-11-30: without its edge one graph ran into the next):
+             its caps label, the reading (the heat in its reading's colour, the load and power in grey), the day's range or
+             why there's none, and its last minute. -->
+        <DataTemplate x:Key="HeatTile">
+            <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10,10,10,11">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" FontSize="{x:Static ctl:TextSize.MiniPlus}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                    <TextBlock x:Name="Figure" Grid.Row="1" ctl:LiveText.Text="{Binding Value}" Style="{StaticResource TileValue}" HorizontalAlignment="Left">
+                        <TextBlock.Foreground>
+                            <MultiBinding Converter="{StaticResource ScaledTempBrush}">
+                                <Binding Path="Reading" />
+                                <Binding Path="Scale" />
+                            </MultiBinding>
+                        </TextBlock.Foreground>
+                    </TextBlock>
+                    <TextBlock Grid.Row="2" Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" MinHeight="15" Margin="0,1,0,0"
+                               TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                    <ctl:Sparkline Grid.Row="3" Height="26" Margin="0,8,0,0" VerticalAlignment="Bottom" Source="{Binding Source}" Version="{Binding Version}" Kind="{Binding Kind}"
+                                   Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Stroke="{Binding Ink, Converter={StaticResource ResourceBrush}}" />
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsContext}" Value="True">
+                    <Setter TargetName="Figure" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Source}" Value="{x:Null}">
+                    <Setter TargetName="Figure" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
+            <DockPanel Margin="0,0,0,20">
+                <Button Style="{StaticResource PageExportButton}" />
+                <!-- The page's own question for the AI (mock-up board 5), left of Export. -->
+                <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Are my temps okay?'}" CommandParameter="{x:Static svc:PageAsks.Temperatures}" AutomationProperties.Name="{ctl:T 'Are my temps okay?'}" />
+                <StackPanel>
+                    <TextBlock Text="{ctl:T Temperatures}" Style="{StaticResource H1}" />
+                    <TextBlock Text="{Binding TempSummary}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Heat first (1.24): two cards of one width with the same parts, which never change size. Clock, voltage, video
+                 memory and the load per thread are on CPU and GPU. -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <ctl:SmoothBorder Style="{StaticResource Card}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" MinHeight="30" Margin="0,0,0,14">
+                            <Border Style="{StaticResource Badge}" Background="{DynamicResource CpuSoftBrush}">
+                                <TextBlock Text="CPU" Style="{StaticResource BadgeText}" Foreground="{DynamicResource CpuBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding CpuName}" Style="{StaticResource H2}" Margin="12,0,0,0" ctl:TrimmedText.ToolTip="True" />
+                        </DockPanel>
+                        <Grid>
+                            <!-- None of its heat is read: one plain line for the whole card. -->
+                            <DockPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,24" Visibility="{Binding HasCpuHeat, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                    <TextBlock Text="&#xEA18;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="{Binding CpuMissing}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <!-- The figure and its one bar (now, today's range, the limit), then the other readings (2026-11-30). -->
+                            <DockPanel Visibility="{Binding HasCpuHeat, Converter={StaticResource Vis}}">
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+                                    <TextBlock DockPanel.Dock="Left" ctl:LiveText.Text="{Binding CpuTemp.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Lead60}" FontWeight="SemiBold" MinWidth="128"
+                                               LineHeight="60" LineStackingStrategy="BlockLineHeight" VerticalAlignment="Center" Margin="0,-4,0,4" Typography.NumeralAlignment="Tabular"
+                                               Foreground="{Binding CpuTemp.Value, Converter={StaticResource TempBrush}}" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <ctl:HeatBar Title="{Binding CpuName}" Value="{Binding CpuTemp.Value}" Low="{Binding CpuTemp.Min}" High="{Binding CpuTemp.Max}" Limit="{Binding CpuLimit}"
+                                                     LimitNote="{ctl:T 'Your alert limit'}" Brush="{Binding CpuTemp.Value, Converter={StaticResource TempBrush}}" AutomationProperties.Name="{Binding CpuTemp.RangeText}" />
+                                        <DockPanel MinHeight="17" Margin="0,3,0,0">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding CpuLimitText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" />
+                                            <TextBlock Text="{Binding CpuTemp.RangeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding CpuTiles}" ItemTemplate="{StaticResource HeatTile}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <ctl:FullRows MinCellWidth="120" Gap="8" RowGap="8" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </DockPanel>
+                        </Grid>
+                    </DockPanel>
+                </ctl:SmoothBorder>
+
+                <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" MinHeight="30" Margin="0,0,0,14">
+                            <!-- Several GPUs (a processor's graphics and a card, or two cards): switch between them, at the row's right end. -->
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,-6,0" VerticalAlignment="Center" ToolTip="{Binding GpuPositionText}"
+                                        Visibility="{Binding HasSeveralGpus, Converter={StaticResource Vis}}">
+                                <TextBlock Text="{Binding GpuPlaceText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource IconButton}" Width="28" Height="28" Command="{Binding PreviousGpuCommand}" AutomationProperties.Name="{ctl:T 'Previous GPU'}">
+                                    <TextBlock Text="&#xE76B;" />
+                                </Button>
+                                <Button Style="{StaticResource IconButton}" Width="28" Height="28" Command="{Binding NextGpuCommand}" AutomationProperties.Name="{ctl:T 'Next GPU'}">
+                                    <TextBlock Text="&#xE76C;" />
+                                </Button>
+                            </StackPanel>
+                            <Border Style="{StaticResource Badge}" Background="{DynamicResource GpuSoftBrush}">
+                                <TextBlock Text="GPU" Style="{StaticResource BadgeText}" Foreground="{DynamicResource GpuBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding SelectedGpu.Name, FallbackValue=GPU}" Style="{StaticResource H2}" Margin="12,0,0,0" ctl:TrimmedText.ToolTip="True" />
+                        </DockPanel>
+                        <Grid>
+                            <!-- None of its heat is read: one plain line for the whole card. -->
+                            <DockPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,24" Visibility="{Binding HasGpuHeat, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                    <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="{Binding GpuMissing}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <!-- The figure and its one bar (now, today's range, the limit), then the other readings (2026-11-30). -->
+                            <DockPanel Visibility="{Binding HasGpuHeat, Converter={StaticResource Vis}}">
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+                                    <TextBlock DockPanel.Dock="Left" ctl:LiveText.Text="{Binding SelectedGpu.Temp.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Lead60}" FontWeight="SemiBold" MinWidth="128"
+                                               LineHeight="60" LineStackingStrategy="BlockLineHeight" VerticalAlignment="Center" Margin="0,-4,0,4" Typography.NumeralAlignment="Tabular"
+                                               Foreground="{Binding SelectedGpu.Temp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <ctl:HeatBar Title="{Binding SelectedGpu.Name}" Value="{Binding SelectedGpu.Temp.Value}" Low="{Binding SelectedGpu.Temp.Min}" High="{Binding SelectedGpu.Temp.Max}" Limit="{Binding GpuLimit}"
+                                                     LimitNote="{ctl:T 'Your alert limit'}" Brush="{Binding SelectedGpu.Temp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" AutomationProperties.Name="{Binding SelectedGpu.Temp.RangeText}" />
+                                        <DockPanel MinHeight="17" Margin="0,3,0,0">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding GpuLimitText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" />
+                                            <TextBlock Text="{Binding SelectedGpu.Temp.RangeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding GpuTiles}" ItemTemplate="{StaticResource HeatTile}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <ctl:FullRows MinCellWidth="120" Gap="8" RowGap="8" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </DockPanel>
+                        </Grid>
+                    </DockPanel>
+                </ctl:SmoothBorder>
+            </Grid>
+
+            <!-- History -->
+            <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <!-- One row of controls at the right, as on every page: what the line is, then the period last. The
+                             period's button opens the range menu (every range up to now, then Custom range…); the arrows
+                             step back from today, the last 7 days, 30 days or 12 months by their own length. -->
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <!-- A day's average mostly says how long was played: the long ranges are of the time with a game in front,
+                             of the rest, or of all of it. -->
+                        <Border Style="{StaticResource SegmentHost}" VerticalAlignment="Center" Margin="0,0,14,0" Visibility="{Binding ChartHasSides, Converter={StaticResource Vis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource Segment}" GroupName="ChartSide" Content="{ctl:T All}" IsChecked="{Binding ChartSide, Converter={StaticResource Equals}, ConverterParameter=All}" />
+                                <RadioButton Style="{StaticResource Segment}" GroupName="ChartSide" Content="{ctl:T 'In games'}" IsChecked="{Binding ChartSide, Converter={StaticResource Equals}, ConverterParameter=Games}" />
+                                <RadioButton Style="{StaticResource Segment}" GroupName="ChartSide" Content="{ctl:T 'Outside games'}" IsChecked="{Binding ChartSide, Converter={StaticResource Equals}, ConverterParameter=Rest}" />
+                            </StackPanel>
+                        </Border>
+                        <!-- What the line is, from an hour up (under that every reading is drawn): a short spike is in a minute's
+                             highest and hardly moves its average. -->
+                        <!-- Hidden, not gone, on the 5 minute view: its place is kept, so the chart doesn't jump when it comes and goes. -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CanChartPlot}" Value="False">
+                                            <Setter Property="Visibility" Value="Hidden" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Text="{Binding ChartPlotLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <Border Style="{StaticResource SegmentHost}">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="ChartPlot" Content="{ctl:T Average}"
+                                                 IsChecked="{Binding ChartPlot, Converter={StaticResource Equals}, ConverterParameter=Avg}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="ChartPlot" Content="{ctl:T Highest}"
+                                                 IsChecked="{Binding ChartPlot, Converter={StaticResource Equals}, ConverterParameter=High}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="ChartPlot" Content="{ctl:T Lowest}"
+                                                 IsChecked="{Binding ChartPlot, Converter={StaticResource Equals}, ConverterParameter=Low}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <ctl:DatePager x:Name="ChartPager" Label="{Binding ChartDayLabel}" Date="{Binding ChartDay}" MinDate="{Binding ChartHistoryStart}"
+                                       CanGoPrevious="{Binding CanChartPreviousDay}" CanGoNext="{Binding CanChartNextDay}"
+                                       PreviousCommand="{Binding ChartPreviousDayCommand}" NextCommand="{Binding ChartNextDayCommand}"
+                                       LabelText="{ctl:T 'Pick a range'}" />
+                        <ctl:RangeEditor x:Name="ChartRangeEditor" />
+                        <!-- The range menu: a line each, the one shown ticked. It floats over the card (nothing moves). -->
+                        <Popup x:Name="RangeMenu" PlacementTarget="{Binding ElementName=ChartPager}" Placement="Custom" StaysOpen="False"
+                               AllowsTransparency="True" PopupAnimation="Fade" Closed="RangeMenu_Closed">
+                            <ctl:ShadowBorder Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+                                    CornerRadius="{x:Static ctl:Corner.Tile}" Padding="6" MinWidth="210" Margin="0,0,8,8">
+                                <StackPanel Button.Click="RangeMenu_Click">
+                                    <StackPanel.Resources>
+                                        <!-- A line of the menu: a tick on the range shown, then its words. -->
+                                        <Style TargetType="Button">
+                                            <Setter Property="Cursor" Value="Hand" />
+                                            <Setter Property="Focusable" Value="False" />
+                                            <Setter Property="HorizontalAlignment" Value="Stretch" />
+                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                            <Setter Property="Command" Value="{Binding PickChartRangeCommand}" />
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Field}" Padding="10,8">
+                                                            <DockPanel>
+                                                                <TextBlock x:Name="Tick" DockPanel.Dock="Left" Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}"
+                                                                           Foreground="{DynamicResource AccentBrush}" Width="16" TextAlignment="Center" Visibility="Hidden" />
+                                                                <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" TextElement.FontSize="{x:Static ctl:TextSize.Body}"
+                                                                                  TextElement.Foreground="{TemplateBinding Foreground}" />
+                                                            </DockPanel>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                                            </Trigger>
+                                                            <!-- The tick: Tag holds a true or false (a plain "True" here would be text, never equal to it). -->
+                                                            <Trigger Property="Tag">
+                                                                <Trigger.Value><sys:Boolean>True</sys:Boolean></Trigger.Value>
+                                                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                        <Style x:Key="MenuRule" TargetType="Border">
+                                            <Setter Property="Height" Value="1" />
+                                            <Setter Property="Margin" Value="4,5" />
+                                            <Setter Property="Background" Value="{DynamicResource StrokeBrush}" />
+                                        </Style>
+                                    </StackPanel.Resources>
+                                    <Button Content="{ctl:T 'Last 5 minutes'}" CommandParameter="300"
+                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=300}" />
+                                    <Button Content="{ctl:T 'Last hour'}" CommandParameter="3600"
+                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=3600}" />
+                                    <Button Content="{ctl:T 'Last 6 hours'}" CommandParameter="21600"
+                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=21600}" />
+                                    <Button Content="{ctl:T 'Last 24 hours'}" CommandParameter="86400"
+                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=86400}" />
+                                    <Border Style="{StaticResource MenuRule}" />
+                                    <Button Content="{ctl:T Today}" CommandParameter="0"
+                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=0}" />
+                                    <Button Content="{ctl:T 'Last 7 days'}" CommandParameter="604800"
+                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=604800}" />
+                                    <Button Content="{ctl:T 'Last 30 days'}" CommandParameter="2592000"
+                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=2592000}" />
+                                    <Button Content="{ctl:T 'Last 12 months'}" CommandParameter="31536000"
+                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=31536000}" />
+                                    <Border Style="{StaticResource MenuRule}" />
+                                    <Button Content="{ctl:T 'Custom range…'}" CommandParameter="-1"
+                                            Tag="{Binding ChartWindowSeconds, Converter={StaticResource Equals}, ConverterParameter=-1}" />
+                                </StackPanel>
+                            </ctl:ShadowBorder>
+                        </Popup>
+                        </StackPanel>
+                        <!-- Zoomed in (a drag across the graph): the stretch shown and the way back to the period picked. They
+                             sit after the title, in the room before the pickers; the button keeps its place while hidden. -->
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{ctl:T History}" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding ZoomText, ElementName=HistoryChart}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}"
+                                       VerticalAlignment="Center" Margin="16,0,10,0" />
+                            <Button Command="{Binding ResetZoomCommand, ElementName=HistoryChart}" AutomationProperties.Name="{Binding ResetText, ElementName=HistoryChart}"
+                                    VerticalAlignment="Center" FontSize="{x:Static ctl:TextSize.Small}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                        <Setter Property="Visibility" Value="Hidden" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsZoomed, ElementName=HistoryChart}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE71F;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,0,8,0" />
+                                    <TextBlock Text="{Binding ResetText, ElementName=HistoryChart}" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </DockPanel>
+                    <!-- One row under the title, as on every page: each line with what the choice on the right makes its points, over
+                         the time shown (its average; its highest or lowest and when). On the five minutes there is no choice, and
+                         it only names the lines. -->
+                    <ctl:ChartLegend DockPanel.Dock="Top" ItemsSource="{Binding PointsLegend}" Visibility="{Binding IsChartPoints, Converter={StaticResource Vis}}" />
+                    <DockPanel DockPanel.Dock="Top" Margin="0,8,-22,10" MinHeight="22" LastChildFill="False" Visibility="{Binding IsChartPoints, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                        <ItemsControl ItemsSource="{Binding TempSeries}" VerticalAlignment="Center" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="0,2,22,2">
+                                        <Ellipse Width="8" Height="8" Fill="{Binding Brush}" VerticalAlignment="Center" Margin="1,0,1,0" />
+                                        <TextBlock Text="{Binding Label}" Margin="7,0,0,0" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
+                                        <TextBlock x:Name="Peak" Text="{Binding PeakText}" Margin="7,0,0,0" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular" Visibility="Collapsed" />
+                                        <TextBlock x:Name="When" Text="{Binding PeakWhen}" Margin="6,0,0,0" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Visibility="Collapsed" />
+                                    </StackPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding DataContext.CanChartPlot, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                            <Setter TargetName="Peak" Property="Visibility" Value="Visible" />
+                                            <Setter TargetName="When" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding ChartHasStops, Converter={StaticResource Vis}}">
+                            <Path Data="M0,8 L10,8 L5,0 Z" Fill="{DynamicResource HotBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{ctl:T 'Sudden shut-off'}" Margin="7,0,0,0" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <!-- A chip that sat hot while doing little, marked on the chart by a click. -->
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <Button Command="{Binding ToggleHotCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Cursor="Hand" Margin="-10,12,-10,-6" Visibility="{Binding HasHot, Converter={StaticResource Vis}}" AutomationProperties.Name="{Binding HotText}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Control}" Padding="10,8">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Background="{Binding HotBack, Converter={StaticResource ResourceBrush}}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                                <TextBlock Text="&#xE9CA;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{Binding HotInk, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding HotLinkText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                                            <TextBlock Text="{Binding HotText}" FontSize="{x:Static ctl:TextSize.BodyPlus}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding HotMarked}" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2Brush}" />
+                                        </DataTrigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </StackPanel>
+                    <Grid Panel.ZIndex="1">
+                        <ctl:LineChart x:Name="HistoryChart" ctl:Roomy.Height="300" Panel.ZIndex="1" Series="{Binding TempSeries}" Version="{Binding Tick}" WindowSeconds="{Binding ChartWindowSeconds}" Day="{Binding ChartDay}"
+                                       CustomFrom="{Binding ChartCustomFrom}" CustomTo="{Binding ChartCustomTo}"
+                                       Plot="{Binding ChartPlot}" GapReason="{Binding ChartGapReason}" EmptyText="{Binding ChartEmptyText}" CanZoom="True" Who="{Binding ChartWho}" More="{Binding ChartMore}" Marked="{Binding HotMark}"
+                                       DetailWanted="{Binding ChartDetail, Mode=OneWayToSource}"
+                                       GapOf="{Binding ChartGapOf}" Stops="{Binding ChartStops}" Shade="False" Visibility="{Binding IsChartPoints, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                        <!-- 30 days and more: a point a day or a week, lines as on every range (2026-12-01). -->
+                        <ctl:ReadingChart x:Name="HistoryPoints" ctl:Roomy.Height="300" Panel.ZIndex="1" PlotLeft="42" Data="{Binding PointsData}"
+                                          AutomationProperties.Name="{ctl:T History}" Visibility="{Binding IsChartPoints, Converter={StaticResource Vis}}" />
+                        <ctl:Spinner Late="True" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding ChartPointsPending, Converter={StaticResource Vis}}" />
+                    </Grid>
+                </DockPanel>
+            </ctl:SmoothBorder>
+
+            <!-- The drives right under the graph (fans have their own page), in rows that come out full: the card is only as tall
+                 as they need (2026-11-30: beside Over the months, three drives were spread over its height). -->
+            <Grid Margin="0,18,0,0">
+                <!-- Each against its own limit: a drive at 45° may be fine or near its limit, and the bar says which. -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding DrivesShown, Converter={StaticResource Vis}}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,14">
+                            <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Now, against each drive\'s limit'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{ctl:T Drives}" Style="{StaticResource H2}" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding DriveTemps}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ctl:FullRows MinCellWidth="210" Most="3" Gap="34" RowGap="24" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" ctl:LiveText.Text="{Binding Sensor.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" VerticalAlignment="Top" Margin="14,-3,0,0">
+                                                <TextBlock.Foreground>
+                                                    <MultiBinding Converter="{StaticResource ScaledTempBrush}">
+                                                        <Binding Path="Sensor.Value" />
+                                                        <Binding Path="Steps" />
+                                                    </MultiBinding>
+                                                </TextBlock.Foreground>
+                                            </TextBlock>
+                                            <StackPanel>
+                                                <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Name}" Style="{StaticResource Body}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Detail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
+                                                           MinHeight="16" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <ctl:HeatBar Margin="0,6,0,3" Title="{Binding Name}" Value="{Binding Sensor.Value}" Low="{Binding Sensor.Min}" High="{Binding Sensor.Max}" Maximum="{Binding Top}"
+                                                     Limit="{Binding Limit}" LimitNote="{Binding LimitTip}" AutomationProperties.Name="{Binding Sensor.RangeText}">
+                                            <ctl:HeatBar.Brush>
+                                                <MultiBinding Converter="{StaticResource ScaledTempBrush}">
+                                                    <Binding Path="Sensor.Value" />
+                                                    <Binding Path="Steps" />
+                                                </MultiBinding>
+                                            </ctl:HeatBar.Brush>
+                                        </ctl:HeatBar>
+                                        <DockPanel MinHeight="17">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding LimitText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" />
+                                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{Binding Sensor.RangeText}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Sensor.HasNoReading}" Value="True">
+                                                                <Setter Property="Text" Value="{Binding Sensor.Reading}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ctl:SmoothBorder>
+
+                <!-- No drive gives a temperature (the agent has no admin rights, or the PC gives none): the card says so in
+                     its place, so the drives' temperatures don't read as taken off the page. -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding DrivesShown, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                    <StackPanel>
+                        <TextBlock Text="{ctl:T Drives}" Style="{StaticResource H2}" Margin="0,0,0,12" />
+                        <TextBlock Text="{Binding DrivesMissing}"
+                                   Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ctl:SmoothBorder>
+
+            </Grid>
+
+            <!-- How far each chip climbs above its rest under the same load, week by week or month by month, against its usual
+                 from its first weeks (approved mock-up, 2026-11-14). Both lines share one scale, side by side from 900 px. -->
+            <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
+                <StackPanel>
+                    <DockPanel>
+                        <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Top">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource Segment}" GroupName="CoolingPeriod" Content="{ctl:T Weeks}"
+                                             IsChecked="{Binding CoolingPeriod, Converter={StaticResource Equals}, ConverterParameter=Weeks}" />
+                                <RadioButton Style="{StaticResource Segment}" GroupName="CoolingPeriod" Content="{ctl:T Months}"
+                                             IsChecked="{Binding CoolingPeriod, Converter={StaticResource Equals}, ConverterParameter=Months}" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="{ctl:T 'Over the months'}" Style="{StaticResource H2}" />
+                            <TextBlock Text="{ctl:T 'How far each part climbs above its resting temperature under the same load.'}" FontSize="{x:Static ctl:TextSize.Small}"
+                                       Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                    <ctl:Spinner Late="True" Width="20" Height="20" StrokeThickness="2" HorizontalAlignment="Center" Margin="0,60"
+                                 Visibility="{Binding HasCooling, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                    <ItemsControl ItemsSource="{Binding Cooling}" Focusable="False" Margin="0,16,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <ctl:CardPair Threshold="860" Gap="44" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding HasFacts, Converter={StaticResource Vis}}">
+                                        <TextBlock Text="{Binding LoadText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,22,0" />
+                                        <TextBlock Text="{Binding RestText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
+                                    </StackPanel>
+                                    <Grid VerticalAlignment="Top">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="170" />
+                                            <ColumnDefinition Width="18" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <Grid HorizontalAlignment="Left">
+                                                <Border CornerRadius="5" Background="{Binding Brush, Converter={StaticResource ResourceBrush}}" Opacity="0.16" />
+                                                <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="Bold" Margin="8,2"
+                                                           Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
+                                            </Grid>
+                                            <TextBlock x:Name="Big" Text="{Binding BigText}" FontSize="{x:Static ctl:TextSize.Hero}" FontWeight="SemiBold" Margin="0,8,0,0" />
+                                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0">
+                                                <Run x:Name="Lead" Text="{Binding LeadText, Mode=OneWay}" /><Run Text="{Binding TailText, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <ctl:WearLine Grid.Column="2" Height="110" Weeks="{Binding Points}" BandLow="{Binding Row.BandLow}" BandHigh="{Binding Row.BandHigh}"
+                                                      ScaleLow="{Binding ScaleLow}" ScaleSpan="{Binding ScaleSpan}" Stroke="{Binding Brush, Converter={StaticResource ResourceBrush}}"
+                                                      Moved="{Binding IsWarmer}" FirstLabel="{Binding FirstLabel}" LastLabel="{Binding LastLabel}" Tips="{Binding Tips}" OldCount="{Binding OldCount}" SwapLabel="{Binding SwapLabel}"
+                                                      AutomationProperties.Name="{Binding ChartName}" />
+                                    </Grid>
+                                </DockPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsWarmer}" Value="True">
+                                        <Setter TargetName="Big" Property="Foreground" Value="{DynamicResource WarmBrush}" />
+                                        <Setter TargetName="Lead" Property="Foreground" Value="{DynamicResource WarmBrush}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <!-- What to try for a part that runs warmer (1.21.0), across both: Home's amber heat line opens here. -->
+                    <ItemsControl ItemsSource="{Binding Cooling}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="0,16,0,0" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{ctl:T 'A warmer room lifts load and rest together, so this gap shows the cooling itself. A slow climb can come from dust or aging thermal paste.'}"
+                               FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,14,0,0" />
+                </StackPanel>
+            </ctl:SmoothBorder>
+
+            <!-- The week by hour, and the motherboard's sensors: one above the other on a narrow window. -->
+            <ctl:CardPair Margin="0,18,0,0" Threshold="860" FirstShare="0.53">
+                <ctl:SmoothBorder Style="{StaticResource Card}">
+                    <DockPanel>
+                        <!-- The frame every chart has (2026-12-02): the title, then the key to its colours and what a box is. -->
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <TextBlock Text="{ctl:T 'Temperature by hour this week'}" Style="{StaticResource H2}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <ctl:HeatKey VerticalAlignment="Center" Margin="0,0,22,0" />
+                                <TextBlock Text="{ctl:T 'Each box is an hour\'s average'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            </WrapPanel>
+                        </StackPanel>
+                        <!-- As tall as the board beside it leaves. -->
+                        <ctl:HeatGrid MinHeight="170" Hours="{Binding HeatWeek}" AutomationProperties.Name="{ctl:T 'The last seven days, hour by hour'}" />
+                    </DockPanel>
+                </ctl:SmoothBorder>
+                <!-- The board's sensors (mock-up 2026-11-30): each chip a small heading over its own, in the same columns, warmest
+                     first, each with its bar and its range today. Past the height of three rows or so it scrolls. -->
+                <ctl:SmoothBorder Style="{StaticResource Card}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                            <TextBlock DockPanel.Dock="Right" ctl:TrimmedText.ToolTip="True" Text="{Binding BoardName}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="260" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <TextBlock Text="{ctl:T Motherboard}" Style="{StaticResource H2}" />
+                        </DockPanel>
+                        <Grid>
+                            <TextBlock Text="{Binding BoardMissing}" Style="{StaticResource Muted}" TextWrapping="Wrap"
+                                       Visibility="{Binding BoardShown, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                            <ScrollViewer MaxHeight="390" ctl:WheelChain.Enabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                                          Visibility="{Binding BoardShown, Converter={StaticResource Vis}}">
+                                <ItemsControl ItemsSource="{Binding BoardChips}" Focusable="False" Margin="0,-20,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,20,0,0">
+                                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,12" ctl:TrimmedText.ToolTip="True" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding Chip, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CountText, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <ctl:TileWrap MinTileWidth="136" Gap="18" Most="3" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <StackPanel>
+                                                                <DockPanel>
+                                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Sensor.ShortValue, FallbackValue='—'}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Margin="8,0,0,0">
+                                                                        <TextBlock.Foreground>
+                                                                            <MultiBinding Converter="{StaticResource ScaledTempBrush}">
+                                                                                <Binding Path="Sensor.Value" />
+                                                                                <Binding Path="Steps" />
+                                                                            </MultiBinding>
+                                                                        </TextBlock.Foreground>
+                                                                    </TextBlock>
+                                                                    <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Name}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" />
+                                                                </DockPanel>
+                                                                <ctl:HeatBar Margin="0,1,0,0" Title="{Binding Name}" Value="{Binding Sensor.Value}" Low="{Binding Sensor.Min}" High="{Binding Sensor.Max}" Maximum="90"
+                                                                             AutomationProperties.Name="{Binding Sensor.RangeText}">
+                                                                    <ctl:HeatBar.Brush>
+                                                                        <MultiBinding Converter="{StaticResource ScaledTempBrush}">
+                                                                            <Binding Path="Sensor.Value" />
+                                                                            <Binding Path="Steps" />
+                                                                        </MultiBinding>
+                                                                    </ctl:HeatBar.Brush>
+                                                                </ctl:HeatBar>
+                                                                <TextBlock Text="{Binding Sensor.RangeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" MinHeight="16" />
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </DockPanel>
+                </ctl:SmoothBorder>
+            </ctl:CardPair>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

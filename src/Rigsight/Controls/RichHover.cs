@@ -17,7 +17,8 @@ public sealed record RichRow(Brush Dot, string Name, string Value, string? Under
 /// A fact in the rich hover's shaded box: a small caps label over its value, two to a row, or a row of its own
 /// (<see cref="Wide"/>) with an icon and a grey <see cref="Detail"/> after the value ("Windows' graphics system · dxgkrnl.sys").
 /// </summary>
-public sealed record RichFact(string Label, string Value, bool Wide = false, RichIcon? Icon = null, string? Detail = null, Brush? Brush = null);
+/// <param name="Corner">Said quietly at the right of the label's line, as it's written (a side's time: "6h 48m").</param>
+public sealed record RichFact(string Label, string Value, bool Wide = false, RichIcon? Icon = null, string? Detail = null, Brush? Brush = null, string? Corner = null);
 
 /// <summary>A line of a rich hover's note: its icon, its words and a figure at its right. <see cref="Wrap"/>: a sentence, over as many lines as it takes (else cut with "…").</summary>
 public sealed record RichItem(RichIcon? Icon, string Text, string? Right = null, bool Wrap = false);
@@ -192,7 +193,9 @@ internal static class RichHover
             {
                 double rowH = 0;
                 // The row's values on one line, under its tallest label (one may take two lines).
-                var labels = rows[r].Select(f => One(v, f.Label.ToUpper(CultureInfo.CurrentCulture), 10, ChartPaint.Faint, f.Wide ? inner - 2 * BoxPad : colW, bold: true, lines: 2)).ToList();
+                var corners = rows[r].Select(f => f.Corner is { Length: > 0 } corner ? One(v, corner, 11, ChartPaint.Faint, (f.Wide ? inner - 2 * BoxPad : colW) / 2) : null).ToList();
+                var labels = rows[r].Select((f, c) => One(v, f.Label.ToUpper(CultureInfo.CurrentCulture), 10, ChartPaint.Faint,
+                    (f.Wide ? inner - 2 * BoxPad : colW) - (corners[c] is { } k ? k.Width + 8 : 0), bold: true, lines: 2)).ToList();
                 double labelH = labels.Max(l => l.Height);
                 for (int c = 0; c < rows[r].Count; c++)
                 {
@@ -200,6 +203,7 @@ internal static class RichHover
                     double cw = f.Wide ? inner - 2 * BoxPad : colW, cx = left + BoxPad + c * (colW + colGap);
                     var label = labels[c];
                     drawn.Add((label, new Point(cx, fy)));
+                    if (corners[c] is { } corner) drawn.Add((corner, new Point(cx + cw - corner.Width, fy + (label.Height > 16 ? 0 : (label.Height - corner.Height) / 2))));
                     double vy = fy + labelH + 2, h;
                     if (f.Icon is { } icon)
                     {

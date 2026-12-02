@@ -63,6 +63,7 @@ public sealed partial class MemoryViewModel : Views.IDayRange
         if (usual.Known)
         {
             (UsualLow, UsualHigh, UsualMiddle) = (Percent(usual.LowGB), Percent(usual.HighGB), Percent(usual.MiddleGB));
+            ShowUse();
             UsualText = UsualRange(UsualLow.Value, UsualHigh.Value);
             UsualTip = Lang.T($"The middle half of the {usual.Days} days on record in the {AppPast.UsualDays} before today.");
             return;
@@ -152,11 +153,21 @@ public sealed partial class MemoryViewModel : Views.IDayRange
     private bool _isReading;
     public bool ShowReading => Ready && IsReading;
 
-    /// <summary>The chart's bars; empty until read.</summary>
+    /// <summary>The chart; null until read.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUse))]
-    private IReadOnlyList<MemoryBar> _bars = [];
-    public bool HasUse => Bars.Count > 0;
+    private ReadingData? _chart;
+    [ObservableProperty] private IReadOnlyList<LegendItem> _legend = [];
+    public bool HasUse => Chart is not null;
+
+    /// <summary>What a point of the line is: its average or its highest, for as long as the app runs.</summary>
+    [ObservableProperty] private string _stat = ReadingStat.Average;
+    partial void OnStatChanged(string value) => ShowUse();
+
+    /// <summary>A day is drawn from its minutes, each one figure: there's nothing to choose.</summary>
+    [ObservableProperty] private bool _hasStats;
+
+    private MemoryUse? _use;
 
     /// <summary>What the list says with nothing in it.</summary>
     public string EmptyText => IsToday ? Lang.T("Nothing measured yet today. The list fills in within a few minutes.") : Lang.T("Nothing measured in these days.");
@@ -219,23 +230,73 @@ public sealed partial class MemoryViewModel : Views.IDayRange
         ApplyUse(points, DateTime.Now);
     }
 
-    internal void ApplyUse(MemoryUse use, DateTime now) => Bars = BarsOf(use, now);
-
-    internal List<MemoryBar> BarsOf(MemoryUse use, DateTime now)
+    internal void ApplyUse(MemoryUse use, DateTime now)
     {
-        bool today = use.From == now.Date && use.To == now.Date;
+        _use = use;
+        ShowUse(now);
+    }
+
+    private void ShowUse(DateTime? at = null)
+    {
+        if (_use is not { } use) return;
+        // No Average and Highest switch since 2026-12-02: the line is the average, a day's highest is in its hover.
+        HasStats = false;
+        (Chart, Legend) = (ChartOf(use, at ?? DateTime.Now), LegendOf(use));
+    }
+
+    /// <summary>A day's minutes, or a point a day or a month; the scale is the whole of the memory.</summary>
+    internal ReadingData ChartOf(MemoryUse use, DateTime now)
+    {
+        bool today = use.From == now.Date && use.To == now.Date, hours = use.Step == AppRangeStep.Hours;
         int n = use.Points.Count;
-        var bars = new List<MemoryBar>(n);
-        for (int i = 0; i < n; i++)
+        double Unix(DateTime t) => Core.Data.TimeUtil.ToUnix(t);
+        double From(int i) => hours ? Unix(use.Points[i].Start) : i;
+        double To(int i) => hours ? Unix(use.Points[i].Start.AddHours(1)) : i + 1;
+        var line = new List<ReadingPoint>();
+        if (hours && use.Minutes.Count > 0) line.AddRange(use.Minutes.Select(m => new ReadingPoint(m.Ts + 30, m.GB)));
+        else
+            for (int i = 0; i < n; i++)
+            {
+                var p = use.Points[i];
+                DateTime end = use.Step switch { AppRangeStep.Hours => p.Start.AddHours(1), AppRangeStep.Days => p.Start.AddDays(1), _ => p.Start.AddMonths(1) };
+                if (p.Recorded && p.Start <= now) line.Add(new((From(i) + To(i)) / 2, HasStats && Stat == ReadingStat.Highest ? p.HighGB : p.AvgGB, Hollow: !hours && (end > now || p.Minutes < LiveData.FullMinutes)));
+            }
+        // The whole of the memory, in four steps (or more than it, where the PC had more then).
+        double top = Math.Max(4, Math.Ceiling(Math.Max(TotalGB, line.Count > 0 ? line.Max(p => p.Value) : 0) / 4 - 0.01) * 4);
+        var starts = use.Points.Select(p => p.Start).ToList();
+        return new ReadingData
         {
-            var p = use.Points[i];
-            string axis = AxisOf(use, i, today, now);
-            // An hour the clock skipped has nothing in it, as one still to come.
-            if (p.Start > now || use.Step == AppRangeStep.Hours && Core.Data.TimeUtil.IsSkipped(p.Start)) bars.Add(new(null, null, axis, null, ToCome: true));
-            else if (!p.Recorded) bars.Add(new(null, null, axis, new RichTip(TitleOf(p, use.Step, today, now)) { Big = Wording.NotRecorded }));
-            else bars.Add(new(Percent(p.AvgGB), Percent(p.HighGB), axis, TipOf(p, use.Step, today, now)));
+            Lines = [new ChartReading("PurpleBrush", line)],
+            From = n > 0 ? From(0) : 0, To = n > 0 ? To(n - 1) : 1, Gap = !hours ? 1.01 : use.Minutes.Count > 0 ? 150 : 5400, Dots = !hours,
+            Scale = new ReadingScale(0, top, top / 4, v => v == 0 ? "0" : $"{v:0.#} GB"),
+            Usual = _usual is { Known: true } u ? u.MiddleGB : null,
+            Ticks = n == 0 ? [] : hours ? ReadingChart.HourTicks(starts[0], starts[^1].AddHours(1), Unix) : use.Step == AppRangeStep.Days ? ReadingChart.DayTicks(starts) : ReadingChart.MonthTicks(starts),
+            Slots = [.. use.Points.Select((p, i) => new ReadingSlot(From(i), To(i), () => TipAt(p, use.Step, today, now), use.Step == AppRangeStep.Days && p.Recorded ? () => PickCustom(p.Start, p.Start) : null))],
+            Key = (Period, use.From, use.To),
+        };
+    }
+
+    /// <summary>The figures of the stretch, in the legend, and the usual.</summary>
+    private List<LegendItem> LegendOf(MemoryUse use)
+    {
+        static string Gb(double v) => $"{v:0.0} GB";
+        var read = use.Points.Where(p => p.Recorded).ToList();
+        string figure = "—";
+        if (read.Count > 0)
+        {
+            string average = Gb(read.Sum(p => p.AvgGB * p.Minutes) / read.Sum(p => p.Minutes)), highest = Gb(read.Max(p => p.HighGB));
+            figure = HasStats && Stat == ReadingStat.Highest ? ReadingStat.Words(highest, ReadingStat.Highest) : ReadingStat.Words(average, ReadingStat.Average);
         }
-        return bars;
+        var list = new List<LegendItem> { new(Lang.T("In use"), figure, "PurpleBrush") };
+        if (_usual is { Known: true } u) list.Add(LegendItem.Usual(Lang.T("Your usual"), Gb(u.MiddleGB)));
+        return list;
+    }
+
+    private RichTip TipAt(MemoryPoint p, AppRangeStep step, bool today, DateTime now)
+    {
+        // An hour the clock skipped has nothing in it, as one still to come.
+        if (p.Start > now || step == AppRangeStep.Hours && Core.Data.TimeUtil.IsSkipped(p.Start)) return new RichTip(TitleOf(p, step, today, now)) { Sub = Lang.T("Still to come") };
+        return !p.Recorded ? new RichTip(TitleOf(p, step, today, now)) { Big = Wording.NotRecorded } : TipOf(p, step, today, now);
     }
 
     /// <summary>"9 PM to 10 PM" and "9 PM to now" today, "Thu 12 Nov", "Thu 12 Nov, 2 PM", "November 2025", and Today.</summary>
@@ -262,29 +323,7 @@ public sealed partial class MemoryViewModel : Views.IDayRange
             ],
             Notes = p.Top.Count == 0 ? [] : [new RichNote(Lang.T("Biggest users"),
                 [.. p.Top.Select(a => new RichItem(new RichIcon(IconCache.Get(a.Path) ?? IconCache.Program), a.Name, Lang.T($"peak {Units.Megabytes(a.PeakMb)}")))])],
-        };
-    }
-
-    /// <summary>The words under the bars: a few hours of today and now, every day of a week, a few dates of longer ones.</summary>
-    private static string AxisOf(MemoryUse use, int i, bool today, DateTime now)
-    {
-        var culture = CultureInfo.CurrentCulture;
-        var start = use.Points[i].Start;
-        int n = use.Points.Count;
-        if (today)
-        {
-            if (i == now.Hour && i % 6 != 0) return i % 6 is 1 or 5 ? "" : Lang.T("Now");
-            return i % 6 == 0 ? start.ToString(TimeText.Fit("h tt"), culture) : "";
-        }
-        if (use.Step == AppRangeStep.Days && n <= 7) return start.ToString("ddd", culture);
-        int each = Math.Max(1, (n + 2) / 3);
-        bool last = i == n - 1;
-        if (!last && (i % each != 0 || n - 1 - i < each * 0.5)) return "";
-        return use.Step switch
-        {
-            AppRangeStep.Hours => start.ToString(TimeText.Fit(n > 24 ? "ddd h tt" : "h tt"), culture),
-            AppRangeStep.Days => last && start == now.Date ? Lang.T("Today") : start.ToString(TimeText.Fit("ddd d MMM"), culture),
-            _ => start.ToString(TimeText.Fit("MMM yyyy"), culture),
+            Foot = step == AppRangeStep.Days ? Lang.T("Click to open this day") : null,
         };
     }
 }

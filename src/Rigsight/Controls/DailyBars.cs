@@ -207,9 +207,24 @@ public sealed class DailyBars : FrameworkElement
 
     /// <summary>
     /// The column the pointer is on in the graph under this one, on the same columns (Reports' Temperatures card, its
-    /// <see cref="PeriodTemps.Hovered"/>): lit here too, without a box. -1 for none.
+    /// <see cref="ReadingChart.Hovered"/>): lit here too, without a box. -1 for none.
     /// </summary>
     public int Linked { get => (int)GetValue(LinkedProperty); set => SetValue(LinkedProperty, value); }
+
+    public static readonly DependencyProperty OpenCommandProperty = DependencyProperty.Register(nameof(OpenCommand), typeof(ICommand), typeof(DailyBars));
+    /// <summary>What a click on a day's or a month's bar does (its day); an hour's does nothing. Unset: nothing.</summary>
+    public ICommand? OpenCommand { get => (ICommand?)GetValue(OpenCommandProperty); set => SetValue(OpenCommandProperty, value); }
+
+    /// <summary>The bar there opens something: a day or a month with anything in it.</summary>
+    internal bool Opens(int i) => OpenCommand is not null && Days is { Count: > 1 } days && i >= 0 && i < days.Count && days[1].Day - days[0].Day > TimeSpan.FromHours(2) && days[i].OnSec > 0;
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        if (!Opens(_hover)) return;
+        e.Handled = true;
+        OpenCommand!.Execute(Days![_hover].Day);
+    }
 
     private static readonly DependencyPropertyKey HoveredPropertyKey = DependencyProperty.RegisterReadOnly(
         nameof(Hovered), typeof(int), typeof(DailyBars), new PropertyMetadata(-1));
@@ -225,6 +240,7 @@ public sealed class DailyBars : FrameworkElement
     {
         if (next == _hover) return;
         _hover = next;
+        Cursor = Opens(next) ? Cursors.Hand : null;
         SetValue(HoveredPropertyKey, next);
         HoveredChanged?.Invoke();
         InvalidateVisual();
@@ -300,7 +316,7 @@ public sealed class DailyBars : FrameworkElement
         bool monthly = IsMonthly(days);
         var now = DateTime.Now;
         var current = monthly ? new DateTime(now.Year, now.Month, 1) : hourly ? now.Date.AddHours(now.Hour) : now.Date;
-        int labelEvery = hourly ? 3 : days.Count <= (monthly ? 12 : 7) ? 1 : days.Count <= 16 ? 2 : 3;
+        int labelEvery = hourly ? 3 : monthly && days.Count <= 12 ? 1 : Math.Max(1, (int)Math.Ceiling(days.Count / 15.0));
 
         // Each total as its bar's room allows (2026-11-06: a month's "11h 37m", "11h 42m" ran into each other at the
         // user's width): in full where every one fits over its bar with a gap, else in whole hours ("12h"), else none
@@ -367,7 +383,7 @@ public sealed class DailyBars : FrameworkElement
             {
                 string label = hourly ? d.Day.ToString(TimeText.Fit("h tt"))
                     : monthly ? (days.Count > 12 && d.Day.Month == 1 ? d.Day.ToString("yyyy") : d.Day.ToString("MMM"))
-                    : d.Day == DateTime.Today ? Lang.T("Today") : days.Count <= 7 ? d.Day.ToString("ddd d") : d.Day.Day.ToString();
+                    : ReadingChart.DayWord(d.Day, days.Count);
                 var brush = d.Day == current ? ChartPaint.TextBrush : ChartPaint.Label;
                 ChartPaint.Text(dc, this, label, new Point(cx, h - AxisHeight / 2), 11, brush, ChartPaint.Align.Center);
             }
@@ -378,7 +394,7 @@ public sealed class DailyBars : FrameworkElement
         if (Only is null && !hourly && !monthly && AverageDay(days, now) is double avg && avg / 3600 <= maxHours)
         {
             double y = Math.Round(plot.Bottom - plot.Height * avg / 3600 / maxHours) + 0.5;
-            var avgPen = new Pen(ChartPaint.Muted, 1.2) { DashStyle = new DashStyle([5, 4], 0) };
+            var avgPen = new Pen(ChartPaint.Muted, 1.2) { DashStyle = new DashStyle([3, 3], 0) };
             avgPen.Freeze();
             dc.DrawLine(avgPen, new Point(plot.Left, y), new Point(plot.Right, y));
         }
@@ -386,7 +402,7 @@ public sealed class DailyBars : FrameworkElement
         // Per hour: the usual for that weekday, hour by hour, as a dashed line stepping across the hours.
         if (Only is null && hourly && Usual is { Count: > 0 } usual)
         {
-            var usualPen = new Pen(ChartPaint.Muted, 1.2) { DashStyle = new DashStyle([5, 4], 0) };
+            var usualPen = new Pen(ChartPaint.Muted, 1.2) { DashStyle = new DashStyle([3, 3], 0) };
             usualPen.Freeze();
             var line = new StreamGeometry();
             using (var g = line.Open())

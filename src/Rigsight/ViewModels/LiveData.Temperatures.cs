@@ -252,57 +252,10 @@ public sealed partial class LiveData
 
     // ── What was in front, in the history ──
 
-    private IReadOnlyList<LaneStretch> _laneFronts = [], _zoomFronts = [];
-    private List<SystemMinute> _zoomMinutes = [], _laneMinutes = [];
-    private int _zoomMinuteStep;
+    private List<SystemMinute> _weekMinutes = [];
 
-    /// <summary>The lane's stretches for points this many seconds apart: the period's, or a zoom's finer ones; none on the last 5 minutes (nothing is in front for ten of them).</summary>
-    public Func<int, IReadOnlyList<LaneStretch>> ChartFronts => step => ChartWindowSeconds is > 0 and < 3600 ? [] : step == _minuteStep ? _laneFronts : step == _zoomMinuteStep ? _zoomFronts : [];
-
-    /// <summary>The apps in a stretch of the chart, for the line under it: only games on a week's lane and under the columns.</summary>
-    public Func<long, long, int, IReadOnlyList<LaneApp>> ChartApps => (from, to, step) => step >= 86400 ? ColumnGames()
-        : step == 3600 ? [.. HeatLane.Apps(ChartFronts(step), _laneMinutes, from, to).Where(a => a.IsGame)]
-        : HeatLane.Apps(ChartFronts(step), step == _minuteStep ? _minutes : _zoomMinutes, from, to);
-
-    /// <summary>The minutes of the days drawn by the hour (the lane is made of minutes), read with them.</summary>
-    public void LoadLane(List<SystemMinute> minutes)
-    {
-        _laneMinutes = minutes;
-        LaneChanged();
-    }
-
-    /// <summary>The hover of a stretch of the lane.</summary>
-    public Func<LaneStretch, RichTip> ChartFrontTip => FrontTipOf;
-
-    /// <summary>What the lane shows was read again.</summary>
-    [ObservableProperty] private long _laneVersion;
-
-    internal RichTip FrontTipOf(LaneStretch f)
-    {
-        DateTime from = DateTimeOffset.FromUnixTimeMilliseconds(f.From).LocalDateTime, to = DateTimeOffset.FromUnixTimeMilliseconds(f.To).LocalDateTime;
-        string fmt = TimeText.Fit("h:mm tt");
-        string start = (from.Date == DateTime.Today ? "" : from.ToString("ddd d MMM, ", CultureInfo.CurrentCulture)) + from.ToString(fmt, CultureInfo.CurrentCulture);
-        string end = (to.Date == from.Date ? "" : to.ToString("ddd d MMM, ", CultureInfo.CurrentCulture)) + to.ToString(fmt, CultureInfo.CurrentCulture);
-        string when = Lang.T($"{start} to {end}");
-        var icon = Services.IconCache.Get(f.Path) is { } image ? new RichIcon(Image: image) : new RichIcon(Letter: f.Name.Length > 0 ? f.Name[..1].ToUpperInvariant() : "?");
-        string Temps(double? avg, double? high) => avg is double a && high is double h ? Lang.T($"{Units.TempShort(a)} average, {Units.TempShort(h)} highest") : "—";
-        static string Load(double? l) => l is double d ? $"{Math.Round(d):0}%" : "—";
-        static string Watts(double? w) => w is double d ? $"{Math.Round(d):0} W" : "—";
-        var heat = f.Heat;
-        var rows = new List<RichRow>();
-        if (heat?.CpuAvg is not null) rows.Add(new RichRow(Converters.ResourceBrushConverter.Of("CpuBrush") ?? System.Windows.Media.Brushes.Gray, "CPU", Temps(heat.CpuAvg, heat.CpuMax)));
-        if (heat?.GpuAvg is not null) rows.Add(new RichRow(Converters.ResourceBrushConverter.Of("GpuBrush") ?? System.Windows.Media.Brushes.Gray, "GPU", Temps(heat.GpuAvg, heat.GpuMax)));
-        var facts = new List<RichFact>();
-        if (heat?.CpuLoad is not null || heat?.GpuLoad is not null) facts.AddRange([new(Lang.T("CPU LOAD"), Load(heat.CpuLoad)), new(Lang.T("GPU LOAD"), Load(heat.GpuLoad))]);
-        if (heat?.CpuPower is not null || heat?.GpuPower is not null) facts.AddRange([new(Lang.T("CPU POWER"), Watts(heat.CpuPower)), new(Lang.T("GPU POWER"), Watts(heat.GpuPower))]);
-        return new RichTip(f.Name)
-        {
-            SubIcon = icon, Sub = when,
-            Big = f.Seconds > 0 ? Units.Duration(f.Seconds) : "", BigWord = f.Seconds > 0 ? Lang.T("in front") : "",
-            Rows = rows, Facts = facts,
-            Aside = f.IsGame ? GameUsual() : null,
-        };
-    }
+    /// <summary>The minutes of the days drawn by the hour, read with them: what was in front in an hour, for its hover.</summary>
+    public void LoadWeekMinutes(List<SystemMinute> minutes) => _weekMinutes = minutes;
 
     /// <summary>"Usual with a game in front, GPU 60° to 70°", for comparing a game's stretch with.</summary>
     private string? GameUsual() => HeatUsual is not { } u ? null
@@ -318,33 +271,6 @@ public sealed partial class LiveData
     {
         HeatUsual = usual;
         FindHot();
-    }
-
-    private void LaneChanged()
-    {
-        _laneFronts = _minuteStep == 3600 ? FrontsOf(_laneMinutes, LaneRule.Week) : _minuteStep == 60 ? FrontsOf(_minutes, LaneRule.Day) : [];
-        if (ChartDetail is null && _zoomMinutes.Count > 0) (_zoomMinutes, _zoomFronts) = ([], []);
-        LaneVersion++;
-        FindHot();
-    }
-
-    private void ZoomLane(List<SystemMinute> minutes, int step)
-    {
-        (_zoomMinutes, _zoomMinuteStep) = (minutes, step);
-        _zoomFronts = step == 60 ? FrontsOf(minutes, LaneRule.Day) : [];
-        LaneVersion++;
-    }
-
-    private List<LaneStretch> FrontsOf(List<SystemMinute> minutes, LaneRule rule)
-    {
-        var fronts = AppsById is { } apps ? HeatLane.Fronts(minutes, apps, rule) : [];
-        // Their icons, before the chart draws them.
-        if (_tempsShown) foreach (var path in fronts.Select(f => f.Path).Distinct()) if (!Services.IconCache.Has(path)) _ = Task.Run(() => Services.IconCache.Get(path));
-        // The minute going on isn't on record yet: the app still in front goes on to the chart's end.
-        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (fronts.Count > 0 && now - fronts[^1].To is > 0 and < 150_000 && Activity is { Present: true, Name: var front } && front == fronts[^1].Name)
-            fronts[^1] = fronts[^1] with { To = now + 90_000 };
-        return fronts;
     }
 
     /// <summary>The load, the power and the usual over a stretch of the chart, for its hover.</summary>

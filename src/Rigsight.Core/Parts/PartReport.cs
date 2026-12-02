@@ -286,28 +286,34 @@ public sealed class PartReport
         _ => $"{Math.Round(v).ToString("N0", CultureInfo.CurrentCulture)} MHz",
     };
 
-    /// <summary>The chart's title: "Temperature each day".</summary>
+    /// <summary>What a chart of a metric is called: "Temperature".</summary>
+    public static string Name(PartMetric m) => m switch
+    {
+        PartMetric.Temperature => Lang.T("Temperature"),
+        PartMetric.Load => Lang.T("Load"),
+        PartMetric.Power => Lang.T("Power"),
+        PartMetric.HotSpot => Lang.T("Hot spot"),
+        PartMetric.MemoryJunction => Lang.T("Memory junction"),
+        PartMetric.Fan => Lang.T("Fan"),
+        _ => Lang.T("Clock"),
+    };
+
+    /// <summary>The chart's title: "Temperature each day"; "Temperature" over a day's minutes.</summary>
     public static string Title(PartMetric m, PartStep step) => (m, step) switch
     {
-        (PartMetric.Temperature, PartStep.Hour) => Lang.T("Temperature each hour"),
+        (_, PartStep.Hour) => Name(m),
         (PartMetric.Temperature, PartStep.Week) => Lang.T("Temperature each week"),
         (PartMetric.Temperature, _) => Lang.T("Temperature each day"),
-        (PartMetric.Load, PartStep.Hour) => Lang.T("Load each hour"),
         (PartMetric.Load, PartStep.Week) => Lang.T("Load each week"),
         (PartMetric.Load, _) => Lang.T("Load each day"),
-        (PartMetric.Power, PartStep.Hour) => Lang.T("Power each hour"),
         (PartMetric.Power, PartStep.Week) => Lang.T("Power each week"),
         (PartMetric.Power, _) => Lang.T("Power each day"),
-        (PartMetric.HotSpot, PartStep.Hour) => Lang.T("Hot spot each hour"),
         (PartMetric.HotSpot, PartStep.Week) => Lang.T("Hot spot each week"),
         (PartMetric.HotSpot, _) => Lang.T("Hot spot each day"),
-        (PartMetric.MemoryJunction, PartStep.Hour) => Lang.T("Memory junction each hour"),
         (PartMetric.MemoryJunction, PartStep.Week) => Lang.T("Memory junction each week"),
         (PartMetric.MemoryJunction, _) => Lang.T("Memory junction each day"),
-        (PartMetric.Fan, PartStep.Hour) => Lang.T("Fan each hour"),
         (PartMetric.Fan, PartStep.Week) => Lang.T("Fan each week"),
         (PartMetric.Fan, _) => Lang.T("Fan each day"),
-        (_, PartStep.Hour) => Lang.T("Clock each hour"),
         (_, PartStep.Week) => Lang.T("Clock each week"),
         _ => Lang.T("Clock each day"),
     };
