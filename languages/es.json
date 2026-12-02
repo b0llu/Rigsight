@@ -8385,7 +8385,8 @@
     "In grid cells": "En celdas de la cuadrícula",
     "Narrower": "Más estrecho",
     "Wider": "Más ancho",
-    "Taller": "Más alto"
+    "Taller": "Más alto",
+    "A chart's hover box no longer flickers when you point at the right half of a day or an hour, on Reports and other pages.": "El cuadro de un gráfico ya no parpadea al señalar la mitad derecha de un día o de una hora, en Informes y otras páginas."
   },
   "stale": {
     "More {0} {1} {2}: {3}": "Más {0} {1} {2}: {3}",

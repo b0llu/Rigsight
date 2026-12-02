@@ -498,6 +498,9 @@ public sealed class ReadingChart : FrameworkElement
     private (ReadingData? Data, int Kind, double At) _tipOf;
     private RichTip? _tip;
 
+    /// <summary>What the hover box opens beside (for tests): never where the pointer is, or the box takes it and flickers.</summary>
+    internal Rect? TipBeside { get; private set; }
+
     protected override void OnMouseMove(MouseEventArgs e) => PointTo(e.GetPosition(this));
     protected override void OnMouseLeave(MouseEventArgs e) => PointTo(null);
 
@@ -564,7 +567,13 @@ public sealed class ReadingChart : FrameworkElement
                 if (slot >= 0)
                 {
                     Tip(d, 2, slot, d.Slots[slot].Tip);
-                    beside = new Rect(SlotX(d, plot, slot) - 2, plot.Top, 4, plot.Height);
+                    // Beside the whole slot, not just its guide: the box is a window of its own, and opened under the
+                    // pointer (a wide hour, pointed right of its middle) it took the pointer, closed, and opened again,
+                    // flickering (the user, 2026-12-02).
+                    double gx = SlotX(d, plot, slot);
+                    double left = Math.Max(plot.Left, Math.Min(gx - 2, X(d, plot, d.Slots[slot].From)));
+                    double right = Math.Min(plot.Right, Math.Max(gx + 2, X(d, plot, d.Slots[slot].To)));
+                    beside = new Rect(left, plot.Top, Math.Max(4, right - left), plot.Height);
                 }
             }
         }
@@ -574,6 +583,7 @@ public sealed class ReadingChart : FrameworkElement
             SetValue(HoveredPropertyKey, slot);
             HoveredChanged?.Invoke();
         }
+        TipBeside = beside;
         if (beside is { } column && _tip is { } tip) _popup.Show(tip, column);
         else _popup.Hide();
         RedrawOver();

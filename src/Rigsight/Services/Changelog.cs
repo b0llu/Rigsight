@@ -186,6 +186,8 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.26.1", 12, 2,
+            fixedBugs: [Lang.T("A chart's hover box no longer flickers when you point at the right half of a day or an hour, on Reports and other pages.")]),
         V("1.26.0", 12, 2,
             added: [Lang.T("A Usage graph tile for dashboards shows how busy the CPU and GPU are and how much memory is in use.")],
             better: [Lang.T("Charts on every page now read the same way, with readings as lines, amounts as bars and a legend under each title."),
