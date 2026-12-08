@@ -26,6 +26,37 @@ public partial class ColorPicker : UserControl
     private IReadOnlyList<(string Name, string Hex)> _quick = TrayColors.Palette;
     private bool _one;
 
+    // One of a reading's colours alone (the Taskbar page's swatches, 2026-12-07): "number", "name" or "tile"; null, all three.
+    private string? _part;
+    private bool _gray, _noTile;
+
+    /// <summary>The number's "Grayscale" picked (true) or left for a colour (false): the reading's own Color or Grayscale.</summary>
+    public event Action<bool>? GrayPicked;
+
+    /// <summary>The tile's "No tile" picked: the reading without a tile.</summary>
+    public event Action? NoTilePicked;
+
+    /// <summary>
+    /// Opens under <paramref name="target"/> for one of a reading's colours (<paramref name="part"/>: "number", "name" or
+    /// "tile"), the others' rows hidden: the number's with "Grayscale" first (<paramref name="gray"/>: it's in grayscale
+    /// now), the tile's with "No tile" first (<paramref name="noTile"/>: it has none now). A pick comes as before through
+    /// <see cref="Changed"/>; Grayscale through <see cref="GrayPicked"/>, No tile through <see cref="NoTilePicked"/>.
+    /// </summary>
+    public void OpenPart(FrameworkElement target, string part, string heading, bool temperature, string? number, string? name, string? tile, string partHex, string defaultText,
+        IReadOnlyList<string> numberCustoms, IReadOnlyList<string> nameCustoms, IReadOnlyList<string> tileCustoms, string? nameCaption, bool gray, bool noTile)
+    {
+        Open(target, heading, temperature, number, name, tile, partHex, defaultText, numberCustoms, nameCustoms, tileCustoms, part == "name", part == "tile", nameCaption);
+        _part = part;
+        _gray = gray;
+        _noTile = noTile;
+        bool numberShows = part == "number";
+        NumberCaption.Visibility = NumberScroll.Visibility = numberShows ? Visibility.Visible : Visibility.Collapsed;
+        NameCaption.Margin = TileCaption.Margin = new Thickness(0, 12, 0, 8);
+        // The usual tile is the tile's own default: its row has Auto, so no Default under it.
+        DefaultRow.Visibility = part == "tile" ? Visibility.Collapsed : Visibility.Visible;
+        Refresh();
+    }
+
     public ColorPicker() => InitializeComponent();
 
     /// <summary>A colour picked: the number's, the name's and the tile's now (null: as RigSight colours them).</summary>
@@ -45,7 +76,10 @@ public partial class ColorPicker : UserControl
     {
         _quick = TrayColors.Palette;
         _one = false;
-        NumberCaption.Visibility = DefaultRow.Visibility = Visibility.Visible;
+        _part = null;
+        _gray = _noTile = false;
+        NumberCaption.Visibility = NumberScroll.Visibility = DefaultRow.Visibility = Visibility.Visible;
+        NameCaption.Margin = TileCaption.Margin = new Thickness(0, 6, 0, 8);
         NumberScroll.Margin = new Thickness(0);
         var nameShows = showName ? Visibility.Visible : Visibility.Collapsed;
         NameCaption.Visibility = NameScroll.Visibility = nameShows;
@@ -95,11 +129,15 @@ public partial class ColorPicker : UserControl
 
     private void Refresh()
     {
-        HeatButton.Visibility = _temperature ? Visibility.Visible : Visibility.Collapsed;
-        HeatButton.Tag = NumberShown == TrayColors.Heat ? "on" : null;
-        Fill(NumberTiles, NumberShown, "number");
+        bool numberShows = _part is null or "number";
+        HeatButton.Visibility = _temperature && numberShows ? Visibility.Visible : Visibility.Collapsed;
+        HeatButton.Tag = !_gray && NumberShown == TrayColors.Heat ? "on" : null;
+        GrayButton.Visibility = _part == "number" ? Visibility.Visible : Visibility.Collapsed;
+        GrayButton.Tag = _gray ? "on" : null;
+        // In grayscale none of its colours is in use: Grayscale is ticked instead.
+        Fill(NumberTiles, _gray ? null : NumberShown, "number");
         Fill(NameTiles, NameShown, "name");
-        Fill(TileTiles, _tile, "tile");
+        Fill(TileTiles, _noTile ? null : _tile, "tile");
         Custom.Visibility = _customFor is null ? Visibility.Collapsed : Visibility.Visible;
         CustomHeading.Text = _one ? Lang.T("Custom color") : _customFor switch
         {
@@ -118,11 +156,29 @@ public partial class ColorPicker : UserControl
     private void Fill(WrapPanel tiles, string? selected, string kind)
     {
         tiles.Children.Clear();
+        if (kind == "tile" && _part == "tile")
+        {
+            // No tile: the reading straight on the taskbar (its own background, before 2026-12-07 a row of its own).
+            var none = new Button
+            {
+                Style = (Style)Resources["Swatch"], Background = Brushes.Transparent, Tag = _noTile ? "on" : null, ToolTip = Lang.T("No tile"),
+                Content = new TextBlock { Text = Lang.T("None"), FontSize = TextSize.MiniPlus, Foreground = (Brush)FindResource("TextBrush") },
+            };
+            if (!_noTile) none.SetResourceReference(BorderBrushProperty, "StrokeBrush");
+            AutomationProperties.SetName(none, Lang.T("No tile"));
+            none.Click += (_, _) =>
+            {
+                _noTile = true;
+                Refresh();
+                NoTilePicked?.Invoke();
+            };
+            tiles.Children.Add(none);
+        }
         if (kind == "tile")
         {
             var auto = new Button
             {
-                Style = (Style)Resources["Swatch"], Background = (Brush)FindResource("Surface2Brush"), Tag = selected is null ? "on" : null,
+                Style = (Style)Resources["Swatch"], Background = (Brush)FindResource("Surface2Brush"), Tag = selected is null && !_noTile ? "on" : null,
                 ToolTip = Lang.T("The usual tile"),
                 Content = new TextBlock { Text = Lang.T("Auto"), FontSize = TextSize.MiniPlus, Foreground = (Brush)FindResource("TextBrush") },
             };
@@ -179,14 +235,35 @@ public partial class ColorPicker : UserControl
         if (kind == "number") _number = value;
         else if (kind == "tile") _tile = value;
         else _name = value;
+        // A colour picked is in use at once: out of grayscale (the number's or name's), onto a tile (the tile's).
+        if (kind == "tile") _noTile = false;
+        else _gray = false;
         Refresh();
         Changed?.Invoke(_number, _name, _tile);
     }
 
     private void Heat_Click(object sender, RoutedEventArgs e) => Pick("number", TrayColors.Heat);
 
+    /// <summary>The number's Grayscale: picked, the reading in gray; picked again, back in its colours.</summary>
+    private void Gray_Click(object sender, RoutedEventArgs e)
+    {
+        _gray = !_gray;
+        Refresh();
+        GrayPicked?.Invoke(_gray);
+    }
+
     private void Default_Click(object sender, RoutedEventArgs e)
     {
+        // One colour alone: only its own back to RigSight's, grayscale left as it is (tester 2026-12-07).
+        if (_part is "number" or "name")
+        {
+            if (_part == "number") _number = null;
+            else _name = null;
+            _customFor = null;
+            Refresh();
+            Changed?.Invoke(_number, _name, _tile);
+            return;
+        }
         _number = null;
         _name = null;
         _tile = null;

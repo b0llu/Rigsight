@@ -41,23 +41,8 @@ public sealed partial class SensorItem : ObservableObject
     public string? TempScale { get; }
     public bool HasTempScale => TempScale is not null;
 
-    private static readonly string[] FixedTemperatures = ["Warning", "Critical", "Limit", "Threshold", "Distance", "TjMax", "Shutdown"];
-
-    private static string? ScaleFor(string hardwareType, string name)
-    {
-        if (FixedTemperatures.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase))) return null;
-        return hardwareType switch
-        {
-            "Cpu" => "45,70,85",
-            "GpuNvidia" or "GpuAmd" or "GpuIntel" =>
-                name.Contains("Hot Spot", StringComparison.OrdinalIgnoreCase) ? "50,80,95"
-                : name.Contains("Junction", StringComparison.OrdinalIgnoreCase) ? "55,85,100"
-                : "45,70,83",
-            "Storage" => "35,50,65",
-            "Motherboard" or "SuperIO" or "EmbeddedController" => "40,60,80",
-            _ => null,
-        };
-    }
+    /// <summary>Its part's heat steps (see <see cref="Core.HeatLimits.Scale"/>, shared with the taskbar's fills since 1.27).</summary>
+    private static string? ScaleFor(string hardwareType, string name) => Core.HeatLimits.Scale(hardwareType, name);
 
     /// <summary>Raised when the user renames or hides/unhides the sensor, so settings can be saved.</summary>
     public event Action<SensorItem>? UserPreferenceChanged;
@@ -189,7 +174,13 @@ public sealed partial class SensorItem : ObservableObject
     }
 
     public string TypeLabel => Units.TypeLabel(Kind);
-    public string FormattedValue => Units.Format(Kind, Value);
+    /// <summary>
+    /// Both speeds' upload (1.27, the user: Download and Upload is one reading, never half of it): set on that reading only,
+    /// so its value says both, "2.7 MB/s · 377 KB/s", wherever it's listed.
+    /// </summary>
+    public SensorItem? Upload { get; init; }
+
+    public string FormattedValue => Upload is { } up ? $"{Units.Format(Kind, Value)} · {Units.Format(Kind, up.Value)}" : Units.Format(Kind, Value);
     public string FormattedMin => Units.Format(Kind, Min);
     public string FormattedMax => Units.Format(Kind, Max);
     public string FormattedAverage => Units.Format(Kind, Average);
@@ -236,7 +227,8 @@ public sealed partial class SensorItem : ObservableObject
     public void Push(long timeMs, float? raw)
     {
         double? v = raw is float f && float.IsFinite(f) ? f : null;
-        if (Kind == SensorKind.Temperature && v <= 0) v = null;
+        // A distance to a limit of 0 is the part at its limit (1.27): a reading.
+        if (Kind == SensorKind.Temperature && v <= 0 && !Core.HeatLimits.IsDistance(Name)) v = null;
 
         AddSample(timeMs, v ?? double.NaN);
         bool moved = Value != v;

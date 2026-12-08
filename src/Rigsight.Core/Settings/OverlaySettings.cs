@@ -108,6 +108,33 @@ public sealed class OverlaySettings
     /// <summary>Everything in white and grey: no coloured labels or temperatures, so it never draws the eye.</summary>
     public bool Grayscale { get; set; }
 
+    /// <summary>
+    /// Frame time as its number and a graph of the last few seconds' frames (issue #21, 1.27): off, just the number, as
+    /// before. Only matters while Frame time is one of <see cref="Metrics"/>.
+    /// </summary>
+    public bool FrameTimeGraph { get; set; }
+
+    /// <summary>
+    /// The readings' font (issue #21, 1.27), one of <see cref="Fonts"/>, in our own window and inside games alike; Segoe UI
+    /// as before. One that isn't on this PC (or isn't offered) is drawn in Segoe UI.
+    /// </summary>
+    public string Font { get; set; } = DefaultFont;
+
+    /// <summary>The readings in the font's semibold (or bold) weight, as before; off, its regular weight.</summary>
+    public bool Bold { get; set; } = true;
+
+    /// <summary>
+    /// The Overlay page's note that RivaTuner shows its own frame rate too was closed: it stays hidden until RivaTuner's
+    /// "Show own statistics" is turned off (then it can come back the next time it's on). Since 1.27 the note shows only
+    /// without admin rights; with them RigSight turns that frame rate off itself while the overlay is on (RtssControl).
+    /// </summary>
+    public bool RtssOwnStatsNoteClosed { get; set; }
+
+    public const string DefaultFont = "Segoe UI";
+
+    /// <summary>The fonts the overlay offers: ones that read well small over a game (approved mock-up GYpLwj5KFbUz8PiorWviyQ).</summary>
+    public static readonly IReadOnlyList<string> Fonts = [DefaultFont, "Bahnschrift", "Consolas", "Cascadia Mono", "Arial"];
+
     public List<OverlayMetric> Metrics { get; set; } = DefaultMetrics();
 
     /// <summary>Any of the PC's sensors, shown as extra rows under the readings above (at most <see cref="MaxSensors"/>).</summary>

@@ -28,19 +28,24 @@ namespace Rigsight.Agent.Ui;
 /// Since 1.24 its own <paramref name="Label"/> in place of its word (<paramref name="LabelBefore"/>: a short All sensors name from
 /// before, see <see cref="RigsightSettings.TrayWordsBefore"/>), and the name its word's initials come from
 /// (<paramref name="OwnName"/>; null: <paramref name="Name"/>), so a name given on All sensors never changes the taskbar.
+/// Since 1.27 a temperature's <paramref name="HeatTop"/>: its look's part's heat limit in °C (see HeatLimits), which its
+/// meters and rings fill against (null: out of 100°).
 /// </summary>
 internal readonly record struct TrayReading(string Id, string Name, SensorKind Kind, double? Value, TrayPart Part, string Hardware, string Short = "",
     string? NumberColor = null, string? NameColor = null, TrayLook Look = TrayLook.Number, string? TileColor = null, bool OwnShort = false, bool Alone = false,
     TrayStyle Style = TrayStyle.Strip, TraySize Size = TraySize.Auto, string? LookId = null, SensorKind? LookKind = null, double? LookValue = null,
     double? Second = null, float[]? Cores = null, bool? Gray = null, bool? Tiles = null, bool? Letters = null, bool? PairNext = null, bool GraphBehind = false,
     string? Icon = null, bool IconBeside = false, string? PartIcon = null, ChargeState Charge = ChargeState.Unknown,
-    string? Label = null, bool LabelBefore = false, string? OwnName = null)
+    string? Label = null, bool LabelBefore = false, string? OwnName = null, double? HeatTop = null)
 {
     /// <summary>The bolt after its number: a wireless device charging or full on power (1.22.0, see DeviceCharge.TileBolt).</summary>
     public bool Bolt => Kind == SensorKind.Battery && Value is not null && DeviceCharge.TileBolt(Charge);
 
     /// <summary>What its spot depends on (see <see cref="TrayParts.Spots"/>).</summary>
     public TrayParts.SpotOf Spot => new(Id, Group, Kind, Alone, BothSpeeds, PairNext);
+
+    /// <summary>What decides whether it leads its pair as the ring with its number (see <see cref="TrayParts.RingLeader"/>).</summary>
+    public (SensorKind Kind, string Group, TrayLook Shown, bool BothSpeeds) SpotLook => (Kind, Group, StripLook, BothSpeeds);
 
     /// <summary>Both speeds in one reading (download its number, upload with it).</summary>
     public bool BothSpeeds => Id == TrayParts.NetBoth;
@@ -55,23 +60,26 @@ internal readonly record struct TrayReading(string Id, string Name, SensorKind K
     public double? LookSourceValue => LookId is null ? Value : LookValue;
 
     /// <summary>
-    /// How it draws on the strip: its look; a filled graph in place of a fill-up look it can't have, and Each core only
-    /// with the cores known (see <see cref="TrayParts.LookFor"/>).
+    /// How it draws on the strip: its look; a filled graph in place of a fill-up look it can't have, both speeds' every look
+    /// with both, a battery that reports only a level as blocks, and Each core only with the cores known (see <see cref="TrayParts.LookFor"/>).
     /// </summary>
     public TrayLook StripLook
     {
         get
         {
-            var look = TrayParts.LookFor(LookSourceKind, Look, BothSpeeds);
+            var look = TrayParts.LookFor(LookSourceKind, Look, BothSpeeds, Steps is not null);
             return look == TrayLook.Cores && Cores is not { Length: > 0 } ? TrayLook.Blocks : look;
         }
     }
 
     /// <summary>How it draws on an icon: its number, the icon filling up (Level), or a ring round it (see <see cref="TrayParts.IconLook"/>).</summary>
-    public TrayLook IconLook => TrayParts.IconLook(LookSourceKind, Look);
+    public TrayLook IconLook => TrayParts.IconLook(LookSourceKind, Look, Steps is not null);
 
     /// <summary>How full its look is, 0 to 1 (see <see cref="TrayParts.Fill"/>).</summary>
-    public float Fill => TrayParts.Fill(LookSourceKind, LookSourceValue);
+    public float Fill => TrayParts.Fill(LookSourceKind, LookSourceValue, HeatTop);
+
+    /// <summary>A battery that reports only a level: the steps of it lit (see <see cref="TrayParts.LevelStep"/>); null for any other.</summary>
+    public int? Steps => TrayParts.LevelStep(LookSourceKind, LookSourceValue);
 
     /// <summary>
     /// Its tile's colour (see <see cref="TrayColors.TileAlpha"/>): the one picked, soft; else, on an icon, its name's

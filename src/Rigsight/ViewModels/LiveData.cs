@@ -778,7 +778,14 @@ public sealed partial class LiveData : ObservableObject
     /// RigSight's own network readings, for the taskbar: the whole PC's download and upload speed and both together, as
     /// the Network page counts them (not sensors of the hardware library; see <see cref="TrayParts.NetDown"/>).
     /// </summary>
-    public IReadOnlyList<SensorItem> NetSensors { get; } = [NetItem(TrayParts.NetDown), NetItem(TrayParts.NetUp), NetItem(TrayParts.NetBoth)];
+    public IReadOnlyList<SensorItem> NetSensors { get; } = NetItems();
+
+    /// <summary>The three, both speeds' value saying its upload too (see <see cref="SensorItem.Upload"/>).</summary>
+    private static SensorItem[] NetItems()
+    {
+        var up = NetItem(TrayParts.NetUp);
+        return [NetItem(TrayParts.NetDown), up, NetItem(TrayParts.NetBoth, up)];
+    }
 
     /// <summary>
     /// The game's frame rate, a taskbar reading of RigSight's own (see <see cref="TrayParts.Fps"/>): listed to add, with no
@@ -798,8 +805,8 @@ public sealed partial class LiveData : ObservableObject
     public IReadOnlyList<SensorItem> DelaySensors { get; } =
         [new(new SensorMeta { Id = TrayParts.DriverDelay, Name = Lang.T("Driver delay"), Kind = SensorKind.Delay }, Lang.T("The longest a driver kept a CPU core busy just now"), "Drivers")];
 
-    private static SensorItem NetItem(string id) =>
-        new(new SensorMeta { Id = id, Name = TrayParts.NetName(id), Kind = SensorKind.Throughput }, TrayParts.NetHardware, "Network");
+    private static SensorItem NetItem(string id, SensorItem? upload = null) =>
+        new(new SensorMeta { Id = id, Name = TrayParts.NetName(id), Kind = SensorKind.Throughput }, TrayParts.NetHardware, "Network") { Upload = upload };
 
     /// <summary>The speeds this second into <see cref="NetSensors"/> (none: not known, as when the agent has gone).</summary>
     private void PushNet(NetLive? net)

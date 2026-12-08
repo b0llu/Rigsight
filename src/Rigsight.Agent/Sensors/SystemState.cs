@@ -60,6 +60,13 @@ internal static partial class SystemState
     [LibraryImport("powrprof.dll")]
     private static partial int CallNtPowerInformation(int level, nint input, uint inputLength, out BatteryState output, uint outputLength);
 
+    /// <summary>The RAM Windows has available (free and standby) as a share of all of it, 0 to 100; null if Windows won't say.</summary>
+    public static double? AvailableMemoryPct()
+    {
+        var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+        return GlobalMemoryStatusEx(ref status) && status.TotalPhys > 0 ? 100.0 * status.AvailPhys / status.TotalPhys : null;
+    }
+
     /// <summary>Battery Saver (Energy Saver) is on: SYSTEM_POWER_STATUS's SystemStatusFlag is 1 (the app wake-up check pauses).</summary>
     public static bool BatterySaver() => GetSystemPowerStatus(out var status) && status.SystemStatusFlag == 1;
 

@@ -187,6 +187,12 @@ public sealed class RigsightSettings
     /// </summary>
     public bool TrayTiles { get; set; } = true;
 
+    /// <summary>
+    /// 1.27 (issue #4): every reading in one rounded bar with thin lines between them, in place of a tile each (the whole
+    /// taskbar's choice). Off for everyone until picked; icons keep their tiles, and a reading on a tile of its own keeps it.
+    /// </summary>
+    public bool TrayBar { get; set; }
+
     /// <summary>How much room the strip's readings take (see <see cref="TrayWidth"/>).</summary>
     public TrayWidth TrayWidth { get; set; }
 
@@ -602,9 +608,12 @@ public enum TrayScreens { Main, Every, Others }
 /// <see cref="Half"/> ring (a gauge), a <see cref="Pie"/>, <see cref="Cores"/> (a thin bar per CPU core), a <see cref="Big"/>
 /// number alone, a <see cref="Spark"/> graph beside the number, and for the network <see cref="DownUp"/> (both speeds in
 /// one place) and <see cref="Mirror"/> (download above the middle, upload under it). Saved by name: new ones go at the end.
-/// On an icon, <see cref="Level"/> fills the icon from the bottom and <see cref="Ring"/> rings its edge.
+/// On an icon, <see cref="Level"/> fills the icon from the bottom and <see cref="Ring"/> rings its edge. Since 1.27 (issue #4)
+/// <see cref="RingNumber"/>, a ring with the number inside it (in a pair it leads, its partner's number beside it; both
+/// speeds as two arcs), a <see cref="Gauge"/> (an open arc, the number inside, the name under it), and a <see cref="Column"/>
+/// (a thin upright bar beside the number).
 /// </summary>
-public enum TrayLook { Number, Area, Line, Bars, Level, Blocks, Ring, Half, Pie, Cores, Big, Spark, DownUp, Mirror, PartIcon }
+public enum TrayLook { Number, Area, Line, Bars, Level, Blocks, Ring, Half, Pie, Cores, Big, Spark, DownUp, Mirror, PartIcon, RingNumber, Gauge, Column }
 
 /// <summary>
 /// How tall a reading is drawn in the taskbar. <see cref="Auto"/>: as tall as the taskbar has room for; <see cref="Small"/>:

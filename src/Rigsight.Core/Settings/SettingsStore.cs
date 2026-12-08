@@ -324,6 +324,8 @@ public static class SettingsStore
         o.OffsetX = double.IsFinite(o.OffsetX) ? Math.Clamp(o.OffsetX, -1, 1) : 0;
         o.OffsetY = double.IsFinite(o.OffsetY) ? Math.Clamp(o.OffsetY, -1, 1) : 0;
         if (!Hotkey.TryParse(o.Hotkey, out _)) o.Hotkey = OverlaySettings.DefaultHotkey;
+        // Written as null or empty (by hand): the font it always had. Any other name is kept (a newer RigSight may offer more).
+        if (string.IsNullOrWhiteSpace(o.Font)) o.Font = OverlaySettings.DefaultFont;
         o.Metrics = [.. (o.Metrics ?? []).Where(m => Enum.IsDefined(m)).Distinct().Order()];
         o.Sensors = [.. (o.Sensors ?? []).Where(x => !string.IsNullOrWhiteSpace(x?.Id)).DistinctBy(x => x.Id).Take(OverlaySettings.MaxSensors)];
         foreach (var x in o.Sensors)

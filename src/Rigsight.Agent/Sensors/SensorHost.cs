@@ -546,7 +546,8 @@ internal sealed class SensorHost
         // The card isn't given its full update while the quick readings are in use (see Watch): those answer for it.
         if (_usingFastValues && _sensorHardware[i] == _fastGpuHardware) value = FastReading(i, _fastCovered, _fastValues, _lastFastFans);
         // Without driver access some temperature sensors report 0 instead of nothing.
-        if (kind == SensorKind.Temperature && value <= 0) value = null;
+        // A distance to a limit of 0 is the part at its limit, a reading (1.27, the taskbar's heat limits).
+        if (kind == SensorKind.Temperature && value <= 0 && !HeatLimits.IsDistance(s.Name)) value = null;
         return (value, kind, s.Name, TypeOf(s.Hardware), s.Hardware.Name);
     }
 

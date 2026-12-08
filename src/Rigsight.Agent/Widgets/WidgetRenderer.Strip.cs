@@ -19,10 +19,21 @@ namespace Rigsight.Agent.Widgets;
 /// (null: no tile). <see cref="More"/>: the "+N" place for readings waiting for room.
 /// </summary>
 /// <remarks>Since 1.3: <see cref="Second"/>, the upload speed beside a download (Down and up), with its graph
-/// (<see cref="Graph2"/>, the mirrored graph's lower half); <see cref="Cores"/>, each core's load 0 to 1 (Each core).</remarks>
+/// (<see cref="Graph2"/>, the mirrored graph's lower half); <see cref="Cores"/>, each core's load 0 to 1 (Each core).
+/// Since 1.27 the ring with its number (<see cref="TrayLook.RingNumber"/>): <see cref="Paired"/> when it leads a pair on one
+/// tile, its partner's number then in <see cref="Second"/> (in <see cref="SecondColor"/>) beside the ring over the pair's word;
+/// for both speeds <see cref="Fill2"/>, how far the upload's inner arc goes; <see cref="Arc"/>, the ring's colour. Both speeds
+/// show both in every look (1.27): <see cref="Second"/> without <see cref="Paired"/> is drawn as Down and up, beside its
+/// mirrored graph (<see cref="Graph2"/>, in the look's style). <see cref="Steps"/>: blocks a step each (a battery that
+/// reports only a level), <see cref="Fill"/> then the part of them lit.</remarks>
 internal readonly record struct StripValue(string Text, Color Color, string Label = "", string Reserve = "", StripGraph? Graph = null, Color? LabelColor = null,
     TrayLook Look = TrayLook.Number, float Fill = 0, Color? Tile = null, bool More = false, string Second = "", string SecondReserve = "",
-    StripGraph? Graph2 = null, float[]? Cores = null, bool Behind = false, string? Icon = null, bool IconBeside = false);
+    StripGraph? Graph2 = null, float[]? Cores = null, bool Behind = false, string? Icon = null, bool IconBeside = false,
+    bool Paired = false, Color? SecondColor = null, float Fill2 = 0, Color? Arc = null, int Steps = 0)
+{
+    /// <summary>Both speeds in one reading: the download and the upload, each after its arrow, in every look.</summary>
+    public bool Speeds => !Paired && !More && Second.Length > 0;
+}
 
 /// <summary>
 /// A reading's graph of the last minutes, filled in behind its number and word (as taskbar-monitor draws them): its points, each across (time, 0 = the
@@ -199,16 +210,28 @@ internal static partial class WidgetRenderer
         private readonly bool _twoLines;
         private readonly FontFamily _valueFamily = new("Segoe UI Semibold"), _nameFamily = new("Segoe UI");
         private readonly Font _valueFont, _nameFont, _bigFont;
+
+        /// <summary>
+        /// The number inside a ring or a gauge (1.27): 11 px on two lines, 9.5 on one; three digits ("100") a size smaller; and
+        /// a gauge's name. Made only when a reading has one of those looks (most strips have none).
+        /// </summary>
+        private Font? _innerFont, _innerSmallFont, _gaugeNameFont;
+        private Font InnerFont => _innerFont ??= new Font(_valueFamily, (_twoLines ? 11f : 9.5f) * _scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        private Font InnerSmallFont => _innerSmallFont ??= new Font(_valueFamily, (_twoLines ? 10f : 8.5f) * _scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        private Font GaugeNameFont => _gaugeNameFont ??= NameFont(8.5f, 9.5f, _scale);
         private readonly StringFormat _format = StringFormat.GenericTypographic;
         private readonly Bitmap _measuring = new(1, 1);
         private readonly Graphics _mg;
         private readonly Room[][] _rooms;
         private readonly float[] _widths;
 
-        /// <summary>A reading's room: its look on the left, its text, its look on the right (0: none), and the gap beside a look.</summary>
-        private readonly record struct Room(float Left, float Text, float Right, float Gap)
+        /// <summary>
+        /// A reading's room: its look on the left, its text, its look on the right (0: none), the gap beside a look, and
+        /// room of its own inside its tile on each side past the tile's padding (the ring with its number, a gauge, a column).
+        /// </summary>
+        private readonly record struct Room(float Left, float Text, float Right, float Gap, float Edge = 0)
         {
-            public float Width => Left + (Left > 0 ? Gap : 0) + Text + (Right > 0 ? Gap : 0) + Right;
+            public float Width => 2 * Edge + Left + (Left > 0 ? Gap : 0) + Text + (Right > 0 ? Gap : 0) + Right;
         }
 
         public int Width { get; }
@@ -237,6 +260,7 @@ internal static partial class WidgetRenderer
             // A graph keeps a width of its own beside the text (Compact: a narrow one, never none).
             _graphWidth = Math.Max(graphWide, 24) * scale;
             _rooms = [.. cells.Select(c => c.Values.Select(RoomOf).ToArray())];
+            // A ring leading a pair is one reading to a click (its card shows both): no edges within it.
             _widths = [.. cells.Select((c, k) => _rooms[k].Sum(r => r.Width) + 2 * _tilePad * c.Values.Count + _inner * Math.Max(0, c.Values.Count - 1))];
             // Exactly its pad past its last tile, which sits on whole pixels: rounding the whole up left a stray pixel at its
             // end, so the room to the next run was a pixel more than between its own tiles (the user: "slight different spacing").
@@ -247,9 +271,10 @@ internal static partial class WidgetRenderer
             for (int k = 0; k < cells.Count; k++)
             {
                 // Each reading's right edge too (halfway to the next of its part): a click opens the card of the one under it.
-                ValueEdges[k] = new float[cells[k].Values.Count];
+                // A ring leading a pair (1.27) holds two readings in one: none, so a click opens both.
+                ValueEdges[k] = cells[k].Values.Any(v => v.Paired) ? [] : new float[cells[k].Values.Count];
                 float vx = x;
-                for (int i = 0; i < cells[k].Values.Count; i++)
+                for (int i = 0; i < cells[k].Values.Count && ValueEdges[k].Length > 0; i++)
                 {
                     vx += _rooms[k][i].Width + 2 * _tilePad;
                     ValueEdges[k][i] = i == cells[k].Values.Count - 1 ? float.MaxValue : vx + _inner / 2;
@@ -313,7 +338,7 @@ internal static partial class WidgetRenderer
                 return room;
             }
             float number = Slot(v.Text, v.Reserve, _valueFont);
-            if (look == TrayLook.DownUp)
+            if (look == TrayLook.DownUp || v.Speeds)
             {
                 float second = Slot(v.Second, v.SecondReserve, _valueFont), arrow = ArrowWidth + 4 * _scale;
                 return _twoLines ? arrow + Math.Max(number, second) : arrow + number + LookGap + arrow + second;
@@ -340,6 +365,21 @@ internal static partial class WidgetRenderer
         private Room RoomOf(StripValue v)
         {
             var look = Shown(v);
+            if (look == TrayLook.RingNumber)
+            {
+                // The ring leads; beside it both speeds, or its partner's number over the pair's word, or its name alone.
+                float text = v.Paired ? PairText(v)
+                    : v.Second.Length > 0 ? TextOf(v with { Look = TrayLook.DownUp })
+                    : TextWidth(v.Label, _nameFont);
+                return new Room(RingNumberSize, text, 0, text > 0 ? RingNumberGap : 0, _look.Tiles && _twoLines ? 3 * _scale : 0);
+            }
+            if (look == TrayLook.Gauge)
+            {
+                // The gauge alone on its tile, its name under it (on two lines) as wide as it needs.
+                float name = _twoLines ? TextWidth(v.Label, GaugeNameFont) : 0;
+                return new Room(Math.Max(Gauge.Size, name), 0, 0, 0, _look.Tiles ? _scale : 0);
+            }
+            if (look == TrayLook.Column) return new Room(ColumnWidth, TextOf(v), 0, LookGap, _look.Tiles ? 2 * _scale : 0);
             float left = look switch
             {
                 TrayLook.Ring or TrayLook.Half or TrayLook.Pie => RingSize,
@@ -352,6 +392,52 @@ internal static partial class WidgetRenderer
             if (graphed && v.Behind) return new Room(left, Math.Max(TextOf(v), _graphWidth), 0, LookGap);
             float right = graphed ? _graphWidth : 0;
             return new Room(left, TextOf(v), right, LookGap);
+        }
+
+        /// <summary>The ring with its number (1.27): 26 px on two lines (as the ring), 22 on one, never past the bar.</summary>
+        private float RingNumberSize => _twoLines ? Math.Min(26 * _scale, _height - 14 * _scale) : Math.Min(22 * _scale, _height - 10 * _scale);
+
+        /// <summary>From the ring with its number to its words: 7 px on two lines, 5 on one.</summary>
+        private float RingNumberGap => (_twoLines ? 7 : 5) * _scale;
+
+        /// <summary>
+        /// A gauge's size (1.27) and where it sits, fitted to the room inside its tile (2 px clear of its edges) or, without a
+        /// tile, clear of one bar's outline (7 px from the top and bottom): 32 px on a usual taskbar with its name under it,
+        /// 24 on one line, smaller where that doesn't fit (a 40 px taskbar, one bar). <see cref="GaugeFit.Down"/>: from the
+        /// tile's middle to the gauge's; <see cref="GaugeFit.Name"/>: from the gauge's middle to its name's baseline. What's
+        /// centred is what's seen: the arc's top to the name (two lines), or to the arc's open ends (one line).
+        /// </summary>
+        private readonly record struct GaugeFit(float Size, float Stroke, float Down, float Name);
+
+        private GaugeFit Gauge
+        {
+            get
+            {
+                float room = _look.Tiles ? _height - 2 * TileMargin - 4 * _scale : _height - 14 * _scale;
+                float stroke = (_twoLines ? 2.8f : 2.4f) * _scale;
+                if (_twoLines)
+                {
+                    // The name's baseline a little under the arc's circle (in its open bottom), a pixel kept under it.
+                    float drop = 1.5f * _scale, d = Math.Max(12 * _scale, Math.Min(32 * _scale, room - drop - _scale));
+                    float seen = d + drop + _scale;
+                    return new GaugeFit(d, stroke, d / 2 - seen / 2, d / 2 + drop);
+                }
+                // One line: the arc's open ends are 0.41 of the way down from its middle (228°, the gap at the bottom).
+                const float ends = 0.407f;
+                float size = Math.Max(10 * _scale, Math.Min(24 * _scale, (room - stroke / 2) / (0.5f + ends / 2)));
+                float shown = size / 2 * (1 + ends) + stroke / 2;
+                return new GaugeFit(size, stroke, size / 2 - shown / 2, 0);
+            }
+        }
+
+        /// <summary>A column's width (1.27): a thin upright bar beside the number.</summary>
+        private float ColumnWidth => 4 * _scale;
+
+        /// <summary>The words beside a ring leading a pair: its partner's number over the pair's word, or on one line the word then the number.</summary>
+        private float PairText(StripValue v)
+        {
+            float number = Slot(v.Second, v.SecondReserve, _valueFont), word = TextWidth(v.Label, _nameFont);
+            return _twoLines ? Math.Max(number, word) : (word > 0 ? word + LookGap : 0) + number;
         }
 
         /// <summary>Blocks under the text: 6 px tall at 100% (4 on a 40 px taskbar), a little apart from it.</summary>
@@ -383,7 +469,7 @@ internal static partial class WidgetRenderer
                     var room = _rooms[k][i];
                     // Tiles on whole pixels: crisp edges, and what's centred in one is centred to the eye (1.3).
                     float tileX = MathF.Round(vx), tileW = MathF.Round(vx + room.Width + 2 * _tilePad) - tileX;
-                    float left = tileX + _tilePad;
+                    float left = tileX + _tilePad + room.Edge;
                     using var tile = RoundedRect(new RectangleF(tileX, tileTop, tileW, tileHeight), 4 * _scale);
                     var state = g.Save();
                     if (_look.Tiles && value.Tile is { } tileColor)
@@ -403,6 +489,22 @@ internal static partial class WidgetRenderer
                     // The look's own box: the bar's height less a little at the top and bottom.
                     float lookTop = tileTop + 4 * _scale, lookBottom = tileTop + tileHeight - 4 * _scale;
 
+                    // 1.27's ring with its number and gauge: drawn whole by themselves.
+                    if (look == TrayLook.RingNumber)
+                    {
+                        DrawRingNumber(g, value, room, left, textX, middle, value.Arc ?? word, word, ink);
+                        g.Restore(state);
+                        vx += tileW + _inner;
+                        continue;
+                    }
+                    if (look == TrayLook.Gauge)
+                    {
+                        DrawGauge(g, value, left, room.Left, middle, color, word, ink);
+                        g.Restore(state);
+                        vx += tileW + _inner;
+                        continue;
+                    }
+
                     // Its look on the left.
                     if (look is TrayLook.Ring or TrayLook.Half or TrayLook.Pie)
                         DrawFillUp(g, look, new PointF(left + RingSize / 2, middle), RingSize, value.Fill, color, ink);
@@ -413,6 +515,12 @@ internal static partial class WidgetRenderer
                     }
                     else if (look == TrayLook.Level)
                         DrawMeter(g, new RectangleF(left, lookTop, MeterWidth, lookBottom - lookTop), value.Fill, color, ink);
+                    else if (look == TrayLook.Column)
+                    {
+                        // A thin upright bar, 28 px on two lines (20 on one), in the middle of the bar's height.
+                        float h = Math.Min((_twoLines ? 28 : 20) * _scale, tileHeight - 4 * _scale);
+                        DrawMeter(g, new RectangleF(left, MathF.Round(middle - h / 2), ColumnWidth, MathF.Round(h)), value.Fill, color, ink);
+                    }
 
                     // Its text, left-aligned, in the middle of the bar (with blocks under it, the two together).
                     bool blocks = look == TrayLook.Blocks;
@@ -429,8 +537,12 @@ internal static partial class WidgetRenderer
                         if (!DirectWriteText.Draw(g, value.Text, _bigFont, value.Color, bigX, (int)MathF.Round(middle + big / 2), centre: (tileX, tileW)))
                             Text(g, value.Text, _bigFont, value.Color, bigX, middle + big / 2 - Ascent(_bigFont));
                     }
-                    else if (look == TrayLook.DownUp)
-                        DrawDownUp(g, value, textX, middle, word);
+                    else if (look == TrayLook.DownUp || value.Speeds)
+                    {
+                        // Both speeds (1.27: every look shows both), their graph behind them when picked so, the words outlined.
+                        bool behind = BehindGraph(g, value, look, color, tileX, tileW, lookTop, lookBottom);
+                        DrawDownUp(g, value, textX, middle, word, behind);
+                    }
                     else if (value.Icon is { } icon && IconBeside(value, look))
                     {
                         // Its icon and number on one line, in the middle of the bar.
@@ -439,7 +551,7 @@ internal static partial class WidgetRenderer
                         BehindGraph(g, value, look, color, tileX, tileW, lookTop, lookBottom);
                         DrawPartIcon(g, icon, textX, baseline - digits / 2 - ih / 2, ih, word);
                         Text(g, value.Text, _valueFont, value.Color, textX + PartIconWidth(icon, ih) + LookGap, baseline - Ascent(_valueFont));
-                        if (blocks) DrawBlocks(g, new RectangleF(textX, baseline + BlocksGap, room.Text, BlocksHeight), value.Fill, color, ink);
+                        if (blocks) DrawBlocks(g, new RectangleF(textX, baseline + BlocksGap, room.Text, BlocksHeight), value.Fill, color, ink, value.Steps);
                     }
                     else if (_twoLines && value.Icon is { } under1)
                     {
@@ -451,7 +563,7 @@ internal static partial class WidgetRenderer
                         BehindGraph(g, value, look, color, tileX, tileW, digitTop + digits + 2 * _scale, lookBottom);
                         Text(g, value.Text, _valueFont, value.Color, textX, valueTop);
                         DrawPartIcon(g, under1, textX, digitTop + digits + between, ih, word);
-                        if (blocks) DrawBlocks(g, new RectangleF(textX, digitTop + pair + BlocksGap, room.Text, BlocksHeight), value.Fill, color, ink);
+                        if (blocks) DrawBlocks(g, new RectangleF(textX, digitTop + pair + BlocksGap, room.Text, BlocksHeight), value.Fill, color, ink, value.Steps);
                     }
                     else if (_twoLines)
                     {
@@ -476,7 +588,7 @@ internal static partial class WidgetRenderer
                         bool behind = BehindGraph(g, value, look, color, tileX, tileW, digitTop + DigitHeight(_valueFont) + 2 * _scale, lookBottom);
                         Text(g, value.Text, _valueFont, value.Color, textX, valueTop);
                         if (value.Label.Length > 0) Text(g, value.Label, _nameFont, word, textX, valueTop + Ascent(_valueFont) + lineGap, behind);
-                        if (blocks) DrawBlocks(g, new RectangleF(textX, digitTop + pair + blocksGap, room.Text, BlocksHeight), value.Fill, color, ink);
+                        if (blocks) DrawBlocks(g, new RectangleF(textX, digitTop + pair + blocksGap, room.Text, BlocksHeight), value.Fill, color, ink, value.Steps);
                     }
                     else
                     {
@@ -491,14 +603,14 @@ internal static partial class WidgetRenderer
                             numberX = textX + TextWidth(value.Label, _nameFont) + LookGap;
                         }
                         Text(g, value.Text, _valueFont, value.Color, numberX, baseline - Ascent(_valueFont), behind);
-                        if (blocks) DrawBlocks(g, new RectangleF(textX, baseline + BlocksGap, room.Text, BlocksHeight), value.Fill, color, ink);
+                        if (blocks) DrawBlocks(g, new RectangleF(textX, baseline + BlocksGap, room.Text, BlocksHeight), value.Fill, color, ink, value.Steps);
                     }
 
                     // Its look on the right: a graph of the last two minutes, in a box of its own.
                     if (room.Right > 0)
                     {
                         var box = new RectangleF(textX + room.Text + room.Gap, lookTop, room.Right, lookBottom - lookTop);
-                        if (look == TrayLook.Mirror) DrawMirror(g, value, box, color);
+                        if (look == TrayLook.Mirror || value.Graph2 is not null) DrawMirror(g, value, box, color, look);
                         else if (value.Graph is { } graph)
                         {
                             if (look == TrayLook.Bars) DrawBars(g, graph.Points, color, box, _scale);
@@ -520,7 +632,7 @@ internal static partial class WidgetRenderer
         {
             if (!v.Behind || v.More || bottom - top < 3 * _scale) return false;
             var box = new RectangleF(tileX + _tilePad / 2, top, tileW - _tilePad, bottom - top);
-            if (look == TrayLook.Mirror) DrawMirror(g, v, box, color);
+            if (look == TrayLook.Mirror || v.Graph2 is not null) DrawMirror(g, v, box, color, look);
             else if (v.Graph is { } graph)
             {
                 if (look == TrayLook.Bars) DrawBars(g, graph.Points, color, box, _scale);
@@ -554,10 +666,136 @@ internal static partial class WidgetRenderer
         }
 
         /// <summary>
+        /// The ring with its number (1.27, issue #4): a ring from the top, clockwise, on the quiet grey track, in
+        /// <paramref name="arc"/>; inside it the number without its % sign. Beside it its partner's number over the pair's word
+        /// (on one line the word then the number), or its name alone; for both speeds two arcs (download outside, upload inside,
+        /// fainter) and the two speeds beside it as Down and up draws them, nothing inside.
+        /// </summary>
+        private void DrawRingNumber(Graphics g, StripValue v, Room room, float left, float textX, float middle, Color arc, Color word, Color ink)
+        {
+            float d = room.Left, stroke = (_twoLines ? 3 : 2.5f) * _scale, r = d / 2 - stroke / 2;
+            var centre = new PointF(left + d / 2, middle);
+            var ring = new RectangleF(centre.X - r, centre.Y - r, 2 * r, 2 * r);
+            using (var track = new Pen(Color.FromArgb(36, ink), stroke)) g.DrawEllipse(track, ring);
+            if (v.Fill > 0.005f)
+            {
+                using var pen = new Pen(arc, stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                g.DrawArc(pen, ring, -90, 360 * Math.Min(1, v.Fill));
+            }
+            bool speeds = !v.Paired && v.Second.Length > 0;
+            if (speeds)
+            {
+                // The upload inside the download: thinner, fainter, its own track.
+                float stroke2 = stroke - 0.5f * _scale, r2 = r - stroke - 1.2f * _scale;
+                var inner = new RectangleF(centre.X - r2, centre.Y - r2, 2 * r2, 2 * r2);
+                using (var track = new Pen(Color.FromArgb(36, ink), stroke2)) g.DrawEllipse(track, inner);
+                if (v.Fill2 > 0.005f)
+                {
+                    using var pen = new Pen(Color.FromArgb(153, arc), stroke2) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                    g.DrawArc(pen, inner, -90, 360 * Math.Min(1, v.Fill2));
+                }
+                if (room.Text > 0) DrawDownUp(g, v, textX, middle, word);
+                return;
+            }
+            DrawInside(g, InnerText(v.Text), v.Color, left, d, middle, d - 2 * stroke - 3 * _scale);
+            if (room.Text <= 0) return;
+            if (v.Paired) Words(g, v.Second, v.SecondColor ?? v.Color, v.Label, word, textX, middle);
+            else Words(g, "", v.Color, v.Label, word, textX, middle);
+        }
+
+        /// <summary>
+        /// A gauge (1.27): an open arc of 228°, its gap at the bottom, filled from the lower left round to the lower right; the
+        /// number inside it, its name under it in the gap (none on one line).
+        /// </summary>
+        private void DrawGauge(Graphics g, StripValue v, float left, float width, float middle, Color arc, Color word, Color ink)
+        {
+            var fit = Gauge;
+            float d = fit.Size, stroke = fit.Stroke, r = d / 2 - stroke / 2;
+            float cx = left + width / 2, cy = middle + fit.Down;
+            var box = new RectangleF(cx - r, cy - r, 2 * r, 2 * r);
+            const float start = 156, sweep = 228;
+            using (var track = new Pen(Color.FromArgb(36, ink), stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(track, box, start, sweep);
+            if (v.Fill > 0.005f)
+            {
+                using var pen = new Pen(arc, stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                g.DrawArc(pen, box, start, sweep * Math.Min(1, v.Fill));
+            }
+            DrawInside(g, InnerText(v.Text), v.Color, cx - d / 2, d, cy, d - 2 * stroke - 3 * _scale);
+            if (!_twoLines || v.Label.Length == 0) return;
+            int baseline = (int)MathF.Floor(cy + fit.Name);
+            float nameW = TextWidth(v.Label, GaugeNameFont);
+            if (!DirectWriteText.Draw(g, v.Label, GaugeNameFont, word, cx - nameW / 2, baseline, centre: (left, width)))
+                Text(g, v.Label, GaugeNameFont, word, cx - nameW / 2, baseline - Ascent(GaugeNameFont));
+        }
+
+        /// <summary>A number inside a ring or gauge: its % sign and a charging bolt dropped ("12%" → "12"; "52°" keeps its °).</summary>
+        private static string InnerText(string text) => SplitBolt(text).Item1.Replace("%", "").Trim();
+
+        /// <summary>
+        /// <paramref name="text"/> centred in the span from <paramref name="left"/>, <paramref name="span"/> wide, its digits on
+        /// <paramref name="middle"/>: three digits a size smaller, and narrower (as icons draw a third digit) only if it still
+        /// doesn't fit <paramref name="room"/>.
+        /// </summary>
+        private void DrawInside(Graphics g, string text, Color color, float left, float span, float middle, float room)
+        {
+            if (text.Length == 0) return;
+            var font = text.Count(char.IsDigit) >= 3 ? InnerSmallFont : InnerFont;
+            int baseline = (int)MathF.Round(middle + DigitHeight(font) / 2);
+            float width = TextWidth(text, font);
+            if (width <= room)
+            {
+                if (!DirectWriteText.Draw(g, text, font, color, left + (span - width) / 2, baseline, centre: (left, span)))
+                    Text(g, text, font, color, left + (span - width) / 2, baseline - Ascent(font));
+                return;
+            }
+            // Narrower: the outline drawn squeezed across, down to 70% (then it may run to the ring's inside edge).
+            float squeeze = Math.Max(0.7f, room / width);
+            using var path = new GraphicsPath();
+            path.AddString(text, font.FontFamily, (int)font.Style, font.Size, PointF.Empty, _format);
+            using var m = new Matrix();
+            m.Scale(squeeze, 1, MatrixOrder.Append);
+            m.Translate(left + (span - width * squeeze) / 2, baseline - Ascent(font), MatrixOrder.Append);
+            path.Transform(m);
+            using var brush = new SolidBrush(color);
+            g.FillPath(brush, path);
+        }
+
+        /// <summary>
+        /// A number and its word beside a look: on two lines the number over the word, the pair in the middle of the bar (a word
+        /// alone in the middle too); on one line the word then the number on one baseline.
+        /// </summary>
+        private void Words(Graphics g, string number, Color numberColor, string word, Color wordColor, float x, float middle)
+        {
+            if (!_twoLines)
+            {
+                float baseline = middle + DigitHeight(_valueFont) / 2;
+                float numberX = x;
+                if (word.Length > 0)
+                {
+                    Text(g, word, _nameFont, wordColor, x, baseline - Ascent(_nameFont));
+                    numberX = x + TextWidth(word, _nameFont) + LookGap;
+                }
+                Text(g, number, _valueFont, numberColor, numberX, baseline - Ascent(_valueFont));
+                return;
+            }
+            if (number.Length == 0)
+            {
+                Text(g, word, _nameFont, wordColor, x, middle + DigitHeight(_nameFont) / 2 - Ascent(_nameFont));
+                return;
+            }
+            float lineGap = _valueFont.GetHeight(g) - Ascent(_valueFont);
+            float pair = DigitHeight(_valueFont) + lineGap + Ascent(_nameFont);
+            float digitTop = middle - pair / 2;
+            float valueTop = digitTop - (Ascent(_valueFont) - DigitHeight(_valueFont));
+            Text(g, number, _valueFont, numberColor, x, valueTop);
+            if (word.Length > 0) Text(g, word, _nameFont, wordColor, x, valueTop + Ascent(_valueFont) + lineGap);
+        }
+
+        /// <summary>
         /// Both speeds: two lines, download over upload; one line, "▼ 12 MB/s ▲ 0.3 MB/s". Each speed after a solid arrow
         /// in the word's colour (the font's arrows are a hairline at taskbar size).
         /// </summary>
-        private void DrawDownUp(Graphics g, StripValue v, float x, float middle, Color word)
+        private void DrawDownUp(Graphics g, StripValue v, float x, float middle, Color word, bool outlined = false)
         {
             float digits = DigitHeight(_valueFont), arrow = ArrowWidth + 4 * _scale;
             if (_twoLines)
@@ -566,16 +804,16 @@ internal static partial class WidgetRenderer
                 float first = middle - (2 * digits + between) / 2 + digits, second = first + digits + between;
                 DrawArrow(g, x, first, down: true, word);
                 DrawArrow(g, x, second, down: false, word);
-                Text(g, v.Text, _valueFont, v.Color, x + arrow, first - Ascent(_valueFont));
-                Text(g, v.Second, _valueFont, v.Color, x + arrow, second - Ascent(_valueFont));
+                Text(g, v.Text, _valueFont, v.Color, x + arrow, first - Ascent(_valueFont), outlined);
+                Text(g, v.Second, _valueFont, v.Color, x + arrow, second - Ascent(_valueFont), outlined);
                 return;
             }
             float baseline = middle + digits / 2;
             DrawArrow(g, x, baseline, down: true, word);
-            Text(g, v.Text, _valueFont, v.Color, x + arrow, baseline - Ascent(_valueFont));
+            Text(g, v.Text, _valueFont, v.Color, x + arrow, baseline - Ascent(_valueFont), outlined);
             float upX = x + arrow + Slot(v.Text, v.Reserve, _valueFont) + LookGap;
             DrawArrow(g, upX, baseline, down: false, word);
-            Text(g, v.Second, _valueFont, v.Color, upX + arrow, baseline - Ascent(_valueFont));
+            Text(g, v.Second, _valueFont, v.Color, upX + arrow, baseline - Ascent(_valueFont), outlined);
         }
 
         /// <summary>A solid arrow on a speed's digits (<paramref name="baseline"/>): down for download, up for upload.</summary>
@@ -588,18 +826,26 @@ internal static partial class WidgetRenderer
             g.FillPolygon(brush, points);
         }
 
-        /// <summary>The mirrored graph in its box: download above the middle, upload under it, each on its own scale.</summary>
-        private void DrawMirror(Graphics g, StripValue v, RectangleF box, Color color)
+        /// <summary>
+        /// The mirrored graph in its box: download above the middle, upload under it, each on its own scale; filled, or as
+        /// a line or bars when that's the look picked (1.27).
+        /// </summary>
+        private void DrawMirror(Graphics g, StripValue v, RectangleF box, Color color, TrayLook look = TrayLook.Mirror)
         {
             float mid = box.Top + box.Height / 2;
             var upper = new RectangleF(box.Left, box.Top, box.Width, mid - box.Top);
-            if (v.Graph is { } down) DrawGraph(g, down.Points, color, upper, _scale, fill: true, baseLine: false);
+            void Half(IReadOnlyList<PointF> points, Color c)
+            {
+                if (look == TrayLook.Bars) DrawBars(g, points, c, upper, _scale);
+                else DrawGraph(g, points, c, upper, _scale, fill: look != TrayLook.Line, baseLine: false);
+            }
+            if (v.Graph is { } down) Half(down.Points, color);
             if (v.Graph2 is { } up)
             {
                 var state = g.Save();
                 g.TranslateTransform(0, 2 * mid);
                 g.ScaleTransform(1, -1);
-                DrawGraph(g, up.Points, Color.FromArgb(200, color), upper, _scale, fill: true, baseLine: false);
+                Half(up.Points, Color.FromArgb(200, color));
                 g.Restore(state);
             }
             using var line = new Pen(Color.FromArgb(90, color), Math.Max(1, _scale));
@@ -680,13 +926,15 @@ internal static partial class WidgetRenderer
         }
 
         /// <summary>Ten blocks across <paramref name="box"/>, lit up to <paramref name="fill"/>.</summary>
-        private void DrawBlocks(Graphics g, RectangleF box, float fill, Color color, Color ink)
+        private void DrawBlocks(Graphics g, RectangleF box, float fill, Color color, Color ink, int steps = 0)
         {
-            float gap = 1.5f * _scale, w = (box.Width - 9 * gap) / 10;
-            int lit = (int)Math.Round(fill * 10);
+            // Ten blocks; a battery that reports only a level a block a step (1.27).
+            int n = steps > 0 ? steps : 10;
+            float gap = (steps > 0 ? 2 : 1.5f) * _scale, w = (box.Width - (n - 1) * gap) / n;
+            int lit = (int)Math.Round(fill * n);
             using var on = new SolidBrush(color);
             using var off = new SolidBrush(Color.FromArgb(41, ink));
-            for (int b = 0; b < 10; b++)
+            for (int b = 0; b < n; b++)
             {
                 using var block = RoundedRect(new RectangleF(box.Left + b * (w + gap), box.Top, w, box.Height), Math.Min(1.5f * _scale, w / 2));
                 g.FillPath(b < lit ? on : off, block);
@@ -695,6 +943,9 @@ internal static partial class WidgetRenderer
 
         public void Dispose()
         {
+            _innerFont?.Dispose();
+            _innerSmallFont?.Dispose();
+            _gaugeNameFont?.Dispose();
             _bigFont.Dispose();
             _valueFont.Dispose();
             _nameFont.Dispose();

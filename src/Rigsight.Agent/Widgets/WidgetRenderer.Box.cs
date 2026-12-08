@@ -537,7 +537,7 @@ internal static partial class WidgetRenderer
         var reading = Read(item, d, p);
         var part = PartColor(reading, p);
         string look = t.Look ?? WidgetTiles.Number;
-        float frac = reading.Value is double v ? (float)Math.Clamp(v / 100, 0, 1) : 0;
+        float frac = reading.Fill; // a temperature against its part's heat limit (1.27, see HeatLimits)
         var full = reading.Kind == SensorKind.Temperature ? reading.ValueColor : Gray ? p.Text : part;
         var ink = new Ink(g);
 

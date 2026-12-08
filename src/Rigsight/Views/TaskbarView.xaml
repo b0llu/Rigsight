@@ -7,7 +7,7 @@
              xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              UseLayoutRounding="True">
     <!-- The page in the app's own look (round 6, 2026-11-04): a card per group, its rows split by a hairline instead of a
-         box each, the controls in the theme's grey wells. A spot's row opens in place, its settings indented under it. -->
+         box each, the controls in the theme's grey wells. A spot's row opens its editor floating beside it (2026-12-07). -->
     <UserControl.Resources>
         <!-- Windows 11's taskbar, dark or light as the user has it, for the preview. -->
         <SolidColorBrush x:Key="BarDark" Color="#1C1C1C" />
@@ -59,33 +59,6 @@
 
 
 
-        <!-- "Like the rest" by a setting's title, when the spot has its own: back to the whole taskbar's. -->
-        <Style x:Key="ResetLink" TargetType="Button">
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Margin" Value="10,0,0,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Content" Value="{ctl:T 'Like the rest'}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Small}" Padding="6,1">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE7A7;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Margin="0,1,5,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                                <TextBlock x:Name="Words" Text="{TemplateBinding Content}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2Brush}" />
-                                <Setter TargetName="Words" Property="Foreground" Value="{DynamicResource TextBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- The handle to drag a spot by: six dots, as lists that can be reordered use. -->
         <DrawingImage x:Key="GripDots">
             <DrawingImage.Drawing>
@@ -124,28 +97,6 @@
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Margin" Value="0,2,24,0" />
         </Style>
-        <!-- A setting in an open spot: its words left, its control right. -->
-        <Style x:Key="SpotSetting" TargetType="DockPanel">
-            <Setter Property="Margin" Value="0,9" />
-        </Style>
-        <!-- A reading's own label in the taskbar (1.24): under Names, in place of the word RigSight works out (faint in the empty box). -->
-        <DataTemplate x:Key="LabelRow">
-            <DockPanel Style="{StaticResource SpotSetting}">
-                <TextBox DockPanel.Dock="Right" Style="{StaticResource FieldBox}" Width="150" VerticalAlignment="Center" Tag="{Binding AutomaticWord}"
-                         Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}"
-                         GotKeyboardFocus="Label_Focus" LostKeyboardFocus="Label_Left" KeyDown="Label_KeyDown" AutomationProperties.Name="{Binding LabelTitle}" />
-                <StackPanel VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding LabelTitle}" Style="{StaticResource SetTitle}" VerticalAlignment="Center" />
-                        <Button Style="{StaticResource ResetLink}" Content="{ctl:T 'Automatic'}" Command="{Binding ResetLabelCommand}" AutomationProperties.Name="{ctl:T 'Automatic label'}"
-                                Visibility="{Binding LabelOwn, Converter={StaticResource Vis}}" />
-                    </StackPanel>
-                    <TextBlock Text="{ctl:T 'Only on the taskbar. Its name on All sensors stays.'}" Style="{StaticResource SetHint}"
-                               Visibility="{Binding LabelHintShown, Converter={StaticResource Vis}}" />
-                </StackPanel>
-            </DockPanel>
-        </DataTemplate>
-
         <!-- A row of the whole taskbar's card: one box with no lines between its rows, spaced as Settings' rows are. -->
         <Style x:Key="CardRow" TargetType="Border">
             <Setter Property="Padding" Value="0,10" />
@@ -163,308 +114,88 @@
 
 
 
-        <!-- A spot in the list: closed, what it is, how it shows in words and its picture; open, its settings under it. A
-             hairline under each but the last. The whole head shades under the pointer, edge to edge (the card clips it to
-             its corners), its handle and quick remove brighter with it. -->
+        <!-- A spot in the list (2026-12-07, approved mock-up): what it is and its value now, in a few words only what it
+             does apart from the whole taskbar, its picture, the quick remove and a chevron. It never opens in place: a click
+             opens its editor floating beside it, and the row is tinted while it's open. A hairline under each but the
+             last. The whole head shades under the pointer, edge to edge (the card clips it to its corners). -->
         <DataTemplate x:Key="SpotRow">
             <Grid AllowDrop="True" DragOver="Spot_DragOver" DragLeave="Spot_DragLeave" Drop="Spot_Drop" Background="Transparent">
                 <Border x:Name="Line" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1">
-                    <StackPanel>
-                        <Grid x:Name="Head" Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Head_Click">
-                            <Border x:Name="HeadShade" Background="{DynamicResource Surface2Brush}" Opacity="0" />
-                            <Grid Margin="8,0,14,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="24" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <!-- The handle: drag the row to move the spot, or the arrow keys while it has the focus -->
-                                <Border Tag="grip" Background="Transparent" Cursor="SizeAll" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}" ToolTip="{ctl:T 'Drag to move'}"
-                                        AutomationProperties.Name="{Binding MoveName}" PreviewMouseLeftButtonDown="Grip_Down" MouseMove="Grip_Move" KeyDown="Grip_Key">
-                                    <Image x:Name="Grip" Source="{StaticResource GripDots}" Width="8" Height="13" Opacity="0.45"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <Button Grid.Column="1" Style="{StaticResource SpotHead}" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding ToggleName}">
-                                    <Grid Margin="6,12,0,12" MinHeight="48">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="4" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <!-- Its colours: one reading's, or a pair's two -->
-                                        <Grid Height="32" VerticalAlignment="Center">
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition />
-                                                <RowDefinition />
-                                            </Grid.RowDefinitions>
-                                            <Border Background="{Binding StripeTop}" CornerRadius="2,2,0,0" />
-                                            <Border Grid.Row="1" Background="{Binding StripeBottom}" CornerRadius="0,0,2,2" />
-                                        </Grid>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,12,0">
-                                            <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
-                                                       Visibility="{Binding IsPair, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                                                <ctl:LiveText.Text>
-                                                    <MultiBinding StringFormat="{}{0} · {1}">
-                                                        <Binding Path="What" />
-                                                        <Binding Path="First.Sensor.FormattedValue" FallbackValue="—" TargetNullValue="—" />
-                                                    </MultiBinding>
-                                                </ctl:LiveText.Text>
-                                            </TextBlock>
-                                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
-                                                       Visibility="{Binding IsPair, Converter={StaticResource Vis}}">
-                                                <ctl:LiveText.Text>
-                                                    <MultiBinding StringFormat="{}{0} {1} · {2} {3}">
-                                                        <Binding Path="First.Name" />
-                                                        <Binding Path="First.Sensor.FormattedValue" FallbackValue="—" TargetNullValue="—" />
-                                                        <Binding Path="Second.Name" FallbackValue="" />
-                                                        <Binding Path="Second.Sensor.FormattedValue" FallbackValue="—" TargetNullValue="—" />
-                                                    </MultiBinding>
-                                                </ctl:LiveText.Text>
-                                            </TextBlock>
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="{Binding Summary}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
-                                                   TextAlignment="Right" Margin="0,0,16,0" MaxWidth="260" TextTrimming="CharacterEllipsis" />
-                                        <!-- Its picture as the taskbar draws it, pixel for pixel, straight on the card -->
-                                        <Border Grid.Column="3" Background="{Binding First.BarBrush}" CornerRadius="{x:Static ctl:Corner.Field}" Padding="6,4" VerticalAlignment="Center" Margin="0,0,4,0"
-                                                Visibility="{Binding First.Found, Converter={StaticResource Vis}}">
-                                            <Image Source="{Binding Picture}" Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor" />
-                                        </Border>
+                    <Grid x:Name="Head" Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Head_Click" MinHeight="88">
+                        <Border x:Name="HeadShade" Background="{DynamicResource Surface2Brush}" Opacity="0" />
+                        <Grid Margin="10,0,18,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="28" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="22" />
+                            </Grid.ColumnDefinitions>
+                            <!-- The handle: drag the row to move the spot, or the arrow keys while it has the focus -->
+                            <Border Tag="grip" Background="Transparent" Cursor="SizeAll" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}" ToolTip="{ctl:T 'Drag to move'}"
+                                    AutomationProperties.Name="{Binding MoveName}" PreviewMouseLeftButtonDown="Grip_Down" MouseMove="Grip_Move" KeyDown="Grip_Key">
+                                <Image x:Name="Grip" Source="{StaticResource GripDots}" Width="8" Height="13" Opacity="0.45"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <!-- Enter or Space on it opens the editor too -->
+                            <Button x:Name="HeadButton" Grid.Column="1" Style="{StaticResource SpotHead}" Command="{Binding OpenCommand}" PreviewKeyDown="HeadButton_KeyDown" AutomationProperties.Name="{Binding OpenName}">
+                                <Grid Margin="6,0,0,0" MinHeight="88">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="4" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- Its colours: one reading's, or a pair's two -->
+                                    <Grid Height="34" VerticalAlignment="Center">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition />
+                                            <RowDefinition />
+                                        </Grid.RowDefinitions>
+                                        <Border Background="{Binding StripeTop}" CornerRadius="2,2,0,0" />
+                                        <Border Grid.Row="1" Background="{Binding StripeBottom}" CornerRadius="0,0,2,2" />
                                     </Grid>
-                                </Button>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="QuickX" Style="{StaticResource DangerIconButton}" Command="{Binding RemoveCommand}" ToolTip="{ctl:T 'Remove from the taskbar'}"
-                                            AutomationProperties.Name="{Binding RemoveName}" Margin="2,0,2,0" VerticalAlignment="Center">
-                                        <TextBlock Text="&#xE711;" FontSize="{x:Static ctl:IconSize.S11}" />
-                                    </Button>
-                                    <Button Style="{StaticResource SpotHead}" Command="{Binding ToggleCommand}" Width="28" Height="30" Focusable="False"
-                                            AutomationProperties.Name="{Binding ToggleName}">
-                                        <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource FaintBrush}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsOpen}" Value="True">
-                                                            <Setter Property="RenderTransform">
-                                                                <Setter.Value>
-                                                                    <RotateTransform Angle="180" />
-                                                                </Setter.Value>
-                                                            </Setter>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,14,0">
+                                        <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Heading}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                                                   Visibility="{Binding IsPair, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                            <ctl:LiveText.Text>
+                                                <MultiBinding StringFormat="{}{0} · {1}">
+                                                    <Binding Path="What" />
+                                                    <Binding Path="First.Sensor.FormattedValue" FallbackValue="—" TargetNullValue="—" />
+                                                </MultiBinding>
+                                            </ctl:LiveText.Text>
                                         </TextBlock>
-                                    </Button>
-                                </StackPanel>
-                            </Grid>
+                                        <TextBlock FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                                                   Visibility="{Binding IsPair, Converter={StaticResource Vis}}">
+                                            <ctl:LiveText.Text>
+                                                <MultiBinding StringFormat="{}{0} {1} · {2} {3}">
+                                                    <Binding Path="First.Name" />
+                                                    <Binding Path="First.Sensor.FormattedValue" FallbackValue="—" TargetNullValue="—" />
+                                                    <Binding Path="Second.Name" FallbackValue="" />
+                                                    <Binding Path="Second.Sensor.FormattedValue" FallbackValue="—" TargetNullValue="—" />
+                                                </MultiBinding>
+                                            </ctl:LiveText.Text>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <!-- Only what it does apart from the whole taskbar; nothing when nothing -->
+                                    <TextBlock Grid.Column="2" Text="{Binding Summary}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                               TextAlignment="Right" Margin="0,0,14,0" MaxWidth="260" TextTrimming="CharacterEllipsis" />
+                                    <!-- Its picture as the taskbar draws it, pixel for pixel, on the taskbar's colour -->
+                                    <Border Grid.Column="3" Background="{Binding First.BarBrush}" CornerRadius="{x:Static ctl:Corner.Small}" Padding="6,4" VerticalAlignment="Center" MinWidth="64"
+                                            Visibility="{Binding First.Found, Converter={StaticResource Vis}}">
+                                        <Image Source="{Binding Picture}" Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor" HorizontalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+                            </Button>
+                            <Button x:Name="QuickX" Grid.Column="2" Style="{StaticResource DangerIconButton}" Command="{Binding RemoveCommand}" ToolTip="{ctl:T 'Remove from the taskbar'}"
+                                    AutomationProperties.Name="{Binding RemoveName}" Width="30" Height="30" Margin="14,0,12,0" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE711;" FontSize="{x:Static ctl:IconSize.S10}" />
+                            </Button>
+                            <!-- Its editor opens beside it (a chevron: it doesn't open in place) -->
+                            <TextBlock Grid.Column="3" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
-
-                        <!-- Open: its settings, one a line, indented under its name, no box round them -->
-                        <StackPanel Margin="52,2,22,14" Visibility="{Binding IsOpen, Converter={StaticResource Vis}}">
-                            <DockPanel Style="{StaticResource SpotSetting}" Visibility="{Binding First.Found, Converter={StaticResource Vis}}">
-                                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton Style="{StaticResource Segment}" Content="{Binding StripWord}" GroupName="{Binding Key, StringFormat=show{0}}"
-                                                     IsChecked="{Binding ShowsText, Converter={StaticResource Equals}, ConverterParameter=Strip}" />
-                                        <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Two rows'}" GroupName="{Binding Key, StringFormat=show{0}}"
-                                                     IsChecked="{Binding ShowsText, Converter={StaticResource Equals}, ConverterParameter=TwoRows}" />
-                                        <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Icon'}" GroupName="{Binding Key, StringFormat=show{0}}"
-                                                     IsChecked="{Binding ShowsText, Converter={StaticResource Equals}, ConverterParameter=Icons}" />
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{ctl:T 'Shows as'}" Style="{StaticResource SetTitle}" />
-                                    <TextBlock Text="{Binding ShowsHint}" Style="{StaticResource SetHint}" />
-                                </StackPanel>
-                            </DockPanel>
-
-                            <!-- Paired with: None, or any reading of this PC (not for both speeds in two rows or an icon: their two lines fill it) -->
-                            <DockPanel Style="{StaticResource SpotSetting}" Visibility="{Binding CanPair, Converter={StaticResource Vis}}">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource DropButton}" Click="Partner_Click" AutomationProperties.Name="{ctl:T 'Paired with'}">
-                                    <TextBlock Text="{Binding PartnerText}" TextTrimming="CharacterEllipsis" MaxWidth="240" />
-                                </Button>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{ctl:T 'Paired with'}" Style="{StaticResource SetTitle}" />
-                                    <TextBlock Text="{Binding PartnerHint}" Style="{StaticResource SetHint}" />
-                                </StackPanel>
-                            </DockPanel>
-
-                            <!-- Each reading's look: its own picture in the button (none in two rows; an icon's from its first) -->
-                            <ItemsControl ItemsSource="{Binding LookRows}" Focusable="False">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel>
-                                        <DockPanel Style="{StaticResource SpotSetting}">
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource DropButton}" Padding="8,4,10,4" Click="Look_Click"
-                                                    AutomationProperties.Name="{Binding LookTitle}">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Border Background="{Binding BarBrush}" CornerRadius="{x:Static ctl:Corner.Small}" Padding="4,2" Margin="0,0,10,0" VerticalAlignment="Center">
-                                                        <Image Source="{Binding Picture}" Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor" />
-                                                    </Border>
-                                                    <TextBlock Text="{Binding LookName}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding LookTitle}" Style="{StaticResource SetTitle}" />
-                                                <TextBlock Text="{Binding LookHint}" Style="{StaticResource SetHint}" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                        <!-- A graph beside its number, or behind its name (its number clear above it): each reading's own -->
-                                        <DockPanel Style="{StaticResource SpotSetting}" Visibility="{Binding HasGraph, Converter={StaticResource Vis}}">
-                                            <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Beside'}" GroupName="{Binding Id, StringFormat=graph{0}}"
-                                                                 IsChecked="{Binding GraphPlaceText, Converter={StaticResource Equals}, ConverterParameter=Beside}" />
-                                                    <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Behind'}" GroupName="{Binding Id, StringFormat=graph{0}}"
-                                                                 IsChecked="{Binding GraphPlaceText, Converter={StaticResource Equals}, ConverterParameter=Behind}" />
-                                                </StackPanel>
-                                            </Border>
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding GraphTitle}" Style="{StaticResource SetTitle}" />
-                                                <TextBlock Text="{ctl:T 'Beside its number, or behind its name with the number clear above it.'}" Style="{StaticResource SetHint}" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <DockPanel Style="{StaticResource SpotSetting}" Visibility="{Binding ShowNames, Converter={StaticResource Vis}}">
-                                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton Style="{StaticResource Segment}" Content="{Binding DataContext.FullWord, RelativeSource={RelativeSource AncestorType=UserControl}}" GroupName="{Binding Key, StringFormat=names{0}}"
-                                                     IsChecked="{Binding NamesText, Converter={StaticResource Equals}, ConverterParameter=Full}" />
-                                        <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'One letter'}" GroupName="{Binding Key, StringFormat=names{0}}"
-                                                     IsChecked="{Binding NamesText, Converter={StaticResource Equals}, ConverterParameter=Letter}" />
-                                        <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Icon'}" GroupName="{Binding Key, StringFormat=names{0}}"
-                                                     IsChecked="{Binding NamesText, Converter={StaticResource Equals}, ConverterParameter=Icon}" />
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{ctl:T 'Names'}" Style="{StaticResource SetTitle}" />
-                                </StackPanel>
-                            </DockPanel>
-                            <ItemsControl ItemsSource="{Binding LabelRows}" ItemTemplate="{StaticResource LabelRow}" Focusable="False"
-                                          Visibility="{Binding ShowNames, Converter={StaticResource Vis}}" />
-
-                            <DockPanel Style="{StaticResource SpotSetting}">
-                                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton Style="{StaticResource SizeSegment}" Content="{ctl:T 'Auto'}" GroupName="{Binding Key, StringFormat=size{0}}"
-                                                     IsChecked="{Binding SizeText, Converter={StaticResource Equals}, ConverterParameter=Auto}" />
-                                        <RadioButton Style="{StaticResource SizeSegment}" Content="{ctl:T 'Small'}" GroupName="{Binding Key, StringFormat=size{0}}" IsEnabled="{Binding CanSmall}"
-                                                     IsChecked="{Binding SizeText, Converter={StaticResource Equals}, ConverterParameter=Small}" />
-                                        <RadioButton Style="{StaticResource SizeSegment}" Content="{ctl:T 'Medium'}" GroupName="{Binding Key, StringFormat=size{0}}" IsEnabled="{Binding CanMedium}"
-                                                     IsChecked="{Binding SizeText, Converter={StaticResource Equals}, ConverterParameter=Medium}" />
-                                        <RadioButton Style="{StaticResource SizeSegment}" Content="{ctl:T 'Large'}" GroupName="{Binding Key, StringFormat=size{0}}" IsEnabled="{Binding CanLarge}"
-                                                     IsChecked="{Binding SizeText, Converter={StaticResource Equals}, ConverterParameter=Large}" />
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{ctl:T 'Size'}" Style="{StaticResource SetTitle}" />
-                                    <TextBlock Text="{ctl:T 'Small is one line, Medium is a shorter tile and Large makes everything bigger. Auto fits your taskbar.'}" Style="{StaticResource SetHint}" />
-                                    <TextBlock Text="{Binding SizeNow}" Style="{StaticResource SetHint}" Foreground="{DynamicResource MutedBrush}"
-                                               Visibility="{Binding SizeNow, Converter={StaticResource Vis}}" />
-                                </StackPanel>
-                            </DockPanel>
-                            <!-- A size the taskbar is too short for: why, and where Windows changes it -->
-                            <DockPanel Margin="0,0,0,8" Visibility="{Binding SizeNote, Converter={StaticResource Vis}}">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Center"
-                                        Content="{ctl:T 'Open taskbar settings'}" Click="OpenTaskbarSettings_Click" AutomationProperties.Name="{ctl:T 'Open taskbar settings'}" />
-                                <TextBlock Text="{Binding SizeNote}" Style="{StaticResource SetHint}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                            </DockPanel>
-
-                            <!-- Colors: a switch with what it has now; picked, its own ("Like the rest" by the title takes it back) -->
-                            <DockPanel Style="{StaticResource SpotSetting}" Visibility="{Binding First.Found, Converter={StaticResource Vis}}">
-                                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Color'}" GroupName="{Binding Key, StringFormat=colors{0}}"
-                                                     IsChecked="{Binding ColorsText, Converter={StaticResource Equals}, ConverterParameter=Color}" />
-                                        <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Grayscale'}" GroupName="{Binding Key, StringFormat=colors{0}}"
-                                                     IsChecked="{Binding ColorsText, Converter={StaticResource Equals}, ConverterParameter=Grayscale}" />
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{ctl:T 'Colors'}" Style="{StaticResource SetTitle}" VerticalAlignment="Center" />
-                                        <Button Style="{StaticResource ResetLink}" Command="{Binding ResetColorsCommand}" AutomationProperties.Name="{ctl:T 'Colors like the rest of the taskbar'}"
-                                                Visibility="{Binding ColorsOwn, Converter={StaticResource Vis}}" />
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding ColorsHint}" Style="{StaticResource SetHint}" />
-                                </StackPanel>
-                            </DockPanel>
-                            <!-- Each reading's own colours: their swatches on one button, the picker floating from it -->
-                            <ItemsControl ItemsSource="{Binding PickRows}" Focusable="False">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel Style="{StaticResource SpotSetting}">
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource DropButton}" MinWidth="0" Padding="12,9,10,9" Click="Pick_Click"
-                                                    IsEnabled="{Binding Colored}" AutomationProperties.Name="{Binding ColorsName}" ToolTip="{Binding ColorsHint}">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Border Width="14" Height="14" CornerRadius="{x:Static ctl:Corner.Tag}" Background="{Binding NumberDot}" />
-                                                    <!-- Only the colours it draws: its name's (or an icon's ring or fill), its tile's when on one -->
-                                                    <Border Width="14" Height="14" CornerRadius="{x:Static ctl:Corner.Tag}" Background="{Binding Mark}" Margin="5,0,0,0"
-                                                            Visibility="{Binding ShowsNameColor, Converter={StaticResource Vis}}" />
-                                                    <Border Width="14" Height="14" CornerRadius="{x:Static ctl:Corner.Tag}" Background="{Binding TileDot}" BorderThickness="1" BorderBrush="{DynamicResource StrokeBrush}" Margin="5,0,0,0"
-                                                            Visibility="{Binding ShowsTileColor, Converter={StaticResource Vis}}" />
-                                                </StackPanel>
-                                            </Button>
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding ColorsTitle}" Style="{StaticResource SetTitle}" />
-                                                <TextBlock Text="{Binding ColorsHint}" Style="{StaticResource SetHint}" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <DockPanel Style="{StaticResource SpotSetting}">
-                                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton Style="{StaticResource Segment}" Content="{Binding DataContext.TilesWord, RelativeSource={RelativeSource AncestorType=UserControl}}" GroupName="{Binding Key, StringFormat=tiles{0}}"
-                                                     IsChecked="{Binding BackgroundText, Converter={StaticResource Equals}, ConverterParameter=Tiles}" />
-                                        <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'None'}" GroupName="{Binding Key, StringFormat=tiles{0}}"
-                                                     IsChecked="{Binding BackgroundText, Converter={StaticResource Equals}, ConverterParameter=None}" />
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding DataContext.BackgroundWord, RelativeSource={RelativeSource AncestorType=UserControl}}" Style="{StaticResource SetTitle}" VerticalAlignment="Center" />
-                                        <Button Style="{StaticResource ResetLink}" Command="{Binding ResetBackgroundCommand}" AutomationProperties.Name="{ctl:T 'Background like the rest of the taskbar'}"
-                                                Visibility="{Binding BackgroundOwn, Converter={StaticResource Vis}}" />
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding BackgroundHint}" Style="{StaticResource SetHint}" />
-                                </StackPanel>
-                            </DockPanel>
-
-                            <!-- Names: its part's word, or its icon under or beside the number (2026-11-20); picked, its own -->
-                            <DockPanel Style="{StaticResource SpotSetting}" Visibility="{Binding ShowsNaming, Converter={StaticResource Vis}}">
-                                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Word'}" GroupName="{Binding Key, StringFormat=naming{0}}"
-                                                     IsChecked="{Binding NamingText, Converter={StaticResource Equals}, ConverterParameter=Word}" />
-                                        <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Icon under'}" GroupName="{Binding Key, StringFormat=naming{0}}"
-                                                     IsChecked="{Binding NamingText, Converter={StaticResource Equals}, ConverterParameter=Under}" />
-                                        <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Icon beside'}" GroupName="{Binding Key, StringFormat=naming{0}}"
-                                                     IsChecked="{Binding NamingText, Converter={StaticResource Equals}, ConverterParameter=Beside}" />
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{ctl:T 'Names'}" Style="{StaticResource SetTitle}" VerticalAlignment="Center" />
-                                        <Button Style="{StaticResource ResetLink}" Command="{Binding ResetNamesCommand}" AutomationProperties.Name="{ctl:T 'Names like the rest of the taskbar'}"
-                                                Visibility="{Binding NamesOwn, Converter={StaticResource Vis}}" />
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding NamesHint}" Style="{StaticResource SetHint}" />
-                                </StackPanel>
-                            </DockPanel>
-                            <ItemsControl ItemsSource="{Binding LabelRows}" ItemTemplate="{StaticResource LabelRow}" Focusable="False"
-                                          Visibility="{Binding ShowsNaming, Converter={StaticResource Vis}}" />
-
-                        </StackPanel>
-                    </StackPanel>
+                    </Grid>
                 </Border>
                 <!-- Where a dragged spot would go -->
                 <Border Height="2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Top" Margin="20,-1,20,0"
@@ -477,19 +208,374 @@
                     <Setter TargetName="HeadShade" Property="Opacity" Value="1" />
                     <Setter TargetName="Grip" Property="Opacity" Value="0.9" />
                 </Trigger>
+                <!-- Its editor open: the row tinted, nothing else changes -->
+                <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                    <Setter TargetName="HeadShade" Property="Opacity" Value="1" />
+                </DataTrigger>
                 <!-- The last row has no line under it: the card's edge is there -->
                 <DataTrigger Binding="{Binding IsLast}" Value="True">
                     <Setter TargetName="Line" Property="BorderThickness" Value="0" />
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+
+        <!-- ── The reading's editor (2026-12-07, approved mock-up Czuwagv4QULsXHCfcrim45): one panel floating beside the row
+             (or over its spot on the preview), 440 wide, the page under it never moving. At most seven settings, always in
+             this order and only those that do something for this reading: Shows as, Paired with, Look (its own options
+             under it), Names, Size, Colors, Name; then "Make it like the rest" and Remove. ── -->
+
+        <!-- A setting in the editor: its name left, its control right, one a line. -->
+        <Style x:Key="EditRow" TargetType="DockPanel">
+            <Setter Property="Margin" Value="16,0" />
+            <Setter Property="MinHeight" Value="46" />
+        </Style>
+        <!-- A look's own option (a graph beside or behind) and where an icon goes, indented under its row -->
+        <Style x:Key="EditSubRow" TargetType="DockPanel">
+            <Setter Property="Margin" Value="32,0,16,0" />
+            <Setter Property="MinHeight" Value="38" />
+        </Style>
+        <Style x:Key="EditName" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.BodyPlus}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+
+        <!-- A quiet text action at the editor's foot ("Make it like the rest", "Split the pair"): brighter under the pointer -->
+        <Style x:Key="EditLink" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,16,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" Padding="0,4">
+                            <TextBlock x:Name="Words" Text="{TemplateBinding Content}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Words" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Words" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A colour swatch with its name beside it (Number, Name, Tile; 1.27: readable, not a tiny caption under it): opens
+             the picker for that colour alone -->
+        <Style x:Key="SwatchButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Margin" Value="14,0,0,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Grid Width="20" Height="20" VerticalAlignment="Center">
+                                <Border Background="{TemplateBinding Background}" CornerRadius="{x:Static ctl:Corner.Chip}" />
+                                <Border x:Name="Edge" BorderBrush="{DynamicResource FaintBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Chip}" Opacity="0.45" />
+                                <ContentPresenter />
+                            </Grid>
+                            <TextBlock x:Name="SwatchName" Text="{TemplateBinding Tag}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="7,0,0,0" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Edge" Property="Opacity" Value="1" />
+                                <Setter TargetName="SwatchName" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A reading's colours as the taskbar draws them: its number's, its name's (an icon's ring or fill) when drawn, its
+             tile's (crossed out with no tile). Each opens the picker for that colour. -->
+        <DataTemplate x:Key="Swatches">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Style="{StaticResource SwatchButton}" Tag="{ctl:T 'Number'}" Background="{Binding NumberSwatch}" Click="Swatch_Click" CommandParameter="number"
+                        AutomationProperties.Name="{Binding Name, StringFormat={ctl:T 'Number color of {0}'}}" />
+                <Button Style="{StaticResource SwatchButton}" Tag="{Binding NameCaption}" Background="{Binding NameSwatch}" Click="Swatch_Click" CommandParameter="name"
+                        AutomationProperties.Name="{Binding Name, StringFormat={ctl:T 'Name color of {0}'}}" Visibility="{Binding ShowsNameColor, Converter={StaticResource Vis}}" />
+                <Button Style="{StaticResource SwatchButton}" Tag="{ctl:T 'Tile'}" Background="{Binding TileSwatch}" Click="Swatch_Click" CommandParameter="tile"
+                        AutomationProperties.Name="{Binding Name, StringFormat={ctl:T 'Tile of {0}'}}">
+                    <!-- No tile: a line across -->
+                    <Line X1="5" Y1="15" X2="15" Y2="5" Stroke="{DynamicResource FaintBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Visibility="{Binding NoTile, Converter={StaticResource Vis}}" />
+                </Button>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- The name box: the reading's own label in the taskbar, RigSight's word faint while it's empty -->
+        <DataTemplate x:Key="NameBox">
+            <TextBox Style="{StaticResource FieldBox}" Width="110" VerticalAlignment="Center" Tag="{Binding AutomaticWord}" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}"
+                     GotKeyboardFocus="Label_Focus" LostKeyboardFocus="Label_Left" KeyDown="Label_KeyDown" AutomationProperties.Name="{Binding Name, StringFormat={ctl:T 'Name of {0}'}}"
+                     Visibility="{Binding ShowsWord, Converter={StaticResource Vis}}" ToolTip="{ctl:T 'Only on the taskbar. Its name on All sensors stays.'}" />
+        </DataTemplate>
+        <DataTemplate x:Key="NameBoxShort">
+            <TextBox Style="{StaticResource FieldBox}" Width="70" VerticalAlignment="Center" Tag="{Binding AutomaticWord}" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}"
+                     GotKeyboardFocus="Label_Focus" LostKeyboardFocus="Label_Left" KeyDown="Label_KeyDown" AutomationProperties.Name="{Binding Name, StringFormat={ctl:T 'Name of {0}'}}"
+                     Visibility="{Binding ShowsWord, Converter={StaticResource Vis}}" ToolTip="{ctl:T 'Only on the taskbar. Its name on All sensors stays.'}" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="SpotEditor">
+            <StackPanel>
+                <!-- Its picture, what it is, its value now; the close button -->
+                <Grid Margin="16,14,10,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Background="{Binding First.BarBrush}" CornerRadius="{x:Static ctl:Corner.Small}" Padding="4,2" VerticalAlignment="Center" Margin="0,0,12,0"
+                            Visibility="{Binding First.Found, Converter={StaticResource Vis}}">
+                        <Image Source="{Binding Picture}" Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Heading}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"
+                                   Visibility="{Binding IsPair, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                            <ctl:LiveText.Text>
+                                <MultiBinding StringFormat="{}{0} · {1}">
+                                    <Binding Path="What" />
+                                    <Binding Path="First.Sensor.FormattedValue" FallbackValue="—" TargetNullValue="—" />
+                                </MultiBinding>
+                            </ctl:LiveText.Text>
+                        </TextBlock>
+                        <TextBlock Text="{Binding PairLine}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"
+                                   Visibility="{Binding IsPair, Converter={StaticResource Vis}}" />
+                    </StackPanel>
+                    <Button x:Name="EditorClose" Grid.Column="2" Style="{StaticResource IconButton}" Width="32" Height="32" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}"
+                            Foreground="{DynamicResource TextBrush}" Content="&#xE711;" FontSize="{x:Static ctl:IconSize.S12}" VerticalAlignment="Center" Margin="8,0,0,0"
+                            ToolTip="{ctl:T 'Close'}" AutomationProperties.Name="{Binding CloseName}" Click="EditorClose_Click" />
+                </Grid>
+
+                <!-- Shows as: one reading Standard, Two rows, Icon; a pair Side by side, Two rows, Icon -->
+                <DockPanel Style="{StaticResource EditRow}" Visibility="{Binding First.Found, Converter={StaticResource Vis}}">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Segment}" Content="{Binding StripWord}" GroupName="{Binding Key, StringFormat=show{0}}"
+                                         IsChecked="{Binding ShowsText, Converter={StaticResource Equals}, ConverterParameter=Strip}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Two rows'}" GroupName="{Binding Key, StringFormat=show{0}}"
+                                         IsChecked="{Binding ShowsText, Converter={StaticResource Equals}, ConverterParameter=TwoRows}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Icon'}" GroupName="{Binding Key, StringFormat=show{0}}"
+                                         IsChecked="{Binding ShowsText, Converter={StaticResource Equals}, ConverterParameter=Icons}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{ctl:T 'Shows as'}" Style="{StaticResource EditName}" />
+                </DockPanel>
+
+                <!-- Paired with: None, or any reading of this PC (not for both speeds in two rows or an icon: their two lines fill it) -->
+                <DockPanel Style="{StaticResource EditRow}" Visibility="{Binding CanPair, Converter={StaticResource Vis}}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource DropButton}" MinWidth="210" Padding="10,6,10,6" Click="Partner_Click" AutomationProperties.Name="{Binding PartnerButtonName}"
+                            Focusable="True" FocusVisualStyle="{StaticResource FocusRing}">
+                        <TextBlock Text="{Binding PartnerText}" TextTrimming="CharacterEllipsis" MaxWidth="200" FontSize="{x:Static ctl:TextSize.Body}" />
+                    </Button>
+                    <TextBlock Text="{ctl:T 'Paired with'}" Style="{StaticResource EditName}" />
+                </DockPanel>
+
+                <!-- Each reading's look ("Look of CPU temperature" in a pair; every reading of a pair has its own, 1.27): its small
+                     picture straight on the editor, then a plain dropdown with the look's name, its list floating under it as a
+                     popup of its own; when it says something, a line under it (a temperature's meter is full at 100°C); a
+                     graph's Beside or Behind under its Look -->
+                <ItemsControl ItemsSource="{Binding LookRows}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <DockPanel Style="{StaticResource EditRow}">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Image x:Name="LookGlyph" Source="{Binding LookGlyph}" Width="32" Height="24" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                        <Button x:Name="LookDrop" Style="{StaticResource DropButton}" MinWidth="190" Padding="12,6,10,6" Click="Look_Click"
+                                                AutomationProperties.Name="{Binding LookButtonName}" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}">
+                                            <TextBlock Text="{Binding LookName}" VerticalAlignment="Center" FontSize="{x:Static ctl:TextSize.Body}" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding LookTitle}" Style="{StaticResource EditName}" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding LookHint}" Style="{StaticResource SetHint}" Foreground="{DynamicResource MutedBrush}" Margin="16,-6,16,6"
+                                           TextAlignment="Right" Visibility="{Binding HasLookHint, Converter={StaticResource Vis}}" />
+                                <DockPanel Style="{StaticResource EditSubRow}" Visibility="{Binding HasGraph, Converter={StaticResource Vis}}">
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Beside'}" GroupName="{Binding Id, StringFormat=graph{0}}"
+                                                         IsChecked="{Binding GraphPlaceText, Converter={StaticResource Equals}, ConverterParameter=Beside}" />
+                                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Behind'}" GroupName="{Binding Id, StringFormat=graph{0}}"
+                                                         IsChecked="{Binding GraphPlaceText, Converter={StaticResource Equals}, ConverterParameter=Behind}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{Binding GraphTitle}" Style="{StaticResource EditName}" Foreground="{DynamicResource MutedBrush}" />
+                                </DockPanel>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Names: two rows' in full, as one letter or as icons; a pair side by side, its word or its icon -->
+                <DockPanel Style="{StaticResource EditRow}" Visibility="{Binding ShowNames, Converter={StaticResource Vis}}">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Segment}" Content="{Binding DataContext.FullWord, RelativeSource={RelativeSource AncestorType=UserControl}}" GroupName="{Binding Key, StringFormat=names{0}}"
+                                         IsChecked="{Binding NamesText, Converter={StaticResource Equals}, ConverterParameter=Full}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'One letter'}" GroupName="{Binding Key, StringFormat=names{0}}"
+                                         IsChecked="{Binding NamesText, Converter={StaticResource Equals}, ConverterParameter=Letter}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Icon'}" GroupName="{Binding Key, StringFormat=names{0}}"
+                                         IsChecked="{Binding NamesText, Converter={StaticResource Equals}, ConverterParameter=Icon}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{ctl:T 'Names'}" Style="{StaticResource EditName}" />
+                </DockPanel>
+                <DockPanel Style="{StaticResource EditRow}" Visibility="{Binding ShowsPairNaming, Converter={StaticResource Vis}}">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Word'}" GroupName="{Binding Key, StringFormat=kind{0}}"
+                                         IsChecked="{Binding NameKind, Converter={StaticResource Equals}, ConverterParameter=Word}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Icon'}" GroupName="{Binding Key, StringFormat=kind{0}}"
+                                         IsChecked="{Binding NameKind, Converter={StaticResource Equals}, ConverterParameter=Icon}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{ctl:T 'Names'}" Style="{StaticResource EditName}" />
+                </DockPanel>
+                <DockPanel Style="{StaticResource EditSubRow}" Visibility="{Binding ShowsPairIconPlace, Converter={StaticResource Vis}}">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Under'}" GroupName="{Binding Key, StringFormat=place{0}}"
+                                         IsChecked="{Binding IconPlace, Converter={StaticResource Equals}, ConverterParameter=Under}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Beside'}" GroupName="{Binding Key, StringFormat=place{0}}"
+                                         IsChecked="{Binding IconPlace, Converter={StaticResource Equals}, ConverterParameter=Beside}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{ctl:T 'Icon'}" Style="{StaticResource EditName}" Foreground="{DynamicResource MutedBrush}" />
+                </DockPanel>
+
+                <!-- Size; a size the taskbar is too short for is muted, and why under it -->
+                <DockPanel Style="{StaticResource EditRow}">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource SizeSegment}" Content="{ctl:T 'Auto'}" GroupName="{Binding Key, StringFormat=size{0}}"
+                                         IsChecked="{Binding SizeText, Converter={StaticResource Equals}, ConverterParameter=Auto}" />
+                            <RadioButton Style="{StaticResource SizeSegment}" Content="{ctl:T 'Small'}" GroupName="{Binding Key, StringFormat=size{0}}" IsEnabled="{Binding CanSmall}"
+                                         IsChecked="{Binding SizeText, Converter={StaticResource Equals}, ConverterParameter=Small}" />
+                            <RadioButton Style="{StaticResource SizeSegment}" Content="{ctl:T 'Medium'}" GroupName="{Binding Key, StringFormat=size{0}}" IsEnabled="{Binding CanMedium}"
+                                         IsChecked="{Binding SizeText, Converter={StaticResource Equals}, ConverterParameter=Medium}" />
+                            <RadioButton Style="{StaticResource SizeSegment}" Content="{ctl:T 'Large'}" GroupName="{Binding Key, StringFormat=size{0}}" IsEnabled="{Binding CanLarge}"
+                                         IsChecked="{Binding SizeText, Converter={StaticResource Equals}, ConverterParameter=Large}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{ctl:T 'Size'}" Style="{StaticResource EditName}" />
+                </DockPanel>
+                <TextBlock Text="{Binding SizeNow}" Style="{StaticResource SetHint}" Foreground="{DynamicResource MutedBrush}" Margin="16,0,16,8"
+                           Visibility="{Binding SizeNow, Converter={StaticResource Vis}}" />
+                <DockPanel Margin="16,0,16,8" Visibility="{Binding SizeNote, Converter={StaticResource Vis}}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Padding="12,6" Margin="12,0,0,0" VerticalAlignment="Center"
+                            Content="{ctl:T 'Open taskbar settings'}" Click="OpenTaskbarSettings_Click" AutomationProperties.Name="{ctl:T 'Open taskbar settings'}" />
+                    <TextBlock Text="{Binding SizeNote}" Style="{StaticResource SetHint}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0" />
+                </DockPanel>
+
+                <!-- One reading: its colours, one row of swatches (no tile, and grayscale, in their pickers) -->
+                <DockPanel Style="{StaticResource EditRow}" Visibility="{Binding ShowsColorsRow, Converter={StaticResource Vis}}">
+                    <ContentControl DockPanel.Dock="Right" Content="{Binding First}" ContentTemplate="{StaticResource Swatches}" Focusable="False" />
+                    <TextBlock Text="{ctl:T 'Colors'}" Style="{StaticResource EditName}" />
+                </DockPanel>
+
+                <!-- One reading: its name, a word of its own or RigSight's, or its part's icon (under or beside its number) -->
+                <DockPanel Style="{StaticResource EditRow}" Visibility="{Binding ShowsNameRow, Converter={StaticResource Vis}}">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <ContentControl Content="{Binding First}" ContentTemplate="{StaticResource NameBox}" Focusable="False" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource SegmentHost}" Margin="8,0,0,0" Visibility="{Binding ShowsNameKind, Converter={StaticResource Vis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Word'}" GroupName="{Binding Key, StringFormat=kind{0}}"
+                                             IsChecked="{Binding NameKind, Converter={StaticResource Equals}, ConverterParameter=Word}" />
+                                <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Icon'}" GroupName="{Binding Key, StringFormat=kind{0}}"
+                                             IsChecked="{Binding NameKind, Converter={StaticResource Equals}, ConverterParameter=Icon}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="{ctl:T 'Name'}" Style="{StaticResource EditName}" />
+                </DockPanel>
+                <DockPanel Style="{StaticResource EditSubRow}" Visibility="{Binding ShowsOneIconPlace, Converter={StaticResource Vis}}">
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Under'}" GroupName="{Binding Key, StringFormat=place{0}}"
+                                         IsChecked="{Binding IconPlace, Converter={StaticResource Equals}, ConverterParameter=Under}" />
+                            <RadioButton Style="{StaticResource Segment}" Content="{ctl:T 'Beside'}" GroupName="{Binding Key, StringFormat=place{0}}"
+                                         IsChecked="{Binding IconPlace, Converter={StaticResource Equals}, ConverterParameter=Beside}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{ctl:T 'Icon'}" Style="{StaticResource EditName}" Foreground="{DynamicResource MutedBrush}" />
+                </DockPanel>
+
+                <!-- A pair: a row per reading, its name box and its swatches -->
+                <ItemsControl ItemsSource="{Binding PickRows}" Focusable="False" Visibility="{Binding IsPair, Converter={StaticResource Vis}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Style="{StaticResource EditRow}">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource NameBoxShort}" Focusable="False" VerticalAlignment="Center" />
+                                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Swatches}" Focusable="False" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding RowTitle}" Style="{StaticResource EditName}" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Back to the whole taskbar's (and a pair split), and the remove, red outlined -->
+                <Border BorderBrush="{DynamicResource HoverBrush}" BorderThickness="0,1,0,0" Padding="16,12,16,14" Margin="0,4,0,0">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource DangerButton}" Content="{ctl:T 'Remove from the taskbar'}" Padding="12,0" Height="30" FontSize="{x:Static ctl:TextSize.Body}"
+                                Command="{Binding RemoveCommand}" AutomationProperties.Name="{Binding RemoveName}" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource EditLink}" Content="{ctl:T 'Make it like the rest'}" Command="{Binding MakeLikeTheRestCommand}" Visibility="{Binding HasOwn, Converter={StaticResource Vis}}"
+                                    ToolTip="{ctl:T 'Its own colors, background and names go, so it follows the whole taskbar again.'}" />
+                            <Button Style="{StaticResource EditLink}" Content="{ctl:T 'Split the pair'}" Command="{Binding SplitCommand}" Visibility="{Binding IsPair, Converter={StaticResource Vis}}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- A look in its list: flat, shaded only under the pointer or the keyboard (the one in use has its tick); a look the
+             reading can't have stays listed, its picture faint, with why under its name, and does nothing -->
+        <Style x:Key="LookChoice" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="{x:Static ctl:Corner.Small}" Padding="8,5" MinHeight="36" Background="Transparent">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Cursor" Value="Arrow" />
+                                <Setter TargetName="Bd" Property="Background" Value="Transparent" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <!-- The page width every page has (2026-11-06, the user: it was the only page with a narrow column of its own). The
              preview across the page; under it the readings and the whole taskbar side by side when there's room, one
              under the other in a narrow window (TaskbarView.xaml.cs). -->
-        <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
+        <Grid x:Name="PageGrid">
+        <StackPanel x:Name="PageBody" Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}" VerticalAlignment="Top">
             <ctl:PageHeader Title="{ctl:T 'Taskbar'}" Subtitle="{ctl:T 'Readings next to the clock, always in view.'}" Margin="0,0,0,16">
                 <DockPanel>
                     <!-- The tab's own question for the AI (mock-up board 5). -->
@@ -532,10 +618,9 @@
                             <TextBlock DockPanel.Dock="Right" Text="&#xE70E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{x:Static ctl:IconSize.S12}"
                                        Style="{StaticResource BarText}" VerticalAlignment="Center" Opacity="0.8" />
                             <!-- The readings, drawn as the taskbar draws them, pixel for pixel: next to the clock or at the left end -->
-                            <Image Source="{Binding PreviewImage}" Stretch="None" SnapsToDevicePixels="True" VerticalAlignment="Center"
-                                   RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="{ctl:T 'The taskbar readings, as they will show'}">
-                                <Image.Style>
-                                    <Style TargetType="Image">
+                            <Grid x:Name="PreviewHost" VerticalAlignment="Center">
+                                <Grid.Style>
+                                    <Style TargetType="Grid">
                                         <Setter Property="DockPanel.Dock" Value="Right" />
                                         <Setter Property="Margin" Value="0,0,10,0" />
                                         <Style.Triggers>
@@ -545,8 +630,17 @@
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
-                                </Image.Style>
-                            </Image>
+                                </Grid.Style>
+                                <!-- A click on a reading opens its editor, as a click on its row does -->
+                                <Image x:Name="PreviewPic" Source="{Binding PreviewImage}" Stretch="None" SnapsToDevicePixels="True" VerticalAlignment="Center" Cursor="Hand"
+                                       RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="{ctl:T 'The taskbar readings, as they will show'}"
+                                       MouseMove="Preview_Move" MouseLeave="Preview_Leave" MouseLeftButtonUp="Preview_Click" />
+                                <!-- The reading under the pointer, and the one whose editor is open, softly outlined -->
+                                <Canvas IsHitTestVisible="False">
+                                    <Border x:Name="HoverOutline" BorderThickness="1.5" CornerRadius="{x:Static ctl:Corner.Small}" Visibility="Collapsed" />
+                                    <Border x:Name="OpenOutline" BorderThickness="1.5" CornerRadius="{x:Static ctl:Corner.Small}" Visibility="Collapsed" />
+                                </Canvas>
+                            </Grid>
                             <!-- The rest of the taskbar, left empty (the readings are what's shown) -->
                             <Border />
                         </DockPanel>
@@ -714,11 +808,13 @@
                                                  IsChecked="{Binding Background, Converter={StaticResource Equals}, ConverterParameter=None}" />
                                     <RadioButton Style="{StaticResource Segment}" Content="{Binding TilesWord}" GroupName="traytiles"
                                                  IsChecked="{Binding Background, Converter={StaticResource Equals}, ConverterParameter=Tiles}" />
+                                    <RadioButton Style="{StaticResource Segment}" Content="{Binding OneBarWord}" GroupName="traytiles"
+                                                 IsChecked="{Binding Background, Converter={StaticResource Equals}, ConverterParameter=Bar}" />
                                 </StackPanel>
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding BackgroundWord}" Style="{StaticResource SetTitle}" />
-                                <TextBlock Text="{ctl:T 'Each reading on a tile, or on the taskbar itself. A reading can choose its own.'}" Style="{StaticResource SetHint}" />
+                                <TextBlock Text="{ctl:T 'A tile for each reading, none, or one bar around them all. Icons keep their tiles, and a reading can choose its own.'}" Style="{StaticResource SetHint}" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -842,42 +938,6 @@
             </StackPanel>
             </Grid>
 
-            <!-- A reading's looks, floating under its Look button: each one's picture (that reading alone), its name, a tick on
-                 the one in use. Takes no room on the page; the wheel scrolls it alone. -->
-            <Popup x:Name="ChoicePop" Placement="Bottom" VerticalOffset="4" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                <ctl:ShadowBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
-                                  CornerRadius="{x:Static ctl:Corner.Control}" Padding="5" Margin="0,0,8,8" MinWidth="250">
-                    <ScrollViewer Style="{StaticResource CardScroll}" VerticalScrollBarVisibility="Auto" MaxHeight="440" PreviewMouseWheel="List_Wheel">
-                        <ItemsControl x:Name="ChoiceList" Focusable="False" Grid.IsSharedSizeScope="True">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource ListChoice}" Padding="10,8" Click="Choice_Click" AutomationProperties.Name="{Binding Name}">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="pic" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="20" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Background="{Binding Tag, ElementName=ChoicePop}" CornerRadius="{x:Static ctl:Corner.Small}" Padding="4,2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,14,0"
-                                                    Visibility="{Binding HasPicture, Converter={StaticResource Vis}}">
-                                                <Image Source="{Binding Picture}" Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" />
-                                                <TextBlock Text="{Binding Detail}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}"
-                                                           Visibility="{Binding HasDetail, Converter={StaticResource Vis}}" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="2" Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource AccentBrush}"
-                                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </ctl:ShadowBorder>
-            </Popup>
-
             <!-- Paired with: a search box and every reading of this PC under its part, None first; one already in the taskbar
                  says so, one that can't share this spot is greyed. A pick pairs it at once (a new one is added for it). -->
             <Popup x:Name="PartnerPop" Placement="Bottom" VerticalOffset="4" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
@@ -933,5 +993,73 @@
             <!-- A reading's colours, floating next to its Pick button (takes no room on the page) -->
             <ctl:ColorPicker x:Name="ColorPick" />
         </StackPanel>
+            <!-- The reading's editor and a Look's list (1.27, the user: opening the editor added room to the page): real popups
+                 that float over everything, the window's edge too, and never take room on the page. The editor sits under its
+                 row (above it with no room under it on the screen), its right side in from the row's; a Look's list under its
+                 dropdown. Placed and kept by their row by TaskbarView.xaml.cs; a click outside, Esc or another window closes them. -->
+            <Popup x:Name="EditorPop" Placement="Bottom" StaysOpen="True" AllowsTransparency="True" PopupAnimation="None" Focusable="False"
+                   DataContext="{Binding OpenSpot}">
+                <ctl:ShadowBorder x:Name="Editor" Width="440" Margin="22,6,22,30" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource HoverBrush}" BorderThickness="1"
+                                  CornerRadius="{x:Static ctl:Corner.Control}" Blur="22" Depth="8" Direction="270" Strength="0.55"
+                                  AutomationProperties.Name="{Binding Title}" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained"
+                                  PreviewMouseWheel="List_Wheel">
+                    <ScrollViewer x:Name="EditorScroll" Style="{StaticResource CardScroll}" VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SpotEditor}" Focusable="False" />
+                    </ScrollViewer>
+                </ctl:ShadowBorder>
+            </Popup>
+            <!-- A reading's looks: one flat column, grouped by spacing (no lines, no boxes), each its small picture, its name and
+                 a tick on the one it has; a look it can't have greyed with why under its name. The wheel scrolls it alone; a pick
+                 closes it and the preview has it at once. -->
+            <Popup x:Name="LookPop" Placement="Bottom" StaysOpen="True" AllowsTransparency="True" PopupAnimation="None" Focusable="False">
+                <ctl:ShadowBorder x:Name="LookPanel" Width="330" Margin="16,4,16,24" Background="{DynamicResource TooltipBrush}" BorderBrush="{DynamicResource HoverBrush}" BorderThickness="1"
+                                  CornerRadius="{x:Static ctl:Corner.Choice}" Padding="6" Blur="18" Depth="8" Direction="270" Strength="0.55"
+                                  KeyboardNavigation.TabNavigation="Cycle">
+                    <ScrollViewer x:Name="LookScroll" Style="{StaticResource CardScroll}" MaxHeight="430" VerticalScrollBarVisibility="Auto" PreviewMouseWheel="List_Wheel" Focusable="False">
+                        <ItemsControl x:Name="LookItems" Focusable="False" PreviewKeyDown="LookItems_KeyDown">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <!-- A group's caption, and once under it why its greyed looks can't be picked when they share one reason -->
+                                        <StackPanel Margin="10,14,8,4" Visibility="{Binding IsHeading, Converter={StaticResource Vis}}">
+                                            <TextBlock Text="{Binding Heading}" Style="{StaticResource Caption}" />
+                                            <TextBlock Text="{Binding Detail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap"
+                                                       Margin="0,3,0,0" Visibility="{Binding HasDetail, Converter={StaticResource Vis}}" />
+                                        </StackPanel>
+                                        <Button Click="Choice_Click" AutomationProperties.Name="{Binding SpokenName}" AutomationProperties.HelpText="{Binding Why}"
+                                                Visibility="{Binding IsChoice, Converter={StaticResource Vis}}" Style="{StaticResource LookChoice}" IsEnabled="{Binding Enabled}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Image Source="{Binding Picture}" Width="32" Height="24" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="LookWords" Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Detail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap"
+                                                               Margin="0,1,0,0" Visibility="{Binding HasDetail, Converter={StaticResource Vis}}" />
+                                                </StackPanel>
+                                                <ContentControl Grid.Column="2" Template="{StaticResource NewTag}" Margin="8,0,0,0" Focusable="False" VerticalAlignment="Center"
+                                                                Visibility="{Binding IsNew, Converter={StaticResource Vis}}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource AccentBrush}"
+                                                           Width="16" Margin="8,0,2,0" TextAlignment="Center" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+                                    </Grid>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Enabled}" Value="False">
+                                            <Setter TargetName="LookWords" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </ctl:ShadowBorder>
+            </Popup>
+        </Grid>
     </ScrollViewer>
 </UserControl>

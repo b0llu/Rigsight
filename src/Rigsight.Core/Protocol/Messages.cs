@@ -427,6 +427,19 @@ public sealed class AgentMessage
     public bool? AskHotkeyTaken { get; set; }
     /// <summary>RivaTuner: running · stopped · missing · installing · install-failed</summary>
     public string? RtssState { get; set; }
+    /// <summary>RivaTuner draws its own frame rate too ("Show own statistics"), from its profiles (1.27, issue #21); null from an older agent.</summary>
+    public bool? RtssOwnStats { get; set; }
+    /// <summary>
+    /// RigSight keeps RivaTuner's own frame rate off itself while the overlay is on, and puts it back after (1.27, the agent has
+    /// admin rights); false without admin rights, when the page says so instead; null from an older agent.
+    /// </summary>
+    public bool? RtssManaged { get; set; }
+    /// <summary>Games whose own RivaTuner profile turns it off (its display or detection), by name; left as they are (1.27).</summary>
+    public List<string>? RtssOffGames { get; set; }
+    /// <summary>RivaTuner's Global profile turns its on-screen display off, so the overlay can't show through it (1.27).</summary>
+    public bool? RtssOsdOff { get; set; }
+    /// <summary>RigSight looks after RivaTuner now: <see cref="RtssManaged"/> and the overlay shown at least once (1.27).</summary>
+    public bool? RtssActive { get; set; }
 
     // navigate (also allowed on hello)
     public string? Page { get; set; }
@@ -506,7 +519,7 @@ public sealed class UiMessage
     /// (a tray switch, a widget's to-do) is kept, not undone by a copy that crossed it on the way. Null from an older app.
     /// </summary>
     public long? SettingsBase { get; set; }
-    /// <summary>clear-history · startup-on · startup-off · pause · resume · quit · overlay-toggle · overlay-status · install-rtss · start-rtss · install-update · scan-now · task-ended …</summary>
+    /// <summary>clear-history · startup-on · startup-off · pause · resume · quit · overlay-toggle · overlay-status · install-rtss · start-rtss · open-rtss · install-update · scan-now · task-ended …</summary>
     public string? Cmd { get; set; }
     public string? Arg { get; set; }
 }

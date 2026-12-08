@@ -126,7 +126,7 @@ internal sealed class TaskbarStrip(Action open, Action<IReadOnlyList<string>> re
     /// </summary>
     public bool Update(IReadOnlyList<TrayReading> readings, bool gray = false, TraySide side = TraySide.Right, TrayStyle style = TrayStyle.Strip,
         bool tiles = true, TrayWidth width = TrayWidth.Standard, bool letters = false, bool speedBits = false, TrayGap spacing = TrayGap.Normal,
-        TrayScreens screens = TrayScreens.Main, bool manyTaskbars = false)
+        TrayScreens screens = TrayScreens.Main, bool manyTaskbars = false, bool oneBar = false)
     {
         _side = side;
         _screens = screens;
@@ -211,7 +211,7 @@ internal sealed class TaskbarStrip(Action open, Action<IReadOnlyList<string>> re
             float scale = GetDpiForWindow(taskbar) / 96f;
             if (scale <= 0) scale = 1;
             _scale = scale;
-            var options = new StripComposer.Options(light, gray, tiles, width, letters, speedBits, spacing);
+            var options = new StripComposer.Options(light, gray, tiles, width, letters, speedBits, spacing, Bar: oneBar);
             int barWidth = bar.R - bar.L;
             float graphWide = WidgetRenderer.StripGraphWidthFor(barWidth, scale, width);
             var places = _buttons.Latest;
@@ -231,7 +231,7 @@ internal sealed class TaskbarStrip(Action open, Action<IReadOnlyList<string>> re
             NoteFit(full, room, graphWide, fitWide, wait, readings);
             // Drawn again only when something shown changed; placed again whenever the tray moved.
             // A graph moves with every reading, so a strip with one is drawn each time.
-            string key = $"{barHeight}|{barWidth}|{scale}|{light}|{gray}|{tiles}|{width}|{letters}|{speedBits}|{spacing}|{fitWide}|{wait}|" + layout.Key;
+            string key = $"{barHeight}|{barWidth}|{scale}|{light}|{gray}|{tiles}|{oneBar}|{width}|{letters}|{speedBits}|{spacing}|{fitWide}|{wait}|" + layout.Key;
             Size size = _size;
             if (key != _drawn)
             {
@@ -459,19 +459,27 @@ internal sealed class TaskbarStrip(Action open, Action<IReadOnlyList<string>> re
             removeItem.Click += (_, _) => remove([.. gone.Select(r => r.Id)]);
             menu.Items.Add(removeItem);
         }
-        // Each reading's look, the one it has ticked: on the strip all of them, on an icon its own (number, fill, ring).
+        // Each reading's look, the one it has ticked: on the strip all of them, on an icon its own (number, fill, ring). The
+        // same list as the Taskbar page (TrayParts.LookChoices): a look this reading can't have is left out here (a Windows
+        // menu has no room for why; the page says it), except the one it has, which shows ticked and greyed. Every reading of
+        // a pair has its own (1.27: nothing picked is ever hidden).
         if (cell is not null && cellStyle is TrayStyle.Strip or TrayStyle.Icons or TrayStyle.Grouped)
             foreach (var r in cellStyle == TrayStyle.Strip ? cell : cell.Take(1))
             {
                 string name = r.Name.Length is > 0 and <= 40 ? r.Name : TrayParts.Label(r.Part);
                 var item = new ToolStripMenuItem(Lang.T($"Look of {name}"));
                 bool strip = cellStyle == TrayStyle.Strip;
-                var looks = strip
-                    ? TrayParts.LooksFor(r.Kind, TrayParts.IsCpuTotal(r.Kind, r.Part, r.Name) || r.Cores is { Length: > 0 }, r.BothSpeeds, r.LookId is null ? null : r.LookSourceKind)
-                    : TrayParts.IconLooksFor(r.Kind, r.LookId is null ? null : r.LookSourceKind);
-                foreach (var look in looks)
+                var from = r.LookId is null ? (SensorKind?)null : r.LookSourceKind;
+                var choices = strip
+                    ? TrayParts.LookChoices(r.Kind, TrayParts.IsCpuTotal(r.Kind, r.Part, r.Name) || r.Cores is { Length: > 0 }, r.BothSpeeds, from, r.Steps is not null)
+                    : TrayParts.IconLookChoices(r.Kind, from, r.Steps is not null);
+                var picked = TrayParts.PickedLook(choices, r.Look, strip ? TrayParts.LookFor(r.LookSourceKind, r.Look, r.BothSpeeds, r.Steps is not null) : r.IconLook);
+                foreach (var c in choices)
                 {
-                    var choice = new ToolStripMenuItem(strip ? TrayParts.LookName(look) : TrayParts.IconLookName(look)) { Checked = (strip ? r.StripLook : r.IconLook) == look };
+                    bool ticked = c.Look == picked;
+                    if (!c.Enabled && !ticked) continue;
+                    var choice = new ToolStripMenuItem(strip ? TrayParts.LookName(c.Look, r.BothSpeeds) : TrayParts.IconLookName(c.Look)) { Checked = ticked, Enabled = c.Enabled };
+                    var look = c.Look;
                     choice.Click += (_, _) => setLook(r.Id, look);
                     item.DropDownItems.Add(choice);
                 }

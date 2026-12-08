@@ -13,7 +13,7 @@
   <a href="https://github.com/b0llu/Rigsight/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/b0llu/Rigsight/total?label=downloads" /></a>
   <a href="https://github.com/b0llu/Rigsight/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/b0llu/Rigsight?label=latest" /></a>
   <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white" />
-  <img alt="CPU cost" src="https://img.shields.io/badge/background%20CPU-~0.02%25-2ea043" />
+  <img alt="CPU cost" src="https://img.shields.io/badge/background%20CPU-~0.05%25-2ea043" />
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue" />
   <a href="https://buymeacoffee.com/bollu"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black" /></a>
 </p>
@@ -22,7 +22,7 @@
 
 Most hardware monitors only show numbers while you're watching. RigSight keeps them, so you can look back at any day, week, month or year: how hot your GPU got in each game, which apps took your time, where your internet went, and why your PC crashed last Tuesday.
 
-It records quietly in the background using about **0.02% of your CPU**, and everything stays on your PC.
+It records quietly in the background using about **0.05% of your CPU**, and everything stays on your PC.
 
 ## What it does
 
@@ -57,15 +57,14 @@ Leave **PawnIO** and **RivaTuner** ticked if the installer offers them. PawnIO r
 
 ## How much it uses
 
-Measured on a Ryzen 7 5700X3D (16 threads) with an RTX 3080 Ti on Windows 11, with three weeks of history, as Task Manager shows it:
+Measured on a Ryzen 7 5700X3D (16 threads) with an RTX 3080 Ti on Windows 11, with two and a half months of history, as Task Manager shows it:
 
 | What's open | CPU | Memory |
 |---|---|---|
-| Nothing, just recording in the background | about 0.02% | about 30 to 45 MB |
-| The RigSight window, on Home | about 0.2% | about 150 MB |
-| The window on a live page, such as Temperatures | about 0.3% | about 160 MB |
+| Nothing, just recording in the background | about 0.05% | about 65 MB |
+| The RigSight window, on Home | about 0.3% | about 250 MB |
 
-With the window open, sensors are read every second instead of every two, so it uses a little more until you close it. On a CPU with fewer cores the share is bigger: in the background RigSight uses about half a percent of one core. A year of history takes about 100 MB on a PC that's on most of the day.
+With the window open, sensors are read every second instead of every two, so the recording uses a little more until you close it, and the figures for the window include it. On a live page such as Temperatures the CPU share is about 0.4%. On a CPU with fewer cores the share is bigger. In the background RigSight uses under 1% of one core. Two and a half months of history take about 45 MB, on a PC that's on about 12 hours a day.
 
 ## Privacy
 
@@ -85,7 +84,7 @@ Yes. On a standard Windows account it runs without admin rights and never asks f
 Install the PawnIO driver (`winget install namazso.PawnIO`) and restart RigSight.
 
 **Does it slow down games?**
-No. It uses about 0.02% of your CPU and waits until you leave a fullscreen game to show anything that isn't urgent.
+No. It uses about 0.05% of your CPU and waits until you leave a fullscreen game to show anything that isn't urgent.
 
 **The overlay doesn't show in my game.**
 Open the Overlay page: it tells you what's missing and can install RivaTuner for you. A game that was already open when RivaTuner started needs a restart.

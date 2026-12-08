@@ -27,7 +27,7 @@ internal sealed class TaskbarStrips(Func<IntPtr, TaskbarStrip> make) : IDisposab
     /// taskbar that refused the strip), as before.
     /// </summary>
     public bool Update(IReadOnlyList<TrayReading> readings, bool gray, TraySide side, TrayStyle style, bool tiles, TrayWidth width,
-        bool letters, bool speedBits, TrayGap spacing, TrayScreens screens)
+        bool letters, bool speedBits, TrayGap spacing, TrayScreens screens, bool bar = false)
     {
         // Another screen's taskbar only on Windows 11, where the strip is drawn at all.
         var others = TaskbarStrip.Supported && readings.Count > 0 ? TaskbarScreens.Others() : [];
@@ -49,7 +49,7 @@ internal sealed class TaskbarStrips(Func<IntPtr, TaskbarStrip> make) : IDisposab
         }
 
         bool mainShown = false;
-        if (onMain) mainShown = _main.Update(readings, gray, side, style, tiles, width, letters, speedBits, spacing, screens, many);
+        if (onMain) mainShown = _main.Update(readings, gray, side, style, tiles, width, letters, speedBits, spacing, screens, many, bar);
         else _main.Hide();
 
         bool otherShown = false;
@@ -58,7 +58,7 @@ internal sealed class TaskbarStrips(Func<IntPtr, TaskbarStrip> make) : IDisposab
             foreach (var taskbar in others)
             {
                 if (!_others.TryGetValue(taskbar, out var strip)) _others[taskbar] = strip = make(taskbar);
-                if (strip.Update(readings, gray, side, style, tiles, width, letters, speedBits, spacing, screens, many))
+                if (strip.Update(readings, gray, side, style, tiles, width, letters, speedBits, spacing, screens, many, bar))
                 {
                     if (!otherShown) otherWaiting = strip.Waiting;
                     otherShown = true;

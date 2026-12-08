@@ -45,7 +45,7 @@ internal static class Program
         // here. Must come before anything reads RigsightPaths.
         if (Array.IndexOf(args, "--data-dir") is var d and >= 0 && d + 1 < args.Length)
             Environment.SetEnvironmentVariable(DataDirVariable, args[d + 1]);
-        bool setupStep = args.Any(a => a is "--install-rtss" or "--install-pawnio" or "--register-startup" or "--everyone" or "--updater" or "--quit" or "--start-in-sessions" or "--forget-tasks");
+        bool setupStep = args.Any(a => a is "--install-rtss" or "--restore-rtss" or "--install-pawnio" or "--register-startup" or "--everyone" or "--updater" or "--quit" or "--start-in-sessions" or "--forget-tasks");
         if (setupStep && Account.ElevatedAsSomeoneElse) Log.Muted = true;
         // With admin rights, the data folder is made safe to work in before anything is written there (see DataFolderGuard);
         // not for another account's setup step, which writes nothing there.
@@ -90,6 +90,32 @@ internal static class Program
                 Log.Error("agent", ex);
             }
             return;
+        }
+
+        // Started by the agent (with its admin rights) to change a setting in RivaTuner's profiles while the overlay is on, or
+        // put one back: see RtssControl. Answers on standard output and ends; RivaTuner's DLL is never kept in the agent.
+        if (args.Contains(RtssEdits.Argument))
+        {
+            int code;
+            try { code = RtssEdits.Child(args); }
+            catch (Exception ex) { Log.Error("overlay", ex); code = 1; }
+            Environment.Exit(code);
+        }
+
+        // Run by the uninstaller (already elevated) once every agent has stopped: what RigSight changed in RivaTuner while the
+        // overlay was on goes back, for every person on this PC (see RtssControl.RestoreAll).
+        if (args.Contains("--restore-rtss"))
+        {
+            int code;
+            try
+            {
+                code = !isAdmin ? 1 : RtssControl.RestoreAll(RtssControl.Windows with
+                {
+                    Run = request => RtssEdits.Take(request, Rtss.FindExe(), RtssEdits.Running(), RtssEdits.ReloadRunning, RtssSetup.InTrustedFolder),
+                });
+            }
+            catch (Exception ex) { Log.Error("overlay", ex); code = 1; }
+            Environment.Exit(code);
         }
 
         // Run by the installer (already elevated) when "Install RivaTuner" is ticked: see RtssSetup.Install.

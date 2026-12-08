@@ -14,6 +14,20 @@ namespace Rigsight.Services;
 /// </summary>
 public static class WidgetPictures
 {
+    /// <summary>Each temperature's top in the app, as the agent keeps it (one keeper for the widgets' and the Taskbar page's pictures).</summary>
+    private static readonly HeatLimits.Keeper Heat = new();
+
+    /// <summary>
+    /// A temperature's top for its rings, gauges and meters (1.27, see <see cref="HeatLimits"/>): its part's reported limit from
+    /// the sensors of the same device, else its part's usual limit, else 100°; and where it came from.
+    /// </summary>
+    internal static (double Top, HeatLimits.From From) HeatTop(LiveData live, SensorItem s)
+    {
+        string device = TrayParts.DeviceOf(s.Id);
+        return Heat.Top(s.Id, () => (s.HardwareType, s.Name,
+            [.. live.AllSensors.Where(x => TrayParts.DeviceOf(x.Id) == device).Select(x => (x.Name, x.Kind, x.Value))]), Environment.TickCount64);
+    }
+
     /// <summary>What a widget would show now, from the app's live readings (nothing for a reading not read yet).</summary>
     internal static WidgetData DataFrom(LiveData? live)
     {
@@ -33,7 +47,15 @@ public static class WidgetPictures
             [OverlayMetric.GpuLoad] = Recent(live.GpuLoad), [OverlayMetric.Ram] = Recent(live.RamLoad),
         };
         // By the name the agent gives them on the desktop: a person's own, else the sensor's in the language in use.
-        foreach (var s in live.AllSensors) d.Readings[s.Id] = new OverlaySensorReading(s.DisplayName, s.Kind, s.Value, s.Charge);
+        foreach (var s in live.AllSensors)
+        {
+            d.Readings[s.Id] = new OverlaySensorReading(s.DisplayName, s.Kind, s.Value, s.Charge);
+            // Its gauge against its part's limit, as the desktop's (1.27, see HeatLimits).
+            if (s.Kind == SensorKind.Temperature) d.HeatTops[s.Id] = HeatTop(live, s).Top;
+        }
+        foreach (var (metric, sensor) in new[] { (OverlayMetric.CpuTemp, live.CpuTemp), (OverlayMetric.CpuPeakToday, live.CpuTemp), (OverlayMetric.GpuTemp, live.GpuTemp),
+            (OverlayMetric.GpuPeakToday, live.GpuTemp), (OverlayMetric.GpuHotSpot, live.GpuHotSpot) })
+            if (sensor is not null) d.MetricHeatTops[metric] = HeatTop(live, sensor).Top;
         foreach (var m in Enum.GetValues<OverlayMetric>())
             if (SensorOf(live, m)?.CustomLabel is { Length: > 0 } name) d.Names[m] = name;
         if (live.Activity is { } a) d.Activity = a;
@@ -238,6 +260,8 @@ public static class WidgetPictures
         foreach (var x in o.Sensors)
             if (live.AllSensors.FirstOrDefault(s => s.Id == x.Id) is { } item)
                 d.Sensors.Add(new OverlaySensorReading(x.Label ?? item.CustomLabel ?? SensorWords.Show(item.Name), item.Kind, item.Value, item.Charge));
+        // The frame time graph: a sample at the game's frame time (the app gets no frame times; the overlay itself draws the game's own).
+        if (d.Frame is { } f) d.FrameTimes = WidgetRenderer.SampleFrameTimes(f.FrameTimeMs);
         return d;
     }
 

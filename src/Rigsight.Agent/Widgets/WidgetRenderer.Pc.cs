@@ -339,7 +339,7 @@ internal static partial class WidgetRenderer
         bool withLoad = r.Height >= 104;
         float room = withLoad ? r.Height - 20 : r.Height;
         float s = MathF.Round(Math.Min(r.Width, room)), sw = Math.Max(5, MathF.Round(s / 12));
-        float frac = reading.Value is double v ? (float)Math.Clamp(v / 100, 0, 1) : 0;
+        float frac = reading.Fill; // a temperature against its part's heat limit (1.27, see HeatLimits)
         string load = Lang.T($"Load {Units.Short(SensorKind.Load, gpu ? d.GpuLoad : d.CpuLoad)}");
         float block = s + (withLoad ? 4 + BodyLine : 0);
         float top = MathF.Round(Middle(r, block)), left = MathF.Round(r.Left + (r.Width - s) / 2);

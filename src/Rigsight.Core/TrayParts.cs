@@ -109,27 +109,64 @@ public static class TrayParts
 
     /// <summary>
     /// Whether a reading has a top, so it can be shown as how full it is (<see cref="TrayLook.Level"/>,
-    /// <see cref="TrayLook.Blocks"/>, <see cref="TrayLook.Ring"/>): percentages out of 100, temperatures out of 100°.
-    /// A speed, a clock or watts has none.
+    /// <see cref="TrayLook.Blocks"/>, <see cref="TrayLook.Ring"/>): percentages out of 100 (a battery's too, since 1.27),
+    /// temperatures out of 100°. A speed, a clock or watts has none.
     /// </summary>
     public static bool HasTop(SensorKind kind) =>
-        kind is SensorKind.Load or SensorKind.Level or SensorKind.Control or SensorKind.Humidity or SensorKind.Temperature;
+        kind is SensorKind.Load or SensorKind.Level or SensorKind.Control or SensorKind.Humidity or SensorKind.Temperature or SensorKind.Battery;
 
     /// <summary>
-    /// The look a reading draws with: the one picked; a filled graph in place of a fill-up look it can't have; Down and up
-    /// and the mirrored graph only for the reading that has both speeds (<see cref="NetBoth"/>), the others' number or graph.
+    /// A device's battery that reports only a level (Empty, Low, Medium, Full; see <see cref="Units.BatteryLevelValue"/>), as
+    /// the steps of it lit, 0 to <see cref="LevelSteps"/> (1.27): drawn as that many blocks, never as a made-up fraction of a
+    /// ring or a meter. Null for any other reading.
     /// </summary>
-    public static TrayLook LookFor(SensorKind kind, TrayLook picked, bool bothSpeeds = false) => picked switch
+    public static int? LevelStep(SensorKind kind, double? value) =>
+        // Empty -1, Low -2, Medium -3, Full -4: none, one, two or all three steps.
+        kind == SensorKind.Battery && value is double v && double.IsFinite(v) && v < 0 ? Math.Clamp((int)Math.Round(-v) - 1, 0, LevelSteps) : null;
+
+    /// <summary>The steps a battery that reports only a level is drawn in: Low, Medium and Full.</summary>
+    public const int LevelSteps = 3;
+
+    /// <summary>The looks that draw how full a reading is (every one but the numbers and the graphs).</summary>
+    public static bool IsFillLook(TrayLook look) => look is TrayLook.Level or TrayLook.Blocks or TrayLook.Ring or TrayLook.Half or TrayLook.Pie or TrayLook.Cores
+        or TrayLook.RingNumber or TrayLook.Gauge or TrayLook.Column;
+
+    /// <summary>
+    /// The look a reading draws with: the one picked; a filled graph in place of a fill-up look it can't have. Both speeds
+    /// (<see cref="NetBoth"/>, one reading that always shows both, 1.27) draw every look with both: a number as Down and up,
+    /// a graph mirrored (filled, line or bars), the ring with its number as two arcs; the others' Down and up and mirrored
+    /// graph are their number and graph. A battery that reports only a level (<paramref name="levelOnly"/>) draws any look
+    /// but its number as blocks, a block a step (see <see cref="LevelStep"/>). Saved looks are never changed, only drawn so.
+    /// </summary>
+    public static TrayLook LookFor(SensorKind kind, TrayLook picked, bool bothSpeeds = false, bool levelOnly = false)
     {
-        TrayLook.Level or TrayLook.Blocks or TrayLook.Ring or TrayLook.Half or TrayLook.Pie or TrayLook.Cores when !HasTop(kind) => TrayLook.Area,
-        // Number and spark became the line graph beside the number (1.3: no look draws over its text).
-        TrayLook.Spark => TrayLook.Line,
-        TrayLook.DownUp when !bothSpeeds => TrayLook.Number,
-        TrayLook.Mirror when !bothSpeeds => TrayLook.Area,
-        // Its icon is an icon's look; on the strip the part's icon goes by Names instead.
-        TrayLook.PartIcon => TrayLook.Number,
-        _ => picked,
-    };
+        if (bothSpeeds) return picked switch
+        {
+            TrayLook.RingNumber => picked,
+            TrayLook.Line or TrayLook.Spark => TrayLook.Line,
+            TrayLook.Bars => TrayLook.Bars,
+            // A graph saved before 1.27, and every look that drew as one (no top), as the mirrored graph.
+            TrayLook.Mirror or TrayLook.Area or TrayLook.Level or TrayLook.Blocks or TrayLook.Ring or TrayLook.Half or TrayLook.Pie or TrayLook.Cores
+                or TrayLook.Gauge or TrayLook.Column => TrayLook.Mirror,
+            // A number (and Big, its icon) as Down and up: both speeds, never the download alone.
+            _ => TrayLook.DownUp,
+        };
+        if (levelOnly && picked is not (TrayLook.Number or TrayLook.Big or TrayLook.PartIcon or TrayLook.DownUp)) return TrayLook.Blocks;
+        return picked switch
+        {
+            _ when IsFillLook(picked) && !HasTop(kind) => TrayLook.Area,
+            // Number and spark became the line graph beside the number (1.3: no look draws over its text).
+            TrayLook.Spark => TrayLook.Line,
+            TrayLook.DownUp => TrayLook.Number,
+            TrayLook.Mirror => TrayLook.Area,
+            // Its icon is an icon's look; on the strip the part's icon goes by Names instead.
+            TrayLook.PartIcon => TrayLook.Number,
+            _ => picked,
+        };
+    }
+
+    /// <summary>The look a reading has before one is picked: its number; both speeds as Down and up.</summary>
+    public static TrayLook DefaultLook(bool bothSpeeds) => bothSpeeds ? TrayLook.DownUp : TrayLook.Number;
 
     // ── The network's speeds, as readings of RigSight's own (its count for the whole PC, as on the Network page) ──
 
@@ -259,6 +296,14 @@ public static class TrayParts
     /// <summary>A reading on a tile: its own choice, else the taskbar's (see <see cref="RigsightSettings.TrayTilesOf"/>).</summary>
     public static bool TilesOf(RigsightSettings s, string id) => s.TrayTilesOf.TryGetValue(id, out bool tiles) ? tiles : s.TrayTiles;
 
+    /// <summary>
+    /// A reading on a tile, drawn in <paramref name="style"/>: as <see cref="TilesOf(RigsightSettings, string)"/>, but with the
+    /// whole taskbar in one bar (<see cref="RigsightSettings.TrayBar"/>, 1.27) one like the rest sits in the bar with no tile of
+    /// its own; an icon keeps its tile, and so does a reading given a tile of its own.
+    /// </summary>
+    public static bool TilesOf(RigsightSettings s, string id, TrayStyle style) =>
+        s.TrayTilesOf.TryGetValue(id, out bool tiles) ? tiles : (!s.TrayBar || IsIcon(style)) && s.TrayTiles;
+
     /// <summary>How a reading names its part: its own choice, else the taskbar's (words, or icons under the numbers).</summary>
     public static TrayName NameOf(RigsightSettings s, string id) =>
         s.TrayNamesOf.TryGetValue(id, out var own) ? own : s.TrayIcons ? TrayName.Under : TrayName.Word;
@@ -308,11 +353,13 @@ public static class TrayParts
         if (run.Any(r => of(r).PairNext is null))
             return style switch
             {
-                TrayStyle.Strip => Group(run, r => (of(r).Group, of(r).Kind), int.MaxValue),
+                // Both speeds are one reading of their own (1.27): never grouped with the network's other speeds.
+                TrayStyle.Strip => Group(run, r => (Alone(of(r)), of(r).Kind), int.MaxValue),
                 TrayStyle.TwoRows => Boxes(run, r => of(r).Alone || of(r).BothSpeeds),
-                TrayStyle.Grouped => Group(run, r => (of(r).Group, of(r).Kind)),
+                TrayStyle.Grouped => Group(run, r => (Alone(of(r)), of(r).Kind)),
                 _ => [.. run.Select(r => new List<T> { r })],
             };
+        static string Alone(SpotOf r) => r.BothSpeeds ? "both:" + r.Id : r.Group;
         int most = style == TrayStyle.Strip ? int.MaxValue : PerIcon;
         var spots = new List<List<T>>();
         List<T>? open = null;
@@ -349,15 +396,21 @@ public static class TrayParts
         return first.Length == 1 && char.IsDigit(first[0]) ? digits : first + digits;
     }
 
-    /// <summary>A look's name, as the Taskbar page and the strip's menu say it.</summary>
-    public static string LookName(TrayLook look) => look switch
+    /// <summary>A look's name, as the Taskbar page and the strip's menu say it; both speeds' graphs are mirrored (1.27).</summary>
+    public static string LookName(TrayLook look, bool bothSpeeds = false) => look switch
     {
+        TrayLook.Area or TrayLook.Mirror when bothSpeeds => Lang.T("Mirrored graph"),
+        TrayLook.Line when bothSpeeds => Lang.T("Mirrored line graph"),
+        TrayLook.Bars when bothSpeeds => Lang.T("Mirrored bar graph"),
         TrayLook.Area => Lang.T("Filled graph"),
         TrayLook.Line => Lang.T("Line graph"),
         TrayLook.Bars => Lang.T("Bar graph"),
         TrayLook.Level => Lang.T("Level"),
         TrayLook.Blocks => Lang.T("Blocks"),
         TrayLook.Ring => Lang.T("Ring"),
+        TrayLook.RingNumber => Lang.T("Ring with its number"),
+        TrayLook.Gauge => Lang.T("Gauge"),
+        TrayLook.Column => Lang.T("Column"),
         TrayLook.Half => Lang.T("Half ring"),
         TrayLook.Pie => Lang.T("Pie"),
         TrayLook.Cores => Lang.T("Each core"),
@@ -369,42 +422,138 @@ public static class TrayParts
     };
 
     /// <summary>
-    /// The looks a reading can have on the strip: with a top, every fill-up look too (Each core for a CPU's total load,
-    /// which has cores); without one, the number and the graphs; both speeds also Down and up and the mirrored graph.
-    /// <paramref name="drawsFrom"/> is the kind its look is drawn from (another reading's, when it has one).
+    /// A look in a reading's list (1.27, the user: "every reading should have the look of every other reading"): every
+    /// reading lists the same looks, and one it can't draw is still listed, greyed, with why (<see cref="WhyNot"/>; null:
+    /// it can be picked). Shared by the Taskbar page's list and the strip's own menu.
     /// </summary>
-    public static IReadOnlyList<TrayLook> LooksFor(SensorKind kind, bool cpuTotal = false, bool bothSpeeds = false, SensorKind? drawsFrom = null)
+    public readonly record struct LookChoice(TrayLook Look, string? WhyNot)
     {
-        var looks = new List<TrayLook> { TrayLook.Number, TrayLook.Big, TrayLook.Area, TrayLook.Line, TrayLook.Bars };
-        if (HasTop(drawsFrom ?? kind)) looks.AddRange([TrayLook.Level, TrayLook.Blocks, TrayLook.Ring, TrayLook.Half, TrayLook.Pie]);
-        if (cpuTotal && drawsFrom is null) looks.Add(TrayLook.Cores);
-        if (bothSpeeds) looks.AddRange([TrayLook.DownUp, TrayLook.Mirror]);
-        return looks;
+        public bool Enabled => WhyNot is null;
     }
 
-    /// <summary>The looks an icon can have: its number alone, the icon filling up (Level), or a ring round its edge.</summary>
-    public static IReadOnlyList<TrayLook> IconLooksFor(SensorKind kind, SensorKind? drawsFrom = null) =>
-        HasTop(drawsFrom ?? kind) ? [TrayLook.Number, TrayLook.Level, TrayLook.Ring, TrayLook.PartIcon]
-        : (drawsFrom ?? kind) == SensorKind.Battery ? [TrayLook.Number, TrayLook.PartIcon] : [TrayLook.Number];
+    /// <summary>Why a fill-up look can't be picked for a reading without a fixed range (a speed, a clock, watts).</summary>
+    public static string NoRangeWhy => Lang.T("Needs a reading with a fixed range, like a load or a temperature");
+
+    /// <summary>Why Each core can be picked only for the whole CPU's load.</summary>
+    public static string CoresWhy => Lang.T("Only for the CPU's total load, a bar for each core");
+
+    /// <summary>Why a battery that reports only a level has blocks (an icon its icon over a bar in steps), not a ring or a meter.</summary>
+    public static string LevelOnlyWhy => Lang.T("This device only reports a level, like Low or Full");
+
+    /// <summary>The looks of the strip in the order every list shows them: numbers, graphs, meters, rings (the Taskbar page's groups).</summary>
+    private static readonly TrayLook[] StripOrder =
+    [
+        TrayLook.Number, TrayLook.Big, TrayLook.Area, TrayLook.Line, TrayLook.Bars, TrayLook.Level, TrayLook.Blocks, TrayLook.Column, TrayLook.Cores,
+        TrayLook.Ring, TrayLook.RingNumber, TrayLook.Half, TrayLook.Pie, TrayLook.Gauge,
+    ];
+
+    /// <summary>
+    /// Every look of the strip for a reading, each with why it can't be picked when it can't (1.27): with a fixed range
+    /// (<see cref="HasTop"/>) all of them; without one, the meters and rings greyed; Each core only for a CPU's total load.
+    /// Both speeds (<see cref="NetBoth"/>) have their own in place of the numbers and graphs (Down and up, the mirrored
+    /// graphs) and the ring with its number; a battery that reports only a level its number and blocks (<paramref name="levelOnly"/>).
+    /// <paramref name="drawsFrom"/> is the kind its look is drawn from (another reading's, when it has one).
+    /// </summary>
+    public static IReadOnlyList<LookChoice> LookChoices(SensorKind kind, bool cpuTotal = false, bool bothSpeeds = false, SensorKind? drawsFrom = null, bool levelOnly = false)
+    {
+        bool top = HasTop(drawsFrom ?? kind) && !bothSpeeds;
+        var list = new List<LookChoice>();
+        foreach (var look in StripOrder)
+        {
+            if (bothSpeeds)
+            {
+                switch (look)
+                {
+                    case TrayLook.Number: list.Add(new(TrayLook.DownUp, null)); continue;
+                    case TrayLook.Big: continue;
+                    case TrayLook.Area: list.Add(new(TrayLook.Mirror, null)); continue;
+                    case TrayLook.Line or TrayLook.Bars: list.Add(new(look, null)); continue;
+                    case TrayLook.RingNumber: list.Add(new(look, null)); continue;
+                }
+            }
+            string? why = look switch
+            {
+                TrayLook.Cores when !(cpuTotal && drawsFrom is null) => CoresWhy,
+                _ when IsFillLook(look) && !top => NoRangeWhy,
+                _ when levelOnly && look is not (TrayLook.Number or TrayLook.Big or TrayLook.Blocks) => LevelOnlyWhy,
+                _ => null,
+            };
+            list.Add(new(look, why));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// The look a list shows as picked: the one drawn (<paramref name="drawn"/>, <see cref="LookFor"/> of the saved one), so
+    /// the tick is always on what the taskbar shows; the one saved only when it's drawn as itself or the list lacks the
+    /// drawn one. A look saved before it was greyed keeps drawing as it did (settings survive) and that is what's ticked: a
+    /// level-only battery saved as a filled graph ticks Blocks, both speeds saved as a ring tick the mirrored graph.
+    /// </summary>
+    public static TrayLook PickedLook(IReadOnlyList<LookChoice> choices, TrayLook saved, TrayLook drawn) => choices.Any(c => c.Look == drawn) ? drawn : saved;
+
+    /// <summary>The looks a reading can be given on the strip (see <see cref="LookChoices"/>): the ones not greyed.</summary>
+    public static IReadOnlyList<TrayLook> LooksFor(SensorKind kind, bool cpuTotal = false, bool bothSpeeds = false, SensorKind? drawsFrom = null, bool levelOnly = false) =>
+        [.. LookChoices(kind, cpuTotal, bothSpeeds, drawsFrom, levelOnly).Where(c => c.Enabled).Select(c => c.Look)];
+
+    /// <summary>
+    /// The reading of a side-by-side pair that leads it as the ring with its number on one tile (1.27), as an index into
+    /// <paramref name="spot"/> (each reading's kind, group, look as drawn and whether it holds both speeds); -1 when none
+    /// does. Only a pair of one part where one has the ring with its number and the other shows its number only (the user,
+    /// 2026-12-07: nothing picked is ever hidden, so a partner with a look of its own draws it beside the ring instead).
+    /// </summary>
+    public static int RingLeader(IReadOnlyList<(SensorKind Kind, string Group, TrayLook Shown, bool BothSpeeds)> spot)
+    {
+        if (spot.Count != 2 || spot[0].BothSpeeds || spot[1].BothSpeeds || spot[0].Group != spot[1].Group) return -1;
+        if (spot[0].Shown == TrayLook.RingNumber && spot[1].Shown == TrayLook.Number) return 0;
+        if (spot[1].Shown == TrayLook.RingNumber && spot[0].Shown == TrayLook.Number) return 1;
+        return -1;
+    }
+
+    /// <summary>
+    /// Every look of an icon, each with why it can't be picked when it can't (1.27): its number, the icon filling up, a
+    /// ring round its edge, or its part's icon over a bar; the last three need a fixed range, and a battery that reports
+    /// only a level has its icon over a bar in steps (not a fill or a ring).
+    /// </summary>
+    public static IReadOnlyList<LookChoice> IconLookChoices(SensorKind kind, SensorKind? drawsFrom = null, bool levelOnly = false)
+    {
+        bool top = HasTop(drawsFrom ?? kind);
+        return
+        [
+            new(TrayLook.Number, null),
+            new(TrayLook.Level, !top ? NoRangeWhy : levelOnly ? LevelOnlyWhy : null),
+            new(TrayLook.Ring, !top ? NoRangeWhy : levelOnly ? LevelOnlyWhy : null),
+            new(TrayLook.PartIcon, !top ? NoRangeWhy : null),
+        ];
+    }
+
+    /// <summary>The looks an icon can be given (see <see cref="IconLookChoices"/>): the ones not greyed.</summary>
+    public static IReadOnlyList<TrayLook> IconLooksFor(SensorKind kind, SensorKind? drawsFrom = null, bool levelOnly = false) =>
+        [.. IconLookChoices(kind, drawsFrom, levelOnly).Where(c => c.Enabled).Select(c => c.Look)];
 
     /// <summary>
     /// Whether a reading can show as its part's icon (2026-11-20, the user: "still cant put icon for reading"): only one with
-    /// a top (a percent, a temperature) or a battery, as the bar under the icon says how far it is; a speed has none.
+    /// a top (a percent, a temperature, a battery), as the bar under the icon says how far it is; a speed has none.
     /// </summary>
-    public static bool HasIconLook(SensorKind kind) => HasTop(kind) || kind == SensorKind.Battery;
+    public static bool HasIconLook(SensorKind kind) => HasTop(kind);
 
-    /// <summary>A look on an icon, as the icon draws it: Level and Ring as they are, anything else the number alone.</summary>
-    public static TrayLook IconLook(SensorKind kind, TrayLook picked) =>
-        picked is TrayLook.Level or TrayLook.Ring && HasTop(kind) ? picked
+    /// <summary>
+    /// A look on an icon, as the icon draws it: Level and Ring as they are, anything else the number alone; a battery that
+    /// reports only a level its icon over a bar in steps in place of a fill or a ring.
+    /// </summary>
+    public static TrayLook IconLook(SensorKind kind, TrayLook picked, bool levelOnly = false) =>
+        levelOnly && picked is TrayLook.Level or TrayLook.Ring or TrayLook.RingNumber ? TrayLook.PartIcon
+        // An icon's ring already holds its number: the ring with its number is the icon's ring.
+        : picked == TrayLook.RingNumber && HasTop(kind) ? TrayLook.Ring
+        : picked is TrayLook.Level or TrayLook.Ring && HasTop(kind) ? picked
         : picked == TrayLook.PartIcon && HasIconLook(kind) ? picked : TrayLook.Number;
 
-    /// <summary>An icon look's name on the Taskbar page: Plain, Fill, Ring.</summary>
+    /// <summary>An icon look's name on the Taskbar page: Number only, Fill, Ring, Its icon (its number as the strip's list says it, 1.27).</summary>
     public static string IconLookName(TrayLook look) => look switch
     {
         TrayLook.Level => Lang.T("Fill"),
         TrayLook.Ring => Lang.T("Ring"),
         TrayLook.PartIcon => Lang.T("Its icon"),
-        _ => Lang.T("Plain"),
+        _ => Lang.T("Number only"),
     };
 
     /// <summary>A CPU load sensor's name for the whole CPU ("CPU Total"): its cores have loads of their own (Each core).</summary>
@@ -418,9 +567,16 @@ public static class TrayParts
     /// <summary>How full a reading is, 0 to 1, for the fill-up looks (a temperature out of 100°, in Celsius).</summary>
     public static float Fill(double? value) => value is double v && double.IsFinite(v) ? (float)Math.Clamp(v / 100, 0, 1) : 0;
 
-    /// <summary>How full a reading is, 0 to 1 (see <see cref="Fill(double?)"/>); a battery's level (Full, Medium, Low, Empty) as about how full it says.</summary>
-    public static float Fill(SensorKind kind, double? value) =>
-        kind == SensorKind.Battery && value is double v && v < 0 ? Math.Round(-v) switch { 1 => 0.05f, 2 => 0.2f, 3 => 0.5f, _ => 1f } : Fill(value);
+    /// <summary>
+    /// How full a reading is, 0 to 1 (see <see cref="Fill(double?)"/>); a temperature against its part's own heat limit
+    /// (<paramref name="heatTop"/>, °C, see <see cref="HeatLimits"/>; none: out of 100° as before). A battery that reports
+    /// only a level has none: it's drawn in steps (see <see cref="LevelStep"/>), never as a made-up fraction (1.27; it was
+    /// 0.05, 0.2, 0.5 or 1).
+    /// </summary>
+    public static float Fill(SensorKind kind, double? value, double? heatTop = null) =>
+        LevelStep(kind, value) is not null ? 0
+        : kind == SensorKind.Temperature && heatTop is double top && top > 0 ? value is double v && double.IsFinite(v) ? (float)Math.Clamp(v / top, 0, 1) : 0
+        : Fill(value);
 
     /// <summary>
     /// The device a sensor belongs to, from its ID ("/gpu-nvidia/0/temperature/0" → "/gpu-nvidia/0"): two GPUs or

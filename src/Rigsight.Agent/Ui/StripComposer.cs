@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using Rigsight.Core;
 using Rigsight.Core.Settings;
@@ -30,8 +31,12 @@ internal sealed class StripComposer
 
     private Func<Dictionary<string, string>> _automatic = () => [];
 
-    /// <summary>How the readings are drawn: on a light taskbar, in grayscale, on tiles, how roomy, two rows' names as one letter, speeds in bits, how far apart, and the most characters of a label drawn.</summary>
-    public readonly record struct Options(bool Light, bool Gray, bool Tiles, TrayWidth Width, bool Letters, bool SpeedBits, TrayGap Room = TrayGap.Normal, int MostWord = LabelDrawn);
+    /// <summary>
+    /// How the readings are drawn: on a light taskbar, in grayscale, on tiles, how roomy, two rows' names as one letter, speeds
+    /// in bits, how far apart, the most characters of a label drawn, and (1.27) every reading in one bar (<see cref="RigsightSettings.TrayBar"/>).
+    /// </summary>
+    public readonly record struct Options(bool Light, bool Gray, bool Tiles, TrayWidth Width, bool Letters, bool SpeedBits, TrayGap Room = TrayGap.Normal, int MostWord = LabelDrawn,
+        bool Bar = false);
 
     /// <summary>The most characters of a label drawn anywhere: past it nothing fits a taskbar, and a drawing that wide can't be made.</summary>
     public const int LabelDrawn = 100;
@@ -67,8 +72,27 @@ internal sealed class StripComposer
     private readonly Dictionary<string, Queue<(long At, float Value)>> _graphs = [];
 
 
+    /// <summary>Both speeds' readings with their times (ms), the last <see cref="PeakSeconds"/> kept: each arc of the ring with its number against the fastest.</summary>
+    private readonly Dictionary<string, Queue<(long At, float Down, float Up)>> _speeds = [];
+
+    /// <summary>How far back the fastest speed is looked for (1.27): ten minutes.</summary>
+    internal const int PeakSeconds = 600;
+
     /// <summary>The graphs kept now (by look source), for the log.</summary>
     public IReadOnlyCollection<string> Graphs => _graphs.Keys;
+
+    /// <summary>
+    /// Fills a graph's last minutes from readings kept elsewhere (<paramref name="points"/>, oldest first, at
+    /// <see cref="Environment.TickCount64"/> times), when it has none yet: the app's Taskbar page draws its looks from the
+    /// readings it already has since it opened, not one point from the second the page was shown. Unused by the agent.
+    /// </summary>
+    public void Seed(string key, IEnumerable<(long At, float Value)> points)
+    {
+        if (_graphs.ContainsKey(key)) return;
+        var kept = new Queue<(long At, float Value)>();
+        foreach (var p in points) kept.Enqueue(p);
+        if (kept.Count > 0) _graphs[key] = kept;
+    }
 
     /// <summary>
     /// Keeps the newest reading of every look a strip reading draws from (a look switched to a graph then has its minutes
@@ -84,6 +108,15 @@ internal sealed class StripComposer
             if (r.BothSpeeds) wanted[r.Id + "#up"] = r.Second;
         }
         foreach (var gone in _graphs.Keys.Where(k => !wanted.ContainsKey(k)).ToList()) _graphs.Remove(gone);
+        // Both speeds' last ten minutes, for the ring with its number (kept while both speeds are on the strip, so picking it shows its arcs at once).
+        var speeds = readings.Where(r => r.Style == TrayStyle.Strip && r.BothSpeeds).ToList();
+        foreach (var gone in _speeds.Keys.Where(k => !speeds.Any(r => r.Id == k)).ToList()) _speeds.Remove(gone);
+        foreach (var r in speeds)
+        {
+            if (!_speeds.TryGetValue(r.Id, out var kept)) _speeds[r.Id] = kept = new();
+            kept.Enqueue((now, Finite(r.Value), Finite(r.Second)));
+            while (kept.Count > 0 && now - kept.Peek().At > PeakSeconds * 1000L) kept.Dequeue();
+        }
         foreach (var (key, value) in wanted)
         {
             if (!_graphs.TryGetValue(key, out var points)) _graphs[key] = points = new();
@@ -102,7 +135,11 @@ internal sealed class StripComposer
         // its own). With pairs saved (1.3), an icon per part is an icon each with its pairs.
         bool paired = readings.Count > 0 && readings.All(r => r.PairNext is not null);
         TrayStyle StyleOf(TrayReading r) => paired && r.Style == TrayStyle.Grouped ? TrayStyle.Icons : r.Style;
-        Options With(TrayReading r) => o with { Gray = r.Gray ?? o.Gray, Tiles = r.Tiles ?? o.Tiles, Letters = r.Letters ?? o.Letters };
+        // In one bar (1.27) a reading like the rest has no tile of its own; an icon keeps its tile.
+        Options With(TrayReading r) => o with
+        {
+            Gray = r.Gray ?? o.Gray, Tiles = r.Tiles ?? (o.Bar && !TrayParts.IsIcon(StyleOf(r)) ? false : o.Tiles), Letters = r.Letters ?? o.Letters,
+        };
         var runs = new List<(TrayStyle Style, TraySize Size, Options With, List<List<TrayReading>> Cells)>();
         foreach (var r in readings)
         {
@@ -168,13 +205,31 @@ internal sealed class StripComposer
         }
 
         // Every tile the same distance from the next, whatever its style: a run's own blank edges count towards the gap
-        // between runs (between a strip's parts, two rows' boxes and icons the same room is kept inside a run).
-        float between = new StripLook(o.Tiles, o.Width, o.Light, o.Room).Spacing.Gap * scale;
+        // between runs (between a strip's parts, two rows' boxes and icons the same room is kept inside a run). In one bar
+        // the readings have no tiles, so they're as far apart as without.
+        float between = new StripLook(o.Tiles && !o.Bar, o.Width, o.Light, o.Room).Spacing.Gap * scale;
         // A gap smaller than two blank edges (None, Small) lets the runs overlap there: their edges are empty, so only the
         // room asked for shows between the tiles.
         int[] gaps = [.. segments.Select((s, k) => k == segments.Count - 1 ? 0 : (int)Math.Round(between - s.Edge - segments[k + 1].Edge))];
-        int width = Math.Max(1, segments.Sum(s => s.Width) + gaps.Sum());
-        string key = string.Join("‖", segments.Select(s => s.Key));
+        // One bar (1.27): the runs next to each other that aren't icons share one rounded bar, a little room inside its ends.
+        bool[] inBar = [.. runs.Select(run => o.Bar && !TrayParts.IsIcon(run.Style))];
+        float barPad = (barHeight >= WidgetRenderer.StripTwoLineHeight * scale ? 10 : 8) * scale;
+        int[] starts = new int[segments.Count];
+        int width;
+        {
+            int x = 0;
+            for (int k = 0; k < segments.Count; k++)
+            {
+                int room = (int)Math.Ceiling(barPad + scale - segments[k].Edge);
+                if (inBar[k] && (k == 0 || !inBar[k - 1])) x += Math.Max(0, room);
+                starts[k] = x;
+                x += segments[k].Width;
+                if (inBar[k] && (k == segments.Count - 1 || !inBar[k + 1])) x += Math.Max(0, room);
+                x += gaps[k];
+            }
+            width = Math.Max(1, x);
+        }
+        string key = (o.Bar ? "bar‖" : "") + string.Join("‖", segments.Select(s => s.Key));
         return new Layout
         {
             Cells = cellsAll,
@@ -191,10 +246,12 @@ internal sealed class StripComposer
                 using (var catcher = new SolidBrush(Color.FromArgb(1, 0, 0, 0))) g.FillRectangle(catcher, 0, 0, width, barHeight);
                 var edges = new List<float>();
                 var valueEdges = new List<float[]?>();
-                int x = 0;
+                var drawn = segments.Select(s => s.Draw()).ToList();
+                if (o.Bar) DrawBars(g, drawn.Select(d => d.Edges).ToList());
                 for (int k = 0; k < segments.Count; k++)
                 {
-                    var (part, e, v) = segments[k].Draw();
+                    int x = starts[k];
+                    var (part, e, v) = drawn[k];
                     using (part)
                     {
                         int y = (barHeight - part.Height) / 2;
@@ -205,12 +262,48 @@ internal sealed class StripComposer
                     {
                         // A run's last cell reaches halfway into the gap to the next; the very last, to the end.
                         bool runEnd = i == e.Length - 1;
-                        edges.Add(runEnd ? (last ? width : x + segments[k].Width + gaps[k] / 2f) : x + e[i]);
+                        edges.Add(runEnd ? (last ? width : (x + segments[k].Width + starts[k + 1]) / 2f) : x + e[i]);
                         valueEdges.Add(i < v.Length && v[i] is { } ve ? [.. ve.Select(edge => edge == float.MaxValue ? edge : x + edge)] : null);
                     }
-                    x += segments[k].Width + gaps[k];
                 }
                 return (bmp, [.. edges], [.. valueEdges]);
+
+                // Each stretch of runs in the bar: one rounded bar from its first tile's start to its last one's end (a little
+                // room past them), and a thin line between its readings, 60% of the bar's height.
+                void DrawBars(Graphics g, List<float[]> cellEdges)
+                {
+                    var ink = o.Light ? Color.Black : Color.White;
+                    float top = (barHeight >= 40 * scale ? 5 : 3) * scale, h = barHeight - 2 * top;
+                    using var fill = new SolidBrush(Color.FromArgb(o.Light ? 13 : 15, ink));
+                    using var outline = new Pen(Color.FromArgb(36, ink), Math.Max(1, MathF.Round(scale)));
+                    using var divider = new SolidBrush(Color.FromArgb(o.Light ? 46 : 41, ink));
+                    var smoothing = g.SmoothingMode;
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    for (int k = 0; k < segments.Count; k++)
+                    {
+                        if (!inBar[k] || k > 0 && inBar[k - 1]) continue;
+                        int end = k;
+                        while (end + 1 < segments.Count && inBar[end + 1]) end++;
+                        float left = starts[k] + segments[k].Edge - barPad, right = starts[end] + segments[end].Width - segments[end].Edge + barPad;
+                        var box = new RectangleF(MathF.Round(left) + 0.5f, MathF.Round(top) + 0.5f, MathF.Round(right - left) - 1, MathF.Round(h) - 1);
+                        using (var pill = Pill(box))
+                        {
+                            g.FillPath(fill, pill);
+                            g.DrawPath(outline, pill);
+                        }
+                        g.SmoothingMode = SmoothingMode.None;
+                        float lineTop = MathF.Round(barHeight * 0.2f), lineHeight = MathF.Round(barHeight * 0.6f);
+                        for (int j = k; j <= end; j++)
+                        {
+                            // Between its own cells (halfway, where a click changes reading), and before the next run in the bar.
+                            var e = cellEdges[j];
+                            for (int i = 0; i < e.Length - 1; i++) g.FillRectangle(divider, MathF.Round(starts[j] + e[i]), lineTop, Math.Max(1, MathF.Round(scale)), lineHeight);
+                            if (j < end) g.FillRectangle(divider, MathF.Round((starts[j] + segments[j].Width + starts[j + 1]) / 2f), lineTop, Math.Max(1, MathF.Round(scale)), lineHeight);
+                        }
+                        g.SmoothingMode = SmoothingMode.AntiAlias;
+                    }
+                    g.SmoothingMode = smoothing;
+                }
             },
         };
     }
@@ -276,10 +369,30 @@ internal sealed class StripComposer
                         Tile: look.Tiles ? neutral : null, More: true)]);
                 // Each reading's word as the whole taskbar has it (a part's name once; see TrayParts.Words).
                 string Word(TrayReading r) => words.GetValueOrDefault(r.Id, r.Short);
+                // A pair of one part led by a ring with its number (1.27, see TrayParts.RingLeader): one tile, the ring on the
+                // left whatever the order, its partner's number beside it over the part's name; the partner's own look isn't
+                // drawn. Two parts' pair (a CPU ring and the GPU's load, the frame rate, a speed) stays two readings side by
+                // side, each with its own word, so neither loses its name. Both speeds keep a tile each.
+                if (TrayParts.RingLeader([.. c.Select(r => r.SpotLook)]) is int lead and >= 0)
+                {
+                    var ring = c[lead];
+                    var partner = c[1 - lead];
+                    string partnerText = StripText(partner, partner.Value, o) + (partner.Bolt ? WidgetRenderer.BoltMark.ToString() : "");
+                    var led = Value(ring, o, Word(c[0]), now) with
+                    {
+                        LabelColor = c[0].WordOn(o.Light, o.Gray),
+                        Paired = true,
+                        Second = partnerText,
+                        SecondReserve = PairWidest(partner, partnerText),
+                        SecondColor = partner.NumberOn(o.Light, o.Gray),
+                    };
+                    return new StripCell(Word(c[0]), c[0].WordOn(o.Light, o.Gray), [led]);
+                }
                 return new StripCell(Word(c[0]), c[0].WordOn(o.Light, o.Gray), [.. c.Select(r => Value(r, o, Word(r), now))]);
             }).ToList();
             string key = sizeKey + string.Join('|', strip.Select(c => c.Name + ":" + string.Join(',', c.Values.Select(v => v.Text + v.Second + v.Label + v.Color.ToArgb() + "/" + v.LabelColor?.ToArgb()
-                + v.Look + v.Fill.ToString("0.###") + v.Tile?.ToArgb() + Points(v.Graph) + Points(v.Graph2) + (v.Cores is { } cores ? string.Join(';', cores.Select(f => f.ToString("0.##"))) : "")))));
+                + v.Look + v.Fill.ToString("0.###") + v.Tile?.ToArgb() + Points(v.Graph) + Points(v.Graph2) + (v.Cores is { } cores ? string.Join(';', cores.Select(f => f.ToString("0.##"))) : "")
+                + (v.Paired ? "p" + v.SecondColor?.ToArgb() : "") + (v.Look == TrayLook.RingNumber ? v.Fill2.ToString("0.###") + v.Arc?.ToArgb() : "") + (v.Steps > 0 ? "s" + v.Steps : "")))));
             int width = WidgetRenderer.MeasureStrip(strip, height, scale, graphWide, look);
             return new Run(width, key, () =>
             {
@@ -313,6 +426,17 @@ internal sealed class StripComposer
             var bmp = WidgetRenderer.RenderIconRow(icons, height, size, slot, out var edges);
             return (bmp, edges, new float[]?[edges.Length]);
         }, (slot - size) / 2f);
+    }
+
+    /// <summary>A rounded bar: its ends half circles.</summary>
+    private static GraphicsPath Pill(RectangleF r)
+    {
+        var path = new GraphicsPath();
+        float d = Math.Min(r.Height, r.Width);
+        path.AddArc(r.Left, r.Top, d, d, 90, 180);
+        path.AddArc(r.Right - d, r.Top, d, d, 270, 180);
+        path.CloseFigure();
+        return path;
     }
 
     private static string Points(StripGraph? graph) => graph is null ? "" : string.Join(';', graph.Points.Select(pt => $"{pt.X:0.###},{pt.Y:0.###}"));
@@ -370,7 +494,8 @@ internal sealed class StripComposer
         : icon[0].IconLook is TrayLook.Level or TrayLook.Ring ? new WidgetRenderer.IconLook(icon[0].IconLook, icon[0].Fill, icon[0].NameOn(o.Light, o.Gray))
         // Its icon: the part's icon in its name's colour, its bar in its number's.
         : icon[0].IconLook == TrayLook.PartIcon && icon[0].PartIcon is { } key
-            ? new WidgetRenderer.IconLook(TrayLook.PartIcon, icon[0].Fill, icon[0].NameOn(o.Light, o.Gray), key, icon[0].NumberOn(o.Light, o.Gray))
+            ? new WidgetRenderer.IconLook(TrayLook.PartIcon, icon[0].Steps is int lit ? lit / (float)TrayParts.LevelSteps : icon[0].Fill, icon[0].NameOn(o.Light, o.Gray), key,
+                icon[0].NumberOn(o.Light, o.Gray), icon[0].Steps is null ? 0 : TrayParts.LevelSteps)
             : null;
 
     /// <summary>
@@ -414,6 +539,20 @@ internal sealed class StripComposer
     /// </summary>
     private static string Widest(string key, string text) => Shape(text);
 
+    /// <summary>
+    /// The room the number beside a leading ring keeps (1.27): as <see cref="Shape"/>, and for a reading out of 100 (a
+    /// percentage, a temperature) three digits whatever it shows now ("88%" → "888%", "88°" → "888°"), so 99 becoming 100
+    /// moves nothing on the tile.
+    /// </summary>
+    internal static string PairWidest(TrayReading r, string text)
+    {
+        string shape = Shape(text);
+        if (!TrayParts.HasTop(r.Kind)) return shape;
+        int digits = shape.TakeWhile(ch => ch == '8').Count();
+        bool whole = digits == shape.Length || shape[digits] != '.';
+        return digits is > 0 and < 3 && whole ? "888" + shape[digits..] : shape;
+    }
+
     /// <summary>A reading on the strip as drawn: its number, its word, its look with what it needs (graph, fill, cores, the upload), its tile.</summary>
     private StripValue Value(TrayReading r, Options o, string label, long now)
     {
@@ -425,11 +564,30 @@ internal sealed class StripComposer
         var graphColor = o.Gray ? WidgetRenderer.TrayColor(SensorKind.Load, 0, o.Light, gray: true) : r.NameOn(o.Light, o.Gray);
         bool graphed = look is TrayLook.Area or TrayLook.Line or TrayLook.Bars or TrayLook.Spark or TrayLook.Mirror;
         StripGraph? graph = graphed ? new StripGraph(GraphPoints(r.LookSource, r.LookSourceKind, now), graphColor) : null;
-        StripGraph? graph2 = look == TrayLook.Mirror ? new StripGraph(GraphPoints(r.Id + "#up", r.Kind, now), graphColor) : null;
+        // Both speeds' graphs are mirrored (1.27), the upload under the middle, in the style picked (filled, line or bars).
+        StripGraph? graph2 = graphed && r.BothSpeeds ? new StripGraph(GraphPoints(r.Id + "#up", r.Kind, now), graphColor) : null;
+        // Both speeds always show both: every look has the upload beside the download (1.27).
         string second = r.BothSpeeds ? StripText(r, r.Second, o) : "";
-        return new StripValue(text, r.NumberOn(o.Light, o.Gray), label, widest, graph, r.WordOn(o.Light, o.Gray), look, r.Fill,
+        // Both speeds as a ring with its number (1.27): each arc against the fastest of the last ten minutes. A battery that
+        // reports only a level: its blocks a step each, as many lit as it says (never a made-up fraction).
+        var (fill, fill2) = look == TrayLook.RingNumber && r.BothSpeeds ? SpeedFills(r) : (r.Fill, 0f);
+        int steps = 0;
+        if (look == TrayLook.Blocks && r.Steps is int lit) (fill, steps) = (lit / (float)TrayParts.LevelSteps, TrayParts.LevelSteps);
+        return new StripValue(text, r.NumberOn(o.Light, o.Gray), label, widest, graph, r.WordOn(o.Light, o.Gray), look, fill,
             o.Tiles ? r.TileOn(o.Light, o.Gray, icon: false) : null, Second: second, SecondReserve: second.Length > 0 ? Widest(r.Id + "#up", second) : "",
-            Graph2: graph2, Cores: r.Cores, Behind: r.GraphBehind, Icon: r.Icon, IconBeside: r.IconBeside);
+            Graph2: graph2, Cores: r.Cores, Behind: r.GraphBehind, Icon: r.Icon, IconBeside: r.IconBeside, Fill2: fill2,
+            Arc: look is TrayLook.RingNumber ? r.WordOn(o.Light, o.Gray) : null, Steps: steps);
+    }
+
+    private static float Finite(double? value) => value is double v && double.IsFinite(v) ? (float)Math.Max(0, v) : 0;
+
+    /// <summary>How far each arc of both speeds' ring goes: each speed against the fastest of the last ten minutes, now included.</summary>
+    private (float Down, float Up) SpeedFills(TrayReading r)
+    {
+        float down = Finite(r.Value), up = Finite(r.Second), topDown = down, topUp = up;
+        if (_speeds.TryGetValue(r.Id, out var kept))
+            foreach (var (_, d, u) in kept) { topDown = Math.Max(topDown, d); topUp = Math.Max(topUp, u); }
+        return (topDown > 0 ? down / topDown : 0, topUp > 0 ? up / topUp : 0);
     }
 
     /// <summary>A graph's points, across its two minutes (now at the right) and up its range (see <see cref="TrayParts.GraphRange"/>).</summary>

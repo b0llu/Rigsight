@@ -24,6 +24,10 @@ public static partial class Program
                 var start = new ProcessStartInfo(exe) { UseShellExecute = false };
                 foreach (var a in args) start.ArgumentList.Add(a);
                 start.Environment[Gen0Variable] = Gen0Size;
+                // Opening is timed from this start, not the next one (Services.OpeningTime). On its own: without it the next
+                // start times itself, as before.
+                try { start.Environment[Services.OpeningTime.FirstStartVariable] = Services.OpeningTime.FirstStartValue(); }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
                 // This process was started by the user, so it may bring a window to the front; pass that on.
                 AllowSetForegroundWindow(-1);
                 using var child = Process.Start(start);
@@ -35,6 +39,8 @@ public static partial class Program
             }
         }
         Environment.SetEnvironmentVariable(Gen0Variable, null);
+        Services.OpeningTime.TakeFirstStart(Environment.GetEnvironmentVariable(Services.OpeningTime.FirstStartVariable));
+        Environment.SetEnvironmentVariable(Services.OpeningTime.FirstStartVariable, null);
 
         // Opened again in another language: the old window closes first (one window at a time), and the language
         // picked is used even if the agent hasn't saved it yet.
@@ -48,7 +54,12 @@ public static partial class Program
         // The settings are read on a thread of their own while this one starts WPF and reads the window's styles (both
         // about a tenth of a second, measured 2026-11-06); the shell takes them from here (TakeEarlySettings). After the
         // wait above: a window closing for another language may still be saving them.
-        _earlySettings = Task.Run(Core.Settings.SettingsStore.Load);
+        _earlySettings = Task.Run(() =>
+        {
+            var settings = Core.Settings.SettingsStore.Load();
+            Services.OpeningTime.Reached(Services.OpeningTime.Step.SettingsRead);
+            return settings;
+        });
 
         // The language first: every page reads its text once as it's built, and picking another language starts the
         // app again (see LanguageStore). It's read from the file on its own, so it doesn't wait for the rest.

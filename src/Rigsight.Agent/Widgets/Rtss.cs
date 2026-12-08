@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO.MemoryMappedFiles;
@@ -59,7 +60,11 @@ internal static unsafe class Rtss
     }
 
     /// <summary>Shows <paramref name="text"/> in games (RTSS's own tags allowed). Returns false if RTSS isn't running.</summary>
-    public static bool Show(string text, string owner = Owner) => Use(memory => WriteEntry(memory, text, owner));
+    /// <param name="graph">
+    /// An embedded object the text points at (&lt;OBJ=00000000&gt;, see <see cref="FrameTimeGraph"/>), written at the start of
+    /// the slot's object buffer; null leaves none there.
+    /// </param>
+    public static bool Show(string text, string owner = Owner, byte[]? graph = null) => Use(memory => WriteEntry(memory, text, owner, graph));
 
     /// <summary>
     /// Removes Rigsight's text (of that slot) from games. False only when it's still there: RivaTuner's memory stayed busy
@@ -155,6 +160,89 @@ internal static unsafe class Rtss
     // Where RivaTuner writes its next frame time in that ring (dwStatFrameTimeBufPos, right after it): checked on this
     // PC, 2026-10-25, Risk of Rain 2 at 132 fps moved it 136 places in a second.
     private const int FrameTimePosAt = FrameTimeBufAt + FrameTimeBufLength * 4;
+
+    /// <summary>
+    /// The last <paramref name="seconds"/> of frame times (in ms, oldest first, at most <paramref name="max"/>) of a process
+    /// RivaTuner draws in, for the overlay's frame time graph in our own window; null when it isn't. Only reads: the ring, its
+    /// write position and <see cref="ReadNewFrames"/>' place in it stay as they were.
+    /// </summary>
+    // A copy of the ring to read from (under the lock), apart from ReadFrameStats' sorted one.
+    private static readonly uint[] RingCopy = new uint[FrameTimeBufLength];
+
+    public static float[]? ReadRecentFrameTimes(int pid, double seconds = 5, int max = 600)
+    {
+        float[]? times = null;
+        if (pid <= 0) return null;
+        Use(memory =>
+        {
+            uint size = U(memory, AppEntrySizeAt), offset = U(memory, AppArrOffsetAt), count = U(memory, AppArrSizeAt);
+            if (!Fits(offset, count, size, FrameTimePosAt + 4)) return false;
+            for (uint i = 0; i < count; i++)
+            {
+                byte* entry = memory + offset + i * size;
+                if (*(int*)entry != pid) continue;
+                uint t0 = U(entry, FrameTime0At), t1 = U(entry, FrameTime1At), frames = U(entry, FramesAt);
+                if (t0 == 0 || t1 <= t0 || frames == 0) return false; // not rendering
+                double fps = 1000.0 * frames / (t1 - t0);
+                uint pos = U(entry, FrameTimePosAt) % FrameTimeBufLength;
+                for (int k = 0; k < FrameTimeBufLength; k++) RingCopy[k] = U(entry, FrameTimeBufAt + 4 * k);
+                times = RecentFrames(RingCopy, pos, fps, seconds, max);
+                return true;
+            }
+            return false;
+        });
+        return times;
+    }
+
+    /// <summary>
+    /// From a ring of frame times in µs whose next write goes at <paramref name="pos"/>: the newest ones covering
+    /// <paramref name="seconds"/> at <paramref name="fps"/> (at most <paramref name="max"/>), in ms, oldest first. Empty
+    /// places (a ring not yet full) are left out.
+    /// </summary>
+    internal static float[] RecentFrames(IReadOnlyList<uint> ring, uint pos, double fps, double seconds, int max)
+    {
+        int length = ring.Count;
+        if (length == 0) return [];
+        int n = Math.Clamp((int)Math.Round(fps * seconds), 2, Math.Min(max, length));
+        var list = new List<float>(n);
+        for (int k = n; k >= 1; k--)
+            if (ring[(int)((pos + length - k) % length)] is > 0 and var us) list.Add(us / 1000f);
+        return [.. list];
+    }
+
+    // OSD entry's object buffer (2.12+): BYTE buffer[262144] after szOSD, szOSDOwner and szOSDEx (RTSSSharedMemory.h).
+    private const int OsdBufferAt = OsdTextExAt + OsdTextExSize, OsdBufferSize = 262144;
+
+    /// <summary>RTSS_EMBEDDED_OBJECT_GRAPH with no samples: its header (signature, size, width, height, margin) and flags, min, max, count.</summary>
+    internal const int GraphObjectSize = 36;
+
+    private const uint GraphSignature = 0x47523030; // 'GR00'
+    private const uint GraphFlagFrameTime = 4;      // RTSS_EMBEDDED_OBJECT_GRAPH_FLAG_FRAMETIME: RivaTuner fills it from the game's frames
+
+    /// <summary>
+    /// The frame time graph as RivaTuner's embedded object (RTSSSharedMemory.h, RTSS_EMBEDDED_OBJECT_GRAPH): <paramref name="width"/>
+    /// × <paramref name="height"/> pixels, no margin, 0 to 50 ms (in µs), and no samples of ours: with the frame time flag
+    /// RivaTuner draws it from its own record of each of the game's frames (as its SDK sample does).
+    /// </summary>
+    internal static byte[] FrameTimeGraph(int width, int height)
+    {
+        var bytes = new byte[GraphObjectSize];
+        var span = bytes.AsSpan();
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0..], GraphSignature);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[4..], GraphObjectSize); // + 4 per sample: none
+        BinaryPrimitives.WriteInt32LittleEndian(span[8..], width);
+        BinaryPrimitives.WriteInt32LittleEndian(span[12..], height);
+        BinaryPrimitives.WriteInt32LittleEndian(span[16..], 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[20..], GraphFlagFrameTime);
+        BinaryPrimitives.WriteSingleLittleEndian(span[24..], 0f);
+        BinaryPrimitives.WriteSingleLittleEndian(span[28..], WidgetRenderer.FrameGraphTopMs * 1000f);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[32..], 0);
+        return bytes;
+    }
+
+    /// <summary>RivaTuner's shared memory can hold an embedded object (2.12 and later, with entries big enough for it).</summary>
+    public static bool CanEmbed() => Use(memory =>
+        U(memory, VersionAt) >= 0x0002000C && U(memory, OsdEntrySizeAt) >= OsdBufferAt + GraphObjectSize);
 
     /// <summary>Where each game's frames were read up to, by process: its place in RivaTuner's ring and when.</summary>
     private static readonly Dictionary<int, (uint Pos, long At)> ReadUpTo = [];
@@ -317,7 +405,7 @@ internal static unsafe class Rtss
         size >= needed && offset + (ulong)count * size <= (ulong)_capacity;
 
     /// <summary>Finds (or claims) the owner's OSD slot and writes the text; null frees the slot.</summary>
-    private static bool WriteEntry(byte* memory, string? text, string ownerName)
+    private static bool WriteEntry(byte* memory, string? text, string ownerName, byte[]? graph = null)
     {
         uint version = U(memory, VersionAt);
         uint entrySize = U(memory, OsdEntrySizeAt), offset = U(memory, OsdArrOffsetAt), count = U(memory, OsdArrSizeAt);
@@ -346,6 +434,16 @@ internal static unsafe class Rtss
                     }
                     if (owner != ownerName) continue;
 
+                    // The object first, so RivaTuner never finds text pointing at one that isn't there yet (it waits while
+                    // we're busy anyway); none wanted: an old one is cleared, so a graph switched off doesn't linger.
+                    bool objects = version >= 0x0002000C && entrySize >= OsdBufferAt + GraphObjectSize;
+                    if (text is not null && objects)
+                    {
+                        byte* buffer = entry + OsdBufferAt;
+                        if (graph is { Length: > 0 and <= OsdBufferSize } && (uint)(OsdBufferAt + graph.Length) <= entrySize)
+                            Marshal.Copy(graph, 0, (IntPtr)buffer, graph.Length);
+                        else if (*(uint*)buffer != 0) NativeMemory.Clear(buffer, GraphObjectSize);
+                    }
                     if (text is null) NativeMemory.Clear(entry, entrySize);
                     else if (version >= 0x00020007) WriteAnsi(entry + OsdTextExAt, text, OsdTextExSize);
                     else WriteAnsi(entry + OsdTextAt, text, 256);

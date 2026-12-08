@@ -1322,6 +1322,11 @@ public sealed partial class ShellViewModel : ObservableObject
             Overlay.RtssState = rtss;
             WidgetPictures.RtssRunning = rtss == "running";
         }
+        if (msg.RtssOwnStats is bool ownStats) Overlay.RtssOwnStats = ownStats;
+        if (msg.RtssManaged is bool managed) Overlay.RtssManaged = managed;
+        if (msg.RtssOffGames is { } off) Overlay.RtssOffGames = off;
+        if (msg.RtssOsdOff is bool osdOff) Overlay.RtssOsdOff = osdOff;
+        if (msg.RtssActive is bool active) Overlay.RtssActive = active;
     }
 
     private void OnMessage(AgentMessage msg)

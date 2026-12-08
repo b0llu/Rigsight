@@ -23,7 +23,139 @@ internal static partial class WidgetRenderer
     private sealed record Cell(string Value, string Unit, Color Color, string Template, float Px = OverlayValuePx);
 
     /// <param name="Sensor">One of the user's own sensors (a single value; wraps onto its own lines in the Line layout).</param>
-    private sealed record OverlayRow(string Label, Color LabelColor, List<Cell> Cells, bool Sensor = false);
+    /// <param name="Graph">
+    /// The frame time graph (issue #21): after the row's numbers in the Line layout (the FPS group), or a row of its own,
+    /// with no name and no numbers, under FPS in Rows.
+    /// </param>
+    private sealed record OverlayRow(string Label, Color LabelColor, List<Cell> Cells, bool Sensor = false, bool Graph = false);
+
+    /// <summary>The frame time graph at size M, in pixels (approved mock-up GYpLwj5KFbUz8PiorWviyQ).</summary>
+    internal const float FrameGraphWidth = 110, FrameGraphHeight = 24;
+
+    /// <summary>
+    /// A line with the graph on it is this tall (the others 23): the graph, the 3 pixels its over-50 ms tick takes above it,
+    /// and one under it, so nothing reaches into the next line.
+    /// </summary>
+    internal const float FrameGraphRowHeight = 28;
+
+    /// <summary>A line's height: taller when the graph is on it (the graph's own row in Rows, the whole line in Line).</summary>
+    private static float LineHeight(List<OverlayRow> line) => line.Any(r => r.Graph) ? FrameGraphRowHeight : OverlayRowHeight;
+
+    /// <summary>The graph's top in a line of <paramref name="height"/> starting at <paramref name="y"/>: one pixel above its bottom.</summary>
+    private static float GraphTop(float y, float height) => y + height - FrameGraphHeight - 1;
+
+    /// <summary>The graph's top, in ms: fixed, so one hitch never flattens every normal frame; a slower frame is drawn to the top.</summary>
+    internal const float FrameGraphTopMs = 50;
+
+    /// <summary>
+    /// The overlay's font (issue #21): <paramref name="Family"/> for names, units and (with Bold off) numbers;
+    /// <paramref name="Semibold"/>, its semibold face when it has one, for numbers with Bold on (else its bold).
+    /// </summary>
+    internal readonly record struct OverlayFace(string Family, string? Semibold);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> InstalledFonts = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether a font family is on this PC (asked once per name).</summary>
+    private static bool FontInstalled(string name) => InstalledFonts.GetOrAdd(name, static n =>
+    {
+        try
+        {
+            using var family = new FontFamily(n);
+            return true;
+        }
+        catch (ArgumentException) { return false; }
+    });
+
+    /// <summary>The overlay's font family: the one picked when it's offered and on this PC, else Segoe UI.</summary>
+    internal static string OverlayFamily(string? font) =>
+        font is not null && OverlaySettings.Fonts.Contains(font, StringComparer.OrdinalIgnoreCase) && FontInstalled(font)
+            ? OverlaySettings.Fonts.First(f => string.Equals(f, font, StringComparison.OrdinalIgnoreCase)) : OverlaySettings.DefaultFont;
+
+    /// <summary>A family's own semibold face (Segoe UI Semibold, Bahnschrift SemiBold, Cascadia Mono SemiBold), or null (Consolas, Arial).</summary>
+    private static string? SemiboldOf(string family) =>
+        family == OverlaySettings.DefaultFont ? "Segoe UI Semibold" : FontInstalled(family + " SemiBold") ? family + " SemiBold" : null;
+
+    /// <summary>The font to draw the overlay with; null for Segoe UI with Bold on, drawn exactly as before 1.27.</summary>
+    internal static OverlayFace? OverlayFaceFor(OverlaySettings o)
+    {
+        string family = OverlayFamily(o.Font);
+        return family == OverlaySettings.DefaultFont && o.Bold ? null : new OverlayFace(family, SemiboldOf(family));
+    }
+
+    /// <summary>
+    /// RivaTuner's &lt;FNT&gt; tag for the overlay's font: any font on the PC in its default Raster 3D mode. Segoe UI with Bold
+    /// on is "Segoe UI Semibold" at weight 600, as always; another font's semibold face at 600, its bold at 700, or its
+    /// regular at 400 with Bold off. The same font the window measures every position with.
+    /// </summary>
+    internal static string RtssFont(OverlaySettings o, int height)
+    {
+        string family = OverlayFamily(o.Font);
+        var (face, weight) = !o.Bold ? (family, 400) : SemiboldOf(family) is { } semi ? (semi, 600) : (family, 700);
+        return $"<FNT={face},{height},{weight},{RtssZoom}>";
+    }
+
+    /// <summary>
+    /// Everything the overlay's drawings measure (the window's own sizes at size M), in the overlay's font while it's used:
+    /// one place for our window, its size on the Overlay page and RivaTuner's positions.
+    /// </summary>
+    private sealed class OverlayFrame : IDisposable
+    {
+        private readonly Bitmap _probe = new(1, 1);
+        private readonly Graphics _g;
+        private readonly OverlayFace? _wasFont;
+        public readonly List<OverlayRow> Rows;
+        public readonly List<List<OverlayRow>> Lines;
+        public readonly bool Line;
+        public readonly float CellGap, GroupGap, LabelColumn, W, H;
+        /// <summary>Numbers semibold (Bold on, as before) or regular; names bold or regular.</summary>
+        public readonly FontStyle ValueStyle, LabelStyle;
+        public readonly bool Semibold;
+
+        public OverlayFrame(OverlaySettings o, WidgetData d, bool graphs = true)
+        {
+            _wasFont = OverlayFont;
+            OverlayFont = OverlayFaceFor(o);
+            _g = Graphics.FromImage(_probe);
+            try
+            {
+                Semibold = o.Bold;
+                ValueStyle = LabelStyle = o.Bold ? FontStyle.Bold : FontStyle.Regular;
+                Rows = OverlayRows(o, d, graphs);
+                Line = o.Layout == OverlayLayout.Line;
+                (CellGap, GroupGap) = OverlayGaps(o.Gap, o.GapPx);
+                LabelColumn = Rows.Count > 0 ? Rows.Max(LabelWidth) : 0;
+                Lines = OverlayLines(Rows, Line);
+                if (Rows.Count == 0) return;
+                W = OverlayPad * 2 + (Line ? Lines.Max(l => l.Sum(RowWidth) + GroupGap * (l.Count - 1)) : Rows.Max(r => Indent(r) + RowWidth(r) - LabelWidth(r)));
+                H = OverlayPad * 2 + Lines.Sum(LineHeight);
+            }
+            catch
+            {
+                Dispose(); // the font back as it was for whatever this thread draws next
+                throw;
+            }
+        }
+
+        public float LabelWidth(OverlayRow r) => r.Label.Length == 0 ? 0 : Math.Max(OverlayLabelWidth, Measure(_g, r.Label, OverlayLabelPx, LabelStyle) + 8);
+
+        public float CellWidth(Cell c) =>
+            Math.Max(Measure(_g, c.Template, c.Px, ValueStyle, Semibold), Measure(_g, c.Value, c.Px, ValueStyle, Semibold))
+            + (c.Unit.Length > 0 ? 2 + Measure(_g, UnitText(c), OverlayUnitPx, FontStyle.Regular) : 0);
+
+        /// <summary>A row's width: its name, numbers and the room between them, and the graph after them (with that room before it).</summary>
+        public float RowWidth(OverlayRow r) => LabelWidth(r) + r.Cells.Sum(CellWidth) + CellGap * Math.Max(0, r.Cells.Count - 1)
+            + (r.Graph ? (r.Cells.Count > 0 ? CellGap : 0) + FrameGraphWidth : 0);
+
+        /// <summary>In Rows, where a row's numbers start: the names' column; the unlabelled last row at the edge (the graph's row under FPS's numbers).</summary>
+        public float Indent(OverlayRow r) => r.Label.Length == 0 && !r.Graph ? 0 : LabelColumn;
+
+        public void Dispose()
+        {
+            _g.Dispose();
+            _probe.Dispose();
+            OverlayFont = _wasFont;
+        }
+    }
 
     /// <summary>In the Line layout, the user's sensors go on lines of their own, this many to a line, so it fits the screen.</summary>
     private const int SensorsPerLine = 4;
@@ -83,7 +215,8 @@ internal static partial class WidgetRenderer
     /// <summary>The panel's own see-through-ness at 100% opacity (the same in our window and in RivaTuner).</summary>
     private const int OverlayPanelAlpha = 190;
 
-    private static List<OverlayRow> OverlayRows(OverlaySettings o, WidgetData d)
+    /// <param name="graphs">Whether the frame time graph may be drawn (not in RivaTuner's older shared memory, which has no objects).</param>
+    private static List<OverlayRow> OverlayRows(OverlaySettings o, WidgetData d, bool graphs = true)
     {
         var p = OverlayPalette;
         bool Has(OverlayMetric m) => o.Metrics.Contains(m);
@@ -97,7 +230,11 @@ internal static partial class WidgetRenderer
             if (Has(OverlayMetric.FrameTime)) game.Add(new($"{f.FrameTimeMs:0.0}", "ms", p.Text, "88.8"));
             if (Has(OverlayMetric.OnePercentLow) && f.OnePercentLow is double low) game.Add(new($"{low:0}", Lang.T("1% low"), p.Text, "888"));
         }
-        if (game.Count > 0) rows.Add(new("FPS", Fps, game));
+        // The frame time graph (its own switch, off as before): only with Frame time, and only while a game draws frames.
+        bool graph = graphs && o.FrameTimeGraph && Has(OverlayMetric.FrameTime) && d.Frame is not null;
+        bool line = o.Layout == OverlayLayout.Line;
+        if (game.Count > 0) rows.Add(new("FPS", Fps, game, Graph: graph && line));
+        if (graph && !line) rows.Add(new("", Fps, [], Graph: true));
 
         var cpu = new List<Cell>();
         if (Has(OverlayMetric.CpuTemp)) cpu.Add(TempCell(d.CpuTemp));
@@ -210,7 +347,7 @@ internal static partial class WidgetRenderer
     /// <param name="screen">The game's render size (RivaTuner's pixels), for a position away from the corners; null: 1920 × 1080.</param>
     public static string RtssText(OverlaySettings o, WidgetData? data, Size? screen = null)
     {
-        var rows = OverlayRows(o, data ?? new WidgetData());
+        var rows = OverlayRows(o, data ?? new WidgetData(), graphs: false);
         if (rows.Count == 0) return "";
         // The readings at the content opacity and the panel at the background opacity, as in our own window.
         // RivaTuner reads a colour with alpha 00 as one without alpha, i.e. solid: the least it gets is 01 (invisible).
@@ -263,7 +400,7 @@ internal static partial class WidgetRenderer
         var (anchor, dx, dy) = RtssPlace(o, screen ?? new Size(1920, 1080));
         var (left, top, rightM, bottomM) = RtssMargins(anchor, dx, dy, o.Scale);
         string header =
-            $"<FNT=Segoe UI Semibold,{fontHeight},600,{RtssZoom}>" +              // our font instead of RivaTuner's default
+            RtssFont(o, fontHeight) +                                              // our font instead of RivaTuner's default
             $"<P{anchor}><L0><M={left},{top},{rightM},{bottomM}>" +                // its place and padding (see RtssPlace)
             // Rounded translucent panel behind the text; none at all at 0% (alpha 00 would draw it solid, see above).
             (alpha > 0 ? $"<C={alpha:X2}080A0E><B=0,0,R8>\b<C>" : "");
@@ -279,37 +416,38 @@ internal static partial class WidgetRenderer
     /// <summary>A "." of RivaTuner's text at size M, in the window's pixels: the panel's corner marks end there.</summary>
     private const float MarkWidth = 19, MarkHeight = 21, PanelLift = 3;
 
-    internal static string RtssTextPlaced(OverlaySettings o, WidgetData? data, Size? screen = null)
+    /// <param name="pixelScale">
+    /// The game's pixels per window pixel at 100% (display scaling × the game's resolution against the screen's, see
+    /// OverlayManager.GamePixelScale), so the overlay is as big in the game as our window and lands where it was placed.
+    /// </param>
+    /// <param name="embedGraph">
+    /// RivaTuner's shared memory can hold the frame time graph (2.12 and later, see <see cref="Rtss.CanEmbed"/>): the text
+    /// points at it (&lt;OBJ=00000000&gt;) and the agent writes it beside the text (<see cref="Rtss.FrameTimeGraph"/>).
+    /// </param>
+    internal static string RtssTextPlaced(OverlaySettings o, WidgetData? data, Size? screen = null, double pixelScale = 1, bool embedGraph = true)
     {
-        var rows = OverlayRows(o, data ?? new WidgetData());
+        // The window's own measures and size (see RenderOverlay), at size M, in the overlay's font.
+        using var f = new OverlayFrame(o, data ?? new WidgetData(), graphs: embedGraph);
+        var rows = f.Rows;
         if (rows.Count == 0) return "";
         int textAlpha = Math.Max(1, (int)Math.Round(255 * o.ContentOpacity));
         string Hex(Color c) => textAlpha >= 255 ? $"{c.R:X2}{c.G:X2}{c.B:X2}" : $"{textAlpha:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
         // RivaTuner draws its own text: no charging bolt there (RigSight draws it, see BoltMark).
         static string Clean(string text) => text.Replace("<", "").Replace(">", "").Replace(BoltMark.ToString(), "");
-        bool line = o.Layout == OverlayLayout.Line;
-
-        // The window's own measures and size (see RenderOverlay), at size M.
-        using var probe = new Bitmap(1, 1);
-        using var mg = Graphics.FromImage(probe);
-        float LabelWidth(OverlayRow r) => r.Label.Length == 0 ? 0 : Math.Max(OverlayLabelWidth, Measure(mg, r.Label, OverlayLabelPx, FontStyle.Bold) + 8);
-        float CellWidth(Cell c) =>
-            Math.Max(Measure(mg, c.Template, c.Px, FontStyle.Bold, semibold: true), Measure(mg, c.Value, c.Px, FontStyle.Bold, semibold: true))
-            + (c.Unit.Length > 0 ? 2 + Measure(mg, UnitText(c), OverlayUnitPx, FontStyle.Regular) : 0);
-        var (cellGap, groupGap) = OverlayGaps(o.Gap, o.GapPx);
-        float RowWidth(OverlayRow r) => LabelWidth(r) + r.Cells.Sum(CellWidth) + cellGap * (r.Cells.Count - 1);
-        float labelColumn = rows.Max(LabelWidth);
-        float Indent(OverlayRow r) => r.Label.Length == 0 ? 0 : labelColumn;
-        var lines = OverlayLines(rows, line);
-        float w = line ? OverlayPad * 2 + lines.Max(l => l.Sum(RowWidth) + groupGap * (l.Count - 1))
-                       : OverlayPad * 2 + rows.Max(r => Indent(r) + RowWidth(r) - LabelWidth(r));
-        float h = OverlayPad * 2 + OverlayRowHeight * (line ? lines.Count : rows.Count);
+        bool line = f.Line;
+        float LabelWidth(OverlayRow r) => f.LabelWidth(r);
+        float CellWidth(Cell c) => f.CellWidth(c);
+        float Indent(OverlayRow r) => f.Indent(r);
+        float cellGap = f.CellGap, groupGap = f.GroupGap;
+        var lines = f.Lines;
+        float w = f.W, h = f.H;
 
         // Where the window would be on the game's screen, in its pixels; RivaTuner's positions are from the screen's
         // corner, in zoomed pixels.
         var size = screen ?? new Size(1920, 1080);
-        double s = o.Scale;
-        var (left, top) = OverlayPlacement.Place(OverlayPlacement.AnchorOf(o), o.OffsetX, o.OffsetY, size.Width, size.Height, w * s, h * s, RtssGapPx,
+        double s = o.Scale * pixelScale;
+        int anchor = OverlayPlacement.AnchorOf(o);
+        var (left, top) = OverlayPlacement.Place(anchor, o.OffsetX, o.OffsetY, size.Width, size.Height, w * s, h * s, RtssGapPx * pixelScale,
             keepOnScreen: o.SnapPosition);
         // In a game none of it may run past the right or bottom edge (RivaTuner cuts it there, and its text comes out a
         // few pixels wider than the window's), so it moves in (the user, 2026-11-09: placed near the right edge, in game it
@@ -325,7 +463,7 @@ internal static partial class WidgetRenderer
         // The panel is RivaTuner's own, as big as what's on its layer: an invisible mark at the window's top-left and one
         // ending at its bottom-right make that the window's size (a size given to the bar itself is ignored).
         const string Mark = "<C=01000000>.<C>";
-        var text = new System.Text.StringBuilder($"<FNT=Segoe UI Semibold,{fontHeight},600,{RtssZoom}><L0>");
+        var text = new System.Text.StringBuilder(RtssFont(o, fontHeight)).Append("<L0>");
         // RivaTuner keeps room under each line of text, so its panel ends a few pixels lower than the window's; it starts
         // half that higher, so the readings sit in its middle as in the window (measured in DesktopOverlayHost).
         text.Append(At(0, -PanelLift)).Append(Mark);
@@ -337,24 +475,40 @@ internal static partial class WidgetRenderer
         foreach (var l in lines)
         {
             float x = OverlayPad;
+            // A taller line (the graph's) keeps its words in its middle.
+            float lh = LineHeight(l), ty = y + (lh - OverlayRowHeight) / 2;
             foreach (var row in l)
             {
                 float cx = x;
-                if (row.Label.Length > 0) text.Append(At(cx, y + LabelTop)).Append($"<S=-73><C={Hex(row.LabelColor)}>{Clean(row.Label)}<C><S>");
+                if (row.Label.Length > 0) text.Append(At(cx, ty + LabelTop)).Append($"<S=-73><C={Hex(row.LabelColor)}>{Clean(row.Label)}<C><S>");
                 cx += line ? LabelWidth(row) : Indent(row);
                 foreach (var cell in row.Cells)
                 {
                     string unit = cell.Unit.Length == 0 ? "" : (char.IsLetterOrDigit(cell.Unit[0]) || cell.Unit[0] == '/' ? " " : "") + Clean(cell.Unit);
-                    text.Append(At(cx, y + ValueTop)).Append($"<C={Hex(cell.Color)}>{(cell.Px < OverlayValuePx ? $"<S=-85>{Clean(cell.Value)}<S>" : Clean(cell.Value))}<C>");
+                    text.Append(At(cx, ty + ValueTop)).Append($"<C={Hex(cell.Color)}>{(cell.Px < OverlayValuePx ? $"<S=-85>{Clean(cell.Value)}<S>" : Clean(cell.Value))}<C>");
                     if (unit.Length > 0) text.Append($"<S=-72><C={Hex(OverlayPalette.Muted)}>{unit}<C><S>");
                     cx += CellWidth(cell) + cellGap;
                 }
+                if (row.Graph)
+                {
+                    // The frame time graph: RivaTuner's own object, drawn from the game's every frame (see Rtss.FrameTimeGraph),
+                    // in the colour before it, where the window draws its graph.
+                    text.Append(At(cx, GraphTop(y, lh))).Append($"<C={Hex(FrameGraphColor(o))}><OBJ=00000000><C>");
+                    cx += FrameGraphWidth + cellGap;
+                }
                 x = cx - cellGap + groupGap;
             }
-            y += OverlayRowHeight;
+            y += lh;
         }
-        // The bottom-right mark last, then a backspace: RivaTuner adds a line after the text unless it ends on one.
-        return text.Append(At(w - MarkWidth, h - MarkHeight)).Append(Mark).Append('\b').ToString();
+        // The bottom-right mark: it sizes the panel.
+        text.Append(At(w - MarkWidth, h - MarkHeight)).Append(Mark);
+        // RivaTuner draws whatever comes after our text (its own frame rate when "Show own statistics" is on, another app's
+        // readings) where our text ends: on a layer of its own, just under the panel (above it when the overlay sits at the
+        // bottom), never on the last reading (issue #21: its "100" sat under "16 GB"). Then a backspace: RivaTuner adds a
+        // line after the text unless it ends on one.
+        bool bottom = OverlayPlacement.Row(anchor) == 2;
+        text.Append("<L1>").Append(At(0, bottom ? -PanelLift - 2 * MarkHeight : h + PanelLift)).Append(Mark).Append('\b');
+        return text.ToString();
     }
 
     /// <summary>
@@ -388,13 +542,18 @@ internal static partial class WidgetRenderer
     /// wrap). Pinned bottom right, or top right when <paramref name="top"/>, with the overlay's gap and padding, on a
     /// layer of its own (L6) so it's placed independently of the overlay (L0). Sized with the overlay.
     /// </summary>
-    public static string RtssNoticeText(string caption, Color accent, string title, string body, bool top, double scale)
+    /// <param name="pixelScale">
+    /// The game's pixels per window pixel at 100%, as the overlay's (see RtssTextPlaced): at 125% or 150% display scaling the
+    /// card is as big as the overlay beside it, and as far from the edges.
+    /// </param>
+    public static string RtssNoticeText(string caption, Color accent, string title, string body, bool top, double scale, double pixelScale = 1)
     {
         // RivaTuner draws its own text: no charging bolt there (RigSight draws it, see BoltMark).
         static string Clean(string text) => text.Replace("<", "").Replace(">", "").Replace(BoltMark.ToString(), "");
         static string Hex(Color c) => $"{c.R:X2}{c.G:X2}{c.B:X2}";
-        int fontHeight = -(int)Math.Round(8 * scale);
-        var (left, topMargin, right, bottom) = RtssMargins(top ? 2 : 8, RtssGapPx, RtssGapPx, scale);
+        int fontHeight = -(int)Math.Round(8 * scale * pixelScale);
+        int gap = (int)Math.Round(RtssGapPx * pixelScale);
+        var (left, topMargin, right, bottom) = RtssMargins(top ? 2 : 8, gap, gap, scale * pixelScale);
         var bg = Ui.ToastRenderer.Bg;
         string pad = RtssLeftSpacer + " ";
         var text = new System.Text.StringBuilder()
@@ -488,58 +647,95 @@ internal static partial class WidgetRenderer
     /// <summary>The overlay's size at size M as <see cref="RenderOverlay"/> draws it, in pixels; empty when it would show nothing.</summary>
     public static SizeF OverlaySize(OverlaySettings o, WidgetData data)
     {
-        var rows = OverlayRows(o, data);
-        if (rows.Count == 0) return SizeF.Empty;
-        using var probe = new Bitmap(1, 1);
-        using var mg = Graphics.FromImage(probe);
-        float LabelWidth(OverlayRow r) => r.Label.Length == 0 ? 0 : Math.Max(OverlayLabelWidth, Measure(mg, r.Label, OverlayLabelPx, FontStyle.Bold) + 8);
-        float CellWidth(Cell c) =>
-            Math.Max(Measure(mg, c.Template, c.Px, FontStyle.Bold, semibold: true), Measure(mg, c.Value, c.Px, FontStyle.Bold, semibold: true))
-            + (c.Unit.Length > 0 ? 2 + Measure(mg, UnitText(c), OverlayUnitPx, FontStyle.Regular) : 0);
-        var (cellGap, groupGap) = OverlayGaps(o.Gap, o.GapPx);
-        float RowWidth(OverlayRow r) => LabelWidth(r) + r.Cells.Sum(CellWidth) + cellGap * (r.Cells.Count - 1);
-        float labelColumn = rows.Max(LabelWidth);
-        bool line = o.Layout == OverlayLayout.Line;
-        var lines = OverlayLines(rows, line);
-        return new SizeF(OverlayPad * 2 + (line ? lines.Max(l => l.Sum(RowWidth) + groupGap * (l.Count - 1))
-                : rows.Max(r => (r.Label.Length == 0 ? 0 : labelColumn) + RowWidth(r) - LabelWidth(r))),
-            OverlayPad * 2 + OverlayRowHeight * lines.Count);
+        using var f = new OverlayFrame(o, data);
+        return f.Rows.Count == 0 ? SizeF.Empty : new SizeF(f.W, f.H);
     }
 #endif
+
+    /// <summary>The graph's line: the FPS colour (white in Grayscale, as the readings are).</summary>
+    private static Color FrameGraphColor(OverlaySettings o) => o.Grayscale ? OverlayPalette.Text : Fps;
+
+    /// <summary>
+    /// The frame time graph's size in RivaTuner's zoomed pixels (as its &lt;P=&gt; positions): the window's 110 × 24 at size
+    /// M, times the size and the game's pixels per window pixel (see RtssTextPlaced), over the zoom.
+    /// </summary>
+    internal static (int Width, int Height) RtssGraphSize(OverlaySettings o, double pixelScale = 1)
+    {
+        double s = o.Scale * pixelScale;
+        return (Math.Max(8, (int)Math.Round(FrameGraphWidth * s / RtssZoom)), Math.Max(4, (int)Math.Round(FrameGraphHeight * s / RtssZoom)));
+    }
+
+    /// <summary>
+    /// Sample frame times for a picture of the overlay (its page's preview), oldest first: 5 seconds at
+    /// <paramref name="frameTimeMs"/>, with the small wobble of a steady game. Never shown as a game's own.
+    /// </summary>
+    internal static float[] SampleFrameTimes(double frameTimeMs)
+    {
+        double ms = Math.Clamp(frameTimeMs, 1, FrameGraphTopMs);
+        int n = Math.Clamp((int)Math.Round(5000 / ms), 30, FrameTimesKept);
+        var times = new float[n];
+        for (int i = 0; i < n; i++)
+            times[i] = (float)(ms * (1 + 0.05 * Math.Sin(i / 7.0) + 0.03 * ((i * 37 % 11) / 10.0 - 0.5)));
+        return times;
+    }
+
+    /// <summary>The most frame times the overlay's graph is given (about 5 seconds at 120 fps).</summary>
+    internal const int FrameTimesKept = 600;
+
+    /// <summary>
+    /// Where the graph's line goes: one point per column of <paramref name="columns"/> (the slowest frame in it, so a hitch
+    /// is never averaged away), each as its share of the graph's height (0 at the bottom, 1 at 50 ms), and whether that
+    /// column had a frame slower than the top (drawn at the top, with a tick over it).
+    /// </summary>
+    internal static (float Level, bool Over)[] FrameGraphPoints(IReadOnlyList<float> times, int columns)
+    {
+        if (times.Count == 0 || columns < 1) return [];
+        int n = Math.Min(columns, times.Count);
+        var points = new (float, bool)[n];
+        for (int c = 0; c < n; c++)
+        {
+            int from = c * times.Count / n, to = Math.Max(from + 1, (c + 1) * times.Count / n);
+            float worst = 0;
+            for (int i = from; i < to; i++) worst = Math.Max(worst, times[i]);
+            points[c] = (Math.Clamp(worst / FrameGraphTopMs, 0, 1), worst > FrameGraphTopMs);
+        }
+        return points;
+    }
+
+    /// <summary>
+    /// The frame time graph in our own window: a faint track (none with no panel, at 0% background: it would be a grey box
+    /// over the game), the line in <paramref name="color"/>, a tick over a frame slower than 50 ms.
+    /// </summary>
+    private static void DrawFrameGraph(Graphics g, float[]? times, float x, float y, Color color, float scale, bool track = true)
+    {
+        if (track)
+        {
+            using var path = RoundRect(new RectangleF(x, y, FrameGraphWidth, FrameGraphHeight), 2);
+            using var fill = new SolidBrush(Color.FromArgb(15, 255, 255, 255));
+            g.FillPath(fill, path);
+        }
+        var points = FrameGraphPoints(times ?? [], Math.Max(2, (int)(FrameGraphWidth * scale)));
+        if (points.Length < 2) return;
+        var line = new PointF[points.Length];
+        for (int i = 0; i < points.Length; i++)
+            line[i] = new PointF(x + FrameGraphWidth * i / (points.Length - 1), y + FrameGraphHeight * (1 - points[i].Level));
+        using var pen = new Pen(color, 1.2f) { LineJoin = LineJoin.Round };
+        g.DrawLines(pen, line);
+        using var tick = new SolidBrush(color);
+        for (int i = 0; i < points.Length; i++)
+            if (points[i].Over) g.FillRectangle(tick, line[i].X - 1, y - 3, 2, 2);
+    }
 
     /// <summary>Draws the overlay readout. Returns a tiny transparent bitmap when nothing is chosen.</summary>
     public static Bitmap RenderOverlay(OverlaySettings o, WidgetData? data, float scale)
     {
         var d = data ?? new WidgetData();
-        var rows = OverlayRows(o, d);
-        bool line = o.Layout == OverlayLayout.Line;
-
-        using var probe = new Bitmap(1, 1);
-        using var mg = Graphics.FromImage(probe);
-        float LabelWidth(OverlayRow r) => r.Label.Length == 0 ? 0
-            : Math.Max(OverlayLabelWidth, Measure(mg, r.Label, OverlayLabelPx, FontStyle.Bold) + 8);
-        float CellWidth(Cell c) =>
-            Math.Max(Measure(mg, c.Template, c.Px, FontStyle.Bold, semibold: true), Measure(mg, c.Value, c.Px, FontStyle.Bold, semibold: true))
-            + (c.Unit.Length > 0 ? 2 + Measure(mg, UnitText(c), OverlayUnitPx, FontStyle.Regular) : 0);
-        var (cellGap, groupGap) = OverlayGaps(o.Gap, o.GapPx);
-        float RowWidth(OverlayRow r) => LabelWidth(r) + r.Cells.Sum(CellWidth) + cellGap * (r.Cells.Count - 1);
-
-        // In rows, labels share one column so the numbers line up. The unlabelled last row starts at the edge.
-        float labelColumn = rows.Count > 0 ? rows.Max(LabelWidth) : 0;
-        float Indent(OverlayRow r) => r.Label.Length == 0 ? 0 : labelColumn;
-        var lines = OverlayLines(rows, line);
-        float w, h;
-        if (rows.Count == 0) { w = 1; h = 1; }
-        else if (line)
-        {
-            w = OverlayPad * 2 + lines.Max(l => l.Sum(RowWidth) + groupGap * (l.Count - 1));
-            h = OverlayPad * 2 + OverlayRowHeight * lines.Count;
-        }
-        else
-        {
-            w = OverlayPad * 2 + rows.Max(r => Indent(r) + RowWidth(r) - LabelWidth(r));
-            h = OverlayPad * 2 + OverlayRowHeight * rows.Count;
-        }
+        using var f = new OverlayFrame(o, d);
+        var rows = f.Rows;
+        bool line = f.Line;
+        float cellGap = f.CellGap, groupGap = f.GroupGap;
+        var lines = f.Lines;
+        float w = rows.Count == 0 ? 1 : f.W, h = rows.Count == 0 ? 1 : f.H;
 
         var bmp = new Bitmap(Math.Max(1, (int)Math.Ceiling(w * scale)), Math.Max(1, (int)Math.Ceiling(h * scale)), PixelFormat.Format32bppArgb);
         if (rows.Count == 0) return bmp;
@@ -556,29 +752,36 @@ internal static partial class WidgetRenderer
 
         // Every piece of text in a row sits on one baseline, placed so the numbers' capitals are
         // centred in the row (Segoe UI's capitals are 0.7 em tall).
-        float labelAscent = Ascent(OverlayLabelPx, FontStyle.Bold, false);
+        float labelAscent = Ascent(OverlayLabelPx, f.LabelStyle, false);
         float unitAscent = Ascent(OverlayUnitPx, FontStyle.Regular, false);
         float y = OverlayPad;
         foreach (var l in lines)
         {
             float x = OverlayPad;
-            float baseline = y + OverlayRowHeight / 2 + OverlayValuePx * 0.7f / 2;
+            // A taller line (the graph's) keeps its words in its middle.
+            float lh = LineHeight(l);
+            float baseline = y + lh / 2 + OverlayValuePx * 0.7f / 2;
             foreach (var row in l)
             {
                 float cx = x;
-                if (row.Label.Length > 0) Text(g, row.Label, OverlayLabelPx, FontStyle.Bold, row.LabelColor, cx, baseline - labelAscent);
-                cx += line ? LabelWidth(row) : Indent(row);
+                if (row.Label.Length > 0) Text(g, row.Label, OverlayLabelPx, f.LabelStyle, row.LabelColor, cx, baseline - labelAscent);
+                cx += line ? f.LabelWidth(row) : f.Indent(row);
                 foreach (var cell in row.Cells)
                 {
-                    Text(g, cell.Value, cell.Px, FontStyle.Bold, cell.Color, cx, baseline - Ascent(cell.Px, FontStyle.Bold, true), semibold: true);
-                    float vw = Measure(g, cell.Value, cell.Px, FontStyle.Bold, semibold: true);
+                    Text(g, cell.Value, cell.Px, f.ValueStyle, cell.Color, cx, baseline - Ascent(cell.Px, f.ValueStyle, f.Semibold), semibold: f.Semibold);
+                    float vw = Measure(g, cell.Value, cell.Px, f.ValueStyle, semibold: f.Semibold);
                     if (cell.Unit.Length > 0)
                         Text(g, UnitText(cell), OverlayUnitPx, FontStyle.Regular, OverlayPalette.Muted, cx + vw + 2, baseline - unitAscent);
-                    cx += CellWidth(cell) + cellGap;
+                    cx += f.CellWidth(cell) + cellGap;
+                }
+                if (row.Graph)
+                {
+                    DrawFrameGraph(g, d.FrameTimes, cx, GraphTop(y, lh), FrameGraphColor(o), scale, track: o.BackgroundOpacity > 0);
+                    cx += FrameGraphWidth + cellGap;
                 }
                 x = cx - cellGap + groupGap;
             }
-            y += OverlayRowHeight;
+            y += lh;
         }
         using (var final = Graphics.FromImage(bmp))
         using (var panel = RoundRect(new RectangleF(0.5f, 0.5f, w - 1, h - 1), 10))

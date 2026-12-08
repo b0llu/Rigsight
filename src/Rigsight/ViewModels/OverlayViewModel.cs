@@ -33,6 +33,18 @@ public sealed partial class OverlayMetricOption(OverlayMetric metric, string lab
 
 public sealed record OverlayMetricGroup(string Title, IReadOnlyList<OverlayMetricOption> Options);
 
+/// <summary>One of the overlay's fonts in its list: its name, and sample readings drawn in it.</summary>
+public sealed record OverlayFontChoice(string Name)
+{
+    public FontFamily Family { get; } = new(Name);
+
+    /// <summary>A frame rate, a frame time and a temperature, as the overlay shows them.</summary>
+    public string Sample => "56  9.9 ms  65°";
+
+    /// <summary>Its name: what the closed list shows.</summary>
+    public override string ToString() => Name;
+}
+
 /// <summary>One of the user's sensors on the overlay: what it is, and the short name shown for it.</summary>
 public sealed partial class OverlaySensorRow(string id, string name, string hardware, bool found, SettingsModel settings) : ObservableObject
 {
@@ -75,6 +87,11 @@ public sealed partial class OverlayViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(Enabled));
             OnPropertyChanged(nameof(Intro));
+            OnPropertyChanged(nameof(ShowsFrameTime));
+            OnPropertyChanged(nameof(ShowRtssOwnStatsNote));
+            OnPropertyChanged(nameof(ShowRtssOffGames));
+            OnPropertyChanged(nameof(ShowRtssOsdOff));
+            UpdateRtssNotice();
             // A chip, a setting, a name: the picture has it at once (only while it's on screen: drawn anew as it comes back).
             if (Shown) DrawNow(glide: false);
             if (Config.GameScreen != _gameScreen) { _gameScreen = Config.GameScreen; if (HasScreens) LoadScreens(); }
@@ -282,6 +299,31 @@ public sealed partial class OverlayViewModel : ObservableObject
     public double ContentPercent { get => Math.Round(Config.ContentOpacity * 100); set => Change(c => c.ContentOpacity = value / 100, nameof(ContentPercent)); }
     public string Colors { get => Config.Grayscale ? "Grayscale" : "Color"; set => Change(c => c.Grayscale = value == "Grayscale", nameof(Colors)); }
 
+    // ── Font and frame time graph (issue #21, approved mock-up GYpLwj5KFbUz8PiorWviyQ) ──
+
+    /// <summary>
+    /// The overlay's fonts that are on this PC (Cascadia Mono isn't on every Windows 10), each shown with sample readings in
+    /// it; Segoe UI always. A saved one that's missing is drawn in Segoe UI, and shows as it.
+    /// </summary>
+    public IReadOnlyList<OverlayFontChoice> Fonts { get; } =
+        [.. OverlaySettings.Fonts.Where(f => f == OverlaySettings.DefaultFont || WidgetRenderer.OverlayFamily(f) == f).Select(f => new OverlayFontChoice(f))];
+
+    /// <summary>The font picked (one not offered, written by a newer RigSight, shows as Segoe UI, as it's drawn).</summary>
+    public OverlayFontChoice Font
+    {
+        get => Fonts.FirstOrDefault(f => string.Equals(f.Name, Config.Font, StringComparison.OrdinalIgnoreCase)) ?? Fonts[0];
+        set { if (value is not null && value.Name != Config.Font) Change(c => c.Font = value.Name, nameof(Font)); }
+    }
+
+    /// <summary>"On" (the font's semibold, as before) or "Off" (its regular weight).</summary>
+    public string Bold { get => Config.Bold ? "On" : "Off"; set => Change(c => c.Bold = value == "On", nameof(Bold)); }
+
+    /// <summary>"Number" (as before) or "Graph": frame time as its number and a graph of the latest frame times.</summary>
+    public string FrameTimeShows { get => Config.FrameTimeGraph ? "Graph" : "Number"; set => Change(c => c.FrameTimeGraph = value == "Graph", nameof(FrameTimeShows)); }
+
+    /// <summary>Frame time is one of the readings: only then does its graph switch show.</summary>
+    public bool ShowsFrameTime => Config.Metrics.Contains(OverlayMetric.FrameTime);
+
     /// <summary>Shown only while a game is in front (see <see cref="OverlaySettings.OnlyOverGames"/>).</summary>
     public bool OnlyOverGames { get => Config.OnlyOverGames; set => Change(c => c.OnlyOverGames = value, nameof(OnlyOverGames)); }
 
@@ -334,11 +376,15 @@ public sealed partial class OverlayViewModel : ObservableObject
 
     /// <summary>running · stopped · missing · installing · install-failed (from the agent; empty until it says).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowRtssWarning), nameof(RtssTitle), nameof(RtssStatus), nameof(CanInstallRtss), nameof(CanStartRtss), nameof(IsRtssBusy))]
+    [NotifyPropertyChangedFor(nameof(ShowRtssWarning), nameof(RtssTitle), nameof(RtssStatus), nameof(CanInstallRtss), nameof(CanStartRtss), nameof(IsRtssBusy), nameof(ShowRtssOsdOff))]
     private string _rtssState = "";
 
     // The agent has news of RivaTuner: whatever was asked for has been answered.
-    partial void OnRtssStateChanged(string value) => RtssAsked = false;
+    partial void OnRtssStateChanged(string value)
+    {
+        RtssAsked = false;
+        UpdateRtssNotice();
+    }
 
     /// <summary>"Install" or "Start" was pressed and the agent hasn't said how it went yet.</summary>
     [ObservableProperty]
@@ -386,6 +432,107 @@ public sealed partial class OverlayViewModel : ObservableObject
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/") { UseShellExecute = true })?.Dispose(); }
         catch (Exception ex) { Core.Log.Write("overlay", $"RivaTuner's download page couldn't be opened ({ex.Message})"); }
     }
+
+    // ── RivaTuner's own frame rate (issue #21: its "100" beside the readings) ──
+
+    /// <summary>
+    /// RigSight keeps RivaTuner's own frame rate off itself while the overlay is on, and puts RivaTuner's settings back when
+    /// it's turned off (the owner, 2026-12-08; the agent has admin rights). False without admin rights: then the page keeps its
+    /// note, since only the person can change RivaTuner. Null until the agent says (an older agent never does).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowRtssOwnStatsNote), nameof(ShowRtssOffGames), nameof(ShowRtssOsdOff))]
+    private bool? _rtssManaged;
+
+    partial void OnRtssManagedChanged(bool? value) => UpdateRtssNotice();
+
+    /// <summary>
+    /// RigSight looks after RivaTuner now: <see cref="RtssManaged"/>, and the overlay has been shown at least once since 1.27
+    /// (its switch being on by default isn't using it, the owner 2026-12-08). Null until the agent says.
+    /// </summary>
+    [ObservableProperty]
+    private bool? _rtssActive;
+
+    partial void OnRtssActiveChanged(bool? value) => UpdateRtssNotice();
+
+    /// <summary>RivaTuner's Global profile turns its on-screen display off: RigSight leaves it (it would show other apps' too) and says so.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowRtssOsdOff))]
+    private bool? _rtssOsdOff;
+
+    public bool ShowRtssOsdOff => RtssManaged == true && Config.Enabled && RtssOsdOff == true && RtssState is "running" or "stopped";
+
+    /// <summary>
+    /// RivaTuner shows its own frame rate too ("Show own statistics"), as the agent read its profiles; null until the agent
+    /// has read them (an agent that just started says nothing yet, rather than "off"). Said only without admin rights.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowRtssOwnStatsNote))]
+    private bool? _rtssOwnStats;
+
+    // Read as turned off in RivaTuner: a closed note may come back the next time it's on. Not knowing yet changes nothing.
+    partial void OnRtssOwnStatsChanged(bool? value)
+    {
+        if (value == false && Config.RtssOwnStatsNoteClosed) _settings.Update(s => s.Overlay.RtssOwnStatsNoteClosed = false);
+    }
+
+    /// <summary>
+    /// The note shows while RivaTuner's own frame rate is on, until it's closed: only where RigSight can't turn it off itself
+    /// (no admin rights, or an agent from before 1.27).
+    /// </summary>
+    public bool ShowRtssOwnStatsNote => RtssManaged != true && RtssOwnStats == true && !Config.RtssOwnStatsNoteClosed;
+
+    [RelayCommand]
+    private void CloseRtssOwnStatsNote()
+    {
+        _settings.Update(s => s.Overlay.RtssOwnStatsNoteClosed = true);
+        OnPropertyChanged(nameof(ShowRtssOwnStatsNote));
+    }
+
+    /// <summary>In what was seen once (<see cref="Core.Settings.RigsightSettings.TipsSeen"/>): the notice below was shown.</summary>
+    internal const string RtssNoticeSeen = "rtss-managed";
+
+    /// <summary>
+    /// Said once, the first time the page is on screen with the overlay on, RivaTuner installed and RigSight looking after it
+    /// (the overlay shown at least once): fair warning that RigSight changes RivaTuner's settings while the overlay is on.
+    /// Marked seen as it shows; it stays until closed or the app closes.
+    /// </summary>
+    [ObservableProperty]
+    private bool _showRtssNotice;
+
+    private void UpdateRtssNotice()
+    {
+        if (ShowRtssNotice || !Shown || RtssManaged != true || RtssActive != true || !Config.Enabled || RtssState is not ("running" or "stopped")) return;
+        if (_settings.Current.TipsSeen.Contains(RtssNoticeSeen)) return;
+        _settings.Update(s => { if (!s.TipsSeen.Contains(RtssNoticeSeen)) s.TipsSeen.Add(RtssNoticeSeen); });
+        ShowRtssNotice = true;
+        Core.Log.Write("overlay", "The page said that RigSight looks after RivaTuner's settings while the overlay is on");
+    }
+
+    [RelayCommand]
+    private void CloseRtssNotice() => ShowRtssNotice = false;
+
+    /// <summary>Games whose own RivaTuner profile turns it off (the person's choice, often for anti-cheat), by name; RigSight leaves them.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowRtssOffGames), nameof(RtssOffGamesText))]
+    private IReadOnlyList<string> _rtssOffGames = [];
+
+    public bool ShowRtssOffGames => RtssManaged == true && Config.Enabled && RtssOffGames.Count > 0;
+
+    public string RtssOffGamesText => Lang.T($"RivaTuner is turned off for {Wording.JoinAnd(RtssOffGames)} in its own settings, so the overlay may not show in those games.");
+
+    /// <summary>RivaTuner's window, where Show own statistics is (the agent brings it up), from the note without admin rights.</summary>
+    [RelayCommand]
+    private void OpenRtss()
+    {
+        if (!_client.IsConnected) return;
+        // The click was the user's: the agent may bring RivaTuner's window to the front.
+        AllowSetForegroundWindow(-1);
+        _client.SendCommand("open-rtss");
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int processId);
 
     /// <summary>Asks the agent for the latest shortcut and RivaTuner state (RivaTuner may have been installed meanwhile).</summary>
     public void RequestStatus() => _client.SendCommand("overlay-status");
@@ -514,6 +661,7 @@ public sealed partial class OverlayViewModel : ObservableObject
     {
         bool first = !Shown;
         Shown = true;
+        if (first) UpdateRtssNotice();
         DrawNow(glide: !first);
     }
 

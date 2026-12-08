@@ -72,7 +72,8 @@ internal static partial class WidgetRenderer
     /// An icon's look (<see cref="TrayLook.Level"/> or <see cref="TrayLook.Ring"/>, see <see cref="TrayParts.IconLook"/>),
     /// how full, in its colour: the icon's tile filling up from the bottom, or a ring round its edge.
     /// </summary>
-    internal readonly record struct IconLook(TrayLook Look, float Fill, Color Color, string? Key = null, Color? Bar = null);
+    /// <remarks><see cref="Steps"/> (1.27): its icon's bar in that many steps, <see cref="Fill"/> the part of them lit (a battery that reports only a level).</remarks>
+    internal readonly record struct IconLook(TrayLook Look, float Fill, Color Color, string? Key = null, Color? Bar = null, int Steps = 0);
 
     /// <summary>
     /// One number filling the icon, or two stacked: on a rounded tile in <paramref name="tile"/> (its part's colour, or
@@ -103,6 +104,21 @@ internal static partial class WidgetRenderer
             var state = g.Save();
             g.SmoothingMode = SmoothingMode.None;
             g.PixelOffsetMode = PixelOffsetMode.Half;
+            if (part.Steps > 0)
+            {
+                // A step each, a pixel apart (1.27): as many lit as the device says, never a made-up part of the bar.
+                int n = part.Steps, lit = (int)Math.Round(Math.Clamp(part.Fill, 0, 1) * n);
+                float w = (size - 2 - (n - 1)) / (float)n;
+                using var track = new SolidBrush(Color.FromArgb(80, part.Color));
+                using var full = new SolidBrush(part.Bar ?? part.Color);
+                for (int i = 0; i < n; i++)
+                {
+                    float x0 = MathF.Round(1 + i * (w + 1)), x1 = MathF.Round(1 + i * (w + 1) + w);
+                    g.FillRectangle(i < lit ? full : track, x0, size - under, Math.Max(1, x1 - x0), under);
+                }
+                g.Restore(state);
+                return bmp;
+            }
             using (var track = new SolidBrush(Color.FromArgb(80, part.Color))) g.FillRectangle(track, 1, size - under, size - 2, under);
             using (var full = new SolidBrush(part.Bar ?? part.Color))
                 g.FillRectangle(full, 1, size - under, MathF.Max(1, MathF.Round((size - 2) * Math.Clamp(part.Fill, 0, 1))), under);

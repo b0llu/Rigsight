@@ -80,7 +80,9 @@ Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDum
 [Icons]
 Name: "{group}\RigSight"; Filename: "{app}\Rigsight.exe"
 Name: "{group}\Uninstall RigSight"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\RigSight"; Filename: "{app}\Rigsight.exe"; Tasks: desktopicon
+; An update puts the desktop shortcut back only if it was there: one the person deleted stays deleted (a bug report,
+; 2026-11-29: "it creates a new desktop shortcut each time").
+Name: "{autodesktop}\RigSight"; Filename: "{app}\Rigsight.exe"; Tasks: desktopicon; Check: DesktopShortcutWanted
 
 [Run]
 ; PawnIO, RivaTuner and starting the agent run from CurStepChanged below, so the progress bar can show
@@ -100,11 +102,14 @@ Type: dirifempty; Name: "{commonappdata}\Rigsight"
 ; What was set up for the whole PC goes with it: the start for everyone, the updater task, the note of both.
 Filename: "{app}\Rigsight.Agent.exe"; Parameters: "--everyone off"; Flags: runhidden waituntilterminated; RunOnceId: "EveryoneOff"
 Filename: "{app}\Rigsight.Agent.exe"; Parameters: "--updater off"; Flags: runhidden waituntilterminated; RunOnceId: "UpdaterOff"
-Filename: "{sys}\reg.exe"; Parameters: "delete HKLM\SOFTWARE\Rigsight /f"; Flags: runhidden; RunOnceId: "ForgetMachineSetup"
 ; Ask the agent to save and exit first (a forced kill would lose the game session in progress).
 Filename: "{app}\Rigsight.Agent.exe"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "QuitAgent"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM Rigsight.exe"; Flags: runhidden; RunOnceId: "KillApp"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM Rigsight.Agent.exe"; Flags: runhidden; RunOnceId: "KillAgent"
+; What RigSight changed in RivaTuner while the overlay was on goes back, once no agent can change it again, and before the
+; note of it (in HKLM\SOFTWARE\Rigsight) and the program go.
+Filename: "{app}\Rigsight.Agent.exe"; Parameters: "--restore-rtss"; Flags: runhidden waituntilterminated; RunOnceId: "RestoreRivaTuner"
+Filename: "{sys}\reg.exe"; Parameters: "delete HKLM\SOFTWARE\Rigsight /f"; Flags: runhidden; RunOnceId: "ForgetMachineSetup"
 Filename: "{app}\Rigsight.Agent.exe"; Parameters: "--forget-tasks"; Flags: runhidden waituntilterminated; RunOnceId: "ForgetTasks"
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Rigsight Agent"" /F"; Flags: runhidden; RunOnceId: "DeleteTask"
 
@@ -378,9 +383,23 @@ begin
   SayMore(Msg + ' The overlay won''t show inside exclusive-fullscreen games until it is: you can install it later from the Overlay page in RigSight.');
 end;
 
+var
+  HadDesktopShortcut, WasInstalled: Boolean;
+
+// A silent run (an in-app update) over an installed copy keeps the desktop shortcut as the person left it: back only if
+// it was there. A first install, or a setup the person clicks through (the box shows), follows the "desktopicon" box.
+function DesktopShortcutWanted: Boolean;
+begin
+  Result := (not WizardSilent) or (not WasInstalled) or HadDesktopShortcut;
+end;
+
 // Updating over a running copy: stop it so its files can be replaced.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  // Looked at before [InstallDelete] removes the old-spelling shortcut (the same file: names don't care about case).
+  HadDesktopShortcut := FileExists(ExpandConstant('{autodesktop}\RigSight.lnk'));
+  WasInstalled := RegKeyExists(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{5AAE562A-D0E3-4CCA-82CA-6CA35DD0FF7E}_is1');
+  Log(Format('Desktop shortcut before this run: %d, installed before: %d', [Ord(HadDesktopShortcut), Ord(WasInstalled)]));
   StopRigsight;
   Result := '';
 end;

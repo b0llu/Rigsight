@@ -152,6 +152,10 @@ public static class Units
             SensorKind.Data => v >= 1000 ? TrayText(kind, v / 1000) + " TB" : text + " GB",
             SensorKind.Throughput => text + " MB/s",
             SensorKind.Battery => v >= 0 ? text + "%" : text,
+            // With their units like the rest (1.27): "50 Hz", "32 dBA", "18 ms".
+            SensorKind.Frequency => text + " Hz",
+            SensorKind.Noise => text + " dBA",
+            SensorKind.Latency or SensorKind.Delay => text + " ms",
             _ => text,
         };
     }

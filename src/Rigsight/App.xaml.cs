@@ -72,6 +72,7 @@ public partial class App : Application
             _client?.SendCommand("history-damage");
         };
         var shell = new ShellViewModel(_client);
+        OpeningTime.Reached(OpeningTime.Step.ShellBuilt);
         _settings = shell.Settings;
         _ask = shell.Ask;
         ThemeManager.Apply(shell.Settings.Current.Theme, shell.Settings.Current.Accent, shell.Settings.Current.KeepStatusColors,
@@ -81,10 +82,12 @@ public partial class App : Application
         // takes its few tenths of a second, not only once the window is up. (What it sends waits its turn on this thread.)
         _client.Start();
         var window = new MainWindow(shell);
+        OpeningTime.Reached(OpeningTime.Step.WindowBuilt);
         // Where it was last closed, at that size (GitHub issue #3).
         WindowPlace.Keep(window);
         MainWindow = window;
         window.Show();
+        OpeningTime.Reached(OpeningTime.Step.Shown);
     }
 
     /// <summary>

@@ -20,6 +20,8 @@ internal sealed class WidgetData
     public double? VramUsedMb, VramTotalMb;
     /// <summary>The game in front's frame rate, from RivaTuner (null when it isn't drawing in it).</summary>
     public FrameStats? Frame;
+    /// <summary>The game in front's latest frame times in ms, oldest first (the overlay's frame time graph); null when not read.</summary>
+    public float[]? FrameTimes;
     /// <summary>RivaTuner is running (the FPS widget says what's missing when there's no frame rate).</summary>
     public bool RtssRunning;
     public float[] CpuHistory = [];
@@ -45,6 +47,12 @@ internal sealed class WidgetData
     public PcNow? Pc;
     /// <summary>What the tiles from RigSight's records show, read about once a minute; null: none is on a widget, or not read yet.</summary>
     public Rigsight.Core.Reports.PcFacts? Facts;
+
+    /// <summary>A temperature sensor's top for its gauge (1.27, see HeatLimits), by id: its part's reported limit or usual one.</summary>
+    public Dictionary<string, double> HeatTops = [];
+
+    /// <summary>The same for the CPU's and GPU's temperatures (and today's peaks), from the sensors they're read from.</summary>
+    public Dictionary<OverlayMetric, double> MetricHeatTops = [];
 
     public WidgetData Copy() => (WidgetData)MemberwiseClone();
 }
@@ -348,8 +356,13 @@ internal static partial class WidgetRenderer
     /// One reading as a widget draws it: its label and colour, its value as text and the value's colour
     /// (temperatures by how hot), the number itself (for gauges and graphs), and what it is.
     /// </summary>
+    /// <remarks>Since 1.27 a temperature's <paramref name="HeatTop"/>: what its ring or gauge fills against (see HeatLimits; null: 100°).</remarks>
     private readonly record struct Reading(string Label, Color Accent, string Text, Color ValueColor, double? Value, SensorKind Kind, OverlayMetric? Metric,
-        ChargeState Charge = ChargeState.Unknown);
+        ChargeState Charge = ChargeState.Unknown, double? HeatTop = null)
+    {
+        /// <summary>How full its ring or gauge is: a temperature against its part's heat limit, the rest out of 100 (see TrayParts.Fill).</summary>
+        public float Fill => TrayParts.Fill(Kind, Value, HeatTop);
+    }
 
     private static readonly Color SensorAccent = Color.FromArgb(56, 189, 248);
 
@@ -394,7 +407,16 @@ internal static partial class WidgetRenderer
             };
             bool words = m is OverlayMetric.Clock or OverlayMetric.Date or OverlayMetric.TopApp or OverlayMetric.InFront;
             Color color = kind == SensorKind.Temperature ? TempColor(value, p) : value is null && !(words && text != "—") ? p.Faint : p.Text;
-            return new Reading(item.Label ?? d.Names.GetValueOrDefault(m) ?? WidgetCatalog.ShortLabel(m), accent, text, color, value, kind, m);
+            // The CPU's and GPU's temperatures against their part's limit, as the taskbar has it (see HeatLimits): the one the
+            // sensor they're read from gives, else the part's usual one.
+            double? heatTop = kind != SensorKind.Temperature ? null : d.MetricHeatTops.TryGetValue(m, out double metricTop) ? metricTop : m switch
+            {
+                OverlayMetric.CpuTemp or OverlayMetric.CpuPeakToday => HeatLimits.Top(null, "Cpu", "CPU Package"),
+                OverlayMetric.GpuTemp or OverlayMetric.GpuPeakToday => HeatLimits.Top(null, "GpuNvidia", "GPU Core"),
+                OverlayMetric.GpuHotSpot => HeatLimits.Top(null, "GpuNvidia", "GPU Hot Spot"),
+                _ => null,
+            };
+            return new Reading(item.Label ?? d.Names.GetValueOrDefault(m) ?? WidgetCatalog.ShortLabel(m), accent, text, color, value, kind, m, HeatTop: heatTop);
         }
         var sensor = WidgetCatalog.Sensor(item.Id) is { } id ? d.Readings.GetValueOrDefault(id) : null;
         var sensorKind = sensor?.Kind ?? SensorKind.Factor;
@@ -403,7 +425,8 @@ internal static partial class WidgetRenderer
         string bolt = battery && DeviceCharge.TileBolt(sensor!.Charge) ? BoltMark.ToString() : "";
         return new Reading(item.Label ?? sensor?.Label ?? Lang.T("Sensor"), SensorAccent, Units.Short(sensorKind, sensor?.Value) + bolt,
             sensorKind == SensorKind.Temperature ? TempColor(sensor?.Value, p) : battery && !Gray ? TrayColor(SensorKind.Battery, sensor!.Value, p.Light) : sensor?.Value is null ? p.Faint : p.Text,
-            sensor?.Value, sensorKind, null, battery ? sensor!.Charge : ChargeState.Unknown);
+            sensor?.Value, sensorKind, null, battery ? sensor!.Charge : ChargeState.Unknown,
+            HeatTop: WidgetCatalog.Sensor(item.Id) is { } sid && d.HeatTops.TryGetValue(sid, out double top) ? top : null);
     }
 
     /// <summary>An app's name on a widget: at most 16 letters, so one long name doesn't stretch the whole widget.</summary>
@@ -493,7 +516,7 @@ internal static partial class WidgetRenderer
             var rect = new RectangleF(cx - radius, cy - radius, radius * 2, radius * 2);
             using (var track = new Pen(p.Track, t) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                 g.DrawArc(track, rect, 135, 270);
-            float frac = r.Value is double v ? (float)Math.Clamp(v / 100, 0, 1) : 0;
+            float frac = r.Fill;
             var color = r.Kind == SensorKind.Temperature ? r.ValueColor : Gray ? p.Text : r.Accent;
             if (frac > 0.005f)
             {
@@ -792,9 +815,19 @@ internal static partial class WidgetRenderer
     /// <summary>A box's own font (see <see cref="WidgetConfig.Font"/>); null: Segoe UI.</summary>
     [ThreadStatic] private static string? FontName;
 
+    /// <summary>The overlay's own font while it's drawn or measured (see OverlayFaceFor); null: Segoe UI, or a box's <see cref="FontName"/>.</summary>
+    [ThreadStatic] private static OverlayFace? OverlayFont;
+
     private static Font MakeFont(float px, FontStyle style, bool semibold)
     {
         string? family = FontName;
+        if (OverlayFont is { } face)
+        {
+            // Numbers in the font's own semibold face when it has one (Bahnschrift SemiBold), else in its bold (Consolas).
+            if (semibold) (family, style) = face.Semibold is { } semi ? (semi, style & ~FontStyle.Bold) : (face.Family, style | FontStyle.Bold);
+            else family = face.Family;
+            semibold = false;
+        }
         if (!Fonts.TryGetValue((family, px, style, semibold), out var font))
         {
             try
