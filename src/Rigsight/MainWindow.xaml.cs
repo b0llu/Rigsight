@@ -423,7 +423,7 @@ public partial class MainWindow : Window
                     break;
             }
         // Picked from the pages that came over the page: they go, the one already open too.
-        _vm.Sidebar.ClosePages();
+        _vm.Sidebar.ClosePages(picked: true);
     }
 
     private void SettingsMenu_Click(object sender, RoutedEventArgs e)

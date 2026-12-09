@@ -278,6 +278,9 @@ public partial class MainWindow
     {
         var sidebar = _vm.Sidebar;
         bool floats = sidebar.PagesFloat, shown = sidebar.PagesShown, wasOut = _columnOut, folded = sidebar.Folded;
+        // A page was picked: the box goes at once, so the page opening can't hold it half faded.
+        bool atOnce = sidebar.GoneAtOnce && !floats;
+        sidebar.GoneAtOnce = false;
         _columnOut = floats;
         Grid.SetColumnSpan(PagesColumn, folded ? 2 : 1);
         Panel.SetZIndex(PagesColumn, folded ? 5 : 0);
@@ -295,7 +298,7 @@ public partial class MainWindow
             PagesColumn.Visibility = Visibility.Visible;
             PlacePages();
         }
-        if (folded && (floats || wasOut)) _pagesSlide.Go(floats, () => PagesColumn.Visibility = _vm.Sidebar.PagesShown ? Visibility.Visible : Visibility.Collapsed);
+        if (folded && (floats || wasOut) && !atOnce) _pagesSlide.Go(floats, () => PagesColumn.Visibility = _vm.Sidebar.PagesShown ? Visibility.Visible : Visibility.Collapsed);
         else
         {
             _pagesSlide.End();

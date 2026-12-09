@@ -73,10 +73,12 @@
             </Style.Triggers>
         </Style>
 
-        <!-- A line that opens something (a driver mark, a game, a crash): the whole line is one button, lit on hover and on
-             keyboard focus, with an arrow at its end (the user, 2026-11-24: "any type of interaction that can have a click
+        <!-- Timeline's buttons are lit only on hover, and tabbed to they get the app's focus ring: lit on keyboard focus too,
+             a clicked line stayed lit after the pointer left it, since a click gives it the focus (the user, 2026-12-09).
+             A line that opens something (a driver mark, a game, a crash): the whole line is one button, lit on hover, with an arrow at its end (the user, 2026-11-24: "any type of interaction that can have a click
              can have the whole row covered"). It reaches a little past the line's edges so the light has room. -->
         <Style x:Key="RowButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Focusable" Value="True" />
             <!-- Past the line on the left only: the list clips at its right edge, which cut the light's corner off there. -->
@@ -91,9 +93,6 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Hover" Property="Opacity" Value="1" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -146,7 +145,7 @@
              and its icon in a square of its kind's colour, so it's found among the routine lines (1.24.0, approved mock-up). A
              driver the history follows opens it, lit on hover; the others open nothing. -->
         <DataTemplate x:Key="BigEntry">
-            <Button Margin="-10,4,0,4" Padding="0" Cursor="Hand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Command="{Binding DataContext.OpenDriverEntryCommand, ElementName=Page}" CommandParameter="{Binding}"
+            <Button Margin="-10,4,0,4" Padding="0" Cursor="Hand" FocusVisualStyle="{StaticResource FocusRing}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Command="{Binding DataContext.OpenDriverEntryCommand, ElementName=Page}" CommandParameter="{Binding}"
                     IsHitTestVisible="{Binding CanOpenDriver}" Focusable="{Binding CanOpenDriver}" AutomationProperties.Name="{Binding SpokenDriver}">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
@@ -158,9 +157,6 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Hover" Property="Opacity" Value="1" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -259,7 +255,7 @@
         <!-- A kind in the Fold list: a tick box (the accent when ticked, as in the Export box) and its name, lit on hover. -->
         <Style x:Key="FoldCheck" TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
@@ -277,9 +273,6 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" />
-                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />
                                 <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
@@ -293,6 +286,7 @@
 
         <!-- A line inside a folded one: lit on hover only when it opens something (a crash, a driver mark, a game). -->
         <Style x:Key="SubRow" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Template">
@@ -306,9 +300,6 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Hover" Property="Opacity" Value="1" />
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
-                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -317,6 +308,7 @@
 
         <!-- A line of This PC now that opens something (1.22.0): lit on hover, a little past the panel's text so the light has room. -->
         <Style x:Key="NowRow" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Margin" Value="-6,0,-6,0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -331,17 +323,15 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Hover" Property="Opacity" Value="1" />
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
-                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <!-- A row of the every-driver list (1.22.0): the whole row opens that driver, lit on hover and on keyboard focus. -->
+        <!-- A row of the every-driver list (1.22.0): the whole row opens that driver, lit on hover. -->
         <Style x:Key="DriverRow" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Template">
@@ -353,9 +343,6 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Hover" Property="Opacity" Value="1" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -499,7 +486,7 @@
                          figures in a soft panel, how sure in words under them, the AI question a quiet link. No row lines
                          and no chip: "it looked chunky", "the lines look odd" (the user). From the time's column, under the
                          line, and only as wide as it needs ("the space there is a bit weird", the user 2026-11-24). -->
-                    <Button Margin="0,3,0,9" Cursor="Hand" Focusable="True" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch" MaxWidth="820"
+                    <Button Margin="0,3,0,9" Cursor="Hand" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch" MaxWidth="820"
                             AutomationProperties.Name="{Binding Result.Headline}"
                             Command="{Binding DataContext.OpenResultCommand, ElementName=Page}" CommandParameter="{Binding}" ToolTip="{ctl:T 'Open this change\'s before and after'}">
                         <Button.Template>
@@ -511,9 +498,6 @@
                                 </Grid>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Hover" Property="Opacity" Value="0.6" />
-                                    </Trigger>
-                                    <Trigger Property="IsKeyboardFocused" Value="True">
                                         <Setter TargetName="Hover" Property="Opacity" Value="0.6" />
                                     </Trigger>
                                 </ControlTemplate.Triggers>

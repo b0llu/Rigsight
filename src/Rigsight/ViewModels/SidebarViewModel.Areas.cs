@@ -49,7 +49,7 @@ public sealed partial class SidebarViewModel
     private void Out(SidebarGroup? group, bool peek)
     {
         _floating = group;
-        if (group is not null) _floated = group;
+        if (group is not null) { _floated = group; GoneAtOnce = false; }
         PagesPeek = group is not null && peek;
         Update();
     }
@@ -81,7 +81,7 @@ public sealed partial class SidebarViewModel
             Out(_floating == group && !mouse ? null : group, peek: mouse);
             return;
         }
-        ClosePages();
+        ClosePages(picked: land is not null && land.Key != _selected);
         // Dashboards with none yet, or the area of the page on screen: its pages, beside the rail.
         if (land is null || land.Key == _selected)
         {
@@ -103,10 +103,20 @@ public sealed partial class SidebarViewModel
     internal void LetGo() => PagesPeek = _floating is not null;
 
     /// <summary>The pages over the page go away (one was picked, the pointer left, Esc, or a press on the page).</summary>
-    public void ClosePages()
+    /// <param name="picked">A page was picked: they go at once (see <see cref="GoneAtOnce"/>).</param>
+    public void ClosePages(bool picked = false)
     {
-        if (_floating is not null) Out(null, peek: false);
+        if (_floating is null) return;
+        GoneAtOnce = picked;
+        Out(null, peek: false);
     }
+
+    /// <summary>
+    /// The pages over the page went because a page was picked: the window takes them away at once, with no slide. The page
+    /// that opens is built and fills in on the same thread as the slide, and a slow one (Timeline's first visit) froze the
+    /// box half faded (user, 2026-12-09). Read and cleared by the window.
+    /// </summary>
+    internal bool GoneAtOnce { get; set; }
 
     /// <summary>The page an area opens: the one it was left on while that's there to see, else its first.</summary>
     private NavEntry? Land(SidebarGroup group)
@@ -127,6 +137,7 @@ public sealed partial class SidebarViewModel
     /// <summary>A page opened: its area's pages are the ones beside the rail, it's where that area is next opened, and what it had to say has been seen.</summary>
     private void Arrived(string page)
     {
+        if (_floating is not null) GoneAtOnce = true;
         _floating = null;
         PagesPeek = false;
         _says = [.. _says.Where(s => s.Page != page)];

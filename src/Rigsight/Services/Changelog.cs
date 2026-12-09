@@ -186,6 +186,9 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.28.1", 12, 9,
+            fixedBugs: [Lang.T("The pages beside the sidebar's icons close at once when you pick one, instead of hanging half faded while it opens."),
+                Lang.T("A line you click on Timeline no longer stays lit after the pointer leaves it.")]),
         V("1.28.0", 12, 9,
             added: [Lang.T("Each kind of change on Timeline has its own colour, so installs show green, removals red and updates blue."),
                 Lang.T("Timeline's side column shows your CPU, GPU and drives, and when Windows, the graphics driver and the BIOS last changed.")],

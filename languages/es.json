@@ -8430,7 +8430,9 @@
     "In grid cells": "En celdas de la cuadrícula",
     "Narrower": "Más estrecho",
     "Wider": "Más ancho",
-    "Taller": "Más alto"
+    "Taller": "Más alto",
+    "The pages beside the sidebar's icons close at once when you pick one, instead of hanging half faded while it opens.": "Las páginas junto a los iconos de la barra lateral se cierran al momento al elegir una, en vez de quedarse medio desvanecidas mientras se abre.",
+    "A line you click on Timeline no longer stays lit after the pointer leaves it.": "Una línea en la que haces clic en Cronología ya no se queda iluminada al apartar el puntero."
   },
   "stale": {
     "More {0} {1} {2}: {3}": "Más {0} {1} {2}: {3}",
