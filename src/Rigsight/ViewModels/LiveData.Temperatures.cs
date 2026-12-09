@@ -127,6 +127,7 @@ public sealed partial class LiveData
     {
         if (e.PropertyName is nameof(Tick) or nameof(SelectedGpu) or nameof(StandardAccount) or nameof(AgentWithoutAdmin)
             or nameof(DriveTemps) or nameof(BoardChips)) FillTempTiles();
+        if (e.PropertyName == nameof(SelectedGpu)) OnPropertyChanged(nameof(GpuUsualText));
     }
 
     private void FillTempTiles()
@@ -271,7 +272,15 @@ public sealed partial class LiveData
     {
         HeatUsual = usual;
         FindHot();
+        OnPropertyChanged(nameof(CpuUsualText));
+        OnPropertyChanged(nameof(GpuUsualText));
     }
+
+    /// <summary>Under the CPU's and the GPU's bar hover: their usual at rest and in games (empty while too soon).</summary>
+    public string CpuUsualText => HeatUsual?.Cpu.Usually() ?? "";
+
+    /// <summary>The GPU's, of the first GPU only (the one the history keeps): another one picked has none to say.</summary>
+    public string GpuUsualText => SelectedGpu is not null && SelectedGpu == Gpus.FirstOrDefault() ? HeatUsual?.Gpu.Usually() ?? "" : "";
 
     /// <summary>The load, the power and the usual over a stretch of the chart, for its hover.</summary>
     public Func<long, long, HeatMore?> ChartMore => MoreFor;

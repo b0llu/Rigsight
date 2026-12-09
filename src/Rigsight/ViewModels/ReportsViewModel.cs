@@ -560,8 +560,59 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
             From = From(0), To = To(days.Count - 1), Gap = minutes ? 150 : hourly ? 5400 : 1.01, Dots = !hourly,
             Scale = Controls.ReadingScale.Temperatures(cpu.Concat(gpu).Select(p => p.Value)),
             Ticks = hourly ? Controls.ReadingChart.HourTicks(starts[0], End(days.Count - 1), h => Unix(h) + 1800) : monthly ? Controls.ReadingChart.MonthTicks(starts) : Controls.ReadingChart.DayTicks(starts),
-            Slots = [.. days.Select((d, i) => new Controls.ReadingSlot(From(i), To(i), () => TempTip(d, hourly, monthly), !hourly && d.Day <= now && Any(d) ? () => OpenBar(d.Day) : null))],
+            // A day's minutes are pointed at one by one, as on CPU & GPU (the user, 2026-12-08: by the hour it jumped from
+            // hour to hour); days and months keep their slots, which open them.
+            Slots = minutes ? [] : [.. days.Select((d, i) => new Controls.ReadingSlot(From(i), To(i), () => TempTip(d, hourly, monthly), !hourly && d.Day <= now && Any(d) ? () => OpenBar(d.Day) : null))],
+            PointTip = minutes ? MinuteTips(r) : null,
+            GapTip = minutes ? at => new Controls.RichTip(MinuteTitle(at)) { Sub = NoReadingWhy(Core.Data.TimeUtil.FromUnix((long)at)) } : null,
             Key = (r.Range, r.From, r.To, days.Count),
+        };
+    }
+
+    private static string MinuteTitle(double at)
+    {
+        var t = Core.Data.TimeUtil.FromUnix((long)at);
+        return $"{t.ToString("ddd d MMM", System.Globalization.CultureInfo.CurrentCulture)}, {TimeText.At(t, "h:mm tt")}";
+    }
+
+    /// <summary>Why a minute or an hour has no reading: still to come, skipped by a clock change, the PC off or asleep.</summary>
+    private string NoReadingWhy(DateTime at) =>
+        at > DateTime.Now ? Lang.T("Still to come") : Core.Data.TimeUtil.IsSkipped(at) ? Wording.NoReading
+            : Controls.DailyBars.WhyOf(Gaps, at.Date.AddHours(at.Hour)) ?? Wording.NotRecorded;
+
+    /// <summary>
+    /// A minute's hover on a day: the app in front then, and each part's average that minute with its lowest to highest
+    /// (the rows the hour's hover had). The point is the minute's middle (see <see cref="TempsOf"/>).
+    /// </summary>
+    private Func<double, Controls.RichTip> MinuteTips(Report r)
+    {
+        var byTime = new Dictionary<double, TempPoint>();
+        foreach (var t in r.Temps) byTime[Unix(t.Time) + 30] = t;
+        var paths = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in r.Apps) paths.TryAdd(a.Name, a.Path);
+        static System.Windows.Media.Brush Ink(string key) => Converters.ResourceBrushConverter.Of(key) ?? System.Windows.Media.Brushes.Gray;
+        return at =>
+        {
+            if (!byTime.TryGetValue(at, out var t)) return new Controls.RichTip(MinuteTitle(at));
+            var rows = new List<Controls.RichRow>();
+            void Row(string name, string ink, double? avg, double? high, double? low)
+            {
+                if (avg is not double a) return;
+                string? under = high is not double h ? null : low is double l ? Lang.T($"{Units.TempShort(l)} to {Units.TempShort(h)}") : Lang.T($"highest {Units.TempShort(h)}");
+                rows.Add(new Controls.RichRow(Ink(ink), name, Lang.T($"{Units.TempShort(a)} average"), under));
+            }
+            Row("CPU", "CpuBrush", t.Cpu, t.CpuHigh, t.CpuLow);
+            Row("GPU", "GpuBrush", t.Gpu, t.GpuHigh, t.GpuLow);
+            // What was in front that minute, from the day's timeline (a stretch away from the PC names nothing).
+            var seg = r.Timeline.FirstOrDefault(s => s.Start <= t.Time && t.Time < s.End);
+            string? name = seg is { Away: false, App: { Length: > 0 } app } ? app : null;
+            return new Controls.RichTip(MinuteTitle(at))
+            {
+                Sub = name is null ? null : Lang.T($"{name} in front"),
+                SubIcon = name is null ? null : Services.IconCache.Get(paths.GetValueOrDefault(name)) is { } image
+                    ? new Controls.RichIcon(Image: image) : new Controls.RichIcon(Letter: name[..1].ToUpperInvariant()),
+                Rows = rows,
+            };
         };
     }
 
@@ -626,18 +677,6 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
             Foot = hourly ? null : monthly ? Lang.T("Click to open this month") : Lang.T("Click to open this day"),
         };
     }
-
-    /// <summary>What's said at a column pointed at in the bars above.</summary>
-    public Func<int, string> TempWords => i =>
-    {
-        if (Report is not { } r || i < 0 || i >= r.Days.Count) return "";
-        var d = r.Days[i];
-        var figures = new List<string>();
-        if (d.CpuTempAvg is double c) figures.Add($"CPU {Units.TempShort(c)}");
-        if (d.GpuTempAvg is double g) figures.Add($"GPU {Units.TempShort(g)}");
-        string both = string.Join(" · ", figures);
-        return figures.Count > 0 ? Lang.T($"{both} average") : d.Day > DateTime.Now ? Lang.T("Still to come") : Hourly(r.Days) && Core.Data.TimeUtil.IsSkipped(d.Day) ? Wording.NoReading : Wording.NotRecorded;
-    };
 
     /// <summary>What the day graph's dashed line is: "Usual Thursday".</summary>
     public string? UsualHoursName => Report?.UsualDay is { } day ? Lang.T($"Usual {Core.Reports.PeriodWords.DayName(day)}") : null;

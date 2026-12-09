@@ -54,6 +54,31 @@ public sealed record WearRow
     public IReadOnlyList<WearWeek> OldWeeks { get; init; } = [];
     /// <summary>Cooling: the chip has never given its power in the weeks looked at (1.24), so there's no same load to compare at.</summary>
     public bool NoPower { get; init; }
+    /// <summary>Fans: the minutes its first weeks spent at each temperature step, what "the same heat" is weighted by.</summary>
+    public IReadOnlyDictionary<int, int>? Weights { get; init; }
+}
+
+/// <summary>
+/// A fan over a period against its first weeks (see <see cref="Wear.FanOver"/>, <see cref="SetSpeedWear.Over"/>): its
+/// weeks as a whole, its speed over the period (null with too little time at the same heat, or at its speed, to compare),
+/// whether that's a move worth a line, its weeks up to the period's end, and for a year its months' lowest and highest.
+/// </summary>
+public sealed record FanPeriod(WearRow Wear, double? Rpm, bool Moved, IReadOnlyList<WearWeek> Weeks, double? MonthLow = null, double? MonthHigh = null);
+
+/// <summary>
+/// What the Fans page's Over the months is worked out from, read once a day (a finished day doesn't change): each fan's
+/// curves and days over the weeks looked back (<see cref="Wear.LookBackWeeks"/>), from <see cref="Origin"/>.
+/// </summary>
+public sealed record FanWearData(DateTime Origin, IReadOnlyDictionary<long, List<FanCurveDay>> Curves, IReadOnlyDictionary<long, List<FanDay>> Days)
+{
+    public static FanWearData Read(RigsightDb db, DateTime today)
+    {
+        var origin = Wear.Origin(today);
+        long from = TimeUtil.ToUnix(origin), to = TimeUtil.ToUnix(today.Date.AddDays(1));
+        return new FanWearData(origin,
+            db.GetFanCurveDays(from, to).GroupBy(c => c.Fan).ToDictionary(g => g.Key, g => g.ToList()),
+            db.GetFanDays(from, to).GroupBy(d => d.Fan).ToDictionary(g => g.Key, g => g.ToList()));
+    }
 }
 
 /// <summary>
@@ -231,24 +256,66 @@ public static class Wear
         string part = $"fan:{id}";
         // Each week's minutes and speed at each temperature (every app together: the fan doesn't know what's running).
         var byWeek = days.GroupBy(d => (int)((d.Day - from) / 604800)).OrderBy(g => g.Key)
-            .Select(g => (Week: g.Key, Temps: g.GroupBy(d => d.Temp).ToDictionary(t => t.Key, t => (N: t.Sum(x => x.N), Rpm: t.Sum(x => x.RpmSum) / Math.Max(1, t.Sum(x => x.N))))))
+            .Select(g => (Week: g.Key, Temps: TempsOf(g)))
             .Where(w => w.Temps.Values.Sum(t => t.N) >= FanWeekMinutes).ToList();
         if (byWeek.Count < BaselineWeeks) return new WearRow { Part = part, Name = name, State = WearState.TooSoon };
         // The temperatures its first weeks spent time at, weighted by those minutes: the same heat every week after.
         var weights = byWeek.Take(BaselineWeeks).SelectMany(w => w.Temps).GroupBy(t => t.Key)
             .Select(g => (Temp: g.Key, N: g.Sum(t => t.Value.N))).Where(t => t.N >= 10).ToDictionary(t => t.Temp, t => t.N);
         if (weights.Count == 0) return new WearRow { Part = part, Name = name, State = WearState.TooSoon };
-        double total = weights.Values.Sum();
         var weeks = new List<WearWeek>();
         foreach (var w in byWeek)
+            if (AtSameHeat(weights, w.Temps) is double rpm) weeks.Add(new WearWeek(origin.AddDays(7 * w.Week), rpm));
+        var row = Judge(part, name, weeks, 0, FanMoved);
+        return row with { RangeLow = weights.Keys.Min(), RangeHigh = weights.Keys.Max(), Weights = weights };
+    }
+
+    /// <summary>A fan's move worth a line (as InsightEngine's fan-older): this many rpm and this share of its speed.</summary>
+    private static bool FanMoved(double now, double then) => then > 0 && Math.Abs(now - then) >= FanMovedRpm && Math.Abs(now - then) / then >= FanMovedShare;
+
+    /// <summary>The minutes and average speed at each temperature step of some days' curves.</summary>
+    private static Dictionary<int, (int N, double Rpm)> TempsOf(IEnumerable<FanCurveDay> days) =>
+        days.GroupBy(d => d.Temp).ToDictionary(t => t.Key, t => (N: t.Sum(x => x.N), Rpm: t.Sum(x => x.RpmSum) / Math.Max(1, t.Sum(x => x.N))));
+
+    /// <summary>
+    /// The speed at the first weeks' heat: each of their temperature steps weighted by their minutes, over the steps these
+    /// minutes have (3 or more); null with under half that mix (too little time at that heat to compare).
+    /// </summary>
+    private static double? AtSameHeat(IReadOnlyDictionary<int, int> weights, IReadOnlyDictionary<int, (int N, double Rpm)> temps)
+    {
+        double total = weights.Values.Sum();
+        var shared = weights.Where(t => temps.TryGetValue(t.Key, out var x) && x.N >= 3).ToList();
+        double w = shared.Sum(t => t.Value);
+        return w <= 0 || w < total * 0.5 ? null : shared.Sum(t => t.Value * temps[t.Key].Rpm) / w;
+    }
+
+    /// <summary>
+    /// A fan's speed at the same heat over a period (the Fans page's Over the months, 2026-12-08, approved mock-up): the
+    /// measure its weeks have (<see cref="FanOf"/>), over the period's curves, against its first weeks; its weeks up to the
+    /// period's end; and for a year, its months' lowest and highest at that heat.
+    /// </summary>
+    /// <param name="days">Its curves from <paramref name="origin"/> on (today's too, worked out from its minutes).</param>
+    public static FanPeriod FanOver(long id, string name, DateTime origin, IReadOnlyList<FanCurveDay> days, DateTime from, DateTime to, bool byMonth = false)
+    {
+        var all = FanOf(id, name, origin, TimeUtil.ToUnix(origin), days);
+        var weeks = all.History.Where(w => w.Start < to).TakeLast(ChartWeeks).ToList();
+        if (all.State is WearState.TooSoon or WearState.NoReading || all.Then is not double then || all.Weights is not { } weights) return new FanPeriod(all, null, false, weeks);
+        double? Over(DateTime a, DateTime z)
         {
-            var shared = weights.Where(t => w.Temps.TryGetValue(t.Key, out var x) && x.N >= 3).ToList();
-            if (shared.Sum(t => t.Value) < total * 0.5) continue;
-            double rpm = shared.Sum(t => t.Value * w.Temps[t.Key].Rpm) / shared.Sum(t => t.Value);
-            weeks.Add(new WearWeek(origin.AddDays(7 * w.Week), rpm));
+            long f = TimeUtil.ToUnix(a), t = TimeUtil.ToUnix(z);
+            return AtSameHeat(weights, TempsOf(days.Where(d => d.Day >= f && d.Day < t)));
         }
-        var row = Judge(part, name, weeks, 0, (now, then) => then > 0 && Math.Abs(now - then) >= FanMovedRpm && Math.Abs(now - then) / then >= FanMovedShare);
-        return row with { RangeLow = weights.Keys.Min(), RangeHigh = weights.Keys.Max() };
+        double? rpm = Over(from, to);
+        bool moved = rpm is double now && (now > all.BandHigh || now < all.BandLow) && FanMoved(now, then);
+        double? low = null, high = null;
+        if (byMonth)
+        {
+            var months = new List<double>();
+            for (var m = new DateTime(from.Year, from.Month, 1); m < to; m = m.AddMonths(1))
+                if (Over(m < from ? from : m, m.AddMonths(1) > to ? to : m.AddMonths(1)) is double v) months.Add(v);
+            if (months.Count >= 2) (low, high) = (months.Min(), months.Max());
+        }
+        return new FanPeriod(all, rpm, moved, weeks, low, high);
     }
 
     // ── Drives ──────────────────────────────────────────────────────────

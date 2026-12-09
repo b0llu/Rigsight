@@ -681,21 +681,12 @@ public sealed partial class RigsightDb : IDisposable
         {
             long next = DayStart(day, ", '+1 day'");
             var minutes = GetMinutes(day, next);
-            var byTs = minutes.ToDictionary(m => m.Ts);
-            var steady = Reports.FanCurves.Steady(minutes);
             using (var clear = Cmd("DELETE FROM fan_curve_day WHERE day = $d", ("$d", day))) clear.ExecuteNonQuery();
-            foreach (var g in GetFanMinutes(day, next).GroupBy(f => f.Fan))
+            foreach (var row in Reports.FanCurves.DayRows(day, fans, GetFanMinutes(day, next), minutes))
             {
-                if (!fans.TryGetValue(g.Key, out var fan)) continue;
-                var list = g.ToList();
-                bool gpu = fan.Sensor.StartsWith("/gpu", StringComparison.Ordinal);
-                var follows = Reports.FanAnalysis.Of(gpu, list, byTs).Follows;
-                foreach (var ((app, temp), (n, sum)) in Reports.FanCurves.Of(follows, list, byTs, steady))
-                {
-                    using var ins = Cmd("INSERT OR REPLACE INTO fan_curve_day(day, fan, app, temp, n, rpm_sum) VALUES($d, $f, $a, $t, $n, $s)",
-                        ("$d", day), ("$f", g.Key), ("$a", app), ("$t", temp), ("$n", n), ("$s", sum));
-                    ins.ExecuteNonQuery();
-                }
+                using var ins = Cmd("INSERT OR REPLACE INTO fan_curve_day(day, fan, app, temp, n, rpm_sum) VALUES($d, $f, $a, $t, $n, $s)",
+                    ("$d", day), ("$f", row.Fan), ("$a", row.App), ("$t", row.Temp), ("$n", row.N), ("$s", row.RpmSum));
+                ins.ExecuteNonQuery();
             }
         }
         SetMeta(FanCurveKey, today.ToString());

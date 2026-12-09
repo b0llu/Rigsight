@@ -43,14 +43,38 @@ public static class SetSpeedWear
     public static WearRow? Of(long id, string name, DateTime origin, IReadOnlyList<FanDay> days)
     {
         long from = TimeUtil.ToUnix(origin);
-        // Only under the setting it's on now.
+        var counted = Counted(days);
+        if (counted is null) return null;
+        var weeks = counted.GroupBy(d => (int)((d.Day - from) / 604800)).OrderBy(g => g.Key)
+            .Select(g => new WearWeek(origin.AddDays(7 * g.Key), g.Sum(d => d.RpmSum) / g.Sum(d => d.RpmN))).ToList();
+        return Wear.Judge($"fan:{id}", name, weeks, 0, Moved);
+    }
+
+    private static bool Moved(double now, double then) => then > 0 && Math.Abs(now - then) >= MovedRpm && Math.Abs(now - then) / then >= MovedShare;
+
+    /// <summary>The days that count under the setting it's on now (only those), in order; null when it isn't at a set speed.</summary>
+    private static List<FanDay>? Counted(IReadOnlyList<FanDay> days)
+    {
         long since = FanSetting.ChangedOn(days) ?? 0;
         var counted = days.Where(d => d.Day >= since && d.RpmN >= DayMinutes && d.IdleN >= DayIdleMinutes && d.Rpm >= FanList.MinSpinRpm).OrderBy(d => d.Day).ToList();
         if (counted.Count == 0) return null;
         int set = counted.Count(d => Math.Abs(d.Rpm!.Value - d.IdleRpm!.Value) <= Math.Max(SameRpm, d.Rpm!.Value * SameShare));
-        if (set < counted.Count * MostDays) return null;
-        var weeks = counted.GroupBy(d => (int)((d.Day - from) / 604800)).OrderBy(g => g.Key)
-            .Select(g => new WearWeek(origin.AddDays(7 * g.Key), g.Sum(d => d.RpmSum) / g.Sum(d => d.RpmN))).ToList();
-        return Wear.Judge($"fan:{id}", name, weeks, 0, (now, then) => then > 0 && Math.Abs(now - then) >= MovedRpm && Math.Abs(now - then) / then >= MovedShare);
+        return set < counted.Count * MostDays ? null : counted;
+    }
+
+    /// <summary>
+    /// A fan at a set speed over a period against its first weeks (the Fans page's Over the months, 2026-12-08): its
+    /// speed over the period's counted days; null when it isn't at a set speed.
+    /// </summary>
+    public static FanPeriod? Over(long id, string name, DateTime origin, IReadOnlyList<FanDay> days, DateTime from, DateTime to)
+    {
+        if (Of(id, name, origin, days) is not { } all || Counted(days) is not { } counted) return null;
+        var weeks = all.History.Where(w => w.Start < to).TakeLast(Wear.ChartWeeks).ToList();
+        long f = TimeUtil.ToUnix(from), t = TimeUtil.ToUnix(to);
+        var inside = counted.Where(d => d.Day >= f && d.Day < t).ToList();
+        double? rpm = inside.Count == 0 ? null : inside.Sum(d => d.RpmSum) / inside.Sum(d => d.RpmN);
+        if (all.State is WearState.TooSoon or WearState.NoReading || all.Then is not double then) return new FanPeriod(all, null, false, weeks);
+        bool moved = rpm is double now && (now > all.BandHigh || now < all.BandLow) && Moved(now, then);
+        return new FanPeriod(all, rpm, moved, weeks);
     }
 }

@@ -12,7 +12,8 @@ namespace Rigsight;
 /// </summary>
 public partial class MainWindow
 {
-    private const int WM_NCHITTEST = 0x0084, WM_NCMOUSEMOVE = 0x00A0, WM_NCLBUTTONDOWN = 0x00A1, WM_NCLBUTTONUP = 0x00A2, WM_NCMOUSELEAVE = 0x02A2;
+    private const int WM_NCHITTEST = 0x0084, WM_NCMOUSEMOVE = 0x00A0, WM_NCLBUTTONDOWN = 0x00A1, WM_NCLBUTTONUP = 0x00A2, WM_NCMOUSELEAVE = 0x02A2,
+        WM_ENTERSIZEMOVE = 0x0231, WM_EXITSIZEMOVE = 0x0232;
     private const int HTMAXBUTTON = 9;
     /// <summary>The bar's height at 100% (40 since the ask box, 2026-10-27); zoomed with the pages.</summary>
     private const double CaptionHeight = 40;
@@ -79,6 +80,12 @@ public partial class MainWindow
     {
         switch (msg)
         {
+            case WM_ENTERSIZEMOVE:
+                HoldPageSize();
+                break;
+            case WM_EXITSIZEMOVE:
+                ReleasePageSize();
+                break;
             case WM_NCHITTEST when OverMaxButton(lParam):
                 handled = true;
                 return HTMAXBUTTON;
@@ -102,6 +109,35 @@ public partial class MainWindow
                 break;
         }
         return IntPtr.Zero;
+    }
+
+    private bool _pageHeld;
+
+    /// <summary>
+    /// While the window's edge is dragged, the page keeps its size and is laid out once when the drag ends: laid out again
+    /// at every step, a page took 10-35 ms a step (Home up to 170 ms, Timeline more with a long history) and the drag
+    /// lagged on every page (the user, 2026-12-09). The title bar and sidebar still follow the drag; the page is clipped,
+    /// or has room beside it, until the mouse is let go. Moving the window holds nothing that changes.
+    /// </summary>
+    internal void HoldPageSize()
+    {
+        if (_pageHeld || PageHost.ActualWidth <= 0 || PageHost.ActualHeight <= 0) return;
+        _pageHeld = true;
+        PageHost.Width = PageHost.ActualWidth;
+        PageHost.Height = PageHost.ActualHeight;
+        PageHost.HorizontalAlignment = HorizontalAlignment.Left;
+        PageHost.VerticalAlignment = VerticalAlignment.Top;
+    }
+
+    /// <summary>The drag ended: the page takes the window's new size, laid out once.</summary>
+    internal void ReleasePageSize()
+    {
+        if (!_pageHeld) return;
+        _pageHeld = false;
+        PageHost.ClearValue(WidthProperty);
+        PageHost.ClearValue(HeightProperty);
+        PageHost.ClearValue(HorizontalAlignmentProperty);
+        PageHost.ClearValue(VerticalAlignmentProperty);
     }
 
     private bool OverMaxButton(IntPtr lParam)

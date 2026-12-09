@@ -78,13 +78,14 @@ public sealed partial class TimelineViewModel
     private static string? GraphicsOpens(TimelineData data) =>
         data.Drivers is { HasRecord: true } h && h.GraphicsCard is { } card ? DriverPrefix + card.Key : null;
 
-    /// <summary>"Drivers · 30, 9 changed in the last 90 days": every driver from a device maker, opening the every-driver list.</summary>
+    /// <summary>"All drivers · 30, 9 changed in the last 90 days": every driver from a device maker, opening the every-driver list.</summary>
     private static NowFact? DriversFact(TimelineData data)
     {
         if (data.Drivers is not { HasRecord: true } h) return null;
         int recent = h.Devices.Count(d => !d.Inbox && h.ChangedRecently(d));
-        string since = recent == 0 ? Lang.T("None changed in the last 90 days") : recent == 1 ? Lang.T("1 changed in the last 90 days") : Lang.T($"{recent} changed in the last 90 days");
-        return new NowFact(Lang.T("Drivers"), h.FromMakers.Count().ToString("N0"), since) { Opens = AllDrivers, HasArrow = true };
+        string since = recent == 0 ? Lang.T("None changed in the last 90 days")
+            : NowFact.ToneCounts(recent == 1 ? Lang.T("1 changed in the last 90 days") : Lang.T($"{recent} changed in the last 90 days"), (recent.ToString("N0"), "TextBrush"));
+        return new NowFact(Lang.T("All drivers"), h.FromMakers.Count().ToString("N0"), since) { Opens = AllDrivers, Icon = IconOf(ChangeKind.Driver), Brush = TimelineKinds.Driver };
     }
 
     private const string DriverPrefix = "driver:", AllDrivers = "drivers";
@@ -168,17 +169,55 @@ public sealed partial class TimelineViewModel
     private void ShowDriver(string key, bool fromList)
     {
         if (_driverHistory?.Find(key) is not { } device) return;
+        var timing = OpenTiming.Start(ref _driverTimed, "A driver");
         OneDriver = new Models.DriverPage(device, _driverHistory.Now, ResultOf(device), fromList);
         DriverViewChanged?.Invoke();
+        timing?.WhenDrawn();
     }
 
     private void ShowEveryDriver()
     {
         if (_driverHistory is null) return;
+        var timing = OpenTiming.Start(ref _everyTimed, "Drivers list");
         OneDriver = null;
         EveryDriver = new Models.EveryDriverPage(_driverHistory);
         DriverViewChanged?.Invoke();
+        timing?.WhenDrawn();
     }
+
+    // Each view's first open in this run is timed (a user's first "Drivers" took 3-4 s, 2026-12-08).
+    private static bool _driverTimed, _everyTimed;
+
+    /// <summary>
+    /// A driver view's first open, from the click until the window has laid it out and drawn it, with how many methods .NET
+    /// compiled for it on the way: "[timeline] Drivers list opened in 140 ms (412 methods compiled)".
+    /// </summary>
+    private sealed class OpenTiming(string what)
+    {
+        private readonly long _start = Stopwatch.GetTimestamp();
+        private readonly long _methods = System.Runtime.JitInfo.GetCompiledMethodCount();
+
+        public static OpenTiming? Start(ref bool done, string what)
+        {
+            if (done) return null;
+            done = true;
+            return new OpenTiming(what);
+        }
+
+        /// <summary>Written once the window has nothing left to lay out or draw before the things waiting in the background.</summary>
+        public void WhenDrawn() => System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        {
+            long ms = (long)Stopwatch.GetElapsedTime(_start).TotalMilliseconds;
+            long methods = System.Runtime.JitInfo.GetCompiledMethodCount() - _methods;
+            Log.Write("timeline", $"{what} opened in {ms} ms ({methods} methods compiled)");
+        });
+    }
+
+    /// <summary>
+    /// Every driver as the list would show it, for the view to build once out of sight before anyone opens it (null before
+    /// the agent's first look): its rows' look and code are ready, so the first click doesn't wait for them.
+    /// </summary>
+    public Models.EveryDriverPage? ListToWarm() => _driverHistory is null ? null : new Models.EveryDriverPage(_driverHistory);
 
     /// <summary>
     /// What this driver's newest change made better or worse, where Before and after has one (only a big change has: a

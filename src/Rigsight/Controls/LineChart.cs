@@ -925,7 +925,10 @@ public sealed class LineChart : FrameworkElement
         {
             string? under = stats && r.High is double high && r.Low is double low ? Lang.T($"{Units.TempShort(low)} to {Units.TempShort(high)}")
                 : stats && r.High is double only ? Lang.T($"highest {Units.TempShort(only)}") : null;
-            tipRows.Add(new RichRow(r.Series.Brush, r.Series.Label, r.Value is null && r.High is null ? Core.Wording.NoReading : Units.Format(Kind, r.Value), under));
+            // A fan's speed as its facts say it, "1,423 RPM" (2026-12-08, the approved mock-up).
+            string figure = r.Value is null && r.High is null ? Core.Wording.NoReading
+                : Kind == SensorKind.Fan && r.Value is double rpm ? $"{Math.Max(0, Math.Round(rpm)).ToString("N0", CultureInfo.CurrentCulture)} RPM" : Units.Format(Kind, r.Value);
+            tipRows.Add(new RichRow(r.Series.Brush, r.Series.Label, figure, under));
         }
         var facts = new List<RichFact>();
         string? usual = null;

@@ -6,24 +6,56 @@ using Rigsight.Core.Stability;
 namespace Rigsight.ViewModels;
 
 /// <summary>
-/// How each kind of change looks on Timeline (1.24.0, approved mock-up): one palette colour a kind, the same on the rows'
-/// icons, the day dots, the calendar's dots and the kind list. Never green, amber or red: those stay the problems'.
+/// How each kind of row looks on Timeline (approved mock-up timeline-colours v3, the user 2026-12-08: "each variation needs
+/// a proper color"). On this page colour says what happened, which overrides the app's rule of never green, amber or red
+/// for a kind: installed and a startup program turned on green, removed and turned off red (the icon only), updated blue,
+/// a driver violet, hardware and the BIOS cyan, sound cut-outs amber, drivers keeping the CPU busy orange, problems marked
+/// pink, settings and the rest grey, a problem red. The same colours on the rows' icons, the day dots, the calendar's
+/// dots and the Show list.
 /// </summary>
 internal static class TimelineKinds
 {
-    /// <summary>A kind's palette brush: drivers violet, Windows blue, apps and games pink, hardware cyan, the rest grey.</summary>
+    public const string Installed = "GoodBrush", Removed = "HotBrush", Updated = "CpuBrush", Driver = "PurpleBrush", Hardware = "GpuBrush",
+        Sound = "WarmBrush", Delay = "OrangeBrush", Marked = "PinkBrush", Other = "MutedBrush", Agent = "FaintBrush", Problem = "HotBrush";
+
+    /// <summary>A kind's palette brush, where the kind alone says it (a startup change goes by its own line, see <see cref="BrushOf(SystemChange)"/>).</summary>
     public static string BrushOf(ChangeKind kind) => kind switch
     {
-        ChangeKind.Driver => "PurpleBrush",
-        ChangeKind.WindowsUpdate or ChangeKind.Windows => "CpuBrush",
-        ChangeKind.AppInstalled or ChangeKind.AppRemoved or ChangeKind.AppUpdated or ChangeKind.GameUpdated => "PinkBrush",
-        ChangeKind.Hardware or ChangeKind.Firmware => "GpuBrush",
-        _ => "MutedBrush",
+        ChangeKind.AppInstalled or ChangeKind.Startup => Installed,
+        ChangeKind.AppRemoved => Removed,
+        ChangeKind.AppUpdated or ChangeKind.GameUpdated or ChangeKind.WindowsUpdate or ChangeKind.Windows => Updated,
+        ChangeKind.Driver => Driver,
+        ChangeKind.Hardware or ChangeKind.Firmware => Hardware,
+        _ => Other,
     };
 
-    /// <summary>The colour square beside a kind in the kind list; null for a list that isn't one kind of change.</summary>
-    public static string? BrushOf(string filter) => TimelineViewModel.KindsOf(filter) is [var first, ..] ? BrushOf(first)
-        : filter is TimelineViewModel.MarkedKey or TimelineViewModel.DelaysKey ? "PurpleBrush" : null;
+    /// <summary>A change's own colour: a startup program turned on green, turned off red, gone and straight back grey.</summary>
+    public static string BrushOf(SystemChange c) => c.Kind != ChangeKind.Startup ? BrushOf(c.Kind)
+        : c.Title.EndsWith(" now starts with Windows", StringComparison.Ordinal) || c.Title.EndsWith(" turned on at startup", StringComparison.Ordinal) ? Installed
+        : c.Title.EndsWith(" no longer starts with Windows", StringComparison.Ordinal) || c.Title.EndsWith(" turned off at startup", StringComparison.Ordinal) ? Removed
+        : Other;
+
+    /// <summary>
+    /// The colour square beside a list in the Show list: apps, games and Windows blue, drivers violet, driver delays orange,
+    /// problems marked pink, hardware cyan, startup green, the rest grey; null for a list that isn't one kind of row.
+    /// </summary>
+    public static string? BrushOf(string filter) => filter switch
+    {
+        "apps" or "games" or "windows" => Updated,
+        "drivers" => Driver,
+        "hardware" => Hardware,
+        "startup" => Installed,
+        TimelineViewModel.MarkedKey => Marked,
+        TimelineViewModel.DelaysKey => Delay,
+        _ => TimelineViewModel.KindsOf(filter) is not null ? Other : null,
+    };
+
+    /// <summary>A line's mark (a stretch of sound cut-outs, a driver delay, a problem marked, a line about the agent).</summary>
+    public static string BrushOf(Services.TimelineMark m) => m.Agent is not null ? Agent : m.Sound ? Sound : m.Delay is not null ? Delay : Marked;
+
+    /// <summary>Several changes as one line (a month's "5 startup changes"): their colour when they share one, else the kind's.</summary>
+    public static string BrushOf(IReadOnlyCollection<SystemChange> changes) =>
+        changes.Select(BrushOf).Distinct().ToList() is [var one] ? one : BrushOf(changes.First().Kind);
 
     /// <summary>The same colour for a chart that draws it.</summary>
     public static SolidColorBrush Ink(ChangeKind kind) => ChartPaint.Brush(ChartPaint.Res(BrushOf(kind).Replace("Brush", "Color"), 0xA3));
@@ -36,31 +68,40 @@ internal static class TimelineKinds
     /// </summary>
     public static bool IsBig(SystemChange c) => c.IsGraphicsDriver || c.Kind is ChangeKind.Hardware or ChangeKind.Firmware or ChangeKind.Windows;
 
-    /// <summary>A day's dot goes by its first of these, when it has no problem and nothing big.</summary>
-    private static readonly string[] Order = ["CpuBrush", "PurpleBrush", "GpuBrush", "MutedBrush", "PinkBrush"];
+    /// <summary>One of the PC's own problems (a blue screen, a sudden shut-off, a graphics driver reset), not one app's, and not a likely power cut.</summary>
+    public static bool IsPcProblem(Services.TimelineProblem p) =>
+        !p.Outside && p.Kind is CrashKind.SystemCrash or CrashKind.UnexpectedShutdown or CrashKind.GpuDriverReset;
+
+    /// <summary>Between colours seen as often on a day, the first of these goes first.</summary>
+    private static readonly string[] Order = [Updated, Driver, Hardware, Installed, Removed, Marked, Delay, Sound, Other, Agent];
 
     /// <summary>
-    /// A day's dot: its worst problem's colour, else its big change's, else the first kind on it; whether it's a larger one
-    /// (a problem or a big change). A day with only marks keeps their colour; one with only lines about RigSight's background agent is faint.
+    /// A day's colours by how often each happened, most first: each change once, each kind of mark once a day (a day's
+    /// stretches of sound cut-outs, or its driver delays, are one thing going on). RigSight's own lines come last.
+    /// </summary>
+    private static List<string> ByHowOften(IReadOnlyCollection<SystemChange> changes, IReadOnlyCollection<Services.TimelineMark> marks) =>
+        [.. changes.Select(BrushOf).Concat(marks.Select(BrushOf).Distinct())
+            .GroupBy(b => b).OrderBy(g => g.Key == Agent).ThenByDescending(g => g.Count()).ThenBy(g => Array.IndexOf(Order, g.Key)).Select(g => g.Key)];
+
+    /// <summary>
+    /// A day's dot: red and larger for a problem; else the newest big change's colour, larger; else the colour of what
+    /// happened most that day. A day with only a likely power cut is grey; one with only lines about RigSight's agent faint.
     /// </summary>
     public static (string Brush, bool Big) NodeOf(IReadOnlyCollection<SystemChange> changes, IReadOnlyCollection<Services.TimelineProblem> problems, IReadOnlyCollection<Services.TimelineMark> marks)
     {
-        var real = problems.Where(p => !p.Outside).ToList();
-        if (real.Count > 0) return (real.Any(p => p.IsCritical) ? "HotBrush" : "WarmBrush", true);
-        if (changes.FirstOrDefault(IsBig) is { } big) return (BrushOf(big.Kind), true);
-        if (changes.Count > 0) return (changes.Select(c => BrushOf(c.Kind)).MinBy(b => Array.IndexOf(Order, b))!, false);
-        if (problems.Count > 0) return ("MutedBrush", false);
-        if (marks.Any(m => m is { Sound: false, Agent: null })) return ("PurpleBrush", false);
-        return (marks.Any(m => m.Sound) ? "WarmBrush" : "FaintBrush", false);
+        if (problems.Any(p => !p.Outside)) return (Problem, true);
+        if (changes.Where(IsBig).MaxBy(c => c.Time) is { } big) return (BrushOf(big), true);
+        if (ByHowOften(changes, marks) is [var most, ..] && (most != Agent || problems.Count == 0)) return (most, false);
+        return (problems.Count > 0 ? Other : Agent, false);
     }
 
-    /// <summary>The calendar's dots for a day, up to three: problems first, then its kinds of change.</summary>
+    /// <summary>The calendar's dots for a day, up to three: problems first, then what happened by how often.</summary>
     public static List<string> DotsOf(IReadOnlyCollection<SystemChange> changes, IReadOnlyCollection<Services.TimelineProblem> problems, IReadOnlyCollection<Services.TimelineMark> marks)
     {
         var dots = new List<string>();
         void Add(string brush) { if (dots.Count < 3 && !dots.Contains(brush)) dots.Add(brush); }
-        foreach (var p in problems.OrderByDescending(p => p.IsCritical)) Add(p.Outside ? "MutedBrush" : p.IsCritical ? "HotBrush" : "WarmBrush");
-        foreach (var b in changes.Select(c => BrushOf(c.Kind)).Distinct().OrderBy(b => Array.IndexOf(Order, b))) Add(b);
+        foreach (var p in problems.OrderBy(p => p.Outside)) Add(p.Outside ? Other : Problem);
+        foreach (var b in ByHowOften(changes, marks).Where(b => b != Agent)) Add(b);
         if (dots.Count == 0) Add(NodeOf(changes, problems, marks).Brush);
         return dots;
     }

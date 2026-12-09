@@ -14,6 +14,10 @@ namespace Rigsight.Models;
 public sealed record WearTileRow(string Glyph, Brush IconBrush, string Statement, WearState State, string Detail,
     IReadOnlyList<WearWeek>? Weeks = null, double? Base = null, double MinSpan = 4, Brush? Fill = null, IReadOnlyList<string>? Tips = null)
 {
+    /// <summary>The period whose weeks are lit on the chart, the others dimmed (the Fans page's, 2026-12-08); none: every week alike.</summary>
+    public DateTime? LitFrom { get; init; }
+    public DateTime? LitTo { get; init; }
+
     public bool IsFan => Glyph == "fan";
     public bool HasGlyph => !IsFan;
     /// <summary>Two weeks or more to draw: a single week as one bar says nothing yet.</summary>
@@ -143,6 +147,60 @@ public static class WearTiles
             lines.Add(new WearTileRow("fan", soon[0].Brush, Lang.T($"Too soon to say for {Wording.JoinAnd(soon.Select(f => f.Title))}"), WearState.TooSoon,
                 NeedsWeeks(soon.Min(f => f.Wear.History.Count))));
         return lines;
+    }
+
+    /// <summary>
+    /// The Fans page's line for the picked fan over the period picked (2026-12-08, approved mock-up): how its speed at the
+    /// same heat (a set speed: its speed) over the period compares with its first weeks, both figures under it, and its
+    /// weeks up to the period's end with the period's own lit.
+    /// </summary>
+    /// <param name="when">The period as it reads in a sentence ("today", "in the last 30 days", "from 3 Nov to 20 Nov").</param>
+    /// <param name="now">The period runs to now (it may yet have enough).</param>
+    public static WearTileRow FanPeriod(FanWear f, Core.Reports.FanPeriod p, string when, bool now, DateTime from, DateTime to)
+    {
+        static string Rpm(double v) => $"{v:N0} RPM";
+        var w = p.Wear;
+        string heat = w.RangeLow is double lo && w.RangeHigh is double hi ? Lang.T($"at {Units.TempShort(lo)} to {Units.TempShort(hi + FanCurves.BinDegrees)}") : "";
+        var tips = WeekTips(p.Weeks, f.AtSetSpeed ? Rpm : v => Lang.T($"{Rpm(v)} at the same heat"));
+        WearTileRow Row(string statement, WearState state, string detail, double? then) =>
+            new("fan", f.Brush, statement, state, detail, p.Weeks, then, 200, f.Brush, tips) { LitFrom = from, LitTo = to };
+
+        // Its first weeks aren't known yet: what it still needs, as the tile has always said it.
+        if (w.State is WearState.TooSoon or WearState.NoReading || w.Then is not double then || w.ThenDate is not DateTime since)
+            return Row(Lang.T($"Too soon to say for {f.Title}"), WearState.TooSoon,
+                f.AtSetSpeed ? Lang.T($"It needs {Wear.MinWeeks} weeks at one speed, and has {w.History.Count} so far.") : NeedsWeeks(w.History.Count), null);
+
+        // Too little time at that heat (or at its speed) in the period to compare.
+        if (p.Rpm is not double rpm)
+            return Row(now ? Lang.T($"Too soon to say for {f.Title} {when}") : Lang.T($"Not enough to say for {f.Title} {when}"), WearState.TooSoon,
+                f.AtSetSpeed ? Lang.T("Too little time at its set speed to compare.")
+                : now ? Lang.T($"Too little time under load {heat} so far.") : Lang.T($"Too little time under load {heat}."), then);
+
+        string lead = when.Length > 0 ? char.ToUpper(when[0], System.Globalization.CultureInfo.CurrentCulture) + when[1..] : when;
+        string first = Wear.WhenSaid(since);
+        int pct = (int)Math.Round(Math.Abs(rpm - then) / then * 100);
+        string statement, detail;
+        if (f.AtSetSpeed)
+        {
+            statement = !p.Moved ? Lang.T($"{lead}, {f.Title} turned as fast at its set speed as in its first weeks")
+                : rpm > then ? Lang.T($"{lead}, {f.Title} turned {rpm - then:0} RPM faster at its set speed than in its first weeks")
+                : Lang.T($"{lead}, {f.Title} turned {then - rpm:0} RPM slower at its set speed than in its first weeks");
+            detail = Lang.T($"{Rpm(rpm)} {when}, {then:N0} in {first}");
+        }
+        else
+        {
+            bool year = p.MonthLow is not null;
+            statement = !p.Moved
+                ? year ? f.Many ? Lang.T($"{lead}, {f.Title} held their speed for the heat") : Lang.T($"{lead}, {f.Title} held its speed for the heat")
+                    : f.Many ? Lang.T($"{lead}, {f.Title} spun as fast for the heat as in their first weeks") : Lang.T($"{lead}, {f.Title} spun as fast for the heat as in its first weeks")
+                : rpm > then
+                    ? f.Many ? Lang.T($"{lead}, {f.Title} spun {pct}% faster for the heat than in their first weeks") : Lang.T($"{lead}, {f.Title} spun {pct}% faster for the heat than in its first weeks")
+                    : f.Many ? Lang.T($"{lead}, {f.Title} spun {pct}% slower for the heat than in their first weeks") : Lang.T($"{lead}, {f.Title} spun {pct}% slower for the heat than in its first weeks");
+            detail = p is { MonthLow: double low, MonthHigh: double high }
+                ? Lang.T($"Month by month, {low:N0} to {Rpm(high)} {heat}, {then:N0} in {first}")
+                : Lang.T($"{Rpm(rpm)} {heat} {when}, {then:N0} in {first}");
+        }
+        return Row(statement, p.Moved ? WearState.Moved : WearState.Steady, detail, then);
     }
 
     /// <summary>A drive's lines: its life left and pace (SSDs), its bad sectors, how warm it runs.</summary>

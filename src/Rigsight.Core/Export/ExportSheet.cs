@@ -106,7 +106,7 @@ public static class ExportSheets
 
     /// <summary>This PC as the Timeline's "This PC now" shows it.</summary>
     public static ExportSheet PcNow(IEnumerable<FactRow> facts, DateTime now) => new(
-        Lang.T("This PC now"), Lang.T("This PC now"), Lang.T("Windows, graphics driver, BIOS, memory, power plan and apps, as they are now."), MadeAt(now),
+        Lang.T("This PC now"), Lang.T("This PC now"), Lang.T("Windows and drivers, the hardware, apps and settings, as they are now."), MadeAt(now),
         [Lang.T("What"), Lang.T("Now"), Lang.T("Detail")],
         [.. facts.Select(f => new object?[] { f.What, f.Value, f.Detail })]);
 

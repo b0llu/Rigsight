@@ -28,8 +28,10 @@ public sealed class HeatBar : FrameworkElement
         nameof(Maximum), typeof(double), typeof(HeatBar), new FrameworkPropertyMetadata(100.0, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((HeatBar)d).Move()));
     /// <summary>What's read, for the hover's title.</summary>
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(HeatBar), new PropertyMetadata(""));
-    /// <summary>Where the limit comes from, in the hover.</summary>
+    /// <summary>Where the limit comes from, in the hover: a word or two after it ("your alert"), a longer one as a line under the facts.</summary>
     public static readonly DependencyProperty LimitNoteProperty = DependencyProperty.Register(nameof(LimitNote), typeof(string), typeof(HeatBar), new PropertyMetadata(null));
+    /// <summary>The part's usual range at rest and in games, a line under the hover's facts ("Usually 45° to 50° at rest and 70° to 78° in games."); empty without one.</summary>
+    public static readonly DependencyProperty UsualProperty = DependencyProperty.Register(nameof(Usual), typeof(string), typeof(HeatBar), new PropertyMetadata(null));
 
     private static readonly DependencyProperty FractionProperty = Of(nameof(Fraction), 0.0);
     private static readonly DependencyProperty TrackProperty = Of<Brush?>("TrackBrush", null);
@@ -46,6 +48,7 @@ public sealed class HeatBar : FrameworkElement
     public double Maximum { get => (double)GetValue(MaximumProperty); set => SetValue(MaximumProperty, value); }
     public string Title { get => (string)GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
     public string? LimitNote { get => (string?)GetValue(LimitNoteProperty); set => SetValue(LimitNoteProperty, value); }
+    public string? Usual { get => (string?)GetValue(UsualProperty); set => SetValue(UsualProperty, value); }
 
     private double Fraction => (double)GetValue(FractionProperty);
     private double _target = double.NaN;
@@ -106,13 +109,26 @@ public sealed class HeatBar : FrameworkElement
         dc.DrawEllipse(Brush, null, new Point(x, y), Dot, Dot);
     }
 
-    /// <summary>The bar's hover: the reading, today's two ends, and the limit with where it comes from.</summary>
+    /// <summary>A limit's note this short goes after its figure; a longer one is a sentence under the facts.</summary>
+    internal const int ShortNote = 20;
+
+    /// <summary>
+    /// The bar's hover: the reading, today's two ends and the limit in one row (2026-12-08, approved mock-up), where the
+    /// limit comes from, and the part's usual range under them.
+    /// </summary>
     internal RichTip TipOf()
     {
         var facts = new List<RichFact>();
         if (Low is double lo && High is double hi) facts.AddRange([new(Lang.T("LOWEST TODAY"), Units.TempShort(lo)), new(Lang.T("HIGHEST TODAY"), Units.TempShort(hi))]);
-        if (Limit is double limit) facts.Add(new(Lang.T("LIMIT"), Units.TempShort(limit), Wide: true, Detail: LimitNote));
-        return new RichTip(Title) { Big = Value is double v ? Units.Format(SensorKind.Temperature, v) : Wording.NoReading, BigWord = Value is null ? "" : Lang.T("now"), BigBrush = Value is null ? null : Brush, Facts = facts };
+        string? note = Limit is not null && LimitNote is { Length: > 0 } n ? n : null;
+        bool after = note is { Length: <= ShortNote };
+        if (Limit is double limit) facts.Add(new(Lang.T("LIMIT"), Units.TempShort(limit), Detail: after ? note : null));
+        var lines = new[] { after || note is null ? null : note.EndsWith('.') ? note : note + ".", Usual is { Length: > 0 } u ? u : null }.OfType<string>().ToList();
+        return new RichTip(Title)
+        {
+            Big = Value is double v ? Units.Format(SensorKind.Temperature, v) : Wording.NoReading, BigWord = Value is null ? "" : Lang.T("now"), BigBrush = Value is null ? null : Brush,
+            Facts = facts, Aside = lines.Count > 0 ? string.Join(" ", lines) : null,
+        };
     }
 
     protected override void OnMouseEnter(MouseEventArgs e) => ShowTip(e);

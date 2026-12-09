@@ -86,14 +86,6 @@ public sealed partial class TimelineViewModel
         foreach (var cell in CalendarCells) cell.IsHovered = day is { IsSummary: false } && cell.Day == day.Day;
     }
 
-    /// <summary>The kinds the calendar's colours stand for, under it.</summary>
-    public static IReadOnlyList<KindLegend> Legend =>
-    [
-        new(Lang.T("Drivers"), TimelineKinds.BrushOf(ChangeKind.Driver)), new("Windows", TimelineKinds.BrushOf(ChangeKind.Windows)),
-        new(Lang.T("Apps"), TimelineKinds.BrushOf(ChangeKind.AppUpdated)), new(Lang.T("Hardware"), TimelineKinds.BrushOf(ChangeKind.Hardware)),
-        new(Lang.T("Settings"), TimelineKinds.BrushOf(ChangeKind.Setting)), new(Lang.T("A problem"), "HotBrush"),
-    ];
+    // No key to the colours under the calendar (approved mock-up v3, the user 2026-12-08: "people will see the pattern"):
+    // the rows' icons say what each colour is.
 }
-
-/// <summary>A colour of the calendar's dots and what it stands for.</summary>
-public sealed record KindLegend(string Name, string Brush);

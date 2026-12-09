@@ -14,8 +14,9 @@ public sealed record RichIcon(ImageSource? Image = null, string? Glyph = null, B
 public sealed record RichRow(Brush Dot, string Name, string Value, string? Under = null);
 
 /// <summary>
-/// A fact in the rich hover's shaded box: a small caps label over its value, two to a row, or a row of its own
-/// (<see cref="Wide"/>) with an icon and a grey <see cref="Detail"/> after the value ("Windows' graphics system · dxgkrnl.sys").
+/// A fact in the rich hover's shaded box: a small caps label over its value, sharing a row with the others (see
+/// <see cref="RichHover.Rows"/>), or a row of its own (<see cref="Wide"/>), with an icon, and a grey <see cref="Detail"/>
+/// after the value ("Windows' graphics system · dxgkrnl.sys", "85° your alert").
 /// </summary>
 /// <param name="Corner">Said quietly at the right of the label's line, as it's written (a side's time: "6h 48m").</param>
 public sealed record RichFact(string Label, string Value, bool Wide = false, RichIcon? Icon = null, string? Detail = null, Brush? Brush = null, string? Corner = null);
@@ -175,32 +176,27 @@ internal static class RichHover
             }
         }
 
-        // The facts in a shaded box: two to a row, a wide one on a row of its own.
+        // The facts in a shaded box, filling its width (2026-12-08, approved mock-up): see Rows.
         if (t.Facts.Count > 0)
         {
             ty += 10;
-            double boxTop = ty, colGap = 10, colW = (inner - 2 * BoxPad - colGap) / 2, fy = ty + 9;
-            var rows = new List<List<RichFact>>();
-            foreach (var f in t.Facts)
-            {
-                if (f.Wide || rows.Count == 0 || rows[^1].Count == 2 || rows[^1][0].Wide) rows.Add([f]);
-                else rows[^1].Add(f);
-            }
+            double boxTop = ty, fy = ty + 9, full = inner - 2 * BoxPad;
+            var rows = Rows(v, t.Facts, full);
             // Measured first (the box goes under them), drawn after it.
             var drawn = new List<(FormattedText Text, Point At)>();
             var icons = new List<(RichIcon Icon, Rect At)>();
             for (int r = 0; r < rows.Count; r++)
             {
-                double rowH = 0;
+                double rowH = 0, colW = CellWidth(full, rows[r].Count);
                 // The row's values on one line, under its tallest label (one may take two lines).
-                var corners = rows[r].Select(f => f.Corner is { Length: > 0 } corner ? One(v, corner, 11, ChartPaint.Faint, (f.Wide ? inner - 2 * BoxPad : colW) / 2) : null).ToList();
+                var corners = rows[r].Select(f => f.Corner is { Length: > 0 } corner ? One(v, corner, 11, ChartPaint.Faint, colW / 2) : null).ToList();
                 var labels = rows[r].Select((f, c) => One(v, f.Label.ToUpper(CultureInfo.CurrentCulture), 10, ChartPaint.Faint,
-                    (f.Wide ? inner - 2 * BoxPad : colW) - (corners[c] is { } k ? k.Width + 8 : 0), bold: true, lines: 2)).ToList();
+                    colW - (corners[c] is { } k ? k.Width + 8 : 0), bold: true, lines: 2)).ToList();
                 double labelH = labels.Max(l => l.Height);
                 for (int c = 0; c < rows[r].Count; c++)
                 {
                     var f = rows[r][c];
-                    double cw = f.Wide ? inner - 2 * BoxPad : colW, cx = left + BoxPad + c * (colW + colGap);
+                    double cw = colW, cx = left + BoxPad + c * (colW + ColGap);
                     var label = labels[c];
                     drawn.Add((label, new Point(cx, fy)));
                     if (corners[c] is { } corner) drawn.Add((corner, new Point(cx + cw - corner.Width, fy + (label.Height > 16 ? 0 : (label.Height - corner.Height) / 2))));
@@ -223,6 +219,9 @@ internal static class RichHover
                     {
                         var val = One(v, f.Value, 12.5, f.Brush ?? ChartPaint.TextBrush, cw);
                         drawn.Add((val, new Point(cx, vy)));
+                        // Its grey word after the value, where all of it fits ("85° your alert"); else left out, never cut.
+                        if (f.Detail is { Length: > 0 } detail && ChartPaint.Format(v, detail, 11.5, ChartPaint.Faint) is var d && val.Width + 5 + d.Width <= cw)
+                            drawn.Add((d, new Point(cx + val.Width + 5, vy + val.Baseline - d.Baseline)));
                         h = labelH + 2 + val.Height;
                     }
                     rowH = Math.Max(rowH, h);
@@ -302,6 +301,59 @@ internal static class RichHover
             ty += f.Height;
         }
         return ty - y + PadY;
+    }
+
+    private const double ColGap = 10;
+
+    /// <summary>The width of each of <paramref name="count"/> facts sharing a row of <paramref name="full"/>.</summary>
+    private static double CellWidth(double full, int count) => count <= 1 ? full : (full - (count - 1) * ColGap) / count;
+
+    /// <summary>
+    /// The facts' rows, filling the box at any count (2026-12-08, approved mock-up; before, two to a row left a hole beside
+    /// one or three): a wide fact on a row of its own; between them, one to three plain facts in one row, four as two by
+    /// two, five or more three to a row and then the rest. Three sit side by side only when every label there fits on one
+    /// line (and none has an icon); else two to a row, a lone last one across the whole row.
+    /// </summary>
+    internal static List<List<RichFact>> Rows(Visual v, IReadOnlyList<RichFact> facts, double full)
+    {
+        var rows = new List<List<RichFact>>();
+        var run = new List<RichFact>();
+        bool FitsThree(RichFact f)
+        {
+            if (f.Icon is not null) return false;
+            double room = CellWidth(full, 3);
+            if (f.Corner is { Length: > 0 } corner) room -= ChartPaint.Format(v, corner, 11, ChartPaint.Faint).Width + 8;
+            return ChartPaint.Format(v, f.Label.ToUpper(CultureInfo.CurrentCulture), 10, ChartPaint.Faint, bold: true).Width <= room;
+        }
+        void Flush()
+        {
+            if (run.Count == 0) return;
+            int n = run.Count;
+            List<int> sizes = n <= 3 ? [n] : n == 4 ? [2, 2] : [.. Enumerable.Range(0, (n + 2) / 3).Select(i => Math.Min(3, n - 3 * i))];
+            int at = 0;
+            var laid = new List<List<RichFact>>();
+            foreach (int size in sizes)
+            {
+                laid.Add(run.GetRange(at, size));
+                at += size;
+            }
+            if (laid.Any(r => r.Count == 3 && !r.All(FitsThree)))
+                laid = [.. run.Chunk(2).Select(c => c.ToList())];
+            rows.AddRange(laid);
+            run.Clear();
+        }
+        foreach (var f in facts)
+        {
+            if (!f.Wide)
+            {
+                run.Add(f);
+                continue;
+            }
+            Flush();
+            rows.Add([f]);
+        }
+        Flush();
+        return rows;
     }
 
     // One line, cut with "…" where it doesn't fit (a name beside a figure never wraps under it); a label may take two.

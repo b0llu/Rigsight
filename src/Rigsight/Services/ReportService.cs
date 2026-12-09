@@ -321,8 +321,8 @@ public sealed partial class ReportService(SettingsModel settings)
     public Task<(Core.Reports.WearRow Cpu, Core.Reports.WearRow Gpu)?> CoolingWearAsync() =>
         Run<(Core.Reports.WearRow, Core.Reports.WearRow)?>(db => (Core.Reports.Wear.Cooling(db, false, DateTime.Today), Core.Reports.Wear.Cooling(db, true, DateTime.Today)));
 
-    /// <summary>Every recorded fan's speed at the same heat against its first weeks (Fans' "Over the months").</summary>
-    public Task<List<Core.Reports.WearRow>?> FanWearAsync() => Run(db => Core.Reports.Wear.Fans(db, DateTime.Today));
+    /// <summary>Every recorded fan's curves and days over the weeks looked back (Fans' "Over the months", worked out for the period picked).</summary>
+    public Task<Core.Reports.FanWearData?> FanWearAsync() => Run(db => Core.Reports.FanWearData.Read(db, DateTime.Today));
 
     /// <summary>Minute-by-minute system history for [from, to) (Unix seconds).</summary>
     public Task<List<SystemMinute>?> MinutesAsync(long from, long to) => Run(db => db.GetMinutes(from, to));
@@ -349,13 +349,6 @@ public sealed partial class ReportService(SettingsModel settings)
             db.GetFanDays(Math.Min(TimeUtil.ToUnix(since), TimeUtil.ToUnix(daysFrom)), daysEnd), db.LoadApps(),
             db.GetFanCurveDays(TimeUtil.ToUnix(curvesFrom), TimeUtil.ToUnix(curvesTo)));
     });
-
-    /// <summary>Each fan's range over the days before <paramref name="to"/> (see <see cref="Core.Reports.FanLevels"/>): the Fans card's loudness.</summary>
-    public Task<List<Core.Reports.FanSpan>?> FanSpansAsync(DateTime to) => Run(db =>
-        db.GetFanSpans(TimeUtil.ToUnix(to.AddDays(-Core.Reports.FanLevels.RangeDays)), Math.Min(TimeUtil.ToUnix(to), TimeUtil.NowUnix() + 60)));
-
-    /// <summary>Each finished day's fan loudness from <paramref name="from"/> to <paramref name="to"/> (a year's Fans card).</summary>
-    public Task<List<FanLevelDay>?> FanLevelDaysAsync(DateTime from, DateTime to) => Run(db => db.GetFanLevelDays(TimeUtil.ToUnix(from), TimeUtil.ToUnix(to)));
 
     /// <summary>The first day with fan speeds recorded (the Fans page's picker goes no further back).</summary>
     public Task<DateTime?> FirstFanDayAsync() => Run(db => db.FirstFanDay() is long f ? TimeUtil.FromUnix(f).Date : (DateTime?)null);

@@ -62,6 +62,23 @@ public sealed record PartUsual(double? GameLow, double? GameHigh, double? RestLo
     public bool Any => GameLow is not null || RestLow is not null;
 
     /// <summary>
+    /// Under the Temperatures page's part hover (2026-12-08, approved mock-up): "Usually 45° to 50° at rest and 70° to 78°
+    /// in games.", only the one known when the other isn't; null when neither is.
+    /// </summary>
+    public string? Usually()
+    {
+        string? game = GameLow is double gl && GameHigh is double gh ? Lang.T($"{Units.TempShort(gl)} to {Units.TempShort(gh)}") : null;
+        string? rest = RestLow is double rl && RestHigh is double rh ? Lang.T($"{Units.TempShort(rl)} to {Units.TempShort(rh)}") : null;
+        return (rest, game) switch
+        {
+            (not null, not null) => Lang.T($"Usually {rest} at rest and {game} in games."),
+            (not null, null) => Lang.T($"Usually {rest} at rest."),
+            (null, not null) => Lang.T($"Usually {game} in games."),
+            _ => null,
+        };
+    }
+
+    /// <summary>
     /// "Usual 66° to 72° with a game in front, 41° to 45° at rest." (null when neither is known). After a new part, the
     /// part it's of: "Usual 61° to 66° with a game in front, 41° to 45° at rest, on the RTX 5080."
     /// </summary>

@@ -409,8 +409,10 @@ public sealed class SureBrushConverter : IValueConverter
     {
         string key = (value as string) switch { "Named" => "GoodBrush", "Likely" => "TextBrush", "Possible" => "WarmBrush", "NotEnough" => "MutedBrush", string other => other, _ => "MutedBrush" };
         var brush = ResourceBrushConverter.Of(key);
-        if (parameter as string != "soft" || brush is not SolidColorBrush solid) return brush;
-        var soft = new SolidColorBrush(solid.Color) { Opacity = 0.15 };
+        // "soft": a square behind an icon; "tint": Timeline's icon squares, a little stronger (approved mock-up timeline-colours v3).
+        double opacity = (parameter as string) switch { "soft" => 0.15, "tint" => 0.18, _ => 1 };
+        if (opacity == 1 || brush is not SolidColorBrush solid) return brush;
+        var soft = new SolidColorBrush(solid.Color) { Opacity = opacity };
         soft.Freeze();
         return soft;
     }

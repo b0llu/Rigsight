@@ -64,7 +64,7 @@ public sealed partial class TimelineEntry : ObservableObject
     /// <summary>A quiet line (about RigSight's background agent): its text in the muted grey.</summary>
     public bool IsQuiet { get; init; }
 
-    /// <summary>The palette brush for the line: text for a change, warm or hot for a problem.</summary>
+    /// <summary>The palette brush for the line's title: text for a change, hot for a problem.</summary>
     public string Brush { get; init; } = "TextBrush";
     public string IconBrush { get; init; } = "MutedBrush";
 
@@ -78,6 +78,9 @@ public sealed partial class TimelineEntry : ObservableObject
     public DateTime? CrashTime { get; init; }
     public string OpenText => CrashTime is null ? Lang.T("See on Crashes") : Lang.T("Open");
     public bool IsProblem => CrashDay is not null;
+
+    /// <summary>One of the PC's own problems (a blue screen, a sudden shut-off, a graphics driver reset): on a red-tinted panel with a red rail.</summary>
+    public bool IsPcProblem { get; init; }
 
     /// <summary>What this change made better or worse (see <see cref="Core.Reports.ChangeEffects"/>); null for nearly every change.</summary>
     public Core.Reports.ChangeResult? Result { get; set; }
@@ -230,11 +233,19 @@ public sealed record CalendarMonthCell(DateTime Month, int Count, bool IsCurrent
 }
 
 /// <summary>
-/// A line of "This PC now": what it runs, and since when where a change to it was seen; with a link to what that change
-/// made better or worse, where it did.
+/// A line of "This PC now" (approved mock-up timeline-colours v3): its icon in a square of its rows' colour, what it is, its
+/// value at the right, and a quiet line under it saying when it last changed and from what, where RigSight saw that; with
+/// a link to what that change made better or worse, where it did.
 /// </summary>
-public sealed record NowFact(string Label, string Value, string? Since)
+/// <param name="Sub">The quiet line (null: none). Parts made with <see cref="Tone"/> stand out in their own colour.</param>
+public sealed record NowFact(string Label, string Value, string? Sub)
 {
+    /// <summary>The group's heading it sits under ("WINDOWS AND DRIVERS").</summary>
+    public string Group { get; init; } = "";
+    public string Icon { get; init; } = "";
+    /// <summary>The colour of the rows it stands for (Windows blue, drivers violet, hardware cyan, apps green, settings grey).</summary>
+    public string Brush { get; init; } = TimelineKinds.Other;
+
     public DateTime? ResultDay { get; init; }
     public string? ResultText { get; init; }
     public string ResultBrush { get; init; } = "MutedBrush";
@@ -242,9 +253,65 @@ public sealed record NowFact(string Label, string Value, string? Since)
     /// <summary>What the line opens inside Timeline: "drivers" (every driver) or "driver:" and a device (null: nothing).</summary>
     public string? Opens { get; init; }
     public bool CanOpen => Opens is not null;
-    /// <summary>An arrow after the value (the list of every driver); a line opening one driver has none (approved mock-up v8).</summary>
-    public bool HasArrow { get; init; }
+    /// <summary>An arrow after the value of a line that opens something.</summary>
+    public bool HasArrow => CanOpen;
+
+    public bool HasSub => Sub is { Length: > 0 };
+
+    /// <summary>The quiet line as words, without its colours.</summary>
+    public string? SubText => Sub is null ? null : string.Concat(Parts.Select(p => p.Text));
+
+    /// <summary>The quiet line in parts: plain ones in its own grey, the ones that stand out in theirs.</summary>
+    public IReadOnlyList<NowPart> Parts => Sub is null ? [] : NowPart.Of(Sub);
+
+    private const char Mark = '\u0001', Split = '\u0002';
+
+    /// <summary>A part of a quiet line that stands out: the text's own colour, or a palette brush's ("4" installed, green).</summary>
+    public static string Tone(string text, string brush = "TextBrush") => $"{Mark}{brush}{Split}{text}{Mark}";
+
+    /// <summary>
+    /// A whole translated sentence with its counts standing out, each the first time it's there as a number of its own
+    /// after the one before ("4 installed and 5 removed in the last 30 days"): a count of one has its own sentence in a
+    /// language pack ("1 instalada"), so the count can't be a hole to colour.
+    /// </summary>
+    public static string ToneCounts(string text, params (string Number, string Brush)[] counts)
+    {
+        var sb = new System.Text.StringBuilder();
+        int from = 0;
+        foreach (var (number, brush) in counts)
+        {
+            int at = from;
+            while ((at = text.IndexOf(number, at, StringComparison.Ordinal)) >= 0
+                && (at > 0 && char.IsDigit(text[at - 1]) || at + number.Length < text.Length && char.IsDigit(text[at + number.Length]))) at++;
+            if (at < 0) continue;
+            sb.Append(text, from, at - from).Append(Tone(number, brush));
+            from = at + number.Length;
+        }
+        return sb.Append(text, from, text.Length - from).ToString();
+    }
+
+    internal static IReadOnlyList<NowPart> Parse(string sub)
+    {
+        var parts = new List<NowPart>();
+        var pieces = sub.Split(Mark);
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            if (pieces[i].Length == 0) continue;
+            if (i % 2 == 1 && pieces[i].IndexOf(Split) is int at and > 0) parts.Add(new(pieces[i][(at + 1)..], pieces[i][..at]));
+            else parts.Add(new(pieces[i], null));
+        }
+        return parts;
+    }
 }
+
+/// <summary>A piece of a This PC now line's quiet line, in its own palette brush (null: the line's grey).</summary>
+public sealed record NowPart(string Text, string? Brush)
+{
+    public static IReadOnlyList<NowPart> Of(string sub) => NowFact.Parse(sub);
+}
+
+/// <summary>A group of This PC now under its small heading.</summary>
+public sealed record NowGroup(string Name, IReadOnlyList<NowFact> Facts);
 
 /// <summary>
 /// The Timeline page: what changed on the PC day by day (drivers, Windows, apps, startup programs, hardware, settings,
@@ -304,6 +371,8 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     }
 
     private List<SystemChange> _changes = [];
+    /// <summary>What was last loaded, for This PC now (its apps line follows the period).</summary>
+    private TimelineData? _data;
     private List<TimelineProblem> _problems = [];
     private List<TimelineMark> _marks = [];
     private Dictionary<DateTime, Core.Reports.ChangeResult> _results = [];
@@ -317,13 +386,13 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     private bool _byMonth;
     private readonly HashSet<(DateTime Row, string Line)> _expanded = [];
 
-    /// <summary>A problem marked from the tray's "Something just went wrong": a flag, in the palette's purple.</summary>
+    /// <summary>A problem marked from the tray's "Something just went wrong": a flag, pink.</summary>
     private const string MarkIcon = "\uE7C1";
 
-    /// <summary>A stretch of sound dropouts: a speaker, warm.</summary>
+    /// <summary>A stretch of sound dropouts: a speaker, amber.</summary>
     private const string SoundIcon = "\uE995";
 
-    /// <summary>A driver keeping the CPU busy much longer than usual: a processor, in the marks' purple.</summary>
+    /// <summary>A driver keeping the CPU busy much longer than usual: a processor, orange.</summary>
     private const string DelayIcon = "\uE9D9";
 
     private const string ProblemIcon = "";
@@ -349,13 +418,21 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         set => Grouping = value ? "Day" : "Each";
     }
 
-    [ObservableProperty] private string _countText = "";
-
-    /// <summary>Beside the dates while searching: how many match ("3 changes match").</summary>
+    /// <summary>
+    /// Beside the dates while searching: how many match ("3 changes match"). The page's header has no count of its own (the
+    /// approved mock-up v3: "Everything (146)" already says it).
+    /// </summary>
     [ObservableProperty] private string _matchText = "";
     [ObservableProperty] private string _emptyText = "";
     [ObservableProperty] private bool _isEmpty;
-    [ObservableProperty] private List<NowFact> _now = [];
+
+    /// <summary>This PC now, line by line (see <see cref="NowGroups"/> for how it's drawn).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NowGroups))]
+    private List<NowFact> _now = [];
+
+    /// <summary>This PC now in its three groups, each under its heading, in the order the lines come.</summary>
+    public List<NowGroup> NowGroups => [.. Now.GroupBy(f => f.Group).Select(g => new NowGroup(g.Key, [.. g]))];
 
     /// <summary>Loaded once: later visits only rebuild if something changed. Until then the list says it's loading.</summary>
     [ObservableProperty] private bool _loaded;
@@ -421,6 +498,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             + $"|{data.Drivers?.Devices.Count}|{data.Drivers?.Steps.Count}|{data.Drivers?.Devices.Count(d => d.Gone)}";
         bool same = signature == _signature;
         _signature = signature;
+        _data = data;
         Now = Models.Kept.Or(Now, BuildNow(data));
         if (same && (onlyIfChanged || Loaded)) return;
 
@@ -540,10 +618,6 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             : Period is { } period ? (all ? Lang.T($"No changes {period.ShownWords}") : Lang.T($"Nothing of this kind changed {period.ShownWords}"))
             : all ? Lang.T("No changes yet") : Lang.T("Nothing of this kind has changed");
         int count = changes.Count;
-        DateTime since = count == 0 ? default : changes.Min(c => c.Time);
-        CountText = count == 0 ? ""
-            : words.Length > 0 ? (count == 1 ? Lang.T("1 change matches") : Lang.T($"{count:N0} changes match"))
-            : count == 1 ? Lang.T($"1 change since {since:d MMM yyyy}") : Lang.T($"{count:N0} changes since {since:d MMM yyyy}");
 
         if (!keepPlace)
         {
@@ -555,7 +629,9 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             JumpRequested?.Invoke(null);
         }
         OnPropertyChanged(nameof(Since));
-        MatchText = words.Length > 0 ? CountText : "";
+        MatchText = words.Length == 0 || count == 0 ? "" : count == 1 ? Lang.T("1 change matches") : Lang.T($"{count:N0} changes match");
+        // The apps line follows the period picked.
+        if (_data is { } data) Now = Models.Kept.Or(Now, BuildNow(data));
         BuildCalendar();
 
         static Dictionary<DateTime, (List<SystemChange> Changes, List<TimelineProblem> Problems, List<TimelineMark> Marks)> ByDay(
@@ -637,12 +713,12 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
                 }))]));
         }
         if (foldDelays)
-            entries.Add(Folded(day, "delays", DelayIcon, "PurpleBrush", Lang.T($"Drivers kept the CPU busy much longer than usual {delays.Count} times"),
+            entries.Add(Folded(day, "delays", DelayIcon, TimelineKinds.Delay, Lang.T($"Drivers kept the CPU busy much longer than usual {delays.Count} times"),
                 Span(delays.Select(m => m.Time)),
-                [.. delays.Select(m => (m.Time, new TimelineEntry { TimeText = TimeText.Time(m.Time), IconBrush = "PurpleBrush", Title = m.Delay!.Who, Detail = m.Detail, Delay = m.Delay }))]));
+                [.. delays.Select(m => (m.Time, new TimelineEntry { TimeText = TimeText.Time(m.Time), IconBrush = TimelineKinds.Delay, Title = m.Delay!.Who, Detail = m.Detail, Delay = m.Delay }))]));
         if (foldMarked)
-            entries.Add(Folded(day, "marks", MarkIcon, "PurpleBrush", Lang.T($"{marked.Count} problems marked"), Span(marked.Select(m => m.Time)),
-                [.. marked.Select(m => (m.Time, new TimelineEntry { TimeText = TimeText.Time(m.Time), IconBrush = "PurpleBrush", Title = m.Text, Detail = m.Detail }))]));
+            entries.Add(Folded(day, "marks", MarkIcon, TimelineKinds.Marked, Lang.T($"{marked.Count} problems marked"), Span(marked.Select(m => m.Time)),
+                [.. marked.Select(m => (m.Time, new TimelineEntry { TimeText = TimeText.Time(m.Time), IconBrush = TimelineKinds.Marked, Title = m.Text, Detail = m.Detail }))]));
 
         if (foldAgent)
             entries.Add(Folded(day, "agent", AgentIcon(agent.Any(m => m.Agent == AgentLineKind.Crash) ? AgentLineKind.Crash : agent[0].Agent), "FaintBrush", AgentTitle(agent), Span(agent.Select(m => m.Time)),
@@ -654,16 +730,19 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         {
             var list = group.OrderBy(p => p.Time).ToList();
             var first = list[0];
-            string brush = first.Outside ? "MutedBrush" : first.IsCritical ? "HotBrush" : "WarmBrush";
+            // Red, a likely power cut grey: its icon and title; the PC's own on a red-tinted panel too.
+            string brush = first.Outside ? TimelineKinds.Other : TimelineKinds.Problem;
             string text = first.Outside ? "TextBrush" : brush;
+            bool panel = TimelineKinds.IsPcProblem(first);
             TimelineEntry One(TimelineProblem p) => new()
             {
                 TimeText = TimeText.Time(p.Time), Icon = ProblemIcon, Brush = text, IconBrush = brush, IsKey = !p.Outside, CrashDay = day, CrashTime = p.Time, Title = p.Title,
+                IsPcProblem = panel,
             };
             if (Folds("problems", list.Count))
                 entries.Add(Folded(day, $"problems:{group.Key.Kind}:{group.Key.Outside}", ProblemIcon, brush,
                     first.Outside ? Core.Wording.PowerCuts(list.Count) : Core.Wording.Capital(CrashesViewModel.KindCount(group.Key.Kind, list.Count)),
-                    Span(list.Select(p => p.Time)), [.. list.Select(p => (p.Time, One(p)))], text, isKey: !first.Outside));
+                    Span(list.Select(p => p.Time)), [.. list.Select(p => (p.Time, One(p)))], text, isKey: !first.Outside, pcProblem: panel));
             else
                 foreach (var p in list) entries.Add((p.Time, One(p)));
         }
@@ -713,12 +792,12 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// across rebuilds by its key.
     /// </summary>
     private (DateTime At, TimelineEntry Entry) Folded(DateTime day, string key, string icon, string iconBrush, string title, string? detail,
-        List<(DateTime At, TimelineEntry Line)> lines, string brush = "TextBrush", bool isKey = false)
+        List<(DateTime At, TimelineEntry Line)> lines, string brush = "TextBrush", bool isKey = false, bool pcProblem = false)
     {
         var newest = lines.MaxBy(l => l.At);
         return (newest.At, new TimelineEntry
         {
-            Key = key, TimeText = newest.Line.TimeText, TimeTip = newest.Line.TimeTip, Icon = icon, IconBrush = iconBrush, Brush = brush, IsKey = isKey,
+            Key = key, TimeText = newest.Line.TimeText, TimeTip = newest.Line.TimeTip, Icon = icon, IconBrush = iconBrush, Brush = brush, IsKey = isKey, IsPcProblem = pcProblem,
             Title = title, Detail = detail, Children = [.. lines.OrderByDescending(l => l.At).Select(l => l.Line)],
             ShowText = Lang.T("Show all"), HideText = Lang.T("Hide"), IsExpanded = _expanded.Contains((day, key)),
         });
@@ -764,10 +843,11 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         {
             var last = group.MaxBy(p => p.Time)!;
             int n = group.Count();
-            string brush = last.Outside ? "MutedBrush" : group.Any(p => p.IsCritical) ? "HotBrush" : "WarmBrush";
+            string brush = last.Outside ? TimelineKinds.Other : TimelineKinds.Problem;
             entries.Add(new TimelineEntry
             {
                 TimeText = Span(group.Select(p => p.Time)), Icon = ProblemIcon, Brush = last.Outside ? "TextBrush" : brush, IconBrush = brush, IsKey = !last.Outside, CrashDay = last.Time.Date,
+                IsPcProblem = TimelineKinds.IsPcProblem(last),
                 CrashFrom = group.Min(p => p.Time).Date,
                 CrashTime = n == 1 ? last.Time : null,
                 Title = n == 1 ? last.Title : last.Outside ? Core.Wording.PowerCuts(n) : Core.Wording.Capital(CrashesViewModel.KindCount(group.Key.Kind, n)),
@@ -782,7 +862,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             var newest = marked.OrderByDescending(m => m.Time).ToList();
             entries.Add(new TimelineEntry
             {
-                Key = "marks", TimeText = Span(newest.Select(m => m.Time)), Icon = MarkIcon, IconBrush = "PurpleBrush", Title = Lang.T($"{marked.Count} problems marked"),
+                Key = "marks", TimeText = Span(newest.Select(m => m.Time)), Icon = MarkIcon, IconBrush = TimelineKinds.Marked, Title = Lang.T($"{marked.Count} problems marked"),
                 Children = [.. newest.Select(m => new TimelineEntry { Title = m.Text, Detail = TimeText.At(m.Time, "d MMM, h:mm tt") })],
                 ShowText = Lang.T("Show all"), HideText = Lang.T("Hide"), IsExpanded = _expanded.Contains((month, "marks")),
             });
@@ -794,7 +874,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             var newest = delays.OrderByDescending(m => m.Time).ToList();
             entries.Add(new TimelineEntry
             {
-                Key = "delays", TimeText = Span(newest.Select(m => m.Time)), Icon = DelayIcon, IconBrush = "PurpleBrush",
+                Key = "delays", TimeText = Span(newest.Select(m => m.Time)), Icon = DelayIcon, IconBrush = TimelineKinds.Delay,
                 Title = Lang.T($"Drivers kept the CPU busy much longer than usual {delays.Count} times"),
                 Children = [.. newest.Select(m => new TimelineEntry { Title = m.Text, Detail = TimeText.At(m.Time, "d MMM, h:mm tt") })],
                 ShowText = Lang.T("Show all"), HideText = Lang.T("Hide"), IsExpanded = _expanded.Contains((month, "delays")),
@@ -857,7 +937,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             int more = names.Count - shown;
             entries.Add(new TimelineEntry
             {
-                Key = key, TimeText = Span(of.Select(c => c.Time)), Icon = IconOf(of[0].Kind), IconBrush = TimelineKinds.BrushOf(of[0].Kind), Title = Lang.F(many, of.Count), IsKey = of[0].IsSystemLevel,
+                Key = key, TimeText = Span(of.Select(c => c.Time)), Icon = IconOf(of[0].Kind), IconBrush = TimelineKinds.BrushOf(of), Title = Lang.F(many, of.Count), IsKey = of[0].IsSystemLevel,
                 Detail = more > 0 ? Lang.T($"{list} and {more} more") : list,
                 Children = [.. of.Select(c => MonthDriverChild(c) ?? new TimelineEntry { Title = c.Shown, Detail = c.Was is null ? $"{c.Time:d MMM}" : Lang.T($"{c.Time:d MMM} · was {c.Was}"), GameKey = GameKeyOf(c) })],
                 ShowText = Lang.T("Show all"), HideText = Lang.T("Hide"), IsExpanded = _expanded.Contains((month, key)),
@@ -891,7 +971,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             TimeText = when ?? TimeOf(c),
             TimeTip = TipOf(c),
             Icon = IconOf(c.Kind),
-            IconBrush = TimelineKinds.BrushOf(c.Kind),
+            IconBrush = TimelineKinds.BrushOf(c),
             Title = versions?.Title ?? c.Shown,
             VersionFrom = versions?.From ?? "", VersionTo = versions?.To ?? (installed ? c.Now ?? "" : ""),
             Detail = versions is not null || installed ? null : c.Detail,
@@ -904,16 +984,17 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     }
 
     /// <summary>
-    /// A problem marked from the tray: its flag in purple, and what the look back found, as it was saved. A stretch of
-    /// sound dropouts: a warm speaker, its time beside the title and its possible cause under it.
+    /// A problem marked from the tray: its flag in pink, and what the look back found, as it was saved. A stretch of
+    /// sound dropouts: an amber speaker, its time beside the title and its possible cause under it. A driver keeping the
+    /// CPU busy: an orange processor.
     /// </summary>
     private static TimelineEntry MarkEntry(TimelineMark m, string when) => m.Agent is { } agent
-        ? new() { TimeText = when, Icon = AgentIcon(agent), IconBrush = "FaintBrush", Brush = "MutedBrush", Title = m.Text, Detail = m.Detail, IsQuiet = true }
+        ? new() { TimeText = when, Icon = AgentIcon(agent), IconBrush = TimelineKinds.Agent, Brush = "MutedBrush", Title = m.Text, Detail = m.Detail, IsQuiet = true }
         : m.Sound
-        ? new() { TimeText = when, Icon = SoundIcon, IconBrush = "WarmBrush", Title = m.Text, Detail = m.Detail, Note = m.Note }
+        ? new() { TimeText = when, Icon = SoundIcon, IconBrush = TimelineKinds.Sound, Title = m.Text, Detail = m.Detail, Note = m.Note }
         : m.Delay is not null
-            ? new() { TimeText = when, Icon = DelayIcon, IconBrush = "PurpleBrush", Title = m.Text, Detail = m.Detail, Delay = m.Delay }
-            : new() { TimeText = when, Icon = MarkIcon, IconBrush = "PurpleBrush", Title = m.Text, Note = m.Detail };
+            ? new() { TimeText = when, Icon = DelayIcon, IconBrush = TimelineKinds.Delay, Title = m.Text, Detail = m.Detail, Delay = m.Delay }
+            : new() { TimeText = when, Icon = MarkIcon, IconBrush = TimelineKinds.Marked, Title = m.Text, Note = m.Detail };
 
     /// <summary>A line about RigSight's background agent: crashed, quit, updated, started again, recording again.</summary>
     private static string AgentIcon(AgentLineKind? kind) => kind switch
@@ -1283,33 +1364,111 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
 
     // ── This PC now ─────────────────────────────────────────────────────
 
-    private static List<NowFact> BuildNow(TimelineData data)
+    /// <summary>
+    /// This PC now (approved mock-up timeline-colours v3): Windows and its drivers, the hardware, then the apps and
+    /// settings, each line with when it last changed and from what where RigSight saw that, and nothing where it didn't.
+    /// </summary>
+    private List<NowFact> BuildNow(TimelineData data)
     {
         var facts = new List<NowFact>();
         var items = data.Inventory.ToLookup(i => i.Kind);
-        // Since when, and what that last change made better or worse where it did: a link under the value.
-        NowFact Fact(string label, string value, Func<SystemChange, bool> match)
-        {
-            if (data.Changes.LastOrDefault(match) is not { } c) return new(label, value, null);
-            string date = c.Time.ToString(c.Time.Year == DateTime.Today.Year ? "d MMM" : "d MMM yyyy");
-            var fact = new NowFact(label, value, Lang.T($"since {date}"));
-            return data.Results.TryGetValue(c.Time.Date, out var r) && r.Changes.Contains(c)
-                ? fact with { ResultDay = r.Day, ResultText = Core.Wording.Capital(r.Short), ResultBrush = r.Tone == Core.Reports.EffectTone.Worse ? "WarmBrush" : "GoodBrush" }
-                : fact;
-        }
+        string system = Lang.T("WINDOWS AND DRIVERS"), hardware = Lang.T("HARDWARE"), apps = Lang.T("APPS AND SETTINGS");
+        SystemChange? Last(Func<SystemChange, bool> match) => data.Changes.Where(match).MaxBy(c => c.Time);
+        // What that last change made better or worse, where it did: a link under the line.
+        NowFact With(NowFact fact, SystemChange? c) => c is not null && data.Results.TryGetValue(c.Time.Date, out var r) && r.Changes.Contains(c)
+            ? fact with { ResultDay = r.Day, ResultText = Core.Wording.Capital(r.Short), ResultBrush = r.Tone == Core.Reports.EffectTone.Worse ? "WarmBrush" : "GoodBrush" }
+            : fact;
+        static string? Updated(SystemChange? c) => c is null ? null
+            : c.Was is { Length: > 0 } was ? Lang.T($"Updated from {NowFact.Tone(was)} on {DayOf(c.Time)}") : Lang.T($"Updated on {DayOf(c.Time)}");
 
         if (items[Inventory.Windows].FirstOrDefault() is { } windows)
-            facts.Add(Fact("Windows", $"{windows.Name.Replace("Windows ", "")} {windows.Value}", c => c.Kind == ChangeKind.Windows));
+        {
+            var c = Last(c => c.Kind == ChangeKind.Windows);
+            facts.Add(With(new NowFact(windows.Name, windows.Value, Updated(c)) { Group = system, Icon = IconOf(ChangeKind.Windows), Brush = TimelineKinds.Updated }, c));
+        }
         if (items[Inventory.GpuDriver].FirstOrDefault() is { } driver)
-            facts.Add(Fact(Lang.T("Graphics driver"), driver.Value, c => c.IsGraphicsDriver) with { Opens = GraphicsOpens(data) });
-        if (DriversFact(data) is { } drivers) facts.Add(drivers);
+        {
+            var c = Last(c => c.IsGraphicsDriver);
+            string? sub = c is not null
+                ? c.Was is { Length: > 0 } was ? Lang.T($"In use since {DayOf(c.Time)}, {NowFact.Tone(was)} before") : Lang.T($"In use since {DayOf(c.Time)}")
+                // No change seen, but the daily look at the drivers saw this one arrive.
+                : data.Drivers is { HasRecord: true } h && h.GraphicsCard?.Current is { How: not DriverStart.Unknown } now ? Lang.T($"In use since {DayOf(now.Since)}") : null;
+            string maker = driver.Name.EndsWith(GraphicsDriver, StringComparison.Ordinal) ? driver.Name[..^GraphicsDriver.Length] : "";
+            string label = maker.Length > 0 ? Lang.T($"{maker} graphics driver") : Lang.T("Graphics driver");
+            facts.Add(With(new NowFact(label, driver.Value, sub) { Group = system, Icon = IconOf(ChangeKind.Driver), Brush = TimelineKinds.Driver, Opens = GraphicsOpens(data) }, c));
+        }
+        if (DriversFact(data) is { } drivers) facts.Add(drivers with { Group = system });
         if (items[Inventory.Bios].FirstOrDefault() is { } bios)
-            facts.Add(Fact("BIOS", bios.Value, c => c.Kind == ChangeKind.Firmware));
-        if (items[Inventory.Ram].FirstOrDefault() is { } ram) facts.Add(new(Lang.T("Memory"), ram.Value, null));
+        {
+            var c = Last(c => c.Kind == ChangeKind.Firmware);
+            facts.Add(With(new NowFact("BIOS", bios.Value, Updated(c) ?? Lang.T("No change since RigSight started recording"))
+            { Group = system, Icon = IconOf(ChangeKind.Firmware), Brush = TimelineKinds.Hardware }, c));
+        }
+
+        if (items[Inventory.Cpu].FirstOrDefault() is { } cpu)
+            facts.Add(new(cpu.Value, "", "CPU") { Group = hardware, Icon = IconOf(ChangeKind.Hardware), Brush = TimelineKinds.Hardware });
+        foreach (var gpu in items[Inventory.Gpu])
+            facts.Add(new(gpu.Name, "", "GPU") { Group = hardware, Icon = IconOf(ChangeKind.Hardware), Brush = TimelineKinds.Hardware });
+        if (items[Inventory.Ram].FirstOrDefault() is { } ram)
+            facts.Add(new(Lang.T("Memory"), ram.Value, null) { Group = hardware, Icon = MemoryIcon, Brush = TimelineKinds.Hardware });
+        if (items[Inventory.Disk].ToList() is { Count: > 0 } disks)
+            facts.Add(new(Lang.T("Drives"), disks.Count.ToString("N0"), string.Join(", ", disks.Select(d => d.Name))) { Group = hardware, Icon = DrivesIcon, Brush = TimelineKinds.Hardware });
+
+        if (items[Inventory.App].Any())
+            facts.Add(new(Lang.T("Apps installed"), items[Inventory.App].Count().ToString("N0"), AppsIn(data.Changes)) { Group = apps, Icon = AppsIcon, Brush = TimelineKinds.Installed });
+        if (items[Inventory.Startup].Any())
+        {
+            var c = Last(c => c.Kind == ChangeKind.Startup && TimelineKinds.BrushOf(c) == TimelineKinds.Installed);
+            string? name = c?.Title is not { } title ? null
+                : title.EndsWith(StartsWithWindows, StringComparison.Ordinal) ? title[..^StartsWithWindows.Length] : title[..^TurnedOnAtStartup.Length];
+            facts.Add(new(Lang.T("Start with Windows"), items[Inventory.Startup].Count(i => i.Value == Inventory.On).ToString("N0"), c is null ? null : Lang.T($"{name} added on {DayOf(c.Time)}"))
+            { Group = apps, Icon = IconOf(ChangeKind.Startup), Brush = TimelineKinds.Installed });
+        }
         if (items[Inventory.Setting].FirstOrDefault(i => i.Key == Inventory.PowerPlan) is { } plan)
-            facts.Add(Fact(Lang.T("Power plan"), plan.Value, c => c.Subject == $"{Inventory.Setting}:{Inventory.PowerPlan}"));
-        if (items[Inventory.App].Any()) facts.Add(new(Lang.T("Apps installed"), items[Inventory.App].Count().ToString("N0"), null));
-        if (items[Inventory.Startup].Any()) facts.Add(new(Lang.T("Start with Windows"), items[Inventory.Startup].Count(i => i.Value == Inventory.On).ToString("N0"), null));
+        {
+            var c = Last(c => c.Subject == $"{Inventory.Setting}:{Inventory.PowerPlan}");
+            string sub = c is null ? Lang.T("Not changed while RigSight was recording")
+                : c.Was is { Length: > 0 } was ? Lang.T($"Changed from {NowFact.Tone(Lang.T(was))} on {DayOf(c.Time)}") : Lang.T($"Changed on {DayOf(c.Time)}");
+            facts.Add(With(new NowFact(Lang.T("Power plan"), plan.Value, sub) { Group = apps, Icon = IconOf(ChangeKind.Setting), Brush = TimelineKinds.Other }, c));
+        }
         return facts;
     }
+
+    private const string GraphicsDriver = " graphics driver", StartsWithWindows = " now starts with Windows", TurnedOnAtStartup = " turned on at startup";
+
+    /// <summary>
+    /// The apps installed and removed in the period picked, the counts in their rows' green and red ("4 installed and 5
+    /// removed in the last 30 days"); null with none, or with no period (a test).
+    /// </summary>
+    private string? AppsIn(List<SystemChange> changes)
+    {
+        if (Period is not { } period) return null;
+        var (from, to) = period.ShownPeriod;
+        int added = changes.Count(c => c.Kind == ChangeKind.AppInstalled && c.Time >= from && c.Time < to);
+        int removed = changes.Count(c => c.Kind == ChangeKind.AppRemoved && c.Time >= from && c.Time < to);
+        string words = period.ShownWords;
+        string? text = (added, removed) switch
+        {
+            (0, 0) => null,
+            (1, 0) => Lang.T($"1 installed {words}"),
+            (_, 0) => Lang.T($"{added:N0} installed {words}"),
+            (0, 1) => Lang.T($"1 removed {words}"),
+            (0, _) => Lang.T($"{removed:N0} removed {words}"),
+            (1, 1) => Lang.T($"1 installed and 1 removed {words}"),
+            (1, _) => Lang.T($"1 installed and {removed:N0} removed {words}"),
+            (_, 1) => Lang.T($"{added:N0} installed and 1 removed {words}"),
+            _ => Lang.T($"{added:N0} installed and {removed:N0} removed {words}"),
+        };
+        if (text is null) return null;
+        var counts = new List<(string, string)>();
+        if (added > 0) counts.Add((added.ToString("N0"), TimelineKinds.Installed));
+        if (removed > 0) counts.Add((removed.ToString("N0"), TimelineKinds.Removed));
+        return NowFact.ToneCounts(text, [.. counts]);
+    }
+
+    /// <summary>A day as This PC now says it: "2 Dec", with the year when it's another one.</summary>
+    private static string DayOf(DateTime t) => t.ToString(t.Year == DateTime.Today.Year ? "d MMM" : "d MMM yyyy");
+
+    /// <summary>This PC now's memory, drives and apps (the mock-up's own icons).</summary>
+    private const string MemoryIcon = "", DrivesIcon = "", AppsIcon = "";
 }

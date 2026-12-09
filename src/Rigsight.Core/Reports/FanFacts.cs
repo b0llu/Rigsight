@@ -172,6 +172,29 @@ public static class FanCurves
         return (gpu, cpu);
     }
 
+    /// <summary>
+    /// A day's curves (fan_curve_day's rows) from its minutes: each fan's, at what it followed that day. Added up once a
+    /// day is over (<see cref="Data.RigsightDb"/>); today's, for the Fans page, from the minutes it has read.
+    /// </summary>
+    /// <param name="minutes">The day's minutes, in order.</param>
+    public static List<FanCurveDay> DayRows(long day, IReadOnlyDictionary<long, FanRow> fans, IEnumerable<FanMinute> fanMinutes, IReadOnlyList<SystemMinute> minutes)
+    {
+        var byTs = new Dictionary<long, SystemMinute>();
+        foreach (var m in minutes) byTs[m.Ts] = m;
+        var steady = Steady(minutes);
+        var rows = new List<FanCurveDay>();
+        foreach (var g in fanMinutes.GroupBy(f => f.Fan))
+        {
+            if (!fans.TryGetValue(g.Key, out var fan)) continue;
+            var list = g.ToList();
+            bool gpu = fan.Sensor.StartsWith("/gpu", StringComparison.Ordinal);
+            var follows = FanAnalysis.Of(gpu, list, byTs).Follows;
+            foreach (var ((app, temp), (n, sum)) in Of(follows, list, byTs, steady))
+                rows.Add(new FanCurveDay(day, g.Key, app, temp, n, sum));
+        }
+        return rows;
+    }
+
     /// <summary>The fan's minutes and speed sum at each (app, temperature step); empty for a fan that follows neither chip.</summary>
     public static Dictionary<(long App, int Temp), (int N, double Sum)> Of(FanFollows follows, IEnumerable<FanMinute> fan,
         IReadOnlyDictionary<long, SystemMinute> byTs, (HashSet<long> Gpu, HashSet<long> Cpu) steady)

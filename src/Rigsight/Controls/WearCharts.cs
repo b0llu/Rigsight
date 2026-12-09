@@ -9,7 +9,7 @@ namespace Rigsight.Controls;
 
 /// <summary>
 /// The "Over the months" tile's small chart (approved mock-up 2026-11-14): a bar a week, the first weeks' level as a
-/// dashed line, the last bar in its own colour (amber when the part moved). The scale spans at least
+/// dashed line, the last bar in its own colour (amber when the part moved), or a period's weeks lit. The scale spans at least
 /// <see cref="MinSpan"/> of the figure's own unit, so a part that holds steady draws flat. It answers the pointer with
 /// that week's text, the bar lit and the others dimmed.
 /// </summary>
@@ -29,7 +29,15 @@ public sealed class WearBars : FrameworkElement
     public static readonly DependencyProperty TipsProperty = DependencyProperty.Register(
         nameof(Tips), typeof(IReadOnlyList<string>), typeof(WearBars), new PropertyMetadata(null));
 
+    /// <summary>A period whose weeks are lit and the others dimmed (the Fans page's period, 2026-12-08); none: the last week stands out.</summary>
+    public static readonly DependencyProperty LitFromProperty = DependencyProperty.Register(
+        nameof(LitFrom), typeof(DateTime?), typeof(WearBars), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty LitToProperty = DependencyProperty.Register(
+        nameof(LitTo), typeof(DateTime?), typeof(WearBars), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public IReadOnlyList<WearWeek>? Weeks { get => (IReadOnlyList<WearWeek>?)GetValue(WeeksProperty); set => SetValue(WeeksProperty, value); }
+    public DateTime? LitFrom { get => (DateTime?)GetValue(LitFromProperty); set => SetValue(LitFromProperty, value); }
+    public DateTime? LitTo { get => (DateTime?)GetValue(LitToProperty); set => SetValue(LitToProperty, value); }
     public double? Base { get => (double?)GetValue(BaseProperty); set => SetValue(BaseProperty, value); }
     public double MinSpan { get => (double)GetValue(MinSpanProperty); set => SetValue(MinSpanProperty, value); }
     public Brush Fill { get => (Brush)GetValue(FillProperty); set => SetValue(FillProperty, value); }
@@ -90,7 +98,9 @@ public sealed class WearBars : FrameworkElement
         {
             double h = HeightOf(values[i]);
             var brush = i == weeks.Count - 1 && LastFill is not null ? LastFill : Fill;
-            double opacity = _hover < 0 ? (i == weeks.Count - 1 ? 1 : 0.8) : (i == _hover ? 1 : 0.4);
+            double opacity = _hover >= 0 ? (i == _hover ? 1 : 0.4)
+                : LitFrom is DateTime a && LitTo is DateTime z ? (weeks[i].Start < z && weeks[i].Start.AddDays(7) > a ? 1 : 0.35)
+                : i == weeks.Count - 1 ? 1 : 0.8;
             dc.PushOpacity(opacity);
             var rect = new Rect(i * (w + Gap), ActualHeight - 1 - h, Math.Max(1, w), h);
             dc.DrawRoundedRectangle(brush, null, rect, Math.Min(2, w / 2), Math.Min(2, w / 2));

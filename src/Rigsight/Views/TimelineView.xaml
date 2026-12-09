@@ -13,6 +13,30 @@
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
 
+        <!-- A row's icon (approved mock-up timeline-colours v3): in a 26 px rounded square of its kind's colour at 18%,
+             the glyph in the full colour, so the colour carries at a glance. At the top of its row (WORDING.md, Alignment). -->
+        <Style x:Key="KindSquare" TargetType="Border">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="CornerRadius" Value="{x:Static ctl:Corner.Choice}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Background" Value="{Binding IconBrush, Converter={StaticResource SureBrush}, ConverterParameter=tint}" />
+        </Style>
+        <!-- The glyph centred by its drawn shape, not its line box: each glyph sits differently in its box, so a centred
+             TextBlock put the power and game pad icons off-centre in their squares (the user, 2026-12-09). -->
+        <Style x:Key="KindGlyph" TargetType="ctl:InkCentered">
+            <Setter Property="FontSize" Value="{x:Static ctl:IconSize.S13}" />
+            <Setter Property="Fill" Value="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
+        </Style>
+        <!-- A row's time: level with the middle of its icon square. -->
+        <Style x:Key="RowTime" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Small}" />
+            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="0,5,0,0" />
+        </Style>
+
         <!-- A day or a month in the calendar: lit when something happened in it. -->
         <Style x:Key="CalendarCell" TargetType="Button">
             <Setter Property="Focusable" Value="False" />
@@ -63,7 +87,7 @@
                     <ControlTemplate TargetType="Button">
                         <Grid>
                             <Border x:Name="Hover" Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Choice}" Opacity="0" />
-                            <ContentPresenter Margin="10,5" />
+                            <ContentPresenter Margin="10,4" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -81,28 +105,28 @@
         <!-- One line under a day. Most are a plain change (kept light: a long list builds hundreds of them); a problem has
              its way to the Crashes page; a change with more to it shows what was different after, or the updates folded into it. -->
         <DataTemplate x:Key="PlainEntry">
-            <Grid Margin="0,5">
+            <Grid Margin="0,4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="72" />
-                    <ColumnDefinition Width="26" />
+                    <ColumnDefinition Width="34" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,1,0,0" />
-                <TextBlock Grid.Column="1" Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" VerticalAlignment="Top" Margin="0,2,0,0"
-                           Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
-                <TextBlock x:Name="Line" Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
-                    <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding VersionFrom, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /><Run
-                        Text="{Binding VersionArrow, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding VersionSame, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /><Run
-                        Text="{Binding VersionChanged, Mode=OneWay}" FontWeight="SemiBold" /><Run
-                        Text="{Binding Detail, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" />
-                </TextBlock>
-                <!-- A muted line under it (a stretch of sound dropouts' possible cause, a Windows update's own title): only on the few lines that have one. -->
-                <TextBlock x:Name="Note" Grid.Row="1" Grid.Column="2" Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap"
-                           Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" Visibility="Collapsed" />
+                <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" Style="{StaticResource RowTime}" />
+                <Border Grid.Column="1" Style="{StaticResource KindSquare}">
+                    <ctl:InkCentered Text="{Binding Icon}" Font="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource KindGlyph}" />
+                </Border>
+                <!-- One line sits on the square's middle; more start level with its top. -->
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock x:Name="Line" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
+                        <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding VersionFrom, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /><Run
+                            Text="{Binding VersionArrow, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding VersionSame, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" /><Run
+                            Text="{Binding VersionChanged, Mode=OneWay}" FontWeight="SemiBold" /><Run
+                            Text="{Binding Detail, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" />
+                    </TextBlock>
+                    <!-- A muted line under it (a stretch of sound dropouts' possible cause, a Windows update's own title): only on the few lines that have one. -->
+                    <TextBlock x:Name="Note" Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" Visibility="Collapsed" />
+                </StackPanel>
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsKey}" Value="True">
@@ -152,8 +176,8 @@
                     <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
                     <Border Grid.Column="1" Style="{StaticResource IconBox}" HorizontalAlignment="Left" VerticalAlignment="Center"
                             Background="{Binding IconBrush, Converter={StaticResource SureBrush}, ConverterParameter=soft}">
-                        <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
+                        <ctl:InkCentered Text="{Binding Icon}" Font="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{x:Static ctl:IconSize.S14}"
+                                   Fill="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
                     </Border>
                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
@@ -179,42 +203,57 @@
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="72" />
-                        <ColumnDefinition Width="26" />
+                        <ColumnDefinition Width="34" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,1,0,0" />
-                    <TextBlock Grid.Column="1" Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" VerticalAlignment="Top" Margin="0,2,0,0"
-                               Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
-                    <TextBlock Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
+                    <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" Style="{StaticResource RowTime}" />
+                    <Border Grid.Column="1" Style="{StaticResource KindSquare}">
+                        <ctl:InkCentered Text="{Binding Icon}" Font="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource KindGlyph}" />
+                    </Border>
+                    <TextBlock Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center">
                         <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Detail, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" />
                     </TextBlock>
                     <TextBlock Grid.Column="3" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
-                               VerticalAlignment="Top" Margin="12,4,0,0" />
+                               VerticalAlignment="Top" Margin="12,8,0,0" />
                 </Grid>
             </Button>
         </DataTemplate>
 
-        <!-- A problem: the whole line opens it (its own case, or the Crashes page on its day). -->
+        <!-- A problem: the whole line opens it (its own case, or the Crashes page on its day). Its icon and title red (a likely
+             power cut grey); one of the PC's own (a blue screen, a sudden shut-off, a graphics driver reset) also on a
+             red-tinted panel with a red rail, the shape of a big change's (approved mock-up timeline-colours v3). -->
         <DataTemplate x:Key="ProblemEntry">
-            <Button Style="{StaticResource RowButton}" Command="{Binding DataContext.OpenCrashesCommand, ElementName=Page}" CommandParameter="{Binding}"
-                    AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding OpenText}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="72" />
-                        <ColumnDefinition Width="26" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,1,0,0" />
-                    <TextBlock Grid.Column="1" Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" VerticalAlignment="Top" Margin="0,2,0,0"
-                               Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
-                    <TextBlock Grid.Column="2" Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" TextWrapping="Wrap"
-                               Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
-                    <TextBlock Grid.Column="3" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
-                               VerticalAlignment="Top" Margin="12,4,0,0" />
-                </Grid>
-            </Button>
+            <Grid x:Name="Row">
+                <Border x:Name="Panel" Margin="-10,0,0,0" CornerRadius="{x:Static ctl:Corner.Tile}" Background="{DynamicResource HotSoftBrush}" Visibility="Collapsed" />
+                <Border x:Name="Rail" Width="3" HorizontalAlignment="Left" Margin="-10,7,0,7" CornerRadius="1.5" Background="{DynamicResource HotBrush}" Visibility="Collapsed" />
+                <Button Style="{StaticResource RowButton}" Command="{Binding DataContext.OpenCrashesCommand, ElementName=Page}" CommandParameter="{Binding}"
+                        AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding OpenText}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="72" />
+                            <ColumnDefinition Width="34" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" Style="{StaticResource RowTime}" />
+                        <Border Grid.Column="1" Style="{StaticResource KindSquare}">
+                            <ctl:InkCentered Text="{Binding Icon}" Font="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource KindGlyph}" />
+                        </Border>
+                        <TextBlock Grid.Column="2" Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
+                        <TextBlock Grid.Column="3" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
+                                   VerticalAlignment="Top" Margin="12,8,0,0" />
+                    </Grid>
+                </Button>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsPcProblem}" Value="True">
+                    <Setter TargetName="Panel" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Rail" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Row" Property="Margin" Value="0,3" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
 
         <!-- A kind in the Fold list: a tick box (the accent when ticked, as in the Export box) and its name, lit on hover. -->
@@ -353,29 +392,35 @@
              its own, about fifteen lines high, and hands the wheel back to the page at its ends. -->
         <DataTemplate x:Key="RichEntry">
             <StackPanel>
+                <!-- Folded problems of the PC's own sit on the same red-tinted panel as one of them would. -->
+                <Grid x:Name="Head">
+                <Border x:Name="Panel" Margin="-10,0,0,0" CornerRadius="{x:Static ctl:Corner.Tile}" Background="{DynamicResource HotSoftBrush}" Visibility="Collapsed" />
+                <Border x:Name="Rail" Width="3" HorizontalAlignment="Left" Margin="-10,7,0,7" CornerRadius="1.5" Background="{DynamicResource HotBrush}" Visibility="Collapsed" />
                 <Button Style="{StaticResource RowButton}" Command="{Binding DataContext.ToggleVersionsCommand, ElementName=Page}" CommandParameter="{Binding}"
                         AutomationProperties.Name="{Binding SpokenName}" AutomationProperties.HelpText="{Binding ToggleText}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="72" />
-                            <ColumnDefinition Width="26" />
+                            <ColumnDefinition Width="34" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,1,0,0" />
-                        <TextBlock Grid.Column="1" Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" VerticalAlignment="Top" Margin="0,2,0,0"
-                                   Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
-                        <TextBlock x:Name="Line" Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}">
+                        <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" Style="{StaticResource RowTime}" />
+                        <Border Grid.Column="1" Style="{StaticResource KindSquare}">
+                            <ctl:InkCentered Text="{Binding Icon}" Font="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource KindGlyph}" />
+                        </Border>
+                        <TextBlock x:Name="Line" Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}">
                             <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Detail, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" />
                         </TextBlock>
                         <TextBlock x:Name="Chevron" Grid.Column="3" Text="&#xE70D;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
-                                   VerticalAlignment="Top" Margin="12,4,0,0" RenderTransformOrigin="0.5,0.5">
+                                   VerticalAlignment="Top" Margin="12,8,0,0" RenderTransformOrigin="0.5,0.5">
                             <TextBlock.RenderTransform>
                                 <RotateTransform />
                             </TextBlock.RenderTransform>
                         </TextBlock>
                     </Grid>
                 </Button>
+                </Grid>
                 <ScrollViewer Style="{StaticResource CardScroll}" MaxHeight="352" Margin="-10,0,0,2" Visibility="{Binding IsExpanded, Converter={StaticResource Vis}}">
                     <ItemsControl ItemsSource="{Binding Children}" Focusable="False">
                         <ItemsControl.ItemTemplate>
@@ -385,15 +430,15 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="72" />
-                                            <ColumnDefinition Width="26" />
+                                            <ColumnDefinition Width="34" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,1,0,0" />
-                                        <!-- The thread: a faint line down the icon's column with a dot at each line, in the kind's colour. -->
-                                        <Border Grid.Column="1" Width="1" HorizontalAlignment="Left" Margin="6.5,-3,0,-3" Opacity="0.35"
+                                        <!-- The thread: a faint line down from the middle of the icon's square with a dot at each line, in the kind's colour. -->
+                                        <Border Grid.Column="1" Width="1" HorizontalAlignment="Left" Margin="12.5,-3,0,-3" Opacity="0.35"
                                                 Background="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
-                                        <Ellipse Grid.Column="1" Width="6" Height="6" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4,6,0,0" Opacity="0.8"
+                                        <Ellipse Grid.Column="1" Width="6" Height="6" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,6,0,0" Opacity="0.8"
                                                  Fill="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
                                         <TextBlock x:Name="SubLine" Grid.Column="2" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}">
                                             <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding VersionFrom, Mode=OneWay}" Foreground="{DynamicResource FaintBrush}" /><Run
@@ -417,6 +462,11 @@
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsKey}" Value="True">
                     <Setter TargetName="Line" Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsPcProblem}" Value="True">
+                    <Setter TargetName="Panel" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Rail" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Head" Property="Margin" Value="0,3" />
                 </DataTrigger>
                 <!-- The arrow turns to point up while the line is open. -->
                 <DataTrigger Binding="{Binding IsExpanded}" Value="True">
@@ -528,25 +578,26 @@
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="72" />
-                        <ColumnDefinition Width="26" />
+                        <ColumnDefinition Width="34" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding TimeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,1,0,0" />
-                    <TextBlock Grid.Column="1" Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" VerticalAlignment="Top" Margin="0,2,0,0"
-                               Foreground="{Binding IconBrush, Converter={StaticResource ResourceBrush}}" />
-                    <TextBlock Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
+                    <TextBlock Text="{Binding TimeText}" Style="{StaticResource RowTime}" />
+                    <Border Grid.Column="1" Style="{StaticResource KindSquare}">
+                        <ctl:InkCentered Text="{Binding Icon}" Font="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource KindGlyph}" />
+                    </Border>
+                    <TextBlock Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center">
                         <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Detail, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
                     </TextBlock>
                     <TextBlock Grid.Column="3" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
-                               VerticalAlignment="Top" Margin="12,4,0,0" />
+                               VerticalAlignment="Top" Margin="12,8,0,0" />
                 </Grid>
             </Button>
         </DataTemplate>
 
-        <!-- A driver line (1.22.0, approved mock-up v8): the maker's square, the device, the version before muted and the
-             new one bold. The whole line opens that driver inside Timeline, lit on hover; a driver the history doesn't
-             follow opens nothing, so it has no light and no arrow. -->
+        <!-- A driver line (1.22.0, approved mock-up v8; colours v3): the driver's icon in a violet square, the device, the
+             version before muted and the new one bold. The whole line opens that driver inside Timeline, lit on hover; a
+             driver the history doesn't follow opens nothing, so it has no light and no arrow. -->
         <DataTemplate x:Key="DriverEntry">
             <Button Style="{StaticResource RowButton}" Command="{Binding DataContext.OpenDriverEntryCommand, ElementName=Page}" CommandParameter="{Binding}"
                     IsHitTestVisible="{Binding CanOpenDriver}" Focusable="{Binding CanOpenDriver}"
@@ -554,23 +605,21 @@
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="72" />
-                        <ColumnDefinition Width="26" />
+                        <ColumnDefinition Width="34" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,1,0,0" />
-                    <Border Grid.Column="1" Width="18" Height="18" CornerRadius="{x:Static ctl:Corner.Chip}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,0,0"
-                            Background="{Binding Maker.Back, Converter={StaticResource ResourceBrush}}">
-                        <TextBlock Text="{Binding Maker.Letter}" FontSize="{x:Static ctl:TextSize.Tiny}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Foreground="{Binding Maker.Ink, Converter={StaticResource ResourceBrush}}" />
+                    <TextBlock Text="{Binding TimeText}" ToolTip="{Binding TimeTip}" Style="{StaticResource RowTime}" />
+                    <Border Grid.Column="1" Style="{StaticResource KindSquare}">
+                        <ctl:InkCentered Text="{Binding Icon}" Font="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource KindGlyph}" />
                     </Border>
-                    <TextBlock Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
+                    <TextBlock Grid.Column="2" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center">
                         <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding VersionFrom, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" /><Run
                             Text="{Binding VersionArrow, Mode=OneWay}" Foreground="{DynamicResource FaintBrush}" /><Run Text="{Binding VersionSame, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" /><Run
                             Text="{Binding VersionChanged, Mode=OneWay}" FontWeight="SemiBold" />
                     </TextBlock>
                     <TextBlock Grid.Column="3" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
-                               VerticalAlignment="Top" Margin="12,4,0,0" Visibility="{Binding CanOpenDriver, Converter={StaticResource Vis}}" />
+                               VerticalAlignment="Top" Margin="12,8,0,0" Visibility="{Binding CanOpenDriver, Converter={StaticResource Vis}}" />
                 </Grid>
             </Button>
         </DataTemplate>
@@ -616,15 +665,15 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid>
+    <Grid x:Name="Root">
     <Grid Margin="32,26,32,0" MaxWidth="{StaticResource PageWidth}" Visibility="{Binding IsListShown, Converter={StaticResource Vis}}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <!-- How many, since when: at the right end of the tabs. At the end of the row below it slid under the search box on a small window. -->
-        <ctl:PageHeader Title="{ctl:T 'Timeline'}" Subtitle="{ctl:T 'What was installed, updated, removed or switched on this PC, day by day.'}" Note="{Binding CountText}">
+        <!-- No count beside the title (approved mock-up v3): the Show list's "Everything (146)" says it. -->
+        <ctl:PageHeader Title="{ctl:T 'Timeline'}" Subtitle="{ctl:T 'What was installed, updated, removed or switched on this PC, day by day.'}">
             <DockPanel>
                 <Button Style="{StaticResource PageExportButton}" />
                 <!-- The tab's own question for the AI (mock-up board 5), left of Export. -->
@@ -715,8 +764,11 @@
         <Grid Grid.Row="2" Margin="0,18,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="32" />
-                <ColumnDefinition Width="252" />
+                <!-- 16 since the side column's lines open with an icon square: at 32 the gap beside the list read as too wide
+                     (the user, 2026-12-09). -->
+                <ColumnDefinition Width="16" />
+                <!-- 300: This PC now's names and lines had too little room at 252 (the user, 2026-12-09). -->
+                <ColumnDefinition Width="300" />
             </Grid.ColumnDefinitions>
 
             <!-- The days, newest first; older ones are built as the list is scrolled. -->
@@ -834,50 +886,62 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <ItemsControl ItemsSource="{x:Static vm:TimelineViewModel.Legend}" Focusable="False" Margin="0,10,0,0">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,14,5">
-                                    <Ellipse Width="6" Height="6" Fill="{Binding Brush, Converter={StaticResource ResourceBrush}}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <!-- No key to the colours under the calendar (approved mock-up v3): the rows' icons say what each colour is. -->
 
-                    <!-- This PC now -->
+                    <!-- This PC now (approved mock-up timeline-colours v3): three groups under small headings; each line its icon
+                         in a square of its rows' colour, what it is, the value at the right, and a quiet line with when it last
+                         changed and from what. No "THIS PC NOW" heading over the groups: theirs are enough (the user, 2026-12-09). -->
                     <StackPanel Margin="0,26,0,0" Visibility="{Binding Now.Count, Converter={StaticResource Vis}}">
-                        <TextBlock Text="{ctl:T 'THIS PC NOW'}" Style="{StaticResource PanelHead}" />
-                        <ItemsControl ItemsSource="{Binding Now}">
+                        <ItemsControl ItemsSource="{Binding NowGroups}" Focusable="False">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <StackPanel>
-                                    <!-- A line that opens something inside Timeline (the graphics driver, every driver: 1.22.0) is one
-                                         button, lit on hover; the others aren't, so they have no light. -->
-                                    <Button Style="{StaticResource NowRow}" IsHitTestVisible="{Binding CanOpen}" Focusable="{Binding CanOpen}"
-                                            Command="{Binding DataContext.OpenNowFactCommand, ElementName=Page}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label}">
-                                    <DockPanel Margin="0,4">
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Top" />
-                                        <StackPanel HorizontalAlignment="Right">
-                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                                <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S9}" Foreground="{DynamicResource MutedBrush}" Margin="6,1,0,0"
-                                                           Visibility="{Binding HasArrow, Converter={StaticResource Vis}}" />
-                                            </StackPanel>
-                                            <TextBlock Text="{Binding Since}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Right"
-                                                       Visibility="{Binding Since, Converter={StaticResource Vis}}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                    </Button>
-                                    <!-- What its last change made better or worse, where it did: the panel's whole width, so it reads in one line. -->
-                                    <TextBlock FontSize="{x:Static ctl:TextSize.Label}" HorizontalAlignment="Right" TextAlignment="Right" TextWrapping="Wrap" Margin="0,-2,0,4"
-                                               Visibility="{Binding ResultText, Converter={StaticResource Vis}}">
-                                        <Hyperlink Focusable="False" Foreground="{Binding ResultBrush, Converter={StaticResource ResourceBrush}}"
-                                                   Command="{Binding DataContext.OpenNowResultCommand, ElementName=Page}" CommandParameter="{Binding}"><Run Text="{Binding ResultText, Mode=OneWay}" /></Hyperlink>
-                                    </TextBlock>
+                                    <StackPanel Margin="0,0,0,12">
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource PanelHead}" Margin="0,0,0,2" />
+                                        <ItemsControl ItemsSource="{Binding Facts}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                    <!-- A line that opens something inside Timeline (the graphics driver, every driver: 1.22.0) is one
+                                                         button, lit on hover, with an arrow; the others aren't, so they have no light. -->
+                                                    <Button Style="{StaticResource NowRow}" IsHitTestVisible="{Binding CanOpen}" Focusable="{Binding CanOpen}"
+                                                            Command="{Binding DataContext.OpenNowFactCommand, ElementName=Page}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label}">
+                                                        <Grid Margin="0,6">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="36" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <!-- The rows' square (KindSquare), by this line's own colour. -->
+                                                            <Border Width="26" Height="26" CornerRadius="{x:Static ctl:Corner.Choice}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                                    Background="{Binding Brush, Converter={StaticResource SureBrush}, ConverterParameter=tint}">
+                                                                <ctl:InkCentered Text="{Binding Icon}" Font="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{x:Static ctl:IconSize.S13}"
+                                                                           Fill="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
+                                                            </Border>
+                                                            <!-- One line sits on the square's middle; with its quiet line, both start level with its top. -->
+                                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                <DockPanel>
+                                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Top">
+                                                                        <TextBlock Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                                                                   MaxWidth="132" TextWrapping="Wrap" TextAlignment="Right" />
+                                                                        <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S9}" Foreground="{DynamicResource MutedBrush}" Margin="6,2,0,0"
+                                                                                   Visibility="{Binding HasArrow, Converter={StaticResource Vis}}" />
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding Label}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                                                </DockPanel>
+                                                                <TextBlock views:NowLine.Parts="{Binding Parts}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" Visibility="{Binding HasSub, Converter={StaticResource Vis}}" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Button>
+                                                    <!-- What its last change made better or worse, where it did: under its quiet line. -->
+                                                    <TextBlock FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" Margin="36,-4,0,6"
+                                                               Visibility="{Binding ResultText, Converter={StaticResource Vis}}">
+                                                        <Hyperlink Focusable="False" Foreground="{Binding ResultBrush, Converter={StaticResource ResourceBrush}}"
+                                                                   Command="{Binding DataContext.OpenNowResultCommand, ElementName=Page}" CommandParameter="{Binding}"><Run Text="{Binding ResultText, Mode=OneWay}" /></Hyperlink>
+                                                    </TextBlock>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -935,8 +999,8 @@
                         <DockPanel>
                             <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="{x:Static ctl:Corner.Tile}" VerticalAlignment="Center" Margin="0,0,16,0"
                                     Background="{Binding ToneBrush, Converter={StaticResource SureBrush}, ConverterParameter=soft}">
-                                <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S20}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           Foreground="{Binding ToneBrush, Converter={StaticResource ResourceBrush}}" />
+                                <ctl:InkCentered Text="{Binding Icon}" Font="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{x:Static ctl:IconSize.S20}"
+                                           Fill="{Binding ToneBrush, Converter={StaticResource ResourceBrush}}" />
                             </Border>
                             <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" Padding="10,4" VerticalAlignment="Center" Margin="16,0,0,0"
                                     Background="{Binding Sure, Converter={StaticResource SureBrush}, ConverterParameter=soft}" ToolTip="{Binding SureHint}">
@@ -1066,8 +1130,8 @@
                                         <HeaderedContentControl Style="{StaticResource IconRow}" Margin="0,12,0,0" Padding="12,0,0,0">
                                             <HeaderedContentControl.Header>
                                                 <Border Style="{StaticResource IconBox}" Background="{Binding Brush, Converter={StaticResource SureBrush}, ConverterParameter=soft}">
-                                                    <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                               Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
+                                                    <ctl:InkCentered Text="{Binding Icon}" Font="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{x:Static ctl:IconSize.S13}"
+                                                               Fill="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
                                                 </Border>
                                             </HeaderedContentControl.Header>
                                             <StackPanel>
@@ -1282,7 +1346,7 @@
 
     <!-- Every driver on this PC (1.22.0, approved mock-up v8), opened from This PC now's "Drivers": the makers' drivers by
          kind, then the ones no longer here, then Windows' own in a box that scrolls. A row opens that driver. -->
-    <ctl:LazyTab Shown="{Binding IsEveryDriverShown}"><ctl:LazyTab.Body><DataTemplate>
+    <ctl:LazyTab x:Name="EveryTab" Shown="{Binding IsEveryDriverShown}"><ctl:LazyTab.Body><DataTemplate>
     <ScrollViewer x:Name="EveryScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Loaded="EveryScroller_Loaded">
         <StackPanel Margin="32,18,32,32" MaxWidth="{StaticResource PageWidth}" DataContext="{Binding EveryDriver}">
             <Button Style="{StaticResource ActionButton}" HorizontalAlignment="Left" Margin="-9,0,0,14" Command="{Binding DataContext.DriverBackCommand, ElementName=Page}"
@@ -1399,8 +1463,22 @@
                 </StackPanel>
                 <TextBlock Text="{Binding InboxNote}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="10,0,0,8" />
                 <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Field}" Padding="4">
-                    <ScrollViewer Style="{StaticResource CardScroll}" MaxHeight="196">
-                        <ItemsControl ItemsSource="{Binding Inbox}" Focusable="False">
+                    <!-- Only the rows in view are built (a PC has 150-200 of these: every one built on the list's first open
+                         made it wait, 2026-12-08), scrolled by the pixel. -->
+                    <ItemsControl x:Name="InboxList" ItemsSource="{Binding Inbox}" Focusable="False" MaxHeight="196"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True">
+                            <ItemsControl.Template>
+                                <ControlTemplate TargetType="ItemsControl">
+                                    <ScrollViewer Style="{StaticResource CardScroll}" Padding="0" CanContentScroll="True">
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </ControlTemplate>
+                            </ItemsControl.Template>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Margin="10,7">
@@ -1415,8 +1493,7 @@
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                    </ItemsControl>
                 </Border>
             </StackPanel>
         </StackPanel>

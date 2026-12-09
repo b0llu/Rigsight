@@ -22,6 +22,13 @@ public partial class TimelineView : UserControl
             _vm.Days.CollectionChanged += OnDaysChanged;
             // Coming back to the page: its first days are already laid out, so nothing scrolls or changes to ask for more.
             FillAhead();
+            // The list of every driver, built once out of sight when the window has nothing else to do. Held weakly: a
+            // page replaced before then (a theme change) is let go, not kept for the wait.
+            if (!_warmed)
+            {
+                var page = new WeakReference<TimelineView>(this);
+                Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { if (page.TryGetTarget(out var view)) view.WarmDrivers(); });
+            }
             // Back from a driver mark opened on the Latency page: the list where it was.
             if (_vm.KeptOffset is double offset)
             {
@@ -106,7 +113,40 @@ public partial class TimelineView : UserControl
 
     private void DriverScroller_Loaded(object sender, RoutedEventArgs e) => _driverScroller ??= sender as ScrollViewer;
 
-    private void EveryScroller_Loaded(object sender, RoutedEventArgs e) => _everyScroller ??= sender as ScrollViewer;
+    private void EveryScroller_Loaded(object sender, RoutedEventArgs e)
+    {
+        // The copy built out of sight to warm the list up isn't the one shown.
+        if (sender is FrameworkElement { TemplatedParent: FrameworkElement { Tag: WarmTag } }) return;
+        _everyScroller ??= sender as ScrollViewer;
+    }
+
+    // ── The list of every driver, ready before its first open ──
+
+    private const string WarmTag = "warm";
+
+    /// <summary>Once a run: the second visit has its look and code ready already.</summary>
+    private static bool _warmed;
+
+    /// <summary>
+    /// Builds the list of every driver once, hidden, and lets it go: its rows' look is made and its code compiled before
+    /// anyone opens it (a user's first "Drivers" took 3-4 s, 2026-12-08: nothing was read from disk on the click, it was
+    /// all building the view). Only while this page is shown, so never under a game; only before the list was ever opened.
+    /// </summary>
+    private void WarmDrivers()
+    {
+        if (_warmed || !IsLoaded || _vm is not { } vm || EveryTab.ContentTemplate is not null || EveryTab.Body is not { } body || vm.ListToWarm() is not { } list) return;
+        _warmed = true;
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var warm = new ContentPresenter
+        {
+            Content = new DriverWarmup(list), ContentTemplate = body, Tag = WarmTag,
+            Visibility = Visibility.Hidden, IsHitTestVisible = false, Focusable = false, Width = Math.Max(600, ActualWidth),
+        };
+        Root.Children.Add(warm);
+        try { warm.UpdateLayout(); }
+        finally { Root.Children.Remove(warm); }
+        Core.Log.Write("timeline", $"Drivers list warmed up in {(long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms");
+    }
 
     private void OnDriverViewChanged()
     {
@@ -215,6 +255,34 @@ public partial class TimelineView : UserControl
                 _vm.OnTopDay(_vm.Days[i].Day);
                 return;
             }
+        }
+    }
+}
+
+/// <summary>What the list of every driver is built on while it warms up out of sight (the page's own model has none open).</summary>
+public sealed record DriverWarmup(Models.EveryDriverPage EveryDriver);
+
+/// <summary>
+/// A This PC now line's quiet line in its parts: <c>&lt;TextBlock views:NowLine.Parts="{Binding Parts}" /&gt;</c>. Plain
+/// parts take the block's grey; a part with a brush (a version before, the apps installed and removed) takes that one.
+/// </summary>
+public static class NowLine
+{
+    public static readonly DependencyProperty PartsProperty = DependencyProperty.RegisterAttached(
+        "Parts", typeof(IReadOnlyList<NowPart>), typeof(NowLine), new PropertyMetadata(null, OnParts));
+
+    public static IReadOnlyList<NowPart>? GetParts(DependencyObject o) => (IReadOnlyList<NowPart>?)o.GetValue(PartsProperty);
+    public static void SetParts(DependencyObject o, IReadOnlyList<NowPart>? value) => o.SetValue(PartsProperty, value);
+
+    private static void OnParts(DependencyObject o, DependencyPropertyChangedEventArgs e)
+    {
+        if (o is not TextBlock block) return;
+        block.Inlines.Clear();
+        foreach (var part in e.NewValue as IReadOnlyList<NowPart> ?? [])
+        {
+            var run = new System.Windows.Documents.Run(part.Text);
+            if (part.Brush is { } brush) run.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, brush);
+            block.Inlines.Add(run);
         }
     }
 }

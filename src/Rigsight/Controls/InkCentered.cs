@@ -36,8 +36,12 @@ public sealed class InkCentered : FrameworkElement
         var ink = text.BuildGeometry(new Point(0, 0));
         var bounds = ink.Bounds;
         if (bounds.IsEmpty) return;
-        // The ink's middle on the element's middle (the letters are drawn as shapes, so a fallback font's, 中, centres too).
-        dc.PushTransform(new TranslateTransform(ActualWidth / 2 - (bounds.Left + bounds.Width / 2), ActualHeight / 2 - (bounds.Top + bounds.Height / 2)));
+        // The ink's middle on the element's middle (the letters are drawn as shapes, so a fallback font's, 中, centres too),
+        // moved by whole screen pixels so a glyph's straight edges stay sharp (2026-12-09, Timeline's icon squares).
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double Snap(double v, double scale) => Math.Round(v * scale) / scale;
+        dc.PushTransform(new TranslateTransform(Snap(ActualWidth / 2 - (bounds.Left + bounds.Width / 2), dpi.DpiScaleX),
+            Snap(ActualHeight / 2 - (bounds.Top + bounds.Height / 2), dpi.DpiScaleY)));
         dc.DrawGeometry(Fill, null, ink);
         dc.Pop();
     }

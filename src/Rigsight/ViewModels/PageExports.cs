@@ -277,10 +277,10 @@ public static class PageExports
         return new(Lang.T("Export the changes"), From(Lang.T("Timeline")),
             [
                 Table(ExportTable.Timeline, Lang.T("Changes"), Lang.T("What was installed, updated, removed or switched, with the version before.")),
-                new(Lang.T("This PC now"), Lang.T("Windows, graphics driver, BIOS, memory, power plan, apps installed."), PageItemKind.Sheet, false)
+                new(Lang.T("This PC now"), Lang.T("Windows and drivers, the hardware, apps and settings."), PageItemKind.Sheet, false)
                 {
                     IsNow = true, BytesPerDay = 1_000,
-                    Sheet = run => { var facts = now.Select(f => new FactRow(f.Label, f.Value, f.Since)).ToList(); return (_, _) => ExportSheets.PcNow(facts, run.Now); },
+                    Sheet = run => { var facts = now.Select(f => new FactRow(f.Label, f.Value, f.SubText)).ToList(); return (_, _) => ExportSheets.PcNow(facts, run.Now); },
                 },
             ],
             Rolling(), 2, null, scopes,

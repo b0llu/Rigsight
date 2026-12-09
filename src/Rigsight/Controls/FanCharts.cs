@@ -70,7 +70,7 @@ public abstract class FanChartBase : FrameworkElement
     // ── Hover ──
 
     /// <summary>Where the pointer is over the chart (null: not over it).</summary>
-    protected double? HoverX { get; private set; }
+    protected internal double? HoverX { get; internal set; }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -136,8 +136,8 @@ public abstract class FanChartBase : FrameworkElement
 /// <summary>A few minutes at much the same temperature and speed, drawn as one dot (stronger the more minutes).</summary>
 public sealed record FanDot(double Temp, double Rpm, int Minutes);
 
-/// <summary>A fan's minutes at one degree: its typical speed while turning (the median), and how often it stood still there.</summary>
-public sealed record FanTempBin(int Temp, double Rpm, int Minutes, double StillShare);
+/// <summary>A fan's minutes at one degree: its typical speed while turning, and how often it stood still there (null: not kept, a year's days).</summary>
+public sealed record FanTempBin(int Temp, double Rpm, int Minutes, double? StillShare);
 
 /// <summary>
 /// A fan's speed at each temperature of the chip it follows: its minutes as dots (the last days), its usual curve under
@@ -292,13 +292,16 @@ public sealed class FanCurveChart : FanChartBase
         if (bin is { } at)
         {
             double? usual = Steady ? null : Core.Reports.FanFaster.At([.. line.Select(p => (p.X, p.Y))], at.Temp + 0.5);
-            bool still = at.StillShare >= 0.5;
+            bool still = at.StillShare is >= 0.5;
             if (!still) dc.DrawEllipse(LineBrush, new Pen(ChartPaint.TooltipBg, 2), new Point(X(at.Temp + 0.5), Y(at.Rpm)), 4, 4);
-            var facts = new List<RichFact> { new(Lang.T("Minutes at this heat"), at.Minutes.ToString("N0", CultureInfo.CurrentCulture)) };
-            if (usual is double u) facts.Insert(0, new(Lang.T("Your usual here"), Rpm(u)));
-            else if (Steady && shown.Count > 0) facts.Insert(0, new(Lang.T("At every temperature"), Rpm(shown[0].Y)));
-            if (at.StillShare is > 0.05 and < 0.5) facts.Add(new(Lang.T("Standing still"), Lang.T($"{at.StillShare:P0} of them"), Wide: true));
-            RichHover.Draw(dc, this, new RichTip(Lang.T($"At {Units.TempShort(at.Temp)}"))
+            // Its usual here, how long it sat at this heat and how much of that it stood still (2026-12-08, approved mock-up).
+            var facts = new List<RichFact>();
+            if (usual is double u) facts.Add(new(Lang.T("Your usual here"), Rpm(u)));
+            else if (Steady && shown.Count > 0) facts.Add(new(Lang.T("At every temperature"), Rpm(shown[0].Y)));
+            facts.Add(new(Lang.T($"Time at {Units.TempShort(at.Temp)}"), Units.Duration(at.Minutes * 60.0)));
+            if (at.StillShare is double share)
+                facts.Add(new(Lang.T("Stood still"), share <= 0 ? Lang.T("Never") : $"{Math.Max(1, Math.Round(share * 100)):0}%"));
+            var tip = new RichTip(Lang.T($"At {Units.TempShort(at.Temp)}"))
             {
                 Sub = Sub.Length > 0 ? Sub : null,
                 Big = still ? Lang.T("Stood still") : Rpm(at.Rpm),
@@ -306,9 +309,14 @@ public sealed class FanCurveChart : FanChartBase
                 Facts = facts,
                 Foot = Faster is { } f && at.Temp >= f.From && at.Temp < f.To && usual is double was && at.Rpm > was
                     ? Lang.T($"{at.Rpm - was:N0} RPM faster than your usual at this heat") : null,
-            }, column, new Rect(0, -RiseAbove, ActualWidth, ActualHeight + RiseAbove));
+            };
+            LastTip = tip;
+            RichHover.Draw(dc, this, tip, column, new Rect(0, -RiseAbove, ActualWidth, ActualHeight + RiseAbove));
         }
     }
+
+    /// <summary>The hover drawn last (for tests).</summary>
+    internal RichTip? LastTip { get; private set; }
 
     // The hover may rise over the card's heading to fit beside a short chart.
     private const double RiseAbove = 60;

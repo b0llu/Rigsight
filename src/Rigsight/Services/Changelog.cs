@@ -186,6 +186,19 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.28.0", 12, 9,
+            added: [Lang.T("Each kind of change on Timeline has its own colour, so installs show green, removals red and updates blue."),
+                Lang.T("Timeline's side column shows your CPU, GPU and drives, and when Windows, the graphics driver and the BIOS last changed.")],
+            better: [Lang.T("On Timeline, sound cut-outs show amber, drivers keeping the CPU busy show orange, and serious problems sit on a red row."),
+                Lang.T("Hover boxes on every page use their full width instead of leaving an empty space."),
+                Lang.T("Pointing at a Temperatures card shows your usual temperature at rest and in games."),
+                Lang.T("Pointing at a fan's speed on Fans shows its usual speed at that temperature and how busy the CPU or GPU was."),
+                Lang.T("Over the months on Fans follows the period and the fan you pick."),
+                Lang.T("The How loud they were section is gone from Fans."),
+                Lang.T("On Reports, a day's temperature line can be followed minute by minute, and each chart's key sits beside its title."),
+                Lang.T("Resizing RigSight's window no longer lags on any page."),
+                Lang.T("Timeline's list of every driver opens faster, since it only builds the rows you can see.")],
+            fixedBugs: [Lang.T("A Temperatures card's hover box now says when its limit is your own alert limit.")]),
         V("1.27.0", 12, 8,
             added: [Lang.T("A new taskbar look, Ring with its number, shows the number inside its ring, with a pair's other reading beside it on one tile when that one shows a number."),
                 Lang.T("Download and upload can show as one ring too, each speed against the fastest of the last 10 minutes."),

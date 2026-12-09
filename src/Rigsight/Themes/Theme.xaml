@@ -367,7 +367,7 @@
         <Border Padding="0,12">
             <DockPanel>
                 <ctl:WearBars DockPanel.Dock="Right" Width="84" Height="32" Margin="14,2,0,0" VerticalAlignment="Top"
-                              Weeks="{Binding Weeks}" Base="{Binding Base}" MinSpan="{Binding MinSpan}" Fill="{Binding Fill}" LastFill="{Binding LastFill}" Tips="{Binding Tips}"
+                              Weeks="{Binding Weeks}" Base="{Binding Base}" MinSpan="{Binding MinSpan}" Fill="{Binding Fill}" LastFill="{Binding LastFill}" Tips="{Binding Tips}" LitFrom="{Binding LitFrom}" LitTo="{Binding LitTo}"
                               Visibility="{Binding HasChart, Converter={StaticResource Vis}}" />
                 <HeaderedContentControl Style="{StaticResource IconRow}" Padding="12,0,0,0">
                     <HeaderedContentControl.Header>

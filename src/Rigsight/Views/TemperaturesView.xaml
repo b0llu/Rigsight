@@ -87,7 +87,7 @@
                                                Foreground="{Binding CpuTemp.Value, Converter={StaticResource TempBrush}}" />
                                     <StackPanel VerticalAlignment="Center">
                                         <ctl:HeatBar Title="{Binding CpuName}" Value="{Binding CpuTemp.Value}" Low="{Binding CpuTemp.Min}" High="{Binding CpuTemp.Max}" Limit="{Binding CpuLimit}"
-                                                     LimitNote="{ctl:T 'Your alert limit'}" Brush="{Binding CpuTemp.Value, Converter={StaticResource TempBrush}}" AutomationProperties.Name="{Binding CpuTemp.RangeText}" />
+                                                     LimitNote="{ctl:T 'your alert'}" Usual="{Binding CpuUsualText}" Brush="{Binding CpuTemp.Value, Converter={StaticResource TempBrush}}" AutomationProperties.Name="{Binding CpuTemp.RangeText}" />
                                         <DockPanel MinHeight="17" Margin="0,3,0,0">
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding CpuLimitText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" />
                                             <TextBlock Text="{Binding CpuTemp.RangeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
@@ -141,7 +141,7 @@
                                                Foreground="{Binding SelectedGpu.Temp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" />
                                     <StackPanel VerticalAlignment="Center">
                                         <ctl:HeatBar Title="{Binding SelectedGpu.Name}" Value="{Binding SelectedGpu.Temp.Value}" Low="{Binding SelectedGpu.Temp.Min}" High="{Binding SelectedGpu.Temp.Max}" Limit="{Binding GpuLimit}"
-                                                     LimitNote="{ctl:T 'Your alert limit'}" Brush="{Binding SelectedGpu.Temp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" AutomationProperties.Name="{Binding SelectedGpu.Temp.RangeText}" />
+                                                     LimitNote="{ctl:T 'your alert'}" Usual="{Binding GpuUsualText}" Brush="{Binding SelectedGpu.Temp.Value, Converter={StaticResource TempBrush}, ConverterParameter='45,70,83'}" AutomationProperties.Name="{Binding SelectedGpu.Temp.RangeText}" />
                                         <DockPanel MinHeight="17" Margin="0,3,0,0">
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding GpuLimitText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" />
                                             <TextBlock Text="{Binding SelectedGpu.Temp.RangeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
