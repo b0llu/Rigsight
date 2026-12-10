@@ -720,6 +720,28 @@
                                          (not a box at the foot, which read as an error). -->
                                     <TextBlock Text="{Binding StretchNote}" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" Margin="0,-2,0,8"
                                                Visibility="{Binding HasStretchNote, Converter={StaticResource Vis}}" />
+                                    <!-- A play counted by the earlier stutter rule (issue #20): said once, quietly. -->
+                                    <TextBlock Text="{Binding RuleNote}" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" Margin="0,-2,0,8"
+                                               Visibility="{Binding HasRuleNote, Converter={StaticResource Vis}}" />
+                                    <!-- The close-ups recorded during the play (issue #20, mock-up screen 7): one line each, opening the report. -->
+                                    <ItemsControl ItemsSource="{Binding PlayCloseUps}" Focusable="False" Margin="0,0,0,10" Visibility="{Binding HasPlayCloseUps, Converter={StaticResource Vis}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource RowButton}" Margin="0,0,0,6" Padding="14,11" Command="{Binding DataContext.OpenPlayCloseUpCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                        AutomationProperties.Name="{ctl:T 'Open the close-up'}">
+                                                    <DockPanel>
+                                                        <ctl:PartBar DockPanel.Dock="Right" Values="{Binding Bar}" Width="180" Height="9" VerticalAlignment="Center" Margin="16,0,2,0"
+                                                                     Visibility="{Binding HasBar, Converter={StaticResource Vis}}" />
+                                                        <ctl:TintSquare DockPanel.Dock="Left" Width="28" Height="28" Margin="0,0,12,0" Glyph="&#xE7C8;" Ink="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock FontSize="{x:Static ctl:TextSize.Detail}" TextTrimming="CharacterEllipsis"><Run Text="{ctl:T 'CLOSE-UP'}" FontWeight="Bold" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Caption}" /><Run Text="  " /><Run Text="{Binding Title, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
+                                                            <TextBlock Text="{Binding Said}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                     <ItemsControl ItemsSource="{Binding StretchRows}" Focusable="False" Margin="-10,0,-10,0" AutomationProperties.Name="{ctl:T 'Where it stuttered'}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>

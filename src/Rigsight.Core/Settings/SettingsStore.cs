@@ -313,6 +313,10 @@ public static class SettingsStore
         }
 
         if (s.WidgetsHotkey is { } shownKey && !Hotkey.TryParse(shownKey, out _)) s.WidgetsHotkey = null;
+        // Close-ups' shortcuts (issue #20): one that doesn't read as a shortcut is off (empty), never put back to the default.
+        var cu = s.CloseUps ??= new CloseUpSettings();
+        if (cu.Shortcut is { Length: > 0 } cs && !Hotkey.TryParse(cs, out _)) cu.Shortcut = "";
+        if (cu.MarkShortcut is { Length: > 0 } ms && !Hotkey.TryParse(ms, out _)) cu.MarkShortcut = "";
         if (s.WidgetsFrontHotkey is { } frontKey && !Hotkey.TryParse(frontKey, out _)) s.WidgetsFrontHotkey = null;
 
         var o = s.Overlay ??= new OverlaySettings { Grayscale = true };

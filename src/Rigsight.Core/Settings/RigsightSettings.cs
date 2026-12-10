@@ -63,6 +63,8 @@ public sealed class RigsightSettings
     public PowerSettings Power { get; set; } = new();
     /// <summary>The Latency page's app wake-up check, on unless turned off there (issue #15).</summary>
     public LatencySettings Latency { get; set; } = new();
+    /// <summary>The Close-ups page's shortcuts (issue #20).</summary>
+    public CloseUpSettings CloseUps { get; set; } = new();
     /// <summary>The Timeline page's Group choice and the kinds that fold into one line on a day (1.21.0).</summary>
     public TimelineSettings Timeline { get; set; } = new();
 

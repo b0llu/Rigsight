@@ -12,6 +12,8 @@ internal sealed class NetCounts
     public long TunnelDown, TunnelUp;
     /// <summary>To and from other devices on the local network (a NAS, another PC, the router).</summary>
     public long LanDown, LanUp;
+    /// <summary>TCP sent again to the internet because it wasn't answered (issue #20, 9f), counted apart from <see cref="Up"/>.</summary>
+    public long Resent;
 
     public long InternetDown => Down + TunnelDown;
     public long InternetUp => Up + TunnelUp;
@@ -299,8 +301,22 @@ internal sealed unsafe class NetworkTrace : IDisposable
         ushort id = *(ushort*)(r + 40);              // EventHeader.EventDescriptor.Id
         ushort length = *(ushort*)(r + 86);          // UserDataLength
         byte* data = *(byte**)(r + 96);              // UserData
-        // TCP sent / received (IPv4 10, 11; IPv6 26, 27) and UDP (42, 43; 58, 59). The others (connects, retransmits,
-        // TCP "copy" events that repeat a receive) aren't counted.
+        // TCP sent / received (IPv4 10, 11; IPv6 26, 27) and UDP (42, 43; 58, 59). TCP sent again (14, 30) is kept apart
+        // (issue #20); the others (connects, TCP "copy" events that repeat a receive) aren't counted.
+        if (id is 14 or 30)
+        {
+            if (length < (id == 30 ? 40 : 16)) return;
+            int rpid = *(int*)data;
+            long rsize = *(uint*)(data + 4);
+            var rwhere = id == 30 ? _addresses().Classify6(data + 8, data + 24) : _addresses().Classify4(*(uint*)(data + 8), *(uint*)(data + 12));
+            if (rwhere is not (Route.Internet or Route.Tunnel) || rsize <= 0) return;
+            lock (_gate)
+            {
+                if (!_counts.TryGetValue(rpid, out var rc)) _counts[rpid] = rc = new NetCounts();
+                rc.Resent += rsize;
+            }
+            return;
+        }
         bool send, v6;
         switch (id)
         {

@@ -128,15 +128,32 @@ public sealed record Stutter(long AtMs, double Ms, double UsualMs, string? Drv =
 
 /// <summary>
 /// Finds stutters in a game's frames as they come: a frame at least 2.5 times as long as the middle of the 30 frames
-/// before it, and at least 20 ms (a 144 fps game's 7 ms frames jumping to 20 ms is felt; 8 to 12 isn't). Nothing is
-/// found while the game runs under 20 fps on the whole (a loading screen), or right after frames were missed.
+/// before it, and at least 8 ms longer than it. Nothing is found while the game runs under 20 fps on the whole (a loading
+/// screen), or right after frames were missed. A frame of 2 seconds or more is a pause (almost always loading): it is
+/// counted in <see cref="Pauses"/>, never as a stutter, and the frames before it no longer count.
 /// </summary>
+/// <remarks>
+/// Rule 2, from 1.29.0 (issue #20, 10a). Rule 1 also wanted the frame to be 20 ms or more, which left out most of the
+/// hitches a 144 fps or faster game has: replaying the kept frames on the developer's PC, Slay the Spire 2 had 40,687
+/// frames at 2.5 times usual and 8 ms longer under 20 ms against 16,061 counted. Plays recorded before the change keep
+/// what rule 1 found (see <see cref="RuleSinceKey"/>).
+/// </remarks>
 public sealed class StutterFinder
 {
-    public const double Times = 2.5, AtLeastMs = 20, LoadingMs = 50;
-    private const int Window = 30;
+    public const double Times = 2.5, ExtraMs = 8, LoadingMs = 50, PauseMs = 2000;
+    /// <summary>Rule 1's floor, said where an old play shows how it was counted.</summary>
+    public const double OldAtLeastMs = 20;
+    /// <summary>The meta key holding when rule 2 began on this PC (Unix seconds): plays before it were counted by rule 1.</summary>
+    public const string RuleSinceKey = "stutter-rule-2-since";
+    public const int Window = 30;
     private readonly Queue<uint> _recent = new();
     private readonly uint[] _sorted = new uint[Window];
+
+    /// <summary>Frames of 2 seconds or more seen since this was made (they reset the window, see the class).</summary>
+    public int Pauses { get; private set; }
+
+    /// <summary>Rule 2 for one frame (ms) against its usual (ms).</summary>
+    public static bool IsStutter(double ms, double usual) => usual <= LoadingMs && ms < PauseMs && ms >= Times * usual && ms - usual >= ExtraMs;
 
     /// <summary>Frames were missed (the game left the front, RivaTuner's list ran over): the frames before don't count.</summary>
     public void Reset() => _recent.Clear();
@@ -155,12 +172,18 @@ public sealed class StutterFinder
         foreach (var us in frames)
         {
             at += us / 1000.0;
+            if (us >= PauseMs * 1000)
+            {
+                Pauses++;
+                _recent.Clear();
+                continue;
+            }
             if (_recent.Count == Window)
             {
                 _recent.CopyTo(_sorted, 0);
                 Array.Sort(_sorted);
                 double usual = (_sorted[Window / 2 - 1] + _sorted[Window / 2]) / 2000.0, ms = us / 1000.0;
-                if (usual <= LoadingMs && ms >= Times * usual && ms >= AtLeastMs) found.Add(new Stutter((long)Math.Round(at), ms, usual));
+                if (IsStutter(ms, usual)) found.Add(new Stutter((long)Math.Round(at), ms, usual));
                 _recent.Dequeue();
             }
             _recent.Enqueue(us);

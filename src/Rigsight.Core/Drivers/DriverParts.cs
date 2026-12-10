@@ -35,6 +35,9 @@ public static partial class DriverParts
         "MEDIA", "AudioEndpoint", "USB", "HIDClass", "Bluetooth", "Camera", "Image",
     };
 
+    /// <summary>Whether <paramref name="file"/> is one of Windows' shared drivers (its time is a device's below it).</summary>
+    public static bool IsShared(string file) => Shared.Contains(file ?? "");
+
     public static DriverPart Name(string driverFile, IReadOnlyList<(string Class, string Name)> devices)
     {
         string file = (driverFile ?? "").Trim().ToLowerInvariant();

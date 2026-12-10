@@ -378,4 +378,35 @@ public static class NoticeWords
         string head = Lang.T($"It happened {when}") + Wording.CauseAfter(finding.Confidence, finding.Why) + ".";
         return finding.Confidence == Confidence.NotEnough ? $"{head} {Lang.T("There isn't enough on record to say why.")}" : head;
     }
+
+    /// <summary>A close-up started (issue #20): how to stop it.</summary>
+    public static (string Title, string Body) CloseUpStarted(string shortcut, int minutes) =>
+        (Lang.T("Recording a close-up"), shortcut.Length > 0
+            ? Lang.T($"Press {shortcut} to stop. It stops by itself after {minutes} minutes.")
+            : Lang.T($"It stops by itself after {minutes} minutes."));
+
+    /// <summary>A close-up's report saved: what it found, in one sentence.</summary>
+    public static (string Title, string Body) CloseUpReady(CloseUps.CloseUpReport r)
+    {
+        if (r.Outcome == CloseUps.CloseUpOutcome.Failed)
+            return (Lang.T("The close-up couldn't be worked out"), Lang.T("Nothing could be read from what it recorded."));
+        string title = r.Game is { } game ? Lang.T($"Your close-up of {game} is ready") : Lang.T("Your close-up is ready");
+        if (r.Outcome == CloseUps.CloseUpOutcome.Incomplete) return (title, Lang.T("Part of it is missing, because Windows dropped some of its events."));
+        if (r.IsGame)
+        {
+            int n = r.Slow.Count;
+            if (n == 0) return (title, Lang.T("No slow frames in it."));
+            long ms = (long)Math.Round(r.ExtraTotal);
+            return (title, n == 1 ? Lang.T($"1 slow frame, {ms} milliseconds longer than usual.") : Lang.T($"{n} slow frames, {ms} milliseconds longer than usual in all."));
+        }
+        int sounds = r.Moments.Count(m => m.Kind == CloseUps.MomentKind.SoundLost), marks = r.Moments.Count(m => m.Kind == CloseUps.MomentKind.Marked),
+            delays = r.Moments.Count(m => m.Kind == CloseUps.MomentKind.DriverDelay);
+        if (sounds + marks + delays == 0) return (title, Lang.T("No long driver delays, sound dropouts or marked moments in it."));
+        var parts = new List<string>();
+        if (sounds > 0) parts.Add(sounds == 1 ? Lang.T("1 sound dropout") : Lang.T($"{sounds} sound dropouts"));
+        if (marks > 0) parts.Add(marks == 1 ? Lang.T("1 moment you marked") : Lang.T($"{marks} moments you marked"));
+        if (delays > 0) parts.Add(delays == 1 ? Lang.T("1 long driver delay") : Lang.T($"{delays} long driver delays"));
+        var said = Wording.JoinAnd(parts);
+        return (title, char.ToUpperInvariant(said[0]) + said[1..] + ".");
+    }
 }

@@ -290,6 +290,7 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
         if (Paused)
         {
             FrontGame = default;
+            FrontGameApp = null;
             _foreground = null;
             Activity = new ActivityInfo { Paused = true };
             return;
@@ -313,6 +314,7 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
         bool present = !s.Locked && (inputActive || fullscreenActive || vrPlay);
         LogGame(app, s, present, vrFront, inputActive, fullscreenActive, vrPlay);
         FrontGame = app is not null && present && IsGame(app) ? (pid, app.Exe) : default;
+        FrontGameApp = FrontGame.Pid != 0 ? app : null;
 
         _minute.Seconds += dt;
         _today.OnSec += dt;

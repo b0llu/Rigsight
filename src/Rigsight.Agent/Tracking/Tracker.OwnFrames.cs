@@ -21,6 +21,9 @@ internal sealed partial class Tracker
     /// <summary>The game in front and counted, its process and exe (Pid 0: none): what the agent starts its frames trace for.</summary>
     internal (int Pid, string? Exe) FrontGame { get; private set; }
 
+    /// <summary>The game in front's app record (its name and number), with <see cref="FrontGame"/>.</summary>
+    internal AppInfo? FrontGameApp { get; private set; }
+
     private readonly List<uint> _ownBuf = [];
     private readonly StutterFinder _ownStutters = new();
     private int _ownStutterPid;

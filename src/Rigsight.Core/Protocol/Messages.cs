@@ -451,6 +451,10 @@ public sealed class AgentMessage
     /// <summary>tick, while the Latency page is open: its live view (issue #15).</summary>
     public LatencyLive? Latency { get; set; }
 
+    /// <summary>closeup, and hello: a close-up's state (issue #20); null from an older agent.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CloseUpState? CloseUp { get; set; }
+
     /// <summary>tick: each wireless device's charging by its battery reading's id ("charging", "full", see DeviceCharge.Wire); null when no device says (1.22.0).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? Charge { get; set; }
@@ -530,6 +534,34 @@ public sealed class UiMessage
 /// 850 of the 1,750 methods compiled while opening (2026-11-12).
 /// </summary>
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals, UseStringEnumConverter = true)]
+/// <summary>
+/// A close-up's state (issue #20), sent when it changes and each second while it records: whether one records, of what,
+/// since when, what it has found so far, and when the newest report was saved. <see cref="Problem"/> says why one can't
+/// start ("admin", "room", "failed", "running"); the shortcuts' troubles say who has the key ("taken" by another program,
+/// "overlay", "ask", "other": RigSight's other close-up key).
+/// </summary>
+public sealed record CloseUpState
+{
+    public bool Recording { get; init; }
+    /// <summary>Its report is being worked out (after Stop, a few seconds).</summary>
+    public bool Working { get; init; }
+    public string? Game { get; init; }
+    public long StartedMs { get; init; }
+    public int Seconds { get; init; }
+    public int MaxSeconds { get; init; }
+    public int SlowFrames { get; init; }
+    public int LongDelays { get; init; }
+    public int Marks { get; init; }
+    /// <summary>When the last moment was marked (Unix ms), so the page can say so; 0: none yet.</summary>
+    public long LastMarkMs { get; init; }
+    /// <summary>The newest report saved (its start, Unix ms), so the page can open it.</summary>
+    public long LastSaved { get; init; }
+    public string? Problem { get; init; }
+    public bool Admin { get; init; }
+    public string? ShortcutTaken { get; init; }
+    public string? MarkTaken { get; init; }
+}
+
 [JsonSerializable(typeof(AgentMessage))]
 [JsonSerializable(typeof(UiMessage))]
 [JsonSerializable(typeof(ProcInfo))]

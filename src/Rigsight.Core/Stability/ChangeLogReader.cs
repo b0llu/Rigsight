@@ -34,6 +34,8 @@ public enum ChangeKind
     /// programs doesn't show for most games. See <see cref="Games.GameLibrary"/>.
     /// </summary>
     GameUpdated,
+    /// <summary>Windows reported the firmware holding the CPU's speed back (issue #20, 9b): a report, not a change made.</summary>
+    CpuCap,
 }
 
 /// <summary>
@@ -124,6 +126,9 @@ public static partial class ChangeLogReader
     private const string PnpLog = "Microsoft-Windows-Kernel-PnP/Configuration";
     private const string PnpQuery = "*[System[EventID=400]]";
     private const string UpdateQuery = "*[System[Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and EventID=19]]";
+    // Kernel-Processor-Power 37 (issue #20, 9b): "The speed of processor %2 in group %1 is being limited by system firmware",
+    // one a core, [2] the seconds held back since its last report.
+    private const string CapQuery = "*[System[Provider[@Name='Microsoft-Windows-Kernel-Processor-Power'] and EventID=37]]";
 
     private static readonly Dictionary<string, string> Classes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -144,6 +149,7 @@ public static partial class ChangeLogReader
         var list = new List<SystemChange>();
         try { ReadDrivers(from, to, list); } catch (Exception ex) { Log.Error("changes", ex); }
         try { ReadUpdates(from, to, list); } catch (Exception ex) { Log.Error("changes", ex); }
+        try { ReadFirmwareCaps(from, to, list); } catch (Exception ex) { Log.Error("changes", ex); }
         return Merge(list);
     }
 
@@ -199,6 +205,36 @@ public static partial class ChangeLogReader
                 list.Add(new SystemChange(r.TimeCreated ?? from, ChangeKind.Driver, title) { Subject = subject, Now = now });
             }
         }
+    }
+
+    /// <summary>
+    /// The firmware holding the CPU's speed back (issue #20, 9b): Windows logs it a core at a time, so the reports within 10
+    /// minutes of each other are one line, said as what Windows reported, never as a cause.
+    /// </summary>
+    private static void ReadFirmwareCaps(DateTime from, DateTime to, List<SystemChange> list)
+    {
+        DateTime? start = null, last = null;
+        var cores = new HashSet<string>();
+        void Flush()
+        {
+            if (start is not { } at) return;
+            list.Add(new SystemChange(at, ChangeKind.CpuCap, Lang.Key("The firmware held the CPU's speed back")) { Subject = "cpu-cap" });
+            Log.Write("changes", $"Firmware held the CPU back at {at:yyyy-MM-dd HH:mm}: {cores.Count} core(s) reported");
+            start = null;
+            cores.Clear();
+        }
+        foreach (var r in Query("System", CapQuery, from, to))
+        {
+            using (r)
+            {
+                var at = r.TimeCreated ?? from;
+                if (last is { } l && (at - l).TotalMinutes > 10) Flush();
+                start ??= at;
+                last = at;
+                cores.Add($"{Prop(r, 0)}:{Prop(r, 1)}");
+            }
+        }
+        Flush();
     }
 
     private static void ReadUpdates(DateTime from, DateTime to, List<SystemChange> list)

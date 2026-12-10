@@ -597,7 +597,11 @@ public static partial class CrashLogReader
         // for 17, 19, 21, 23, 25, 27, 28, 41, 43, 45, 47. Until 1.17.0, 47 (a corrected memory error) was read as fatal.
         "microsoft-windows-whea-logger" => id is 1 or 16 or 18 or 20 or 22 or 24 or 26 or 29 or 40 or 42 or 44 or 46
                 ? (SignKind.Hardware, Lang.Key("The hardware reported an error it couldn't correct"))
-            : id is 17 or 19 or 21 or 23 or 25 or 27 or 28 or 41 or 43 or 45 or 47
+            // Corrected, by the part that said so (issue #20, 9e): 17 a PCI Express link, 19 a CPU core, 47 the memory.
+            : id is 17 ? (SignKind.Hardware, Lang.Key("A PCI Express device reported an error it corrected"))
+            : id is 19 ? (SignKind.Hardware, Lang.Key("A CPU core reported an error it corrected"))
+            : id is 47 ? (SignKind.Hardware, Lang.Key("The memory reported an error it corrected"))
+            : id is 21 or 23 or 25 or 27 or 28 or 41 or 43 or 45
                 ? (SignKind.Hardware, Lang.Key("The hardware reported an error it corrected")) : null,
         "disk" => id is 7 ? (SignKind.Drive, Lang.Key("A drive has a bad block"))
             : id is 11 ? (SignKind.Drive, Lang.Key("A drive's controller reported an error"))

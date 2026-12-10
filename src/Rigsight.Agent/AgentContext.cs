@@ -205,6 +205,12 @@ internal sealed partial class AgentContext : ApplicationContext
         _tracker.SetSettings(_settings);
         _tracker.SessionEnded += OnSessionEnded;
         _closeUps = new CloseUpKeeper(_db, _tracker.Ring);
+        // Stutter rule 2 (issue #20, 10a) starts on this PC now: plays from before keep the counts rule 1 gave them.
+        if (_db.GetMeta(Core.Games.StutterFinder.RuleSinceKey) is null)
+        {
+            _db.SetMeta(Core.Games.StutterFinder.RuleSinceKey, Core.Data.TimeUtil.NowUnix().ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Log.Write("games", "Stutter rule 2 starts now: frames 2.5 times usual and 8 ms longer, 2 seconds or more a pause");
+        }
         MemoryAt("database open");
 
         _widgets = new WidgetManager(() => _settings, MutateSettings, id => OpenApp("widgets", id));
@@ -262,6 +268,8 @@ internal sealed partial class AgentContext : ApplicationContext
         _overlay.Apply(_settings.Overlay);
         _askHotkey.Pressed += () => OpenApp("ask");
         ApplyAskShortcut(_settings);
+        StartCloseUps();
+        ApplyCloseUpShortcuts(_settings);
         if (NeedsRtss(_settings) && !RigsightPaths.IsTestInstance) _overlay.EnsureRtssRunning();
 
         // Save before Windows shuts down or signs out (otherwise the process is simply killed, losing
@@ -554,6 +562,7 @@ internal sealed partial class AgentContext : ApplicationContext
                         long tfr = Stopwatch.GetTimestamp();
                         SampleFrames();
                         Measure("frames", tfr);
+                        SampleCloseUp();
                     }
                 }
                 catch (Exception ex) { _errors.Failed("network", ex); }
@@ -2493,6 +2502,7 @@ internal sealed partial class AgentContext : ApplicationContext
             OverlayVisible = _overlayVisible,
             OverlayHotkeyTaken = _overlay.HotkeyTaken,
             AskHotkeyTaken = _askHotkeyTaken,
+            CloseUp = CloseUpNow(),
             RtssState = _overlay.RtssState,
             RtssOwnStats = _overlay.RtssOwnStats,
             RtssManaged = _overlay.RtssManaged,
@@ -2565,6 +2575,10 @@ internal sealed partial class AgentContext : ApplicationContext
 
         switch (msg.Cmd)
         {
+            case "closeup":
+                // The Close-ups page's Record, Stop and Mark (issue #20).
+                OnCloseUpCommand(msg.Arg);
+                break;
             case "latency-page":
                 // The Latency page opened or closed (issue #15): the wake-up check speeds up and the live view is sent while it's open.
                 OnLatencyPage(msg.Arg == "open");
@@ -2948,6 +2962,7 @@ internal sealed partial class AgentContext : ApplicationContext
             _widgets.Apply(updated);
             _overlay.Apply(updated.Overlay);
             ApplyAskShortcut(updated);
+            ApplyCloseUpShortcuts(updated);
             // The Overlay page draws its own picture of the overlay since 1.24, so a change here draws none.
             if (NeedsRtss(updated) && !RigsightPaths.IsTestInstance) _overlay.EnsureRtssRunning();
         }, null);

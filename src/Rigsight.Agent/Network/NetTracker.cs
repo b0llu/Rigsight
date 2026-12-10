@@ -34,7 +34,7 @@ internal sealed class NetTracker(RigsightDb db)
     {
         public required AppInfo App;
         public readonly long[] Down = new long[3], Up = new long[3];
-        public long PhysDown, PhysUp, TunnelDown, TunnelUp, LanDown, LanUp, GameDown;
+        public long PhysDown, PhysUp, TunnelDown, TunnelUp, LanDown, LanUp, GameDown, Resent;
 
         public long TotalDown => Down[0] + Down[1] + Down[2];
         public long TotalUp => Up[0] + Up[1] + Up[2];
@@ -132,6 +132,7 @@ internal sealed class NetTracker(RigsightDb db)
             a.TunnelUp += c.TunnelUp;
             a.LanDown += c.LanDown;
             a.LanUp += c.LanUp;
+            a.Resent += c.Resent;
             if (state == NetState.Background && gameInFront) a.GameDown += c.InternetDown;
             live.Add((app, c));
         }
@@ -234,6 +235,7 @@ internal sealed class NetTracker(RigsightDb db)
             lan += use.Lan;
             _minAppDown[a.App.Id] = _minAppDown.GetValueOrDefault(a.App.Id) + use.Down;
             if (!use.IsEmpty) db.AddNetAppUse(use);
+            db.AddNetResent(hour, a.App.Id, a.Resent);
         }
 
         _minDown += down;

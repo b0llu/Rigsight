@@ -448,6 +448,12 @@ internal sealed unsafe class SoundTrace : IDisposable
         }
     }
 
+    /// <summary>The glitches not taken yet, heard ones only, at or after <paramref name="sinceMs"/> (a close-up's, issue #20; nothing is taken).</summary>
+    public List<RawGlitch> Waiting(long sinceMs)
+    {
+        lock (_gate) return [.. _pending.Where(g => g.Heard && g.AtMs >= sinceMs)];
+    }
+
     /// <summary>The heard glitches (not settling) at or after <paramref name="sinceMs"/> (Unix ms), kept in memory for <see cref="Core.Drivers.DriverRules.LookBackSec"/> seconds.</summary>
     public IReadOnlyList<SoundGlitch> Recent(long sinceMs)
     {

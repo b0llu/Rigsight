@@ -19,11 +19,19 @@ using Rigsight.Services;
 namespace Rigsight.ViewModels;
 
 /// <summary>The GPU or CPU page's history for a period, with the names and files of the apps it mentions.</summary>
+/// <summary>A row of the GPU's "What held the clocks back": the reason, its time, its share (0 to 100) and its bar's colour (a brush's name).</summary>
+public sealed record GpuLimitRow(string Name, string Time, double Share, string Brush)
+{
+    public double Front => Share / 100;
+}
+
 public sealed record PartPage(PartReport Report, IReadOnlyDictionary<long, string> Names, IReadOnlyDictionary<long, string?> Paths)
 {
     /// <summary>A day's minutes, where the period is one (or two); none otherwise.</summary>
     public IReadOnlyList<SystemMinute> Minutes { get; init; } = [];
     public IReadOnlySet<long> Games { get; init; } = new HashSet<long>();
+    /// <summary>The GPU's: seconds NVIDIA said each held its clocks back while a game ran (issue #20); all 0 on other cards.</summary>
+    public (long Power, long Heat, long Hardware, long None) Limits { get; init; }
 }
 
 /// <summary>
@@ -633,8 +641,29 @@ public sealed partial class PartViewModel : ObservableObject
     public bool HasApps => Apps.Count > 0;
     partial void OnAppsChanged(IReadOnlyList<PartAppView> value) => OnPropertyChanged(nameof(HasApps));
 
+    // ── What held the clocks back (issue #20, 9a) ──
+
+    /// <summary>NVIDIA's reasons while a game ran in the period: a row each with its time and its share as a bar.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasLimits))] private IReadOnlyList<GpuLimitRow> _limitRows = [];
+    public bool HasLimits => LimitRows.Count > 0 && !IsSecond;
+
+    private void FillLimits()
+    {
+        var (power, heat, hardware, none) = _page?.Limits ?? default;
+        long all = power + heat + hardware + none;
+        if (all < 60) { LimitRows = []; return; }
+        var rows = new List<GpuLimitRow>();
+        void Add(string name, long sec, string brush) { if (sec > 0) rows.Add(new GpuLimitRow(name, Units.Duration(sec), 100.0 * sec / all, brush)); }
+        Add(Lang.T("Its power limit"), power, "GpuBrush");
+        Add(Lang.T("Its temperature limit"), heat, "GpuBrush");
+        Add(Lang.T("A hardware slowdown"), hardware, "GpuBrush");
+        Add(Lang.T("Nothing held it back"), none, "MutedBrush");
+        LimitRows = rows;
+    }
+
     private void Fill()
     {
+        FillLimits();
         var r = _page?.Report;
         HasHistory = r is { HasAny: true };
         OnPropertyChanged(nameof(EmptyText));

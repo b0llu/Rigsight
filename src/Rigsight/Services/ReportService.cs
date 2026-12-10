@@ -74,7 +74,8 @@ public sealed partial class ReportService(SettingsModel settings)
             var names = ids.ToDictionary(id => id, id => ReportBuilder.NameOf(apps, s, id));
             var paths = ids.ToDictionary(id => id, id => apps.TryGetValue(id, out var a) ? a.Path : null);
             IconCache.Warm(paths.Values);
-            return new ViewModels.PartPage(report, names, paths) { Minutes = minutes, Games = games };
+            var limits = part == Core.Parts.Part.Gpu ? db.GetGpuLimits(TimeUtil.ToUnix(from), TimeUtil.ToUnix(to)) : default;
+            return new ViewModels.PartPage(report, names, paths) { Minutes = minutes, Games = games, Limits = limits };
         });
     }
 

@@ -262,7 +262,7 @@ public sealed partial class SidebarViewModel : ObservableObject
     /// Pages added after people could save their own sidebar order: one goes right after the page before it here (Games
     /// under Apps) rather than at the end of its group.
     /// </summary>
-    private static readonly HashSet<string> AddedLater = ["games", "power", "latency", "startup", "gpu", "cpu"];
+    private static readonly HashSet<string> AddedLater = ["games", "power", "latency", "startup", "gpu", "cpu", "closeups"];
 
     /// <summary>
     /// "The basics" (2026-10-25): the pages someone who mostly wants to know their PC is fine looks at. Every other page is
@@ -287,6 +287,8 @@ public sealed partial class SidebarViewModel : ObservableObject
         ("startup", Lang.Key("Start-up"), "", ProblemsSection),
         // Driver delays and the app wake-up check (issue #15): a stopwatch.
         ("latency", Lang.Key("Latency"), "", ProblemsSection),
+        // A few minutes recorded in fine detail (issue #20): a record button.
+        ("closeups", Lang.Key("Close-ups"), "", ProblemsSection),
         ("temperatures", Lang.Key("Temperatures"), "", HardwareSection),
         // One part each (1.23.0): live tiles, each core (CPU), each day with a game in front kept apart. A card, a chip.
         ("cpu", Lang.Key("CPU"), "", HardwareSection),
@@ -331,6 +333,7 @@ public sealed partial class SidebarViewModel : ObservableObject
         ["startup"] = new(1, 22, 0),
         ["gpu"] = new(1, 23, 0),
         ["cpu"] = new(1, 23, 0),
+        ["closeups"] = new(1, 29, 0),
     };
 
     /// <summary>
@@ -347,6 +350,7 @@ public sealed partial class SidebarViewModel : ObservableObject
         "crashes" => Lang.T("Crashes, blue screens and shut-offs"),
         "timeline" => Lang.T("What changed on this PC"),
         "latency" => Lang.T("How long drivers held the CPU"),
+        "closeups" => Lang.T("A few minutes in fine detail"),
         "startup" => Lang.T("How long each start took"),
         "temperatures" => Lang.T("Heat of each part"),
         "gpu" => Lang.T("The GPU now and over time"),
@@ -368,6 +372,7 @@ public sealed partial class SidebarViewModel : ObservableObject
     {
         "latency" => Lang.T("How long drivers kept a CPU core busy, and how long apps waited to run."),
         "startup" => Lang.T("How long this PC takes to start, and what was different when a start took longer."),
+        "closeups" => Lang.T("Record a few minutes of a game in fine detail, and see where the time of each slow frame went."),
         "gpu" => Lang.T("How hard the GPU works and how hot it runs, with games kept apart from everything else."),
         "cpu" => Lang.T("Each core right now, and how hard the CPU works with games kept apart from everything else."),
         _ => DescriptionOf(key) + ".",

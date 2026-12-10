@@ -45,7 +45,16 @@ public sealed partial class NetAppRow : ObservableObject
     public required string DotKey { get; set; }
     /// <summary>"↓ 3.1 GB   ↑ 102 MB   12% in the background". Nothing about the background means none of it was.</summary>
     public string SubText => $"↓ {DownText}   ↑ {UpText}" + (BackgroundOnly ? "   " + Lang.T("background only")
-        : Stat.Use.Background >= 1 << 20 && BackgroundPercent >= 1 ? "   " + Lang.T($"{BackgroundPercent}% in the background") : "");
+        : Stat.Use.Background >= 1 << 20 && BackgroundPercent >= 1 ? "   " + Lang.T($"{BackgroundPercent}% in the background") : "")
+        + (ResentText is { } resent ? "   " + resent : "");
+
+    /// <summary>
+    /// What it had to send again because it wasn't answered (issue #20, 9f), as a share of what it sent: said from 0.1%,
+    /// for an app that sent 1 MB or more. Not lost packets: a resend is how TCP gets past them.
+    /// </summary>
+    public string? ResentText => !BackgroundOnly && Stat.Use.Up >= 1 << 20 && Stat.Use.Resent > 0 && 100.0 * Stat.Use.Resent / Stat.Use.Up is var pct && pct >= 0.1
+        ? Lang.T($"{pct:0.0}% resent") : null;
+    public string? ResentTip => ResentText is null ? null : Lang.T("Resent: what it sent again because it wasn't answered. It isn't the same as lost packets.");
 
     /// <summary>The bars' lengths, against the biggest app in the list (0–100): shown where the row has no small chart.</summary>
     public double DownBar { get; set; }

@@ -25,7 +25,7 @@ internal static class TimelineKinds
         ChangeKind.AppRemoved => Removed,
         ChangeKind.AppUpdated or ChangeKind.GameUpdated or ChangeKind.WindowsUpdate or ChangeKind.Windows => Updated,
         ChangeKind.Driver => Driver,
-        ChangeKind.Hardware or ChangeKind.Firmware => Hardware,
+        ChangeKind.Hardware or ChangeKind.Firmware or ChangeKind.CpuCap => Hardware,
         _ => Other,
     };
 

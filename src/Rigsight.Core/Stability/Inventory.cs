@@ -509,6 +509,12 @@ public static partial class Inventory
         Add("memory-integrity", Lang.Key("Memory integrity"),
             (Number(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled") ?? 0) != 0);
 
+        // Two more that change how frames reach the screen and how fast drivers run (issue #20, 8): Windows' overlay planes
+        // (on unless DWM's test value 5 turns them off) and virtualization-based security (only where Windows wrote it).
+        Add("mpo", Lang.Key("Multiplane overlay"), Number(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode") != 5);
+        Add("vbs", Lang.Key("Virtualization-based security"),
+            Number(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard", "EnableVirtualizationBasedSecurity") is int vbs ? vbs != 0 : null);
+
         // The power plan in use: other programs switch it (a game booster, a maker's tool, a driver install), and nothing says so.
         const string plans = @"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
         if (Machine(plans, "ActivePowerScheme") is { Length: > 0 } active && PlanName(active, Machine($@"{plans}\{active}", "FriendlyName")) is { } plan)

@@ -604,6 +604,20 @@ public sealed partial class GamesViewModel : ObservableObject
         MarkOpenRow();
     }
 
+    /// <summary>A play counted by stutter rule 1 (issue #20): said once above its stretches.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasRuleNote))] private string _ruleNote = "";
+    public bool HasRuleNote => RuleNote.Length > 0;
+
+    /// <summary>The close-ups recorded during the opened play (issue #20), each opening its report.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasPlayCloseUps))] private IReadOnlyList<CloseUpRow> _playCloseUps = [];
+    public bool HasPlayCloseUps => PlayCloseUps.Count > 0;
+
+    /// <summary>Opens a close-up (its start, Unix ms) on the Close-ups page (set by the shell).</summary>
+    public Action<long>? OpenCloseUp { get; set; }
+
+    [RelayCommand]
+    private void OpenPlayCloseUp(CloseUpRow row) => OpenCloseUp?.Invoke(row.StartMs);
+
     /// <summary>Opens the Latency page on a play's hours, In games (set by the shell, issue #15).</summary>
     public Action<DateTime, DateTime>? OpenLatency { get; set; }
 
@@ -774,9 +788,14 @@ public sealed partial class GamesViewModel : ObservableObject
             }
             long app = _app;
             string gameName = GameName;
-            var (minutes, stutters, report, cause, devices, drivers) = await _reports.QueryAsync((db, settings) =>
+            var (minutes, stutters, report, cause, devices, drivers, oldRule, closeUps) = await _reports.QueryAsync((db, settings) =>
             {
                 var s = db.GetStutters(app, play.Start * 1000, (play.End + 60) * 1000);
+                // Counted by rule 1 (issue #20, 10a): a play that began before rule 2 came to this PC.
+                bool oldRule = !long.TryParse(db.GetMeta(Rigsight.Core.Games.StutterFinder.RuleSinceKey), out long ruleSince) || play.Start < ruleSince;
+                // The close-ups recorded during the play (issue #20): a line each under the headline.
+                var closeUps = Rigsight.Core.CloseUps.CloseUpStore.All()
+                    .Where(c => c.IsGame && c.StartMs < (play.End + 60) * 1000 && c.EndMs > play.Start * 1000 && (c.GameApp == app || c.GameApp == 0)).OrderBy(c => c.StartMs).ToList();
                 // Driver activity (issue #15): the part of the PC whose driver was often using the CPU for much longer
                 // than usual right when the game stuttered, said where it met the stutters and on the minutes it shows in.
                 var cause = Rigsight.Core.Drivers.StutterParts.Find(db, s, play.Start, play.End + 60);
@@ -815,7 +834,7 @@ public sealed partial class GamesViewModel : ObservableObject
                 string? devices = cause is null ? Rigsight.Core.Drivers.StutterParts.NoCause(db, s.Count, play.Start, play.End + 60) : null;
                 // Which driver was in each stutter's frame (issue #18), and the hours that was recorded in.
                 var drivers = new StutterDrivers(db.GetDriverParts(), [.. db.GetDriverHours(play.Start / 3600 * 3600, play.End + 61).Select(t => t.Ts)], [.. missed]);
-                return (m, s, report, cause, devices, drivers);
+                return (m, s, report, cause, devices, drivers, oldRule, closeUps);
             });
             if (ask != _runsAsk) return;
             PlayMinutes = minutes ?? [];
@@ -824,6 +843,15 @@ public sealed partial class GamesViewModel : ObservableObject
             StutterWhy = report?.Headline ?? "";
             DevicesNote = devices ?? "";
             ShowStretchRows(report, cause, play.Start, drivers);
+            RuleNote = oldRule && (stutters?.Count ?? 0) > 0
+                ? Lang.T($"Counted the earlier way, with only frames of {Rigsight.Core.Games.StutterFinder.OldAtLeastMs:0} ms or more. Plays from now on also count the shorter hitches of high frame rates.")
+                : "";
+            PlayCloseUps = closeUps is null ? [] : [.. closeUps.Select(c =>
+            {
+                var from = DateTimeOffset.FromUnixTimeMilliseconds(c.StartMs).LocalDateTime;
+                var to = DateTimeOffset.FromUnixTimeMilliseconds(c.EndMs).LocalDateTime;
+                return CloseUpsViewModel.RowOf(c, null) with { Title = Lang.T($"{TimeText.Time(from)} to {TimeText.Time(to)}") };
+            })];
             return;
         }
 

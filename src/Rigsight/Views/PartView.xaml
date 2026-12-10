@@ -206,6 +206,32 @@
                     </StackPanel>
                 </ctl:SmoothBorder>
 
+                <!-- ── What held the clocks back (issue #20, 9a): NVIDIA's own reasons while a game ran; no card on other GPUs ── -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Visibility="{Binding HasLimits, Converter={StaticResource Vis}}">
+                    <StackPanel>
+                        <TextBlock Text="{ctl:T 'What held the clocks back'}" Style="{StaticResource H2}" />
+                        <TextBlock Text="{ctl:T 'NVIDIA\'s own reasons, while a game ran'}" Style="{StaticResource Muted}" Margin="0,4,0,12" />
+                        <ItemsControl ItemsSource="{Binding LimitRows}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="220" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="80" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Body}" VerticalAlignment="Center" />
+                                        <ctl:ShareBar Grid.Column="1" Front="{Binding Front}" Brush="{Binding Brush, Converter={StaticResource ResourceBrush}}" Height="8" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Time}" Style="{StaticResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{ctl:T 'Read once a second, so a limit shorter than that can be missed. More than one can hold it back at once.'}" Style="{StaticResource Muted}"
+                                   FontSize="{x:Static ctl:TextSize.Detail}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                    </StackPanel>
+                </ctl:SmoothBorder>
+
                 <!-- ── What works it hardest: the apps in front by the part's average load, and (GPU) its driver ── -->
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
                     <StackPanel>

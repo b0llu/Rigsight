@@ -33,6 +33,7 @@ public static partial class SavedText
     [
         // ── Changes (Inventory, ChangeLogReader, RigsightDb.Changes, StorageChanges, TaskEnded, FanSettings) ──
         P(@"^NVIDIA graphics driver installed$", Lang.Key("NVIDIA graphics driver installed")),
+        P(@"^The firmware held the CPU's speed back$", Lang.Key("The firmware held the CPU's speed back")),
         P(@"^\.NET update$", Lang.Key(".NET update")),
         P(@"^Windows update$", Lang.Key("Windows update")),
         P(@"^Fan speeds changed while the PC was off$", Lang.Key("Fan speeds changed while the PC was off")),
@@ -53,8 +54,8 @@ public static partial class SavedText
         P(@"^BIOS updated$", Lang.Key("BIOS updated")),
         P(@"^BIOS updated to (.+)$", Lang.Key("BIOS updated to {0}")),
         P(@"^Power plan changed to (.+)$", Lang.Key("Power plan changed to {0}"), W),
-        P(@"^(Fast Startup|Hardware-accelerated GPU scheduling|Game Mode|Memory integrity) turned on$", Lang.Key("{0} turned on"), W),
-        P(@"^(Fast Startup|Hardware-accelerated GPU scheduling|Game Mode|Memory integrity) turned off$", Lang.Key("{0} turned off"), W),
+        P(@"^(Fast Startup|Hardware-accelerated GPU scheduling|Game Mode|Memory integrity|Multiplane overlay|Virtualization-based security) turned on$", Lang.Key("{0} turned on"), W),
+        P(@"^(Fast Startup|Hardware-accelerated GPU scheduling|Game Mode|Memory integrity|Multiplane overlay|Virtualization-based security) turned off$", Lang.Key("{0} turned off"), W),
         P(@"^(.+) left startup and came straight back$", Lang.Key("{0} left startup and came straight back")),
         P(@"^(.+) was added to startup and taken off straight away$", Lang.Key("{0} was added to startup and taken off straight away")),
         P(@"^(.+) was turned off at startup and straight back on$", Lang.Key("{0} was turned off at startup and straight back on")),

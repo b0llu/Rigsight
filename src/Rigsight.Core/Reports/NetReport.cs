@@ -358,6 +358,9 @@ public static class NetReportBuilder
                 Category = settings.AppCategories.TryGetValue(row.Exe, out var c) ? c : row.Category, Use = u,
             };
         }
+        // What each app sent again (issue #20): whole days, so a part of a day shows its day's.
+        foreach (var (app, bytes) in db.GetNetResent(TimeUtil.ToUnix(from.Date), TimeUtil.ToUnix(to == to.Date ? to : to.Date.AddDays(1))))
+            if (stats.TryGetValue(app, out var s)) s.Use.Resent = bytes;
         var busiest = dayLike ? db.GetNetAppHours(f, t) : db.GetNetAppDays(f, t);
         foreach (var g in busiest.GroupBy(u => u.App))
             if (stats.TryGetValue(g.Key, out var s) && g.MaxBy(u => u.Total) is { } top)

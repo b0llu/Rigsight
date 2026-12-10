@@ -237,6 +237,7 @@ public sealed partial class RigsightDb : IDisposable
         EnsureFrameSourceSchema();
 
         EnsureNetworkSchema();
+        EnsureGpuLimitSchema();
         EnsureChangesSchema();
         EnsureSteamDownloadSchema();
         EnsureNoticeSchema();
@@ -1146,7 +1147,7 @@ public sealed partial class RigsightDb : IDisposable
     {
         Exec("DELETE FROM system_minute; DELETE FROM system_day; DELETE FROM app_hour; DELETE FROM app_month; DELETE FROM sessions; DELETE FROM drive_day; DELETE FROM drive_health_day; DELETE FROM crashes; DELETE FROM crash_signs; DELETE FROM close_up;"
             + " DELETE FROM fan_minute; DELETE FROM fan_day; DELETE FROM heat_day; DELETE FROM fan_curve_day; DELETE FROM fan_level_day; DELETE FROM app_minute;"
-            + " DELETE FROM net_minute; DELETE FROM net_day; DELETE FROM net_app_hour; DELETE FROM net_app_day; DELETE FROM net_transfer; DELETE FROM net_drop; DELETE FROM net_ping; DELETE FROM net_ping_switch; DELETE FROM net_server;"
+            + " DELETE FROM net_minute; DELETE FROM net_day; DELETE FROM net_app_hour; DELETE FROM net_app_day; DELETE FROM net_resent_day; DELETE FROM gpu_limit_minute; DELETE FROM net_transfer; DELETE FROM net_drop; DELETE FROM net_ping; DELETE FROM net_ping_switch; DELETE FROM net_server;"
             + " DELETE FROM changes; DELETE FROM frame_minute; DELETE FROM stutter; DELETE FROM steam_download;"
             + " DELETE FROM disk_app_hour; DELETE FROM disk_app_day; DELETE FROM trace_gap; DELETE FROM app_cpu_hour; DELETE FROM app_cpu_day; DELETE FROM device_full;"
             + " DELETE FROM driver_minute; DELETE FROM driver_hour; DELETE FROM driver_missed; DELETE FROM problem_mark; DELETE FROM agent_run;");

@@ -420,12 +420,16 @@ internal sealed unsafe class PresentTrace : IDisposable
         {
             if (!DecodeStart(dxgi, data, is32, out ulong chain, out bool test) || test) return;
             lock (_gate) _times.RuntimeStart(pid, tid, chain, qpc);
+            CloseUpTap?.Invoke(pid, tid, chain, qpc);
         }
         else if ((dxgi ? id is DxgiStop or DxgiMpoStop : id == D3D9Stop) && DecodeStop(data, out int result))
         {
             lock (_gate) _times.RuntimeStop(tid, result);
         }
     }
+
+    /// <summary>A close-up while it records (issue #20): every present call's start, with its process, thread, swap chain and time.</summary>
+    internal static volatile Action<int, int, ulong, long>? CloseUpTap;
 
     public void Dispose()
     {

@@ -489,6 +489,7 @@ public partial class MainWindow : Window
                 "power" => new PowerView { DataContext = _vm.Power },
                 "latency" => new LatencyView { DataContext = _vm.Latency },
                 "startup" => new StartupView { DataContext = _vm.Startup },
+                "closeups" => new CloseUpsView { DataContext = _vm.CloseUps },
                 "gpu" => new PartView { DataContext = _vm.Gpu },
                 "cpu" => new PartView { DataContext = _vm.Cpu },
                 ViewModels.SidebarViewModel.SecondGpuKey => new SecondGpuView { DataContext = _vm.Gpu2 },

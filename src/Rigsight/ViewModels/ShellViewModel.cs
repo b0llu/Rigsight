@@ -95,6 +95,7 @@ public sealed partial class ShellViewModel : ObservableObject
         // A Timeline driver line opens on the Latency page (issue #15): the mark's story, then the driver; Back returns to Timeline.
         Timeline.OpenDelayHere = mark => { _ = Latency.ShowMarkAsync(mark, fromTimeline: true); CurrentPage = "latency"; };
         Startup = new StartupViewModel(Reports) { OpenTimelineAt = OpenTimelineAt, RestartWithAdmin = StartAgentCommand };
+        CloseUps = new CloseUpsViewModel(Settings, (cmd, arg) => _client.SendCommand(cmd, arg)) { RestartWithAdmin = StartAgentCommand, CanRestartAdmin = () => !StandardAccount };
         // One part each (1.23.0); the GPU page's driver line opens that driver inside Timeline.
         Gpu = new PartViewModel(Core.Parts.Part.Gpu, Reports, Live, Settings) { OpenDriver = OpenDriverInTimeline };
         Cpu = new PartViewModel(Core.Parts.Part.Cpu, Reports, Live, Settings);
@@ -111,6 +112,8 @@ public sealed partial class ShellViewModel : ObservableObject
         Taskbar = new TaskbarViewModel(Settings, Live);
         Games = new GamesViewModel(Reports, Settings, Live, Overlay) { GoBackTo = page => CurrentPage = page, RestartWithAdmin = StartAgentCommand };
         Games.OpenLatency = (from, to) => OpenLatency(from: from, to: to, filter: Core.Drivers.LatencyFilter.InGames);
+        Latency.OpenCloseUps = () => CurrentPage = "closeups";
+        Games.OpenCloseUp = start => { CurrentPage = "closeups"; CloseUps.Show(start.ToString(System.Globalization.CultureInfo.InvariantCulture)); };
         WhatsNew = new WhatsNewViewModel(Settings, Core.Updates.ReleaseFeed.Current, go: OpenFeature, factFor: FeatureFactAsync);
         SettingsPage = new SettingsViewModel(Settings, client, Reports) { SeeAllUpdatesCommand = WhatsNew.SeeAllCommand };
         Notices = new NoticesViewModel(Reports, Settings) { OpenSettings = () => { SettingsPage.Tab = "notifications"; CurrentPage = "settings"; } };
@@ -414,6 +417,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public PowerViewModel Power { get; }
     public LatencyViewModel Latency { get; }
     public StartupViewModel Startup { get; }
+    public CloseUpsViewModel CloseUps { get; }
     public PartViewModel Gpu { get; }
     public PartViewModel Cpu { get; }
 
@@ -777,6 +781,7 @@ public sealed partial class ShellViewModel : ObservableObject
             case "power": await Power.RefreshAsync(); break;
             case "latency": Latency.NoAdmin = IsConnected && !AgentIsAdmin; await Latency.RefreshAsync(); break;
             case "startup": Startup.NoAdmin = IsConnected && !AgentIsAdmin; await Startup.RefreshAsync(); break;
+            case "closeups": await CloseUps.LoadAsync(); break;
             case "gpu": await Gpu.RefreshAsync(); break;
             case "cpu": await Cpu.RefreshAsync(); break;
             case SidebarViewModel.AllPagesKey: AllPages.RefreshFigures(); break;
@@ -1101,6 +1106,14 @@ public sealed partial class ShellViewModel : ObservableObject
                 ActivateRequested?.Invoke();
                 return;
             }
+            // A close-up's notification: that close-up opened (its start), or the page.
+            if (page == "closeups")
+            {
+                CurrentPage = "closeups";
+                CloseUps.Show(arg);
+                ActivateRequested?.Invoke();
+                return;
+            }
             // A recap: that day's report ("yesterday", or its date when it's from longer ago).
             if (page == "reports" && (arg == "yesterday" ? DateTime.Today.AddDays(-1)
                 : DateTime.TryParseExact(arg, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : (DateTime?)null) is { } day)
@@ -1349,6 +1362,7 @@ public sealed partial class ShellViewModel : ObservableObject
                 }
                 SettingsPage.AgentIsAdmin = msg.IsAdmin;
                 SettingsPage.StandardAccount = msg.StandardAccount;
+                CloseUps.TakeState(msg.CloseUp, msg.IsAdmin);
                 Live.StandardAccount = msg.StandardAccount;
                 Update.AccountChanged();
                 SettingsPage.AgentVersion = msg.Version;
@@ -1401,6 +1415,9 @@ public sealed partial class ShellViewModel : ObservableObject
                 Widgets.OnPreviewsReady();
                 Overlay.OnPreviewsReady();
                 break;
+            case "closeup":
+                CloseUps.TakeState(msg.CloseUp, AgentIsAdmin);
+                break;
             case "overlay":
             case "ask-hotkey":
                 ApplyOverlayState(msg);
@@ -1421,10 +1438,11 @@ public sealed partial class ShellViewModel : ObservableObject
             case "history-cleared":
                 // The rewinds made, the games' frame times and what the drive scans found go with the history: deleted here,
                 // with the person's own rights.
-                int rewinds = Core.Rewind.RewindStore.RemoveAll(), frames = Core.Games.FrameStore.RemoveAll(), scans = Services.DriveScans.RemoveAll();
+                int rewinds = Core.Rewind.RewindStore.RemoveAll(), frames = Core.Games.FrameStore.RemoveAll(), scans = Services.DriveScans.RemoveAll(), closeUps = Core.CloseUps.CloseUpStore.RemoveAll();
                 try { if (System.IO.File.Exists(CleanupSizes.File)) System.IO.File.Delete(CleanupSizes.File); }
                 catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { Log.Write("history", $"Couldn't remove the folder sizes kept: {ex.Message}"); }
-                Log.Write("history", $"History cleared: {rewinds} rewinds, {frames} frame time files and {scans} drive scans removed");
+                Log.Write("history", $"History cleared: {rewinds} rewinds, {frames} frame time files, {scans} drive scans and {closeUps} close-ups removed");
+                _ = CloseUps.LoadAsync();
                 Rewind.Reload();
                 SettingsPage.OnHistoryCleared();
                 Home.OnHistoryCleared();

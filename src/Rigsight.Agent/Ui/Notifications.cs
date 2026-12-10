@@ -28,6 +28,8 @@ internal enum NoticeKind
     Agent,
     // "Preview a card" under the empty bell (1.24): never kept.
     Preview,
+    // A close-up started, or its report ready (issue #20): RigSight's own, asked for, so never held back.
+    CloseUp,
 }
 
 /// <summary>Something worth telling the user. <see cref="Urgent"/> notices are shown even during fullscreen games.</summary>
@@ -857,6 +859,7 @@ internal static class ToastRenderer
         NoticeKind.Fps => Lang.T("GAMES"),
         NoticeKind.DeviceBattery => Lang.T("BATTERY"),
         NoticeKind.LookBack => Lang.T("THE LAST 2 MINUTES"),
+        NoticeKind.CloseUp => Lang.T("CLOSE-UP"),
         NoticeKind.Agent => Lang.T("BACKGROUND AGENT"),
         NoticeKind.Preview => Lang.T("NOTIFICATIONS"),
         _ => Lang.T("UPDATE"),
@@ -894,6 +897,7 @@ internal static class ToastRenderer
         NoticeKind.Space => CardIcon.Drive,
         NoticeKind.Change => CardIcon.Arrows,
         NoticeKind.LookBack => CardIcon.Flag,
+        NoticeKind.CloseUp => CardIcon.Gauge,
         NoticeKind.Memory => CardIcon.Memory,
         NoticeKind.Startup => CardIcon.Power,
         NoticeKind.Recap or NoticeKind.Weekly => CardIcon.Calendar,

@@ -186,6 +186,21 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.29.0", 12, 10,
+            feature: new(Lang.T("Close-ups"), Lang.T("Record a few minutes in far more detail, to see what held a game or your PC up."),
+                [Lang.T("A game's close-up shows where each slow frame's extra time went, like the CPU, the GPU, the drive or a free core."),
+                    Lang.T("Long delays in Windows' own drivers show whose code was seen running inside them."),
+                    Lang.T("Without a game, it keeps long driver delays, sound dropouts and the moments you mark."),
+                    Lang.T("Start and stop it with Ctrl+Shift+F10 from anywhere, games included, and change both shortcuts on the page.")],
+                "closeups", "") { OpenText = Lang.T("Open Close-ups") },
+            better: [Lang.T("Games counts the shorter hitches of high frame rates from now on, and frames of 2 seconds or more as pauses instead of stutters."),
+                Lang.T("A close-up recorded during a play shows on that play on Games."),
+                Lang.T("Opening one of Windows' own drivers on Latency lists what's installed around it, like network adapters and the filters added to them."),
+                Lang.T("Network shows how much of what an app sent had to be sent again."),
+                Lang.T("The GPU page shows what held an NVIDIA card's clocks back while you played."),
+                Lang.T("Timeline lists when the firmware held the CPU's speed back, and when multiplane overlay or virtualization-based security is turned on or off."),
+                Lang.T("Crashes says which part reported a corrected hardware error, a PCI Express device, a CPU core or the memory."),
+                Lang.T("While a close-up records, Something just went wrong in the tray marks the moment in it.")]),
         V("1.28.1", 12, 9,
             fixedBugs: [Lang.T("The pages beside the sidebar's icons close at once when you pick one, instead of hanging half faded while it opens."),
                 Lang.T("A line you click on Timeline no longer stays lit after the pointer leaves it.")]),

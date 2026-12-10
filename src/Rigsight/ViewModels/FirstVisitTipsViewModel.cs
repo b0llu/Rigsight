@@ -44,6 +44,8 @@ public sealed partial class FirstVisitTipsViewModel(SettingsModel settings, Func
             Lang.Key("Each start in three parts, up to when you can use it."), Lang.Key("Click a start for the apps that took longer."), Lang.Key("Each start is compared only with its own kind.")),
         ["latency"] = new(Lang.Key("Latency"), Lang.Key("How long drivers kept the CPU busy and apps waited."),
             Lang.Key("Each driver busy right now, and for how long."), Lang.Key("Click a driver for its details."), Lang.Key("Driver delays are only recorded with admin rights.")),
+        ["closeups"] = new(Lang.Key("Close-ups"), Lang.Key("A few minutes in fine detail, to find what slowed a game."),
+            Lang.Key("Each close-up, with what took the slow frames' extra time."), Lang.Key("Click a close-up for each slow frame and busy driver."), Lang.Key("Close-ups are only recorded with admin rights.")),
         ["temperatures"] = new(Lang.Key("Temperatures"), Lang.Key("Every part's heat, now and over time."),
             Lang.Key("The bar is today's range, and the dot is now."), Lang.Key("On the longer ranges, click a day or a week to open it."), Lang.Key("An alert comes at 85° for the CPU and 83° for the GPU.")),
         ["cpu"] = new(Lang.Key("CPU"), Lang.Key("How hard the CPU works and how hot it runs."),

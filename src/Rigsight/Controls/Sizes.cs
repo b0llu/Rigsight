@@ -71,7 +71,7 @@ public static class TextSize
 public static class IconSize
 {
     public const double S8 = 8, S9 = 9, S10 = 10, S11 = 11, S12 = 12, S13 = 13, S14 = 14, S15 = 15, S16 = 16, S17 = 17,
-        S18 = 18, S20 = 20, S24 = 24, S26 = 26, S28 = 28, S30 = 30, S34 = 34, S38 = 38, S40 = 40, S64 = 64;
+        S18 = 18, S20 = 20, S22 = 22, S24 = 24, S26 = 26, S28 = 28, S30 = 30, S34 = 34, S38 = 38, S40 = 40, S64 = 64;
 }
 
 /// <summary>

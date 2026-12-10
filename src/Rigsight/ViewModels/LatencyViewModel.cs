@@ -81,6 +81,30 @@ public sealed partial class LiveDriverRow(string driver) : ObservableObject
 public sealed record LatencyMarkRow(string Icon, string Title, string Detail, string When, DelayStretch? Mark, DateTime? ResultDay,
     string IconBrush = "TextBrush", string IconBack = "Surface2Brush");
 
+/// <summary>A row of what's installed around a driver (or seen inside it): its name, its file and maker, its kind's glyph, whether it's Windows' own.</summary>
+public sealed record AroundRow(string Name, string Sub, string Glyph, bool Windows, bool Off = false)
+{
+    public string Ink => Windows ? "FaintBrush" : "CpuBrush";
+}
+
+/// <summary>One list of what's installed around a driver: other makers' drivers each on a row, Windows' own as one grey line.</summary>
+public sealed record AroundGroupView(string Title, IReadOnlyList<AroundRow> Rows, string WindowsLine, string WindowsTip)
+{
+    public bool HasWindowsLine => WindowsLine.Length > 0;
+
+    public static AroundGroupView Of(Core.Drivers.AroundGroup g)
+    {
+        var others = g.Items.Where(i => !i.Windows).Select(i => new AroundRow(i.Name,
+            i.Off ? Lang.T($"{i.File}, {i.Maker ?? Lang.T("maker not known")}, off now") : $"{i.File}, {i.Maker ?? Lang.T("maker not known")}",
+            LatencyWords.Icon(i.File, null), false, i.Off)).ToList();
+        var own = g.Items.Where(i => i.Windows).ToList();
+        // Only Windows' own: they are the list, a row each (there is nothing else to tell apart).
+        if (others.Count == 0) return new(g.Title, [.. own.Select(i => new AroundRow(i.Name, i.File, LatencyWords.Icon(i.File, null), true, i.Off))], "", "");
+        string line = own.Count == 0 ? "" : own.Count == 1 ? Lang.T("And 1 of Windows' own") : Lang.T($"And {own.Count} of Windows' own");
+        return new(g.Title, others, line, string.Join(Environment.NewLine, own.Select(i => $"{i.Name} ({i.File})")));
+    }
+}
+
 /// <summary>
 /// The Latency page (issue #15, approved mock-up 2026-11-24): everything about latency in one place. Right now, the
 /// longest a driver kept a CPU core busy each second and the app wake-up check (with its switch); the period's longest
@@ -859,6 +883,57 @@ public sealed partial class LatencyViewModel : ObservableObject
     // ── An opened driver (from the list, a Timeline line, the taskbar or a play) ──
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsOpen), nameof(IsListShown))] private LatencyDriverView? _opened;
+
+    // ── Around an opened Windows driver (issue #20): what's installed around it, and what close-ups saw inside it ──
+
+    /// <summary>What's installed around the opened driver, a list each; empty for a driver that isn't one of Windows' shared ones.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasAround))] private IReadOnlyList<AroundGroupView> _around = [];
+    public bool HasAround => Around.Count > 0;
+    /// <summary>The opened driver is one of Windows' shared ones: the close-ups part shows (its lines, or the way to record one).</summary>
+    [ObservableProperty] private bool _isShared;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasSeenInside))] private IReadOnlyList<AroundRow> _seenInside = [];
+    public bool HasSeenInside => SeenInside.Count > 0;
+    [ObservableProperty] private string _seenInsideNote = "";
+    /// <summary>Opens the Close-ups page (set by the shell).</summary>
+    public Action? OpenCloseUps { get; set; }
+
+    [RelayCommand]
+    private void RecordCloseUp() => OpenCloseUps?.Invoke();
+
+    partial void OnOpenedChanged(LatencyDriverView? value)
+    {
+        Around = [];
+        SeenInside = [];
+        SeenInsideNote = "";
+        IsShared = value is not null && DriverParts.IsShared(value.Driver);
+        if (value is null || !IsShared) return;
+        string file = value.Driver;
+        _ = Task.Run(() =>
+        {
+            var groups = Core.Drivers.AroundDriver.For(file);
+            var seen = Core.CloseUps.SeenInside.Of(file, Core.CloseUps.CloseUpStore.All());
+            return (groups, seen);
+        }).ContinueWith(t =>
+        {
+            if (t.IsFaulted || Opened?.Driver != file) return;
+            var (groups, seen) = t.Result;
+            Around = [.. groups.Select(AroundGroupView.Of)];
+            if (seen is null)
+            {
+                SeenInsideNote = Lang.T("No close-up has recorded this driver's delays yet. One shows whose code runs inside them.");
+                return;
+            }
+            SeenInside = [.. seen.Inside.Take(6).Select(i => new AroundRow(
+                Lang.T($"{i.File} was running in {i.Delays} of {seen.Delays} delays"), i.Maker ?? "", LatencyWords.Icon(i.File, null), false))];
+            var lastAt = DateTimeOffset.FromUnixTimeMilliseconds(seen.LastMs).LocalDateTime;
+            string last = $"{Core.Reports.HomeCards.DayWord(lastAt.Date, DateTime.Today)} {TimeText.Time(lastAt)}";
+            SeenInsideNote = seen.Inside.Count == 0
+                ? (seen.CloseUps == 1 ? Lang.T($"Only Windows' own code was seen in its {seen.Delays} delays, in 1 close-up, {last}.")
+                    : Lang.T($"Only Windows' own code was seen in its {seen.Delays} delays, in {seen.CloseUps} close-ups, the last one {last}."))
+                : seen.CloseUps == 1 ? Lang.T($"From 1 close-up, {last}. Seen running isn't proof it caused them.")
+                : Lang.T($"From {seen.CloseUps} close-ups since {DateTimeOffset.FromUnixTimeMilliseconds(seen.FirstMs).LocalDateTime:d MMMM}, the last one {last}. Seen running isn't proof it caused them.");
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
     public bool IsOpen => Opened is not null;
     public bool IsListShown => Opened is null;
     /// <summary>Raised when a driver opens, to scroll its view to the top.</summary>

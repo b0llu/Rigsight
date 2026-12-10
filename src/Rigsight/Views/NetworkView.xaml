@@ -825,7 +825,7 @@
                                                         <Border CornerRadius="{x:Static ctl:Corner.Mark}" Background="{DynamicResource Surface2Brush}" />
                                                         <ctl:BarPair DownShare="{Binding DownBar}" UpShare="{Binding UpBar}" />
                                                     </Grid>
-                                                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding SubText}" FontSize="{x:Static ctl:TextSize.Label}" Margin="0,3,0,0"
+                                                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding SubText}" ToolTip="{Binding ResentTip}" FontSize="{x:Static ctl:TextSize.Label}" Margin="0,3,0,0"
                                                                Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
                                                 </Grid>
                                             </Button>

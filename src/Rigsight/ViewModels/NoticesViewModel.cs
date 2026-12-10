@@ -79,6 +79,7 @@ public static class NoticeLook
         "DeviceBattery" => "\uE83F",
         // The tray's "Something just went wrong": the flag its mark has on the Timeline.
         "LookBack" => "\uE7C1",
+        "CloseUp" => "\uE7C8",
         _ => "\uE896",
     };
 

@@ -97,6 +97,7 @@ public static class DataExport
         ChangeKind.TaskEnded => Lang.Key("Task ended"),
         ChangeKind.Fans => Lang.Key("Fans"),
         ChangeKind.GameUpdated => Lang.Key("Game updated"),
+        ChangeKind.CpuCap => Lang.Key("CPU held back by firmware"),
         _ => k.ToString(),
     });
     private static string Day(DateTime t) => t.ToString("yyyy-MM-dd", Inv);

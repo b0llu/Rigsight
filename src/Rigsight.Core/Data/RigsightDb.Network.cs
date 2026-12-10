@@ -26,6 +26,7 @@ public sealed partial class RigsightDb
                 game_down INTEGER NOT NULL, lan INTEGER NOT NULL, PRIMARY KEY(day, app)) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS net_transfer(start INTEGER NOT NULL, app INTEGER NOT NULL, end INTEGER NOT NULL, bytes INTEGER NOT NULL,
                 sec INTEGER NOT NULL, PRIMARY KEY(start, app)) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS net_resent_day(day INTEGER NOT NULL, app INTEGER NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY(day, app)) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS net_drop(start INTEGER PRIMARY KEY, end INTEGER NOT NULL, kind INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS net_ping(ts INTEGER PRIMARY KEY, sent INTEGER NOT NULL, lan_ms INTEGER, lan_max INTEGER,
                 lan_lost INTEGER NOT NULL, isp_ms INTEGER, isp_max INTEGER, isp_lost INTEGER NOT NULL, jitter INTEGER);
@@ -88,6 +89,26 @@ public sealed partial class RigsightDb
         }
     }
 
+    /// <summary>What an app sent again to the internet (issue #20), added to its local day (<paramref name="ts"/> any time in it).</summary>
+    public void AddNetResent(long ts, long app, long bytes)
+    {
+        if (bytes <= 0) return;
+        using var cmd = Cmd($"INSERT INTO net_resent_day(day, app, bytes) VALUES({DayOf("$ts")}, $app, $b) ON CONFLICT(day, app) DO UPDATE SET bytes = bytes + excluded.bytes",
+            ("$ts", ts), ("$app", app), ("$b", bytes));
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>Each app's bytes sent again over the days from <paramref name="from"/> to <paramref name="to"/>; empty before it was recorded.</summary>
+    public Dictionary<long, long> GetNetResent(long from, long to)
+    {
+        var map = new Dictionary<long, long>();
+        if (!HasTable("net_resent_day")) return map;
+        using var cmd = Cmd("SELECT app, sum(bytes) FROM net_resent_day WHERE day >= $from AND day < $to GROUP BY app", ("$from", from), ("$to", to));
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) map[r.GetInt64(0)] = r.GetInt64(1);
+        return map;
+    }
+
     public void InsertNetTransfer(NetTransfer t)
     {
         using var cmd = Cmd("INSERT OR REPLACE INTO net_transfer(start, app, end, bytes, sec) VALUES($s, $a, $e, $b, $sec)",
@@ -127,6 +148,8 @@ public sealed partial class RigsightDb
             DELETE FROM net_day WHERE day < {DayOf("$t")};
             DELETE FROM net_app_hour WHERE ts < $t;
             DELETE FROM net_app_day WHERE day < {DayOf("$t")};
+            DELETE FROM net_resent_day WHERE day < {DayOf("$t")};
+            DELETE FROM gpu_limit_minute WHERE ts < $t;
             DELETE FROM net_transfer WHERE start < $t;
             DELETE FROM net_drop WHERE start < $t;
             DELETE FROM net_ping WHERE ts < $t;

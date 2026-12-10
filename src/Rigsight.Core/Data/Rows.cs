@@ -357,6 +357,8 @@ public sealed class NetAppUse
     public long AwayUp { get; set; }
     public long GameDown { get; set; }
     public long Lan { get; set; }
+    /// <summary>TCP sent again to the internet because it wasn't answered (issue #20), in its own table; 0 where not recorded.</summary>
+    public long Resent { get; set; }
 
     public long Total => Down + Up;
     public long Background => BgDown + BgUp + AwayDown + AwayUp;

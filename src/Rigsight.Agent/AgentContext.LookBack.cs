@@ -19,6 +19,13 @@ internal sealed partial class AgentContext
     /// </summary>
     private void LookBackNow() => RunOnSampler(() =>
     {
+        // While a close-up records (issue #20), it marks the moment in it instead: its report says what was around it.
+        if (_closeUpRecorder is { Recording: true } recorder)
+        {
+            recorder.Mark();
+            Log.Write("lookback", "Something just went wrong, while a close-up records: marked in it");
+            return;
+        }
         var now = DateTime.Now;
         long nowMs = new DateTimeOffset(now).ToUnixTimeMilliseconds();
         try
