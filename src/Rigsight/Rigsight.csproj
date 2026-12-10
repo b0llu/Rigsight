@@ -49,6 +49,14 @@
     <ProjectReference Include="..\Rigsight.Core\Rigsight.Core.csproj" />
   </ItemGroup>
 
+  <!-- The garbage collector's short-lived area, capped at 4 MB: sized from the CPU's cache it holds tens of megabytes on
+       large-cache CPUs (a Ryzen X3D has 96 MB of L3) for a UI that needs a few. Read from the runtime's own settings file,
+       so the app no longer starts itself a second time to set it (the DOTNET_GCgen0size variable it used until 1.29.1 can
+       only be set before the runtime starts; this one is read as it starts: checked with GC.GetConfigurationVariables). -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="4194304" />
+  </ItemGroup>
+
   <!-- The agent's own taskbar drawing, so the Taskbar page previews exactly what the taskbar will show (at its real
        height, in each reading's style and size). In the app these sit in Rigsight.TaskbarDrawing (see RIGSIGHT_APP). -->
   <PropertyGroup>

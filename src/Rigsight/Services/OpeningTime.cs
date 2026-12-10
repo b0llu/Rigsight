@@ -16,12 +16,13 @@ public static class OpeningTime
     /// <summary>The first start's time and CPU, handed to the start after it (see Program.Main).</summary>
     public const string FirstStartVariable = "RIGSIGHT_FIRST_START";
 
-    public enum Step { StartedAgain, SettingsRead, ShellBuilt, WindowBuilt, Shown }
+    // StartedAgain: only before 1.29.1, when the app started itself a second time for its memory setting.
+    public enum Step { StartedAgain, SettingsRead, ShellBuilt, WindowBuilt, Shown, LoaderShown }
 
     private static readonly object Gate = new();
     private static long _drawnMs = -1, _filledMs = -1;
     private static double _cpuMs = -1;
-    private static readonly long[] Steps = [-1, -1, -1, -1, -1];
+    private static readonly long[] Steps = [-1, -1, -1, -1, -1, -1];
     private static string? _page;
     private static bool _logged;
     private static DateTime? _firstStart; // UTC
@@ -145,8 +146,9 @@ public static class OpeningTime
         var line = string.Create(CultureInfo.InvariantCulture,
             $"Opened on {page}: the window was drawn after {drawnMs} ms, the page with its history after {Math.Max(filledMs, drawnMs)} ms ({methods} methods compiled while opening, {compileMs:0} ms of it)");
         var parts = new List<string>();
-        void Add(Step step, string words) { if (steps[(int)step] >= 0) parts.Add($"{words} at {steps[(int)step]} ms"); }
+        void Add(Step step, string words) { if ((int)step < steps.Count && steps[(int)step] >= 0) parts.Add($"{words} at {steps[(int)step]} ms"); }
         if (startedAgain) Add(Step.StartedAgain, "started again for its memory setting");
+        Add(Step.LoaderShown, "loader shown");
         Add(Step.SettingsRead, "settings read");
         Add(Step.ShellBuilt, "pages' model built");
         Add(Step.WindowBuilt, "window built");

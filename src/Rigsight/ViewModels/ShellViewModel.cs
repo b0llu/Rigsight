@@ -763,6 +763,21 @@ public sealed partial class ShellViewModel : ObservableObject
         OpeningTime.PageFilled(page);
     }
 
+    /// <summary>When a page was last read on a visit, for <see cref="ReadRecently"/>.</summary>
+    private readonly Dictionary<string, DateTime> _visitRead = [];
+
+    /// <summary>
+    /// True when the page was read on a visit less than a minute ago and still holds it: it's left as it is. Otherwise
+    /// notes now as its time, for the next visit.
+    /// </summary>
+    internal bool ReadRecently(string page, bool loaded)
+    {
+        var now = DateTime.UtcNow;
+        if (loaded && _visitRead.TryGetValue(page, out var at) && now - at < TimeSpan.FromMinutes(1) && now >= at) return true;
+        _visitRead[page] = now;
+        return false;
+    }
+
     public async Task RefreshCurrentPageAsync()
     {
         switch (CurrentPage)
@@ -779,9 +794,18 @@ public sealed partial class ShellViewModel : ObservableObject
             case "temperatures": await LoadTemperatureHistoryAsync(); break;
             case "fans": await Fans.RefreshAsync(); break;
             case "power": await Power.RefreshAsync(); break;
-            case "latency": Latency.NoAdmin = IsConnected && !AgentIsAdmin; await Latency.RefreshAsync(); break;
-            case "startup": Startup.NoAdmin = IsConnected && !AgentIsAdmin; await Startup.RefreshAsync(); break;
-            case "closeups": await CloseUps.LoadAsync(); break;
+            // Opened again within a minute: what they show is as fresh as their own refresh keeps it while open (Latency and
+            // Start-up every fifth minute, Close-ups at each save), so they stay as they are. Re-reading and rebuilding
+            // them on every visit made going back and forth between Problems' pages freeze for a moment each time (1.29.1).
+            case "latency":
+                Latency.NoAdmin = IsConnected && !AgentIsAdmin;
+                if (!ReadRecently("latency", Latency.Loaded)) await Latency.RefreshAsync();
+                break;
+            case "startup":
+                Startup.NoAdmin = IsConnected && !AgentIsAdmin;
+                if (!ReadRecently("startup", Startup.Loaded)) await Startup.RefreshAsync();
+                break;
+            case "closeups": if (!ReadRecently("closeups", CloseUps.Loaded)) await CloseUps.LoadAsync(); break;
             case "gpu": await Gpu.RefreshAsync(); break;
             case "cpu": await Cpu.RefreshAsync(); break;
             case SidebarViewModel.AllPagesKey: AllPages.RefreshFigures(); break;

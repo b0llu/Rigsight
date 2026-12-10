@@ -236,6 +236,12 @@
         </Setter>
     </Style>
 
+    <!-- Dropdowns: Windows' own (Fluent) look, rounded like the app's other fields and buttons (Fluent's own 4 px stood out
+         beside them, as Timeline's Show list did next to Group, Fold and the search box). -->
+    <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+        <Setter Property="Border.CornerRadius" Value="{x:Static ctl:Corner.Control}" />
+    </Style>
+
     <!-- Dropdown items: Windows' own (Fluent) look, but the whole row takes the mouse. Fluent's leaves the row's
          background empty, so only the text itself could be hovered or clicked (a quick click beside a name did nothing). -->
     <Style TargetType="ComboBoxItem">

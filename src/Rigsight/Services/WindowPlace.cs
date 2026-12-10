@@ -60,8 +60,69 @@ public static class WindowPlace
         return rect.Right - rect.Left >= 200 && rect.Bottom - rect.Top >= 200 && MonitorFromRect(ref rect, MONITOR_DEFAULTTONULL) != IntPtr.Zero;
     }
 
+    /// <summary>
+    /// The opening loader (StartupLoader) where the window will open, at its size: placed the same way, or over the
+    /// screen's free area when the window was maximized (a loader can't be maximized the way the window is). Called from
+    /// the loader's SourceInitialized, on the loader's own thread. False when nothing is kept: the caller centres it.
+    /// </summary>
+    internal static bool HasPlace() => LoaderPlace(out _) is not null;
+
+    // Kept and on a screen; or, for a test copy only, kept off every screen (where the test tools put its window), so its
+    // loader opens there too and takes no one's focus.
+    private static Kept? LoaderPlace(out bool offScreen)
+    {
+        offScreen = false;
+        if (Load() is not { } kept) return null;
+        if (OnAScreen(kept)) return kept;
+        if (!RigsightPaths.IsTestInstance) return null;
+        offScreen = true;
+        return kept;
+    }
+
+    /// <summary>A test copy's loader kept off every screen: it opens there and doesn't take the focus.</summary>
+    internal static bool LoaderOffScreen() => LoaderPlace(out bool off) is not null && off;
+
+    internal static bool PlaceLoader(Window loader)
+    {
+        if (LoaderPlace(out bool offScreen) is not { } kept) return false;
+        var hwnd = new WindowInteropHelper(loader).Handle;
+        if (offScreen)
+        {
+            SetWindowPos(hwnd, IntPtr.Zero, kept.Left, kept.Top, kept.Right - kept.Left, kept.Bottom - kept.Top, SWP_NOZORDER | SWP_NOACTIVATE);
+            return true;
+        }
+        var rect = Corrected(kept, out var work);
+        if (kept.Maximized && work is { } w)
+            SetWindowPos(hwnd, IntPtr.Zero, w.Left, w.Top, w.Right - w.Left, w.Bottom - w.Top, SWP_NOZORDER | SWP_NOACTIVATE);
+        else
+        {
+            var placement = new WINDOWPLACEMENT { Length = Marshal.SizeOf<WINDOWPLACEMENT>(), ShowCmd = SW_HIDE, NormalPosition = rect };
+            SetWindowPlacement(hwnd, ref placement);
+        }
+        return true;
+    }
+
+    /// <summary>The window's size when nothing is kept (its XAML's), fitted to the screen as the window is.</summary>
+    internal static void FitLoader(Window loader, double width, double height)
+    {
+        loader.Width = width;
+        loader.Height = height;
+        FitScreen(loader);
+    }
+
     private static void Apply(Window window, Kept kept)
     {
+        var rect = Corrected(kept, out _);
+        var hwnd = new WindowInteropHelper(window).Handle;
+        var placement = new WINDOWPLACEMENT { Length = Marshal.SizeOf<WINDOWPLACEMENT>(), ShowCmd = SW_HIDE, NormalPosition = rect };
+        SetWindowPlacement(hwnd, ref placement);
+        if (kept.Maximized) window.WindowState = WindowState.Maximized;
+    }
+
+    // The kept place, brought onto a screen that's there now; with that screen's free area (null if none answers).
+    private static RECT Corrected(Kept kept, out RECT? workArea)
+    {
+        workArea = null;
         var rect = new RECT { Left = kept.Left, Top = kept.Top, Right = kept.Right, Bottom = kept.Bottom };
         // Bigger than that screen's free area now (its resolution lowered): no bigger than it.
         var monitor = MonitorFromRect(ref rect, MONITOR_DEFAULTTONEAREST);
@@ -79,11 +140,9 @@ public static class WindowPlace
             int top = Math.Clamp(rect.Top, info.Work.Top, Math.Max(info.Work.Top, info.Work.Bottom - Math.Min(height, 120)));
             bool sliver = rect.Right - 200 < info.Work.Left || rect.Left + 200 > info.Work.Right || rect.Top < info.Work.Top - 8 || rect.Top + 40 > info.Work.Bottom;
             if (sliver) rect = new RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };
+            workArea = info.Work;
         }
-        var hwnd = new WindowInteropHelper(window).Handle;
-        var placement = new WINDOWPLACEMENT { Length = Marshal.SizeOf<WINDOWPLACEMENT>(), ShowCmd = SW_HIDE, NormalPosition = rect };
-        SetWindowPlacement(hwnd, ref placement);
-        if (kept.Maximized) window.WindowState = WindowState.Maximized;
+        return rect;
     }
 
     private static void Save(Window window)
@@ -131,4 +190,6 @@ public static class WindowPlace
     [DllImport("user32.dll")] private static extern bool SetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT placement);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromRect(ref RECT rect, uint flags);
     [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    private const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
 }

@@ -133,9 +133,15 @@
             </Border>
         </DataTemplate>
         <!-- The Record card's background: the CPU's blue from its top left corner. -->
-        <RadialGradientBrush x:Key="RecordGlow" Center="0,0" GradientOrigin="0,0" RadiusX="1.2" RadiusY="1.6">
+        <!-- The Record card's two soft lights, as in the mock-up: blue from the top left, violet from the bottom right, each
+             fading to clear over the card's own colour (a fade into a fixed black left a dark diagonal band, and black in light themes). -->
+        <RadialGradientBrush x:Key="RecordGlow" Center="0,0" GradientOrigin="0,0" RadiusX="1.2" RadiusY="1.4">
             <GradientStop Color="#295B8CFF" Offset="0" />
-            <GradientStop Color="#0A0A0A" Offset="0.6" />
+            <GradientStop Color="#005B8CFF" Offset="0.55" />
+        </RadialGradientBrush>
+        <RadialGradientBrush x:Key="RecordGlow2" Center="1,1" GradientOrigin="1,1" RadiusX="0.9" RadiusY="1.2">
+            <GradientStop Color="#1FB18CFF" Offset="0" />
+            <GradientStop Color="#00B18CFF" Offset="0.6" />
         </RadialGradientBrush>
         <LinearGradientBrush x:Key="PcTile" StartPoint="0,0" EndPoint="1,1">
             <GradientStop Color="#2A1D4D" Offset="0" />
@@ -181,8 +187,10 @@
                 </ctl:SmoothBorder>
 
                 <!-- Record: the dot blue, the shortcuts as buttons, one Record button. Working one out: a spinner in its place. -->
-                <Border CornerRadius="14" Padding="24,22" BorderThickness="1" BorderBrush="{DynamicResource StrokeBrush}" Background="{StaticResource RecordGlow}"
+                <Border CornerRadius="14" BorderThickness="1" BorderBrush="{DynamicResource StrokeBrush}" Background="{DynamicResource SurfaceBrush}"
                         Visibility="{Binding ShowRecordCard, Converter={StaticResource Vis}}">
+                    <Border CornerRadius="13" Background="{StaticResource RecordGlow}">
+                    <Border CornerRadius="13" Background="{StaticResource RecordGlow2}" Padding="24,22">
                     <DockPanel>
                         <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="20,0,0,0">
                             <Button Style="{StaticResource AccentButton}" Command="{Binding RecordCommand}" MinWidth="120" Padding="20,10"
@@ -211,11 +219,15 @@
                                        Visibility="{Binding MarkShortcut.HasWarning, Converter={StaticResource Vis}}" />
                         </StackPanel>
                     </DockPanel>
+                    </Border>
+                    </Border>
                 </Border>
 
                 <!-- Recording: the same card, its dot red; the clock of 5:00, Mark and Stop with their keys, the figures so far. -->
-                <Border CornerRadius="14" Padding="24,22" BorderThickness="1" BorderBrush="{DynamicResource StrokeBrush}" Background="{StaticResource RecordGlow}"
+                <Border CornerRadius="14" BorderThickness="1" BorderBrush="{DynamicResource StrokeBrush}" Background="{DynamicResource SurfaceBrush}"
                         Visibility="{Binding IsRecording, Converter={StaticResource Vis}}">
+                    <Border CornerRadius="13" Background="{StaticResource RecordGlow}">
+                    <Border CornerRadius="13" Background="{StaticResource RecordGlow2}" Padding="24,22">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="20,0,0,0">
                             <TextBlock HorizontalAlignment="Right"><Run Text="{Binding Clock, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.JumboLarge}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" " /><Run Text="{Binding ClockOf, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Subtitle}" Foreground="{DynamicResource FaintBrush}" /></TextBlock>
@@ -272,6 +284,8 @@
                             </ItemsControl>
                         </StackPanel>
                     </DockPanel>
+                    </Border>
+                    </Border>
                 </Border>
 
                 <!-- None yet: one line under the card. -->

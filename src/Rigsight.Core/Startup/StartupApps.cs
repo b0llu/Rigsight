@@ -66,14 +66,22 @@ public static partial class StartupApps
         static bool Enabled(RegistryKey? state, string name) => state?.GetValue(name) is not byte[] { Length: > 0 } b || b[0] % 2 == 0;
     }
 
-    /// <summary>The program a Run value starts: its quoted or first path, with any environment variables filled in.</summary>
+    /// <summary>
+    /// The program a Run value starts: its quoted or first path, with any environment variables filled in. An app started
+    /// through its updater (Discord's <c>Update.exe --processStart Discord.exe</c>) is the app's own file beside it, when
+    /// it's there: the updater carries a plain window icon, not the app's.
+    /// </summary>
     internal static string? ExeOf(string? command)
     {
         if (string.IsNullOrWhiteSpace(command)) return null;
         string c = Environment.ExpandEnvironmentVariables(command.Trim());
-        if (c.StartsWith('"')) return c.IndexOf('"', 1) is int end and > 1 ? c[1..end] : null;
-        var m = ExePath().Match(c);
-        return m.Success ? m.Value.Trim() : c.Split(' ')[0];
+        string? file;
+        if (c.StartsWith('"')) file = c.IndexOf('"', 1) is int end and > 1 ? c[1..end] : null;
+        else file = ExePath().Match(c) is { Success: true } m ? m.Value.Trim() : c.Split(' ')[0];
+        if (file is not null && ProcessStart().Match(c) is { Success: true } target && System.IO.Path.GetDirectoryName(file) is { Length: > 0 } folder
+            && System.IO.Path.Combine(folder, target.Groups[1].Value) is var app && File.Exists(app))
+            return app;
+        return file;
     }
 
     [GeneratedRegex(@"^.+?\.exe", RegexOptions.IgnoreCase)]

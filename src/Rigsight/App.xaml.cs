@@ -14,11 +14,7 @@ namespace Rigsight;
 /// </summary>
 public partial class App : Application
 {
-    private const string MutexName = @"Local\Rigsight.App";
-    private const string ShowEventName = @"Local\Rigsight.App.Show";
 
-    private Mutex? _mutex;
-    private EventWaitHandle? _showEvent;
     private AgentClient? _client;
     private SettingsModel? _settings;
     private AskViewModel? _ask;
@@ -86,6 +82,8 @@ public partial class App : Application
         // Where it was last closed, at that size (GitHub issue #3).
         WindowPlace.Keep(window);
         MainWindow = window;
+        // Under the loader that has stood there since the click; it fades away once the window has drawn.
+        StartupLoader.HandOver(window);
         window.Show();
         OpeningTime.Reached(OpeningTime.Step.Shown);
     }
@@ -96,28 +94,11 @@ public partial class App : Application
     /// </summary>
     private static string InstanceSuffix => RigsightPaths.InstanceSuffix;
 
+    // Claimed in Program.Main already (this only finds that); a second start's request brings the window forward.
     private bool AcquireSingleInstance()
     {
-        _mutex = new Mutex(true, MutexName + InstanceSuffix, out bool created);
-        if (!created)
-        {
-            try
-            {
-                using var ev = EventWaitHandle.OpenExisting(ShowEventName + InstanceSuffix);
-                ev.Set();
-            }
-            catch { }
-            return false;
-        }
-
-        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName + InstanceSuffix);
-        var thread = new Thread(() =>
-        {
-            while (_showEvent.WaitOne())
-                Dispatcher.BeginInvoke(() => (MainWindow as MainWindow)?.BringToFront());
-        })
-        { IsBackground = true, Name = "ShowSignal" };
-        thread.Start();
+        if (!SingleInstance.Claim()) return false;
+        SingleInstance.OnShow(() => Dispatcher.BeginInvoke(() => (MainWindow as MainWindow)?.BringToFront()));
         return true;
     }
 

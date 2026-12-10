@@ -1,47 +1,18 @@
 ﻿using System.Diagnostics;
-using System.Runtime.InteropServices;
 
 namespace Rigsight;
 
 /// <summary>
-/// Entry point. The .NET garbage collector sizes its short-lived allocation area from the CPU's cache, which on
-/// large-cache CPUs (a Ryzen X3D has 96 MB of L3) means tens of megabytes held for a UI that needs a few.
-/// That size can only be set before the runtime starts, through an environment variable, so the app sets it
-/// for itself and starts again (about a tenth of a second), then clears it so nothing it opens inherits it.
+/// Entry point. One copy per data folder is decided first (SingleInstance), then the loader window is put up on a thread
+/// of its own (StartupLoader) so a click shows something at once, while this thread reads the settings and builds the
+/// app behind it. The garbage collector's memory setting is read from the runtime's own settings file (Rigsight.csproj),
+/// so the app no longer starts itself twice as it did until 1.29.1 (0.2 to 1.4 s of every opening, measured from its log).
 /// </summary>
 public static partial class Program
 {
-    private const string Gen0Variable = "DOTNET_GCgen0size";
-    private const string Gen0Size = "0x400000"; // 4 MB: garbage collections stay rare, memory stays small
-
     [STAThread]
     public static int Main(string[] args)
     {
-        if (Environment.GetEnvironmentVariable(Gen0Variable) is null && Environment.ProcessPath is { } exe)
-        {
-            try
-            {
-                var start = new ProcessStartInfo(exe) { UseShellExecute = false };
-                foreach (var a in args) start.ArgumentList.Add(a);
-                start.Environment[Gen0Variable] = Gen0Size;
-                // Opening is timed from this start, not the next one (Services.OpeningTime). On its own: without it the next
-                // start times itself, as before.
-                try { start.Environment[Services.OpeningTime.FirstStartVariable] = Services.OpeningTime.FirstStartValue(); }
-                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
-                // This process was started by the user, so it may bring a window to the front; pass that on.
-                AllowSetForegroundWindow(-1);
-                using var child = Process.Start(start);
-                if (child is not null) return 0;
-            }
-            catch
-            {
-                // Couldn't start again: run as we are (just with the runtime's default GC sizing).
-            }
-        }
-        Environment.SetEnvironmentVariable(Gen0Variable, null);
-        Services.OpeningTime.TakeFirstStart(Environment.GetEnvironmentVariable(Services.OpeningTime.FirstStartVariable));
-        Environment.SetEnvironmentVariable(Services.OpeningTime.FirstStartVariable, null);
-
         // Opened again in another language: the old window closes first (one window at a time), and the language
         // picked is used even if the agent hasn't saved it yet.
         string? language = null;
@@ -50,6 +21,10 @@ public static partial class Program
             if (args[i] == "--after" && int.TryParse(args[i + 1], out int pid)) WaitForExit(pid);
             if (args[i] == "--language") language = args[i + 1];
         }
+
+        // Another copy has the data folder: it was asked to come to the front, and this one ends before building anything.
+        if (!Services.SingleInstance.Claim()) return 0;
+        Services.StartupLoader.Show();
 
         // The settings are read on a thread of their own while this one starts WPF and reads the window's styles (both
         // about a tenth of a second, measured 2026-11-06); the shell takes them from here (TakeEarlySettings). After the
@@ -88,8 +63,4 @@ public static partial class Program
         catch (ArgumentException) { } // already gone
         catch (InvalidOperationException) { }
     }
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool AllowSetForegroundWindow(int processId);
 }

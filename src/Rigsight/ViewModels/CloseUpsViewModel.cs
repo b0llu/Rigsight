@@ -150,6 +150,7 @@ public sealed partial class CloseUpsViewModel : ObservableObject
 
     private CloseUpState? _state;
     private long _lastSaved;
+    private bool _stateSeen;
 
     partial void OnIsRecordingChanged(bool value) => OnPropertyChanged(nameof(ShowRecordCard));
     partial void OnIsWorkingChanged(bool value) { OnPropertyChanged(nameof(RecordTitle)); OnPropertyChanged(nameof(RecordSub)); }
@@ -198,11 +199,16 @@ public sealed partial class CloseUpsViewModel : ObservableObject
             RecSub = Lang.T("It takes a few seconds. The recording stays in memory until then, and is dropped after.");
         }
         ApplyShortcuts();
-        if (s is not null && s.LastSaved != 0 && s.LastSaved != _lastSaved)
+        // The first state only says what was kept before (the list reads that itself); any newer save after it reloads the
+        // list. Not "was 0": with nothing ever kept the agent says 0, and the very first close-up then never showed.
+        if (s is not null)
         {
-            bool first = _lastSaved == 0;
-            _lastSaved = s.LastSaved;
-            if (!first) _ = LoadAsync();
+            if (!_stateSeen) (_stateSeen, _lastSaved) = (true, s.LastSaved);
+            else if (s.LastSaved != 0 && s.LastSaved != _lastSaved)
+            {
+                _lastSaved = s.LastSaved;
+                _ = LoadAsync();
+            }
         }
     }
 

@@ -186,6 +186,13 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.29.1", 12, 10,
+            better: [Lang.T("Opening RigSight shows its window at once, the logo coming alive in a blue sky while the app gets ready behind it, then fading into the app."),
+                Lang.T("RigSight opens faster, since it no longer starts itself twice, and a second click while it opens brings it to the front."),
+                Lang.T("Going back to Latency, Start-up or Close-ups within a minute keeps the page as it was instead of reading it again, so moving between them is quicker.")],
+            fixedBugs: [Lang.T("Start-up shows Discord's logo, and that of any app started through its updater, instead of a plain window."),
+                Lang.T("Your first close-up shows on Close-ups as soon as it's worked out, instead of only after the page is opened again."),
+                Lang.T("The Record card on Close-ups fades its colour smoothly, and stays light in light themes.")]),
         V("1.29.0", 12, 10,
             feature: new(Lang.T("Close-ups"), Lang.T("Record a few minutes in far more detail, to see what held a game or your PC up."),
                 [Lang.T("A game's close-up shows where each slow frame's extra time went, like the CPU, the GPU, the drive or a free core."),
