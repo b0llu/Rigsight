@@ -117,6 +117,7 @@ public static partial class StartupLoader
                 main.Activated -= Raise;
                 if (wasFront) main.Activate();
                 Close();
+                GiveBackLater(main.Dispatcher);
             })));
         }
         main.ContentRendered += Rendered;
@@ -140,6 +141,29 @@ public static partial class StartupLoader
             done();
         };
         timer.Start();
+    }
+
+    /// <summary>
+    /// Once the loader is gone and the app has settled (3 s, then when nothing else waits), one full collection that hands
+    /// back to Windows what the loader's drawing and its thread left: the app's memory on Home was 10 to 16 MB higher with
+    /// the loader than without it in the end-to-end check (2026-12-10). Logged with the memory before and after.
+    /// </summary>
+    private static void GiveBackLater(Dispatcher app)
+    {
+        var wait = new DispatcherTimer(DispatcherPriority.ApplicationIdle, app) { Interval = TimeSpan.FromSeconds(3) };
+        wait.Tick += (_, _) =>
+        {
+            wait.Stop();
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            long before = self.PrivateMemorySize64;
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            self.Refresh();
+            Log.Write("loader", $"Gone; memory handed back: {before / 1048576.0:0.0} MB private before, {self.PrivateMemorySize64 / 1048576.0:0.0} MB after ({started.ElapsedMilliseconds} ms)");
+        };
+        wait.Start();
     }
 
     private static void Close()
