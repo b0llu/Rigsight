@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using Rigsight.Core;
@@ -23,8 +23,19 @@ public static class ProblemReport
     /// <summary>Lines kept from the agent's latest start when that is further back than <see cref="LogLines"/>.</summary>
     public const int StartLines = 40;
 
-    /// <summary>Where a bug is reported: a form in the browser, which the report is pasted into. The app only opens it.</summary>
-    public const string BugFormUrl = "https://docs.google.com/forms/d/e/1FAIpQLSeatRubFiR1Jtjf1yIVL5dimhPVogILB8W3fucdiddmNfCIjA/viewform";
+    /// <summary>
+    /// Where a problem is reported or something suggested: one form in the browser (2026-12-11), opened from Settings'
+    /// Report a bug and from What's new. The app only opens it, with the version filled in (and, for a bug, "Something
+    /// went wrong" picked); what reaches anyone is what the person writes and submits.
+    /// </summary>
+    private const string FeedbackForm = "https://docs.google.com/forms/d/e/1FAIpQLSfiH8LPRlPrFIEMURNkMYeJDAZVeZjxTSPFrvzcL5POiSBM2w/viewform";
+
+    /// <summary>The form's own ids for "What is it about?" and "Which version of RigSight?", which a link can fill in.</summary>
+    private const string KindEntry = "entry.580209948", VersionEntry = "entry.1657987736";
+
+    /// <summary>The feedback form, its version filled in ("1.29.1"), and "Something went wrong" picked when it's a bug.</summary>
+    public static string FeedbackFormUrl(string version, bool bug = false) =>
+        $"{FeedbackForm}?usp=pp_url{(bug ? $"&{KindEntry}=Something+went+wrong" : "")}&{VersionEntry}={Uri.EscapeDataString(version.TrimStart('v'))}";
 
     /// <summary>
     /// Takes who it is out of a report before it leaves the PC in someone's paste: the folder under C:\Users in any

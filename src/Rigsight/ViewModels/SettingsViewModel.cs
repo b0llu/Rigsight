@@ -772,7 +772,7 @@ public sealed partial class SettingsViewModel(SettingsModel settings, AgentClien
     {
         try
         {
-            OpenInBrowser(ProblemReport.BugFormUrl);
+            OpenInBrowser(ProblemReport.FeedbackFormUrl(AppVersion, bug: true));
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {

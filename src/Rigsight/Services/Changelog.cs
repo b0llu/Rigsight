@@ -21,29 +21,13 @@ public sealed record ReleaseNotes(Version Version, DateOnly Date, string[] New, 
     ];
 
     /// <summary>
-    /// Every line, new first, each with its kind and the page it's about when it names one (approved mock-up,
-    /// 2026-10-24: a coloured square for its kind, and the page's name with an arrow that opens it).
+    /// Every line, new first, each with its kind and the page it's about when it names one (the What's new timeline,
+    /// 2026-12-11: a dot in its kind's colour, and the page's name with an arrow that opens it).
     /// </summary>
     public IReadOnlyList<ReleaseLine> Lines =>
     [
         .. New.Select(t => ReleaseLine.Of(t, "new")), .. Better.Select(t => ReleaseLine.Of(t, "better")), .. Fixed.Select(t => ReleaseLine.Of(t, "fixed")),
     ];
-
-    /// <summary>
-    /// A skipped update in one line: its feature's name, or its first line, for its row under "Earlier updates"
-    /// ("Export on every page… and 3 more" is said as the line and a count beside it).
-    /// </summary>
-    public string Summary => Feature?.Name ?? Lines.FirstOrDefault()?.Text ?? "";
-
-    /// <summary>"and 3 more" beside <see cref="Summary"/>; empty when the summary is all there is.</summary>
-    public string MoreText
-    {
-        get
-        {
-            int more = Lines.Count - (Feature is null ? 1 : 0);
-            return more <= 0 ? "" : more == 1 ? Lang.T("and 1 more") : Lang.T($"and {more} more");
-        }
-    }
 }
 
 public sealed record ReleaseSection(string Title, string Kind, string[] Items);
@@ -186,6 +170,12 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.30.0", 12, 11,
+            added: [Lang.T("What's new has a link to report a problem or suggest something, which opens a short form in your browser."),
+                Lang.T("A box at the foot of What's new stops it opening by itself after updates, leaving its button in the title bar.")],
+            better: [Lang.T("What's new lists each update under its version and date, with its changes grouped as new, better and fixed."),
+                Lang.T("Every update in What's new draws only the updates you scroll to, instead of building the whole list when it opens."),
+                Lang.T("Report a bug in Settings opens the same form, with your version of RigSight already filled in.")]),
         V("1.29.1", 12, 10,
             better: [Lang.T("Opening RigSight shows its window at once, the logo coming alive in a blue sky while the app gets ready behind it, then fading into the app."),
                 Lang.T("RigSight opens faster, since it no longer starts itself twice, and a second click while it opens brings it to the front."),

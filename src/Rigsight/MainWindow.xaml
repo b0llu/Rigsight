@@ -5,6 +5,7 @@
         xmlns:views="clr-namespace:Rigsight.Views"
         xmlns:rw="clr-namespace:Rigsight.Rewind"
         xmlns:vm="clr-namespace:Rigsight.ViewModels"
+        xmlns:svc="clr-namespace:Rigsight.Services"
         Title="RigSight"
         Width="1400" Height="920" MinWidth="1140" MinHeight="680"
         WindowStartupLocation="CenterScreen"
@@ -21,8 +22,8 @@
                       ResizeBorderThickness="{x:Static SystemParameters.WindowResizeBorderThickness}" />
     </WindowChrome.WindowChrome>
     <Window.Resources>
-        <!-- What's new (see the layer at the end of the window). -->
-        <!-- A line of What's new: flat, shaded under the pointer only when it opens a page. -->
+        <!-- What's new (see the layer at the end of the window): the timeline mock-up, 2026-12-11. -->
+        <!-- A line of an update: flat, shaded under the pointer only when it opens a page. -->
         <Style x:Key="WhatsNewLineButton" TargetType="Button">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -30,28 +31,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Control}" Padding="8,7">
-                            <ContentPresenter />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2Brush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <!-- An earlier update's row: a filled bar that opens in place. -->
-        <Style x:Key="WhatsNewRowButton" TargetType="Button">
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Margin" Value="0,6,0,0" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="12,10">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static ctl:Corner.Button}" Padding="8,4">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -63,43 +43,117 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- "Report a problem or suggest something" under the heading: a link, in the CPU blue, underlined under the pointer. -->
+        <Style x:Key="WhatsNewLink" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <TextBlock x:Name="Words" Text="{TemplateBinding Content}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource CpuBrush}" Background="Transparent" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Words" Property="TextDecorations" Value="Underline" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- The foot's tick box: a small square, filled with the accent and ticked when on. -->
+        <Style x:Key="WhatsNewTick" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Border x:Name="Box" Width="16" Height="16" CornerRadius="{x:Static ctl:Corner.Chip}" BorderThickness="1" BorderBrush="{DynamicResource FaintBrush}" VerticalAlignment="Center">
+                                <TextBlock x:Name="Tick" Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource OnAccentBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" />
+                            </Border>
+                            <ContentPresenter Margin="9,0,0,1" VerticalAlignment="Center" TextElement.FontSize="{x:Static ctl:TextSize.Detail}" TextElement.Foreground="{DynamicResource MutedBrush}" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource MutedBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
-        <!-- One line of an update: a coloured square for its kind (the page's icon when it names one), the kind in colour,
-             the words, and the page's name with an arrow when it names one (approved mock-up, 2026-10-24). -->
-        <DataTemplate x:Key="WhatsNewLine">
-            <Button x:Name="Row" Style="{StaticResource WhatsNewLineButton}" Command="{Binding DataContext.OpenLineCommand, RelativeSource={RelativeSource AncestorType=ctl:SmoothBorder}}"
-                    CommandParameter="{Binding}" IsHitTestVisible="{Binding CanOpen}" Focusable="{Binding CanOpen}" AutomationProperties.Name="{Binding Text}">
-                <DockPanel>
-                    <Border x:Name="Square" DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="{x:Static ctl:Corner.Field}" VerticalAlignment="Top" Margin="0,1,12,0" Background="{DynamicResource WarmSoftBrush}">
-                        <ContentControl x:Name="Glyph" Content="{Binding Icon, Converter={StaticResource NavIcon}}" Focusable="False" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                        FontFamily="{StaticResource IconFont}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{DynamicResource WarmBrush}" />
-                    </Border>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{Binding CanOpen, Converter={StaticResource Vis}}">
-                        <TextBlock Text="{Binding PageName}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Margin="6,1,0,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <StackPanel>
-                        <TextBlock x:Name="Kind" Text="{Binding KindTitle}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="Bold" Foreground="{DynamicResource WarmBrush}" />
-                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="{x:Static ctl:TextSize.BodyPlus}" LineHeight="20" Foreground="{DynamicResource TextBrush}" />
-                    </StackPanel>
-                </DockPanel>
-            </Button>
+        <!-- One kind's lines in an update: its pill once, then each line on a thread, a dot in the kind's colour beside
+             it and the page's name with an arrow at its right when it names one. -->
+        <DataTemplate x:Key="WhatsNewGroup">
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="Pill" CornerRadius="10" Padding="10,2,10,3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,3,0,0" Background="{DynamicResource WarmSoftBrush}">
+                    <TextBlock x:Name="PillText" Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Label}" FontWeight="SemiBold" Foreground="{DynamicResource WarmBrush}" />
+                </Border>
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding Lines}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="18" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <!-- The thread runs from under this dot to the next one's top (8 between rows, 11 down to it). -->
+                                <Rectangle x:Name="Thread" Width="1" Margin="0,21,0,-19" HorizontalAlignment="Center" Fill="{DynamicResource FaintBrush}" Opacity="0.4"
+                                           Visibility="{Binding HasNext, Converter={StaticResource Vis}}" />
+                                <Ellipse x:Name="Dot" Width="6" Height="6" Margin="0,11,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Fill="{DynamicResource WarmBrush}" />
+                                <Button Grid.Column="2" Margin="-8,0,-8,0" Style="{StaticResource WhatsNewLineButton}"
+                                        Command="{Binding DataContext.OpenLineCommand, RelativeSource={RelativeSource AncestorType=ctl:SmoothBorder}}"
+                                        CommandParameter="{Binding Line}" IsHitTestVisible="{Binding Line.CanOpen}" AutomationProperties.Name="{Binding Line.Text}">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{Binding Line.CanOpen, Converter={StaticResource Vis}}">
+                                            <TextBlock Text="{Binding Line.PageName}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Margin="6,1,0,0" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Line.Text}" TextWrapping="Wrap" FontSize="{x:Static ctl:TextSize.BodyPlus}" LineHeight="20" LineStackingStrategy="BlockLineHeight" Foreground="{DynamicResource TextBrush}" />
+                                    </DockPanel>
+                                </Button>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Line.Kind}" Value="new">
+                                    <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource CpuBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Line.Kind}" Value="better">
+                                    <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource GoodBrush}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Kind}" Value="new">
-                    <Setter TargetName="Square" Property="Background" Value="{DynamicResource CpuSoftBrush}" />
-                    <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource CpuBrush}" />
-                    <Setter TargetName="Kind" Property="Foreground" Value="{DynamicResource CpuBrush}" />
+                    <Setter TargetName="Pill" Property="Background" Value="{DynamicResource CpuSoftBrush}" />
+                    <Setter TargetName="PillText" Property="Foreground" Value="{DynamicResource CpuBrush}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Kind}" Value="better">
-                    <Setter TargetName="Square" Property="Background" Value="{DynamicResource GoodSoftBrush}" />
-                    <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource GoodBrush}" />
-                    <Setter TargetName="Kind" Property="Foreground" Value="{DynamicResource GoodBrush}" />
+                    <Setter TargetName="Pill" Property="Background" Value="{DynamicResource GoodSoftBrush}" />
+                    <Setter TargetName="PillText" Property="Foreground" Value="{DynamicResource GoodBrush}" />
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
 
-        <!-- What's new (see the layer at the end of the window): the heading with the version, the update in a glance, its
-             feature with a picture, every line, the updates skipped as rows, and real buttons at the foot. -->
+        <!-- What's new (see the layer at the end of the window): the heading and the feedback link, the newest feature as
+             a card, then every update shown as "Version 1.29.1" and its date over its lines, a line between updates; at the
+             foot the tick box, Every update and Close. One flat list: only what's on screen is built. -->
         <DataTemplate x:Key="WhatsNewCard">
                     <ctl:SmoothBorder Width="680" MaxHeight="780" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center"
                                       Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="{x:Static ctl:Corner.Card}"
@@ -111,33 +165,40 @@
                                 </Button>
                                 <StackPanel>
                                     <TextBlock Text="{Binding Heading}" FontSize="{x:Static ctl:TextSize.FigureLarge}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                    <TextBlock Text="{Binding SubHeading}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" />
+                                    <Button Style="{StaticResource WhatsNewLink}" Content="{ctl:T 'Report a problem or suggest something'}" Command="{Binding ReportCommand}" Margin="0,4,0,0" />
                                 </StackPanel>
                             </DockPanel>
-                            <!-- Real buttons at the foot: every update, and Got it (Esc, the x and a click outside close it too). -->
+                            <!-- The foot: the tick box, every update, and Close (Esc, the x and a click outside close it too). -->
                             <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" Padding="28,12,28,18">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="{ctl:T 'Got it'}" Command="{Binding CloseCommand}" />
-                                    <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Content="{ctl:T 'Every update'}" Command="{Binding SeeAllCommand}"
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="{ctl:T 'Close'}" Command="{Binding CloseCommand}" />
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="{ctl:T 'Every update'}" Command="{Binding SeeAllCommand}" Margin="0,0,8,0"
                                             Visibility="{Binding CanSeeAll, Converter={StaticResource Vis}}" />
+                                    <CheckBox Style="{StaticResource WhatsNewTick}" Content="{ctl:T 'Don\'t open this after updates'}" IsChecked="{Binding DontOpenAfterUpdates}" HorizontalAlignment="Left" />
                                 </DockPanel>
                             </Border>
-                            <!-- 20 at the sides, and 8 more around everything but the lines, so a line's hover shade has room for its rounded corners
-                                 (a shade pushed out past the padding was cut square by the scroll area). -->
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="20,0,20,24" Focusable="False">
-                                <StackPanel>
-                                    <!-- The update in a glance: how many new, better and fixed, before any detail. -->
-                                    <ItemsControl ItemsSource="{Binding Counts}" Focusable="False" Margin="8,4,8,2">
-                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Choice}" Padding="9,3" Margin="0,0,8,0">
-                                                    <TextBlock Text="{Binding}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <Grid Margin="8,14,8,4" Visibility="{Binding Converter={StaticResource Vis}}" DataContext="{Binding Newest.Feature}">
+                            <!-- 20 at the sides, and 8 more inside each update, so a line's hover shade has room for its rounded corners
+                                 (a shade pushed out past the padding was cut square by the scroll area). Not recycled: the feature card
+                                 and an update are different kinds of item. -->
+                            <ItemsControl ItemsSource="{Binding Blocks}" Focusable="False"
+                                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard" VirtualizingPanel.ScrollUnit="Pixel"
+                                          ScrollViewer.CanContentScroll="True">
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="20,0,20,20" CanContentScroll="True">
+                                            <ItemsPresenter />
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.Resources>
+                                    <!-- The newest feature, as a card (approved mock-up, 2026-10-24). -->
+                                    <DataTemplate DataType="{x:Type svc:ReleaseFeature}">
+                                    <Grid Margin="8,14,8,8">
                                                     <Border CornerRadius="{x:Static ctl:Corner.Panel}" Padding="22,20,22,22" BorderThickness="1" AutomationProperties.Name="{Binding Tag}">
                                                         <!-- Something new is in colour. Something taken away is plain and grey: colour says "new". -->
                                                         <Border.Style>
@@ -269,41 +330,27 @@
                                                         </Grid>
                                                     </Border>
                                                     </Grid>
-                                    <ItemsControl ItemsSource="{Binding Newest.Lines}" ItemTemplate="{StaticResource WhatsNewLine}" Focusable="False" Margin="0,10,0,0" />
-                                    <!-- The updates before it: one row each, its version and biggest change, opening in place. -->
-                                    <StackPanel Margin="8,0,8,0" Visibility="{Binding HasOlder, Converter={StaticResource Vis}}">
-                                        <TextBlock Text="{Binding OlderHeading}" FontSize="{x:Static ctl:TextSize.Label}" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" Margin="0,18,0,2" />
-                                        <ItemsControl ItemsSource="{Binding Older}" Focusable="False" VirtualizingPanel.IsVirtualizing="True">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel>
-                                                        <Button Style="{StaticResource WhatsNewRowButton}" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding Version}">
-                                                            <DockPanel>
-                                                                <TextBlock Text="{Binding Version}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="Bold" Width="70" DockPanel.Dock="Left" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                                                <TextBlock x:Name="Chevron" DockPanel.Dock="Right" Text="&#xE70D;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S11}" Margin="12,0,0,0"
-                                                                           Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
-                                                                    <TextBlock.RenderTransform><RotateTransform /></TextBlock.RenderTransform>
-                                                                </TextBlock>
-                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Notes.MoreText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
-                                                                <TextBlock Text="{Binding Notes.Summary}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                            </DockPanel>
-                                                        </Button>
-                                                        <ItemsControl x:Name="Body" ItemsSource="{Binding Lines}" ItemTemplate="{StaticResource WhatsNewLine}" Focusable="False" Margin="-8,2,-8,6" Visibility="Collapsed" />
-                                                    </StackPanel>
-                                                    <DataTemplate.Triggers>
-                                                        <DataTrigger Binding="{Binding IsExpanded}" Value="True">
-                                                            <Setter TargetName="Body" Property="Visibility" Value="Visible" />
-                                                            <Setter TargetName="Chevron" Property="RenderTransform">
-                                                                <Setter.Value><RotateTransform Angle="180" /></Setter.Value>
-                                                            </Setter>
-                                                        </DataTrigger>
-                                                    </DataTemplate.Triggers>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </StackPanel>
-                            </ScrollViewer>
+                                    </DataTemplate>
+                                    <!-- One update: its version and date, then its lines by kind; a line above every update but the first. -->
+                                    <DataTemplate DataType="{x:Type vm:ReleaseBlock}">
+                                        <Border x:Name="Bd" Margin="8,10,8,0" Padding="0,16,0,6" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0">
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                                    <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Subtitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Bottom" />
+                                                    <TextBlock Text="{Binding DateText}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,1" VerticalAlignment="Bottom" />
+                                                </StackPanel>
+                                                <ItemsControl ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource WhatsNewGroup}" Focusable="False" />
+                                            </StackPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsFirst}" Value="True">
+                                                <Setter TargetName="Bd" Property="BorderThickness" Value="0" />
+                                                <Setter TargetName="Bd" Property="Margin" Value="8,0,8,0" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.Resources>
+                            </ItemsControl>
                         </DockPanel>
                     </ctl:SmoothBorder>
         </DataTemplate>

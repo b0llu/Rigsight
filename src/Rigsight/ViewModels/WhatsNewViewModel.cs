@@ -24,71 +24,66 @@ public sealed partial class WhatsNewViewModel(SettingsModel settings, Version cu
     private bool _showingAll;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Heading), nameof(SubHeading), nameof(Newest), nameof(Older), nameof(HasOlder), nameof(OlderHeading), nameof(Counts))]
+    [NotifyPropertyChangedFor(nameof(Heading), nameof(Newest), nameof(Blocks))]
     private IReadOnlyList<ReleaseNotes> _shown = [];
 
     partial void OnShownChanged(IReadOnlyList<ReleaseNotes> value)
     {
         _lead = Lead(value);
-        _older = [.. value.Where(r => r != _lead).Select(r => new ReleaseRow(r))];
+        // The feature on top, then every update shown, each open (the timeline mock-up, 2026-12-11): one flat list, so
+        // only what's on screen is built, even for every update at once.
+        var blocks = new List<object>();
+        if (_lead?.Feature is { } top) blocks.Add(top);
+        blocks.AddRange(value.Select((r, i) => new ReleaseBlock(r, r == _lead && r.Feature is not null, IsFirst: i == 0)));
+        _blocks = blocks;
         _ = LoadFactsAsync([.. value.Where(r => r.Feature is not null).Select(r => r.Feature!)]);
     }
 
-    /// <summary>The update shown in full: its feature, then every line (approved mock-up, 2026-10-24).</summary>
-    /// <remarks>After an update that skipped some, the newest of them with a feature, the rest as rows under it: going from
-    /// 0.36.0 to 1.0.1 put the small 1.0.1 in full and folded 1.0.0, the AI launch, into a row (2026-10-29).
-    /// All updates at once stay newest first.</remarks>
+    /// <summary>The update whose feature is the card on top (approved mock-up, 2026-10-24; kept in the timeline, 2026-12-11).</summary>
+    /// <remarks>After an update that skipped some, the newest of them with a feature: going from 0.36.0 to 1.0.1 put
+    /// 1.0.0's AI launch on top, not the small 1.0.1 (2026-10-29). All updates at once: the newest.</remarks>
     public ReleaseNotes? Newest => _lead;
     private ReleaseNotes? _lead;
 
     private ReleaseNotes? Lead(IReadOnlyList<ReleaseNotes> shown) => shown.Count == 0 ? null
         : ShowingAll ? shown[0] : shown.FirstOrDefault(r => r.Feature is { IsRemoval: false }) ?? shown[0];
 
-    /// <summary>The ones before it, one row each that opens in place.</summary>
-    public IReadOnlyList<ReleaseRow> Older => _older;
-    private IReadOnlyList<ReleaseRow> _older = [];
-    public bool HasOlder => _older.Count > 0;
-    public string OlderHeading => ShowingAll ? Core.Lang.T("EARLIER UPDATES") : Core.Lang.T("EARLIER UPDATES YOU SKIPPED");
+    /// <summary>What the card lists: the feature on top (a <see cref="ReleaseFeature"/>) when there is one, then a
+    /// <see cref="ReleaseBlock"/> per update, newest first, each with its heading, date and lines.</summary>
+    public IReadOnlyList<object> Blocks => _blocks;
+    private IReadOnlyList<object> _blocks = [];
 
     /// <summary>
-    /// Under the heading: the version and date, or how many updates came since the one last seen; every update when
-    /// all are shown.
+    /// "Don't open this after updates", at the card's foot: ticked whenever What's new doesn't open by itself, as
+    /// Settings › What's new after an update says (the title bar's button, or nothing; a choice made there before this
+    /// box was here shows ticked). Ticking it leaves the button; unticking opens the card again after the next update.
     /// </summary>
-    public string SubHeading
+    public bool DontOpenAfterUpdates
     {
-        get
+        get => settings.Current.WhatsNewAfter != Core.Settings.WhatsNewAfter.Open;
+        set
         {
-            // The version is the newest one's, whichever update is shown in full.
-            if (Shown.Count == 0) return "";
-            var newest = Shown[0];
-            if (ShowingAll) return Core.Lang.T($"{Shown.Count} updates, newest first");
-            string version = $"{newest.Version.Major}.{newest.Version.Minor}.{Math.Max(newest.Version.Build, 0)}";
-            return Shown.Count > 1 && _seen is { } seen
-                ? Core.Lang.T($"RigSight {version} · {Shown.Count} updates since {seen}, the last you saw")
-                : Core.Lang.T($"RigSight {version} · {newest.DateText}");
+            if (value == DontOpenAfterUpdates) return;
+            var after = value ? Core.Settings.WhatsNewAfter.Button : Core.Settings.WhatsNewAfter.Open;
+            settings.Update(s => s.WhatsNewAfter = after);
+            Core.Log.Write("whatsnew", $"What's new after an update set to {after} from the card");
+            OnPropertyChanged();
         }
     }
 
-    private string? _seen;
+    /// <summary>Opens a page in the browser (a test sees the address instead).</summary>
+    internal Action<string> OpenInBrowser { get; set; } = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
 
-    /// <summary>
-    /// The whole update in a glance, before any detail: "1 new feature", "2 new", "3 better", "1 fixed", across what's
-    /// shown since the version last seen (not for every update at once, where the counts would say nothing).
-    /// </summary>
-    public IReadOnlyList<string> Counts
+    /// <summary>"Report a problem or suggest something" under the heading: the feedback form, with the version filled in.</summary>
+    [RelayCommand]
+    private void Report()
     {
-        get
+        try
         {
-            if (ShowingAll || Shown.Count == 0) return [];
-            int features = Shown.Count(r => r.Feature is { IsRemoval: false });
-            int added = Shown.Sum(r => r.New.Length), better = Shown.Sum(r => r.Better.Length), fixedCount = Shown.Sum(r => r.Fixed.Length);
-            var list = new List<string>();
-            if (features > 0) list.Add(features == 1 ? Core.Lang.T("1 new feature") : Core.Lang.T($"{features} new features"));
-            if (added > 0) list.Add(Core.Lang.T($"{added} new"));
-            if (better > 0) list.Add(Core.Lang.T($"{better} better"));
-            if (fixedCount > 0) list.Add(Core.Lang.T($"{fixedCount} fixed"));
-            return list;
+            OpenInBrowser(ProblemReport.FeedbackFormUrl($"{current.Major}.{current.Minor}.{Math.Max(current.Build, 0)}"));
+            Core.Log.Write("whatsnew", "Opened the feedback form from What's new");
         }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Core.Log.Error("whatsnew", ex); }
     }
 
     /// <summary>A line naming a page: the card closes and that page opens.</summary>
@@ -127,7 +122,7 @@ public sealed partial class WhatsNewViewModel(SettingsModel settings, Version cu
 
     /// <summary>"Every update" at the card's foot, for what came before (not while every update is already shown).</summary>
     public bool CanSeeAll => !ShowingAll;
-    partial void OnShowingAllChanged(bool value) { OnPropertyChanged(nameof(CanSeeAll)); OnPropertyChanged(nameof(OlderHeading)); OnPropertyChanged(nameof(Counts)); }
+    partial void OnShowingAllChanged(bool value) => OnPropertyChanged(nameof(CanSeeAll));
 
     private bool _fromUpdate;
 
@@ -149,10 +144,9 @@ public sealed partial class WhatsNewViewModel(SettingsModel settings, Version cu
             if (seen < current) MarkSeen();
             return;
         }
-        _seen = $"{seen.Major}.{seen.Minor}.{Math.Max(seen.Build, 0)}";
         _since = since;
         // The button: waits in the title bar, across restarts, until the card is opened and closed.
-        if (after == Core.Settings.WhatsNewAfter.Button) { IsWaiting = true; Core.Log.Write("whatsnew", $"Updated from {_seen}: the What's new button waits in the title bar"); return; }
+        if (after == Core.Settings.WhatsNewAfter.Button) { IsWaiting = true; Core.Log.Write("whatsnew", $"Updated from {seen.ToString(3)}: the What's new button waits in the title bar"); return; }
         ShowSince();
     }
 
@@ -163,6 +157,7 @@ public sealed partial class WhatsNewViewModel(SettingsModel settings, Version cu
         ShowingAll = false;
         Shown = _since;
         _fromUpdate = true;
+        OnPropertyChanged(nameof(DontOpenAfterUpdates));
         IsOpen = true;
     }
 
@@ -181,6 +176,7 @@ public sealed partial class WhatsNewViewModel(SettingsModel settings, Version cu
         ShowingAll = true;
         Shown = Changelog.Releases;
         _fromUpdate = false;
+        OnPropertyChanged(nameof(DontOpenAfterUpdates));
         IsOpen = true;
     }
 
@@ -208,17 +204,48 @@ public sealed partial class WhatsNewViewModel(SettingsModel settings, Version cu
     }
 }
 
-/// <summary>An earlier update as one row under the newest: its version and biggest change, opening in place to all its lines.</summary>
-public sealed partial class ReleaseRow(ReleaseNotes notes) : ObservableObject
+/// <summary>
+/// One update in the card: "Version 1.29.1" and its date, then its lines in groups (new, better, fixed), each group under
+/// one pill with a dot per line on a thread (the timeline mock-up, 2026-12-11).
+/// </summary>
+/// <param name="featureOnTop">Its feature is the card above the list, so it isn't said again as a line here.</param>
+/// <param name="IsFirst">The newest shown: no line above it.</param>
+public sealed class ReleaseBlock(ReleaseNotes notes, bool featureOnTop, bool IsFirst = false)
 {
+    public bool IsFirst { get; } = IsFirst;
     public ReleaseNotes Notes { get; } = notes;
-    public string Version => $"{Notes.Version.Major}.{Notes.Version.Minor}.{Math.Max(Notes.Version.Build, 0)}";
+    public string Title
+    {
+        get
+        {
+            string version = $"{Notes.Version.Major}.{Notes.Version.Minor}.{Math.Max(Notes.Version.Build, 0)}";
+            return Core.Lang.T($"Version {version}");
+        }
+    }
+    public string DateText => Notes.DateText;
 
-    /// <summary>Its headline feature as a line of its own when opened (its name and what it's for), then its lines.</summary>
-    public IReadOnlyList<ReleaseLine> Lines =>
-        Notes.Feature is { } f ? [new ReleaseLine($"{f.Name} · {f.Pitch}", f.IsRemoval ? "fixed" : "new", f.Icon, f.ShowsButton ? f.Page : null, null), .. Notes.Lines] : Notes.Lines;
+    /// <summary>Its groups, in order, none empty. A feature not shown on top is its first new line: its name and what it's for.</summary>
+    /// <remarks>Worked out the first time the update is drawn, not when the card opens: finding the page each line names
+    /// is a search per page name, and every update at once is over a thousand lines, most of them never scrolled to.</remarks>
+    public IReadOnlyList<ReleaseGroup> Groups => _groups ??= Build(notes, featureOnTop);
+    private IReadOnlyList<ReleaseGroup>? _groups;
 
-    [ObservableProperty] private bool _isExpanded;
-
-    [RelayCommand] private void Toggle() => IsExpanded = !IsExpanded;
+    private static List<ReleaseGroup> Build(ReleaseNotes notes, bool featureOnTop)
+    {
+        var lines = notes.Lines.ToList();
+        if (!featureOnTop && notes.Feature is { } f)
+            lines.Insert(0, new ReleaseLine($"{f.Name} · {f.Pitch}", f.IsRemoval ? "fixed" : "new", f.Icon, f.ShowsButton ? f.Page : null,
+                f.ShowsButton ? SidebarViewModel.BuiltInNames().FirstOrDefault(n => n.Key == f.Page).Name ?? f.Name : null));
+        return [.. lines.GroupBy(l => l.Kind).OrderBy(g => g.Key switch { "new" => 0, "better" => 1, _ => 2 })
+            .Select(g => new ReleaseGroup(g.Key, [.. g.Select((l, i) => new TimelineLine(l, i < g.Count() - 1))]))];
+    }
 }
+
+/// <summary>One kind's lines in an update: the pill's word once, then the lines.</summary>
+public sealed record ReleaseGroup(string Kind, IReadOnlyList<TimelineLine> Lines)
+{
+    public string Title => Kind switch { "new" => Core.Lang.T("New"), "better" => Core.Lang.T("Better"), _ => Core.Lang.T("Fixed") };
+}
+
+/// <summary>A line on the thread; <see cref="HasNext"/> draws the thread on to the next dot of its group.</summary>
+public sealed record TimelineLine(ReleaseLine Line, bool HasNext);
