@@ -932,12 +932,19 @@ internal static class ToastRenderer
         using (var mg = Graphics.FromImage(tmp))
         {
             mg.TextRenderingHint = TextHint;
-            title = TwoLines(n.Title, t => mg.MeasureString(t, titleFont, 10000, StringFormat.GenericTypographic).Width, titleW - 1);
+            bool plain = CardText.Plain(n.Title);
+            using var wide = new Font("Segoe UI Semibold", MathF.Round(16 * scale), FontStyle.Regular, GraphicsUnit.Pixel);
+            title = TwoLines(n.Title, t => plain && Widgets.DirectWriteText.Width(t, wide) is { } w ? w / scale
+                : mg.MeasureString(t, titleFont, 10000, StringFormat.GenericTypographic).Width, titleW - 1);
             titleLine = titleFont.GetHeight(mg);
             float measured = mg.MeasureString(title, titleFont, (int)titleW, StringFormat.GenericTypographic).Height;
             titleH = Math.Min(measured, titleLine * 2.2f) > titleLine * 1.5f ? titleLine * 2 : titleLine;
             bodyH = n.Body.Length == 0 ? 0 : mg.MeasureString(n.Body, bodyFont, (int)textW, StringFormat.GenericTypographic).Height;
         }
+        using var titleText = CardText.Lay(title, "Segoe UI Semibold", 16, scale, titleW * scale, 2);
+        using var bodyText = n.Body.Length == 0 ? null : CardText.Lay(n.Body, "Segoe UI", 14, scale, textW * scale);
+        if (titleText is not null) titleH = titleText.Height / scale;
+        if (bodyText is not null) bodyH = bodyText.Height / scale;
         // A title alone, with nothing under it, sits beside the middle of its picture.
         float titleY = bodyH == 0 && titleH < IconSize && n.Figure is null ? PadY + (IconSize - titleH) / 2 : PadY - 1;
         float bodyY = titleY + titleH + 3;
@@ -992,9 +999,13 @@ internal static class ToastRenderer
         using var trim = (StringFormat)StringFormat.GenericTypographic.Clone();
         trim.Trimming = StringTrimming.EllipsisWord;
         trim.FormatFlags |= StringFormatFlags.LineLimit;
-        using (var tb = new SolidBrush(look.Text))
+        int At(float v) => (int)MathF.Round(Px(Inset, scale) * scale + v * scale);
+        if (titleText?.Draw(g, look.Text, At(textX), At(titleY)) != true)
+        {
+            using var tb = new SolidBrush(look.Text);
             g.DrawString(title, titleFont, tb, new RectangleF(Px(textX, scale), Px(titleY, scale), titleW, titleH + 2), trim);
-        if (bodyH > 0)
+        }
+        if (bodyH > 0 && bodyText?.Draw(g, look.Body, At(textX), At(bodyY)) != true)
         {
             using var bb = new SolidBrush(look.Body);
             g.DrawString(n.Body, bodyFont, bb, new RectangleF(Px(textX, scale), Px(bodyY, scale), textW, bodyH + 4), StringFormat.GenericTypographic);
@@ -1037,7 +1048,7 @@ internal static class ToastRenderer
         new(family, MathF.Round(size * scale) / scale, FontStyle.Regular, GraphicsUnit.Pixel);
 
     /// <summary>
-    /// Text as the rest of Windows draws it: ClearType where it's on (it can be: the card under the text is solid), else
+    /// Text <see cref="CardText"/> can't set (Chinese, Arabic…): ClearType where it's on (it can be: the card under the text is solid), else
     /// smoothed in grey. Grey too on a screen standing upright, where ClearType's colours run the wrong way and blur the letters.
     /// </summary>
     private static TextRenderingHint TextHint =>
@@ -1142,12 +1153,22 @@ internal static class ToastRenderer
         using var labelFont = TextFont("Segoe UI", 11, scale);
         string big = f.ValueText, side = f.AboveText, label = f.UsualText;
         var fmt = StringFormat.GenericTypographic;
-        float bigW = g.MeasureString(big, bigFont, 400, fmt).Width, sideW = g.MeasureString(side, sideFont, 400, fmt).Width;
+        using var bigText = CardText.Lay(big, "Segoe UI Semibold", 15, scale, float.MaxValue);
+        using var sideText = CardText.Lay(side, "Segoe UI", 12, scale, float.MaxValue);
+        using var labelText = CardText.Lay(label, "Segoe UI", 11, scale, float.MaxValue);
+        float Wide(CardText? laid, string text, Font font) => laid is null ? g.MeasureString(text, font, 400, fmt).Width : laid.Width / scale;
+        // One line with its top-left at (x, y) in the card's units, on whole pixels.
+        void Line(CardText? laid, string text, Font font, Color color, float x, float y)
+        {
+            float inset = Px(Inset, scale) * scale;
+            if (laid?.Draw(g, color, (int)MathF.Round(inset + x * scale), (int)MathF.Round(inset + y * scale)) == true) return;
+            using var brush = new SolidBrush(color);
+            g.DrawString(text, font, brush, Px(x, scale), Px(y, scale), fmt);
+        }
+        float bigW = Wide(bigText, big, bigFont), sideW = Wide(sideText, side, sideFont);
         float mid = r.Y + r.Height / 2;
-        using (var tb = new SolidBrush(look.Text))
-            g.DrawString(big, bigFont, tb, Px(r.X + 10, scale), Px(mid - bigFont.GetHeight(g) / 2, scale), fmt);
-        using (var mb = new SolidBrush(look.Close))
-            g.DrawString(side, sideFont, mb, Px(r.Right - 10 - sideW, scale), Px(mid - sideFont.GetHeight(g) / 2, scale), fmt);
+        Line(bigText, big, bigFont, look.Text, r.X + 10, mid - (bigText is null ? bigFont.GetHeight(g) : bigText.Height / scale) / 2);
+        Line(sideText, side, sideFont, look.Close, r.Right - 10 - sideW, mid - (sideText is null ? sideFont.GetHeight(g) : sideText.Height / scale) / 2);
 
         float sx = r.X + 10 + bigW + 10, sw = r.Right - 10 - sideW - 10 - sx, top = r.Y + 7;
         if (sw < 40) return;
@@ -1166,9 +1187,9 @@ internal static class ToastRenderer
         using (var ringB = new SolidBrush(look.DotRing)) g.FillEllipse(ringB, v - 7, top + 2, 14, 14);
         using (var dot = new SolidBrush(amber)) g.FillEllipse(dot, v - 5, top + 4, 10, 10);
         g.PixelOffsetMode = PixelOffsetMode.None;
-        float labelW = g.MeasureString(label, labelFont, 400, fmt).Width;
+        float labelW = Wide(labelText, label, labelFont);
         float lx = Math.Clamp((X(f.Low) + X(f.High)) / 2 - labelW / 2, sx, Math.Max(sx, sx + sw - labelW));
-        using (var fb = new SolidBrush(look.Faint)) g.DrawString(label, labelFont, fb, Px(lx, scale), Px(top + 16, scale), fmt);
+        Line(labelText, label, labelFont, look.Faint, lx, top + 16);
     }
 
     /// <summary>RigSight's logo at <paramref name="size"/> pixels (a test copy's violet "T"), kept once drawn.</summary>

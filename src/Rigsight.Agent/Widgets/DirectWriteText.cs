@@ -10,7 +10,7 @@ namespace Rigsight.Agent.Widgets;
 #endif
 
 /// <summary>
-/// The taskbar's words and numbers drawn by DirectWrite, Windows' own text engine (the taskbar's clock is drawn by it),
+/// The taskbar's words and numbers, and the notification cards', drawn by DirectWrite, Windows' own text engine (the taskbar's clock is drawn by it),
 /// in greyscale with its natural, symmetric rendering: strokes snapped up and down, letters spaced as designed. GDI+
 /// drew them softer than the clock beside them (the sharpness audit, 1.3: on the same background DirectWrite's text came
 /// out about a third more solid). Called straight, through DirectWrite's own bitmap renderer and a font's glyphs (no WPF
@@ -21,7 +21,8 @@ namespace Rigsight.Agent.Widgets;
 internal static class DirectWriteText
 {
     [ThreadStatic] private static Engine? _engine;
-    private static bool _failed;
+    // For this thread alone: the cards' thread failing must not take the taskbar's sharp text with it.
+    [ThreadStatic] private static bool _failed;
     private static bool _logged;
 
     /// <summary>A line's width as DirectWrite lays it (null: it can't, measure as before).</summary>
@@ -82,7 +83,7 @@ internal static class DirectWriteText
         _failed = true;
         if (_logged) return;
         _logged = true;
-        Log.Write("strip", $"DirectWrite text couldn't be drawn, so the taskbar draws it as before: {ex.GetType().Name}: {ex.Message}");
+        Log.Write("strip", $"DirectWrite text couldn't be drawn, so it's drawn the old way: {ex.GetType().Name}: {ex.Message}");
     }
 
     /// <summary>One thread's DirectWrite: its factory, a bitmap to draw in, greyscale rendering, the faces of the fonts used.</summary>
@@ -100,8 +101,10 @@ internal static class DirectWriteText
 
         public Engine()
         {
+            // Isolated: the shared factory is one object for the whole process, and .NET refuses it to a second
+            // single-threaded thread (the taskbar and the notification cards each have one).
             var iid = typeof(IDWriteFactory).GUID;
-            Marshal.ThrowExceptionForHR(DWriteCreateFactory(0 /* shared */, ref iid, out var factory));
+            Marshal.ThrowExceptionForHR(DWriteCreateFactory(1 /* isolated */, ref iid, out var factory));
             _factory = (IDWriteFactory)factory;
             _factory.GetSystemFontCollection(out _fonts, false);
             _factory.GetGdiInterop(out var interop);

@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using Rigsight.ViewModels;
@@ -12,56 +13,88 @@ public partial class TimelineView : UserControl
     public TimelineView()
     {
         InitializeComponent();
-        Loaded += (_, _) =>
+        // The window keeps this page in place and hides it when another page opens (MainWindow.KeptInPlace), so a switch
+        // is a change of Visibility, not Loaded and Unloaded; those still come when it is built and when it is let go of.
+        Loaded += (_, _) => Arrive();
+        Unloaded += (_, _) => Leave();
+    }
+
+    private bool _here;
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property != VisibilityProperty || !IsLoaded) return;
+        if (Visibility == Visibility.Visible) Arrive(); else Leave();
+        UIElementAutomationPeer.FromElement(this)?.ResetChildrenCache();
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    /// <summary>
+    /// Kept in the window while another page shows, it isn't there for a screen reader or anything else reading the window:
+    /// WPF lists a hidden element's contents all the same, and reading its 200-odd lines each time made every page cost more.
+    /// </summary>
+    private sealed class Peer(TimelineView owner) : UserControlAutomationPeer(owner)
+    {
+        protected override List<AutomationPeer>? GetChildrenCore() => Owner is UIElement { Visibility: Visibility.Visible } ? base.GetChildrenCore() : null;
+    }
+
+    /// <summary>The page opened: built, or shown again.</summary>
+    private void Arrive()
+    {
+        if (_here) return;
+        _here = true;
+        _vm = DataContext as TimelineViewModel;
+        if (_vm is null) { _here = false; return; }
+        _vm.JumpRequested += OnJump;
+        _vm.ChangeOpened += OnChangeOpened;
+        _vm.DriverViewChanged += OnDriverViewChanged;
+        _vm.Days.CollectionChanged += OnDaysChanged;
+        // Coming back to the page: its first days are already laid out, so nothing scrolls or changes to ask for more.
+        FillAhead();
+        // The list of every driver, built once out of sight when the window has nothing else to do. Held weakly: a
+        // page replaced before then (a theme change) is let go, not kept for the wait.
+        if (!_warmed)
         {
-            _vm = DataContext as TimelineViewModel;
-            if (_vm is null) return;
-            _vm.JumpRequested += OnJump;
-            _vm.ChangeOpened += OnChangeOpened;
-            _vm.DriverViewChanged += OnDriverViewChanged;
-            _vm.Days.CollectionChanged += OnDaysChanged;
-            // Coming back to the page: its first days are already laid out, so nothing scrolls or changes to ask for more.
-            FillAhead();
-            // The list of every driver, built once out of sight when the window has nothing else to do. Held weakly: a
-            // page replaced before then (a theme change) is let go, not kept for the wait.
-            if (!_warmed)
-            {
-                var page = new WeakReference<TimelineView>(this);
-                Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { if (page.TryGetTarget(out var view)) view.WarmDrivers(); });
-            }
-            // Back from a driver mark opened on the Latency page: the list where it was.
-            if (_vm.KeptOffset is double offset)
-            {
-                _vm.KeptOffset = null;
-                Dispatcher.BeginInvoke(() => Scroller.ScrollToVerticalOffset(offset), System.Windows.Threading.DispatcherPriority.Loaded);
-            }
-        };
-        // Leaving the page: back to the newest days, so opening it again lays out one page of them.
-        Unloaded += (_, _) =>
+            var page = new WeakReference<TimelineView>(this);
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { if (page.TryGetTarget(out var view)) view.WarmDrivers(); });
+        }
+        // Back from a driver mark opened on the Latency page: the list where it was.
+        if (_vm.KeptOffset is double offset)
         {
-            if (_vm is not null)
+            _vm.KeptOffset = null;
+            Dispatcher.BeginInvoke(() => Scroller.ScrollToVerticalOffset(offset), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+    }
+
+    /// <summary>Another page opened (or the page is let go of): back to the newest days, so opening it again lays out one page of them.</summary>
+    private void Leave()
+    {
+        if (!_here) return;
+        _here = false;
+        if (_vm is not null)
+        {
+            _vm.JumpRequested -= OnJump;
+            _vm.ChangeOpened -= OnChangeOpened;
+            _vm.DriverViewChanged -= OnDriverViewChanged;
+            _vm.Days.CollectionChanged -= OnDaysChanged;
+            // A driver mark opened on the Latency page: the list stays as it is, so Back finds the same place.
+            if (_vm.KeepPlace)
             {
-                _vm.JumpRequested -= OnJump;
-                _vm.ChangeOpened -= OnChangeOpened;
-                _vm.DriverViewChanged -= OnDriverViewChanged;
-                _vm.Days.CollectionChanged -= OnDaysChanged;
-                // A driver mark opened on the Latency page: the list stays as it is, so Back finds the same place.
-                if (_vm.KeepPlace)
-                {
-                    _vm.KeepPlace = false;
-                    _vm.KeptOffset = Scroller.VerticalOffset;
-                    _vm = null;
-                    return;
-                }
+                _vm.KeepPlace = false;
+                _vm.KeptOffset = Scroller.VerticalOffset;
+                _vm = null;
+                return;
             }
-            // As many as fill the window and the screen ahead of it: fewer, and coming back would build the rest again.
-            int keep = 0;
-            for (double y = 0; _vm is not null && keep < _vm.Days.Count && y <= Scroller.ViewportHeight + Ahead; keep++)
-                y += (List.ItemContainerGenerator.ContainerFromIndex(keep) as FrameworkElement)?.ActualHeight ?? 0;
-            Scroller.ScrollToTop();
-            _vm?.ShowFirstPage(keep);
-            _vm = null;
-        };
+        }
+        // As many as fill the window and the screen ahead of it: fewer, and coming back would build the rest again.
+        int keep = 0;
+        for (double y = 0; _vm is not null && keep < _vm.Days.Count && y <= Scroller.ViewportHeight + Ahead; keep++)
+            y += (List.ItemContainerGenerator.ContainerFromIndex(keep) as FrameworkElement)?.ActualHeight ?? 0;
+        Scroller.ScrollToTop();
+        _vm?.ShowFirstPage(keep);
+        _vm = null;
     }
 
     // ── The Fold list ──

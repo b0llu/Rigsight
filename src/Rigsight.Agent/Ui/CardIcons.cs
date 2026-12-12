@@ -76,6 +76,27 @@ internal static class CardIcons
     /// <summary>The icons drawn so far, read from their paths once (not those showing a level, which is each one's own).</summary>
     private static readonly Dictionary<CardIcon, (Part Part, GraphicsPath Path)[]> Kept = [];
 
+    /// <summary>
+    /// How far what's drawn lies from the middle of its 24 units: taken off, so every icon sits in the middle of its tile
+    /// (the memory stick was a pixel and a half low). A battery's or drive's level doesn't move it.
+    /// </summary>
+    private static readonly Dictionary<CardIcon, PointF> Off = [];
+
+    private static PointF OffMiddle(CardIcon icon)
+    {
+        if (Off.TryGetValue(icon, out var known)) return known;
+        var all = RectangleF.Empty;
+        foreach (var part in Parts(icon, null))
+        {
+            using var path = Path(part.D);
+            path.Flatten(null, 0.05f);
+            var box = path.GetBounds();
+            if (!part.Solid) box.Inflate(part.Width / 2, part.Width / 2);
+            all = all.IsEmpty ? box : RectangleF.Union(all, box);
+        }
+        return Off[icon] = new PointF(all.X + all.Width / 2 - 12, all.Y + all.Height / 2 - 12);
+    }
+
     /// <summary>Draws <paramref name="icon"/> in white into <paramref name="r"/>.</summary>
     /// <param name="level">How full a battery or a drive is, 0 to 1; null: not known.</param>
     public static void Draw(Graphics g, CardIcon icon, RectangleF r, double? level = null)
@@ -91,6 +112,8 @@ internal static class CardIcons
         // A path isn't safe for two threads at once, and the kept ones are shared.
         lock (Kept)
         {
+            var off = OffMiddle(icon);
+            g.TranslateTransform(-off.X, -off.Y);
             bool keep = level is null || icon is not (CardIcon.Battery or CardIcon.Drive);
             if (!keep || !Kept.TryGetValue(icon, out var drawn))
             {

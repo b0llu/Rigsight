@@ -30,7 +30,7 @@ public partial class MainWindow : Window
         vm.CustomPageDeleted += key =>
         {
             // Unbind the deleted page's view so nothing keeps it (or its tiles) updating.
-            if (_pages.Remove(key, out var view)) view.DataContext = null;
+            if (_pages.Remove(key, out var view)) { view.DataContext = null; PageDeck.Children.Remove(view); }
         };
         ShowPage(vm.CurrentPage);
 
@@ -198,6 +198,19 @@ public partial class MainWindow : Window
     /// <summary>A page's view as built now, or null (the tests).</summary>
     internal FrameworkElement? BuiltView(string page) => _pages.GetValueOrDefault(page);
 
+    /// <summary>The page on screen: in the page host, or one of the pages kept in place (the tests).</summary>
+    internal FrameworkElement? ShownView => _pages.GetValueOrDefault(_vm.CurrentPage);
+
+    /// <summary>
+    /// Pages that stay in the window once built and are hidden, not taken out, when another page opens. Taken out and
+    /// put back, a page is measured and drawn again from scratch: Timeline, a long list of days, cost the window 170-210 ms
+    /// every time it was opened again (the real history, 2026-12-11: about 75 ms measuring its text, 65 ms drawing it, the
+    /// rest walking its tree), against about 45 ms for the other pages, and it was nearly every switch over 100 ms in the
+    /// end-to-end check. Hidden, it keeps its layout and drawing. Such a page gets no Loaded or Unloaded on a switch: its
+    /// view watches IsVisible instead.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> KeptInPlace = new HashSet<string> { "timeline" };
+
     /// <summary>
     /// How long the window stays minimized before the hidden pages let go: ten minutes (agreed 2026-11-26). A test copy
     /// can set RIGSIGHT_LET_GO_AFTER (seconds) to measure it without waiting.
@@ -223,6 +236,7 @@ public partial class MainWindow : Window
         {
             if (!_pages.Remove(key, out var view)) continue;
             view.DataContext = null;
+            PageDeck.Children.Remove(view);
             // Emptied too: a UI Automation client (a screen reader, a password manager, an input tool) can keep a list
             // item's proxy, and through the item's template the whole page. Emptied, only the item and a bare shell stay.
             if (view is ContentControl page) page.Content = null;
@@ -251,7 +265,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void RebuildPages()
     {
-        foreach (var view in _pages.Values) view.DataContext = null;
+        foreach (var view in _pages.Values) { view.DataContext = null; PageDeck.Children.Remove(view); }
         _pages.Clear();
         PageHost.Content = null;
         ShowPage(_vm.CurrentPage);
@@ -464,7 +478,258 @@ public partial class MainWindow : Window
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) { ShowPage(_vm.CurrentPage); KeepOpenPageInView(); }
+        if (e.PropertyName == nameof(ShellViewModel.CurrentPage)) Open(_vm.CurrentPage);
+    }
+
+    // ── Opening a page: a loader at once, then the page whole (approved mock-up "Page loading, one rule", 2026-12-11) ──
+    //
+    // A click used to leave the old page on screen for up to 0.2 s while the window built the new one, then show the new
+    // page's title over an empty body and its cards one by one as they were read (film strips of every page, 2026-12-11).
+    // Now the old page goes in the same frame as the click and one loader takes its place; the page is built right after
+    // that frame is drawn, and shown whole once its own history is in. A page already built with its history in shows at
+    // once, as before. A part much slower than its page (Storage's Space you could free) keeps its own loader in its card.
+
+    /// <summary>For each page, the model that says so and whether it is still reading what it shows first.</summary>
+    private static readonly Dictionary<string, (Func<ShellViewModel, INotifyPropertyChanged> Of, Func<ShellViewModel, bool> Reading)> FirstRead = new()
+    {
+        ["home"] = (s => s.Home, s => !s.Home.Loaded),
+        ["reports"] = (s => s.ReportsPage, s => !s.ReportsPage.Ready),
+        ["apps"] = (s => s.Apps, s => !s.Apps.Ready),
+        ["games"] = (s => s.Games, s => s.Games.IsLoading),
+        ["processes"] = (s => s.Live, s => s.Live.AppsPending),
+        ["crashes"] = (s => s.Crashes, s => !s.Crashes.Loaded),
+        ["timeline"] = (s => s.Timeline, s => !s.Timeline.Loaded),
+        ["startup"] = (s => s.Startup, s => s.Startup.ShowLoading),
+        ["latency"] = (s => s.Latency, s => s.Latency.ShowLoading),
+        ["closeups"] = (s => s.CloseUps, s => !s.CloseUps.Loaded),
+        ["temperatures"] = (s => s.Live, s => s.Live.ChartPointsPending),
+        ["cpu"] = (s => s.Cpu, s => s.Cpu.ShowLoading),
+        ["gpu"] = (s => s.Gpu, s => s.Gpu.ShowLoading),
+        ["power"] = (s => s.Power, s => s.Power.ShowLoading),
+        ["fans"] = (s => s.Fans, s => s.Fans.ShowLoading),
+        ["memory"] = (s => s.Memory, s => !s.Memory.Ready),
+        ["storage"] = (s => s.Storage, s => !s.Storage.VolumesRead),
+        ["network"] = (s => s.Network, s => !s.Network.Loaded),
+    };
+
+    /// <summary>The longest the loader stands in for a page: past it the page shows with its own loaders.</summary>
+    private static readonly TimeSpan CoverAtMost = TimeSpan.FromSeconds(4);
+
+    private string? _covering;
+    private INotifyPropertyChanged? _coverWatch;
+    private System.Windows.Threading.DispatcherTimer? _coverTimer;
+    private DateTime _coverSince;
+
+    // How the loader comes and goes (TRIAL 2026-12-11, the owner trying it; numbers from ChatGPT's review): the old page
+    // goes at the click; the spinner waits a moment, so a quick page never flashes it, then fades in; once it shows it
+    // stays long enough to be seen, not a flicker; and the page shows through as the loader fades away. First visits
+    // only: a page already open is there at once, a little dimmed, and clears in a tenth of a second (Settle).
+    private static readonly TimeSpan SpinnerAfter = TimeSpan.FromMilliseconds(100);
+    private static readonly Duration SpinnerFadeIn = new(TimeSpan.FromMilliseconds(120));
+    private static readonly TimeSpan SpinnerAtLeast = TimeSpan.FromMilliseconds(300);
+    private static readonly Duration CoverFadeOut = new(TimeSpan.FromMilliseconds(150));
+    private static readonly Duration SettleFor = new(TimeSpan.FromMilliseconds(120));
+    private const double SettleFrom = 0.7;
+    private System.Windows.Threading.DispatcherTimer? _spinnerTimer;
+    private System.Windows.Threading.DispatcherTimer? _revealTimer;
+    private DateTime? _spinnerShownAt;
+    // Which loader a fade belongs to: a fade that ends after another page was picked leaves the new loader alone.
+    private int _coverRound;
+
+    /// <summary>Whether the page's loader is up now (the tests).</summary>
+    internal bool PageCovered => _covering is not null;
+
+    /// <summary>Whether a loader or a page come back to is still clearing (the tests).</summary>
+    internal bool PageClearing => _covering is null && PageCover.Visibility == Visibility.Visible;
+
+    private bool Reading(string page) => FirstRead.TryGetValue(page, out var read) && read.Reading(_vm);
+
+    private void Open(string page)
+    {
+        if (_pages.ContainsKey(page) && !Reading(page))
+        {
+            Uncover();
+            ShowPage(page);
+            KeepOpenPageInView();
+            Settle();
+            return;
+        }
+        // The loader in the old page's place, drawn before anything else is done: the page is built at Background, below
+        // the window's drawing, so this frame reaches the screen first.
+        Cover(page);
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_vm.CurrentPage != page) return;
+            ShowPage(page);
+            KeepOpenPageInView();
+            WatchFirstRead(page);
+        }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private void Cover(string page)
+    {
+        Unwatch();
+        StopCoverTimers();
+        _coverRound++;
+        _covering = page;
+        _coverSince = DateTime.UtcNow;
+        Solid();
+        PageCover.IsHitTestVisible = true;
+        PageCover.Visibility = Visibility.Visible;
+        PageCoverSpinner.BeginAnimation(OpacityProperty, null);
+        PageCoverSpinner.Visibility = Visibility.Hidden;
+        _spinnerShownAt = null;
+        _spinnerTimer = new System.Windows.Threading.DispatcherTimer(SpinnerAfter, System.Windows.Threading.DispatcherPriority.Normal, (_, _) =>
+        {
+            _spinnerTimer?.Stop();
+            _spinnerTimer = null;
+            if (_covering is null) return;
+            _spinnerShownAt = DateTime.UtcNow;
+            PageCoverSpinner.Opacity = 1;
+            PageCoverSpinner.Visibility = Visibility.Visible;
+            if (!Services.Motion.Enabled) return;
+            var fade = Fade(0, 1, SpinnerFadeIn);
+            fade.FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop;
+            fade.Completed += (_, _) => PageCoverSpinner.BeginAnimation(OpacityProperty, null);
+            PageCoverSpinner.BeginAnimation(OpacityProperty, fade);
+        }, Dispatcher);
+        _spinnerTimer.Start();
+    }
+
+    /// <summary>The page is in: the loader goes, once its spinner has been seen long enough, fading to show the page.</summary>
+    private void Reveal(string page)
+    {
+        if (_covering != page) return;
+        Unwatch();
+        StopCoverTimers();
+        var wait = _spinnerShownAt is { } shown ? SpinnerAtLeast - (DateTime.UtcNow - shown) : TimeSpan.Zero;
+        if (wait > TimeSpan.Zero)
+        {
+            _revealTimer = new System.Windows.Threading.DispatcherTimer(wait, System.Windows.Threading.DispatcherPriority.Normal, (_, _) => { StopCoverTimers(); FadeCover(page); }, Dispatcher);
+            _revealTimer.Start();
+            return;
+        }
+        FadeCover(page);
+    }
+
+    private void FadeCover(string page)
+    {
+        if (_covering != page) return;
+        if (!Services.Motion.Enabled) { Uncover(); return; }
+        _covering = null;
+        int round = _coverRound;
+        PageCover.IsHitTestVisible = false;
+        var fade = Fade(1, 0, CoverFadeOut);
+        fade.Completed += (_, _) => { if (round == _coverRound) Uncover(); };
+        if (PageCoverSpinner.IsVisible) PageCoverSpinner.BeginAnimation(OpacityProperty, Fade(1, 0, CoverFadeOut));
+        Veil(1).BeginAnimation(System.Windows.Media.Brush.OpacityProperty, fade);
+    }
+
+    /// <summary>
+    /// A page come back to: there at once under a thin veil of the page's own colour, which clears (the owner, 2026-12-12:
+    /// "a very small millisecond animation ... rather than like spawning the whole page"). Nothing moves and the page itself
+    /// isn't see-through, so its text stays sharp. The whole-page fade and rise of 0.11 (0.2 s, from nothing) got in the way.
+    /// </summary>
+    private void Settle()
+    {
+        if (!Services.Motion.Enabled) return;
+        int round = _coverRound;
+        var veil = Veil(SettleFrom);
+        PageCover.IsHitTestVisible = false;
+        PageCover.Visibility = Visibility.Visible;
+        // Begun once the page is drawn: laying a big one out would use up most of so short a time.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (round != _coverRound) return;
+            var fade = Fade(SettleFrom, 0, SettleFor);
+            fade.Completed += (_, _) => { if (round == _coverRound) Uncover(); };
+            veil.BeginAnimation(System.Windows.Media.Brush.OpacityProperty, fade);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>One short fade, 60 times a second at most: each frame draws the page under it again, and a 144 Hz screen asked for over twice that.</summary>
+    private static System.Windows.Media.Animation.DoubleAnimation Fade(double from, double to, Duration length)
+    {
+        var fade = new System.Windows.Media.Animation.DoubleAnimation(from, to, length) { EasingFunction = Services.Motion.Ease };
+        System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(fade, 60);
+        return fade;
+    }
+
+    /// <summary>
+    /// The cover's colour as one of its own, to fade. Its colour and not the cover itself: that's drawn as a layer the size
+    /// of the page in every frame, on the drawing thread (timed against 1.30.0, 2026-12-12).
+    /// </summary>
+    private System.Windows.Media.Brush Veil(double opacity)
+    {
+        var veil = ((System.Windows.Media.Brush)FindResource("BgBrush")).CloneCurrentValue();
+        veil.Opacity = opacity;
+        PageCover.Background = veil;
+        return veil;
+    }
+
+    /// <summary>The cover in the theme's own colour again, whole.</summary>
+    private void Solid() => PageCover.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "BgBrush");
+
+    private void StopCoverTimers()
+    {
+        _spinnerTimer?.Stop();
+        _spinnerTimer = null;
+        _revealTimer?.Stop();
+        _revealTimer = null;
+    }
+
+    private void WatchFirstRead(string page)
+    {
+        if (_covering != page) return;
+        if (!FirstRead.TryGetValue(page, out var read))
+        {
+            // A page with nothing to read first (Settings, Widgets): shown once it's laid out.
+            Dispatcher.BeginInvoke(() => Reveal(page), System.Windows.Threading.DispatcherPriority.Loaded);
+            return;
+        }
+        _coverWatch = read.Of(_vm);
+        _coverWatch.PropertyChanged += OnCoverWatch;
+        // A flag that's worked out from others may change without saying so: looked at again every tenth of a second too.
+        _coverTimer = new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(100), System.Windows.Threading.DispatcherPriority.Background, (_, _) => CheckCover(), Dispatcher);
+        _coverTimer.Start();
+        CheckCover();
+    }
+
+    private void OnCoverWatch(object? sender, PropertyChangedEventArgs e) => CheckCover();
+
+    private void CheckCover()
+    {
+        if (_covering is not { } page) return;
+        bool over = DateTime.UtcNow - _coverSince > CoverAtMost;
+        if (!Reading(page) || over)
+        {
+            if (over) Core.Log.Write("app", $"{page}: still reading after {CoverAtMost.TotalSeconds:0} s, shown with its own loaders");
+            // After the page's own work for the news has run (its lists filled, laid out), so it shows complete.
+            Dispatcher.BeginInvoke(() => Reveal(page), System.Windows.Threading.DispatcherPriority.Loaded);
+            Unwatch();
+        }
+    }
+
+    private void Unwatch()
+    {
+        if (_coverWatch is not null) _coverWatch.PropertyChanged -= OnCoverWatch;
+        _coverWatch = null;
+        _coverTimer?.Stop();
+        _coverTimer = null;
+    }
+
+    private void Uncover()
+    {
+        Unwatch();
+        StopCoverTimers();
+        _coverRound++;
+        _covering = null;
+        _spinnerShownAt = null;
+        Solid();
+        PageCover.IsHitTestVisible = true;
+        PageCover.Visibility = Visibility.Collapsed;
+        PageCoverSpinner.BeginAnimation(OpacityProperty, null);
+        PageCoverSpinner.Visibility = Visibility.Hidden;
     }
 
     /// <summary>
@@ -508,7 +773,19 @@ public partial class MainWindow : Window
             };
             _pages[page] = view;
         }
-        PageHost.Content = view;
+        if (KeptInPlace.Contains(page))
+        {
+            if (view.Parent is null) PageDeck.Children.Add(view);
+            PageHost.Content = null;
+            PageHost.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            PageHost.Visibility = Visibility.Visible;
+            PageHost.Content = view;
+        }
+        foreach (var kept in PageDeck.Children.OfType<FrameworkElement>())
+            if (kept != PageHost) kept.Visibility = kept == view ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public void BringToFront()

@@ -195,8 +195,10 @@
                              its usual, then the chart with its grid and a label under each point. CPU time adds up (bars over
                              days); memory is a reading (a line, today by the hour and over days through each day's average). -->
                         <StackPanel x:Name="Cpu" Visibility="{Binding History.HasCpuChart, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
-                            <TextBlock Text="{Binding History.CpuTitle}" Style="{StaticResource H2}" />
-                            <WrapPanel Margin="0,6,-22,8" MinHeight="22">
+                            <!-- Nothing else in its title row: its figure and key beside the title when they fit (TitleRow). -->
+                            <ctl:TitleRow Margin="0,0,0,8">
+                            <TextBlock Text="{Binding History.CpuTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                            <WrapPanel Margin="0,0,-22,0" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Margin="0,2,22,2" Background="Transparent" ToolTip="{Binding History.CpuTotalTip}">
                                     <Grid Width="10" VerticalAlignment="Center" Margin="0,0,7,0">
                                         <Ellipse Width="8" Height="8" Fill="{DynamicResource CpuBrush}" Visibility="{Binding History.IsDays, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
@@ -214,12 +216,15 @@
                                 </StackPanel>
                                 <ctl:ChartLegend ItemsSource="{Binding History.CpuUsualLegend}" Margin="0" />
                             </WrapPanel>
+                            </ctl:TitleRow>
                             <ctl:HourLine Height="126" Values="{Binding History.CpuValues}" Usual="{Binding History.CpuUsual}" Rich="{Binding History.CpuRich}" Tips="{Binding History.CpuTips}"
                                           Bars="{Binding History.IsDays}" Stroke="{DynamicResource CpuBrush}" Scale="{Binding History.CpuScale}" Labels="{Binding History.CpuLabels}" />
                         </StackPanel>
                         <StackPanel x:Name="Today" Grid.Column="2" Visibility="{Binding History.HasChart, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
-                            <TextBlock Text="{Binding History.MemTitle}" Style="{StaticResource H2}" />
-                            <WrapPanel Margin="0,6,-22,8" MinHeight="22">
+                            <!-- Nothing else in its title row: its figure and key beside the title when they fit (TitleRow). -->
+                            <ctl:TitleRow Margin="0,0,0,8">
+                            <TextBlock Text="{Binding History.MemTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                            <WrapPanel Margin="0,0,-22,0" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Margin="0,2,22,2">
                                     <Ellipse Width="8" Height="8" Fill="{DynamicResource PurpleBrush}" VerticalAlignment="Center" Margin="1,0,8,0" />
                                     <TextBlock Text="{Binding History.MemTitle}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
@@ -234,6 +239,7 @@
                                 </StackPanel>
                                 <ctl:ChartLegend ItemsSource="{Binding History.MemUsualLegend}" Margin="0" />
                             </WrapPanel>
+                            </ctl:TitleRow>
                             <ctl:HourLine Height="126" Values="{Binding History.MemValues}" Usual="{Binding History.MemUsual}" Rich="{Binding History.MemRich}" Tips="{Binding History.MemTips}"
                                           Centred="{Binding History.IsDays}" Stroke="{DynamicResource PurpleBrush}" Scale="Megabytes" Labels="{Binding History.MemLabels}" />
                         </StackPanel>

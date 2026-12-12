@@ -3844,6 +3844,7 @@
     "Part of this page can't be read": "Parte de esta página no se puede leer",
     "Part of this page's history can't be read.": "Parte del historial de esta página no se puede leer.",
     "It may show less than was recorded, or nothing. A repair brings back everything that can still be read.": "Puede mostrar menos de lo que se registró, o nada. Una reparación recupera todo lo que aún se pueda leer.",
+    "Loading the page": "Cargando la página",
     "Ask tip": "Consejo para preguntar",
     "What this page shows": "Qué muestra esta página",
     "Don't show these": "No mostrar esto",
@@ -4456,6 +4457,16 @@
     "NEW PAGE": "PÁGINA NUEVA",
     "NEW FEATURE": "FUNCIÓN NUEVA",
     "REMOVED": "ELIMINADO",
+    "Opening a page for the first time shows one loader, then the whole page together, instead of its cards filling in one by one.": "Al abrir una página por primera vez se ve un solo indicador de carga y luego la página entera, en lugar de tarjetas que se llenan una a una.",
+    "Going back to a page brings it in softly, in about a tenth of a second.": "Al volver a una página, esta aparece con suavidad, en una décima de segundo aproximadamente.",
+    "Going back to Timeline is much quicker, since the page stays ready after you leave it.": "Volver a Cronología es mucho más rápido, porque la página sigue lista después de salir de ella.",
+    "Text on RigSight's notifications is sharper and evenly spaced, with no coloured edges.": "El texto de las notificaciones de RigSight es más nítido y tiene un espaciado uniforme, sin bordes de colores.",
+    "A chart's legend sits beside its title where there's room, and right above the chart where there isn't.": "La leyenda de un gráfico está junto a su título cuando hay espacio, y justo encima del gráfico cuando no lo hay.",
+    "Space you could free on Storage is ready sooner on a PC that still has its previous Windows installation.": "Espacio que podrías liberar, en Almacenamiento, está listo antes en un PC que aún conserva su instalación anterior de Windows.",
+    "The opening screen no longer has dots rising under the logo.": "La pantalla de apertura ya no tiene puntos que suben bajo el logotipo.",
+    "Crashes no longer shows 0 for a moment while it opens.": "Fallos ya no muestra 0 por un momento mientras se abre.",
+    "Icons on notifications sit in the middle of their squares.": "Los iconos de las notificaciones están en el centro de sus cuadrados.",
+    "Switches no longer slide into place by themselves as a page opens.": "Los interruptores ya no se deslizan solos a su sitio al abrirse una página.",
     "What's new has a link to report a problem or suggest something, which opens a short form in your browser.": "Novedades tiene un enlace para informar de un problema o sugerir algo, que abre un formulario corto en tu navegador.",
     "A box at the foot of What's new stops it opening by itself after updates, leaving its button in the title bar.": "Una casilla al pie de Novedades evita que se abra sola tras las actualizaciones y deja su botón en la barra de título.",
     "What's new lists each update under its version and date, with its changes grouped as new, better and fixed.": "Novedades muestra cada actualización bajo su versión y su fecha, con sus cambios agrupados en nuevo, mejor y corregido.",
@@ -7864,7 +7875,7 @@
     "Click to rename this fan (the name shows everywhere)": "Haz clic para cambiar el nombre de este ventilador (el nombre se muestra en todas partes)",
     "Its speed over the last minute": "Su velocidad en el último minuto",
     "Slowest and fastest today": "Más lento y más rápido de hoy",
-    "SPEED THROUGH THE DAY": "VELOCIDAD A LO LARGO DEL DÍA",
+    "Speed through the day": "Velocidad a lo largo del día",
     "Speed each day": "Velocidad cada día",
     "Speed each month": "Velocidad cada mes",
     "Over the months": "Con los meses",
@@ -10575,6 +10586,7 @@
     "1 new feature": "1 función nueva",
     "{0} new features": "{0} funciones nuevas",
     "{0} better": "{0} mejoras",
-    "{0} fixed": "{0} arregladas"
+    "{0} fixed": "{0} arregladas",
+    "SPEED THROUGH THE DAY": "VELOCIDAD A LO LARGO DEL DÍA"
   }
 }

@@ -641,11 +641,8 @@
                                 </Border>
                                 <!-- A play whose frames weren't kept: its figures above, and why there's no chart. -->
                                 <TextBlock Text="{Binding PlayNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="{Binding ShowPlayNote, Converter={StaticResource Vis}}" />
-                                <ctl:RunsChart x:Name="Runs" Panel.ZIndex="1" Points="{Binding RunsPoints}" Marks="{Binding RunsMarks}" From="{Binding RunsFrom}" To="{Binding RunsTo}"
-                                               Minutes="{Binding PlayMinutes}" Stutters="{Binding PlayStutters}" PlayStart="{Binding PlayStart}" ShowPlay="{Binding FramesView}"
-                                               Stretches="{Binding ChartStretches}" Visibility="{Binding ShowRunsChart, Converter={StaticResource Vis}}" />
-                                <!-- The key, under the chart from where it starts: the play's own items only where they mean something. -->
-                                <DockPanel Margin="0,10,0,0" Visibility="{Binding ShowRunsChart, Converter={StaticResource Vis}}">
+                                <!-- The key, in its own row right above the chart (the title row has switches; 2026-12-11): the play's own items only where they mean something. -->
+                                <DockPanel Margin="0,0,0,10" Visibility="{Binding ShowRunsChart, Converter={StaticResource Vis}}">
                                 <!-- An opened play: its hours on the Latency page, In games (issue #15). -->
                                 <Button DockPanel.Dock="Right" Style="{StaticResource ActionButton}" Content="{ctl:T 'See this play on Latency'}" Command="{Binding SeeOnLatencyCommand}"
                                         FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" Margin="12,-4,0,-4"
@@ -694,6 +691,9 @@
                                     </StackPanel>
                                 </WrapPanel>
                                 </DockPanel>
+                                <ctl:RunsChart x:Name="Runs" Panel.ZIndex="1" Points="{Binding RunsPoints}" Marks="{Binding RunsMarks}" From="{Binding RunsFrom}" To="{Binding RunsTo}"
+                                               Minutes="{Binding PlayMinutes}" Stutters="{Binding PlayStutters}" PlayStart="{Binding PlayStart}" ShowPlay="{Binding FramesView}"
+                                               Stretches="{Binding ChartStretches}" Visibility="{Binding ShowRunsChart, Converter={StaticResource Vis}}" />
                                 <!-- Where it stuttered (1.23.0, approved mock-ups "2 + 1 · Games" and "1 · Games, each stutter in a stretch"): an
                                      opened play's stutters by stretch, each with what was seen around them as counts, never a cause. Under the
                                      chart, across the card, since an opened stretch lists each stutter on a line of its own (when, its frame

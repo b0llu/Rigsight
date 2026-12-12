@@ -244,8 +244,8 @@
                                 <Border Width="8" Height="8" CornerRadius="2" VerticalAlignment="Top" Margin="0,4,7,0" Background="{x:Static ctl:CrashStrip.MinorBrush}" />
                                 <TextBlock Text="{ctl:T 'APP &amp; GAME CRASHES'}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
                             </DockPanel>
-                            <ctl:Spinner Width="18" Height="18" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}}" />
-                            <TextBlock Text="{Binding AppCrashCount}" Style="{StaticResource StatValue}" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                            <ctl:Spinner Late="True" Width="18" Height="18" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding ShowListLoader, Converter={StaticResource Vis}}" />
+                            <TextBlock Text="{Binding AppCrashCount}" Style="{StaticResource StatValue}" Visibility="{Binding ShowListLoader, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="2" Style="{StaticResource Tile}" Margin="5">
@@ -254,8 +254,8 @@
                                 <Border Width="8" Height="8" CornerRadius="2" VerticalAlignment="Top" Margin="0,4,7,0" Background="{x:Static ctl:CrashStrip.SeriousBrush}" />
                                 <TextBlock Text="{ctl:T 'GRAPHICS DRIVER RESETS'}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
                             </DockPanel>
-                            <ctl:Spinner Width="18" Height="18" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}}" />
-                            <TextBlock Text="{Binding DriverResetCount}" Style="{StaticResource StatValue}" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                            <ctl:Spinner Late="True" Width="18" Height="18" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding ShowListLoader, Converter={StaticResource Vis}}" />
+                            <TextBlock Text="{Binding DriverResetCount}" Style="{StaticResource StatValue}" Visibility="{Binding ShowListLoader, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="3" Style="{StaticResource Tile}" Margin="5">
@@ -264,10 +264,10 @@
                                 <Border Width="8" Height="8" CornerRadius="2" VerticalAlignment="Top" Margin="0,4,7,0" Background="{x:Static ctl:CrashStrip.CriticalBrush}" />
                                 <TextBlock Text="{ctl:T 'BLUE SCREENS &amp; SUDDEN SHUT-OFFS'}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
                             </DockPanel>
-                            <ctl:Spinner Width="18" Height="18" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}}" />
+                            <ctl:Spinner Late="True" Width="18" Height="18" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding ShowListLoader, Converter={StaticResource Vis}}" />
                             <!-- How many of them came from outside the PC (the number alone read as nine faults), beside the
                                  number: on a line of its own it made this tile, and so the whole row, taller than the others. -->
-                            <WrapPanel Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                            <WrapPanel Visibility="{Binding ShowListLoader, Converter={StaticResource Vis}, ConverterParameter=Invert}">
                                 <TextBlock Text="{Binding SystemCount}" Style="{StaticResource StatValue}" Margin="0,4,10,0" />
                                 <TextBlock Text="{Binding PowerCutText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="0,0,0,5"
                                            Visibility="{Binding HasPowerCuts, Converter={StaticResource Vis}}" />

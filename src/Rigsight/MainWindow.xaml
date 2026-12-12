@@ -1745,7 +1745,17 @@
                     </TextBlock>
                 </DockPanel>
             </Border>
-            <ContentControl x:Name="PageHost" Focusable="False" />
+            <!-- Timeline stays here once built and is hidden, not taken out, when another page opens (see MainWindow.KeptInPlace). -->
+            <Grid>
+                <Grid x:Name="PageDeck">
+                    <ContentControl x:Name="PageHost" Focusable="False" />
+                </Grid>
+                <!-- A page opened for the first time, or still reading its history: one loader in the page's place from the
+                     moment of the click, then the page whole (approved mock-up "Page loading, one rule", 2026-12-11). -->
+                <Grid x:Name="PageCover" Background="{DynamicResource BgBrush}" Visibility="Collapsed" AutomationProperties.Name="{ctl:T 'Loading the page'}">
+                    <ctl:Spinner x:Name="PageCoverSpinner" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Grid>
+            </Grid>
         </DockPanel>
 
         </Grid>

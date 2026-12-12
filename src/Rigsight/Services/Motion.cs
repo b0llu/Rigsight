@@ -10,7 +10,8 @@ namespace Rigsight.Services;
 /// its own, so an open window costs nothing more while it sits there. Only opacity and position move (nothing is laid
 /// out again), and every animation lets go of what it animated when it ends, so nothing is held in memory. Off when
 /// Windows' "Animation effects" is off (Settings → Accessibility → Visual effects), as Windows' own apps are.
-/// Pages themselves appear at once: a fade on every page switch was tried (0.2 s) and got in the way.
+/// Pages themselves appear at once: a fade from nothing on every page switch was tried (0.2 s) and got in the way. A page
+/// come back to clears from slightly dimmed in 0.12 s instead (MainWindow.Settle).
 /// </summary>
 public static class Motion
 {

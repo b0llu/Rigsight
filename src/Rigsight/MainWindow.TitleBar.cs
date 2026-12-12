@@ -121,12 +121,12 @@ public partial class MainWindow
     /// </summary>
     internal void HoldPageSize()
     {
-        if (_pageHeld || PageHost.ActualWidth <= 0 || PageHost.ActualHeight <= 0) return;
+        if (_pageHeld || PageDeck.ActualWidth <= 0 || PageDeck.ActualHeight <= 0) return;
         _pageHeld = true;
-        PageHost.Width = PageHost.ActualWidth;
-        PageHost.Height = PageHost.ActualHeight;
-        PageHost.HorizontalAlignment = HorizontalAlignment.Left;
-        PageHost.VerticalAlignment = VerticalAlignment.Top;
+        PageDeck.Width = PageDeck.ActualWidth;
+        PageDeck.Height = PageDeck.ActualHeight;
+        PageDeck.HorizontalAlignment = HorizontalAlignment.Left;
+        PageDeck.VerticalAlignment = VerticalAlignment.Top;
     }
 
     /// <summary>The drag ended: the page takes the window's new size, laid out once.</summary>
@@ -134,10 +134,10 @@ public partial class MainWindow
     {
         if (!_pageHeld) return;
         _pageHeld = false;
-        PageHost.ClearValue(WidthProperty);
-        PageHost.ClearValue(HeightProperty);
-        PageHost.ClearValue(HorizontalAlignmentProperty);
-        PageHost.ClearValue(VerticalAlignmentProperty);
+        PageDeck.ClearValue(WidthProperty);
+        PageDeck.ClearValue(HeightProperty);
+        PageDeck.ClearValue(HorizontalAlignmentProperty);
+        PageDeck.ClearValue(VerticalAlignmentProperty);
     }
 
     private bool OverMaxButton(IntPtr lParam)

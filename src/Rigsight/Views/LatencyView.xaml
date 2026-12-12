@@ -290,7 +290,9 @@
 
                     <StackPanel Margin="0,28,0,0" Visibility="{Binding LiveDrivers, Converter={StaticResource Vis}}">
 
-                        <!-- The frame every chart has (2026-12-02): the title, then its key in a row under it. -->
+                        <!-- Nothing but its title and a note in the title row: the key beside them when it fits (TitleRow). -->
+
+                        <ctl:TitleRow>
 
                         <StackPanel Orientation="Horizontal">
 
@@ -300,7 +302,7 @@
 
                         </StackPanel>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
 
                             <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource CpuBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
 
@@ -311,6 +313,8 @@
                             <TextBlock Text="{ctl:T '1 ms or longer'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
 
                         </StackPanel>
+
+                        </ctl:TitleRow>
 
                         <ctl:Spinner Late="True" Width="22" Height="22" StrokeThickness="2.5" HorizontalAlignment="Center" Margin="0,24,0,12"
 

@@ -1096,6 +1096,7 @@
 
     <!-- ── Toggle switch (CheckBox) ────────────────────────────────────── -->
     <Style x:Key="Switch" TargetType="CheckBox">
+        <Setter Property="ctl:SwitchSnap.IsEnabled" Value="True" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">

@@ -230,8 +230,11 @@
                 <!-- ── The chart ── -->
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
                     <StackPanel>
-                        <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" />
-                        <ctl:ChartLegend ItemsSource="{Binding Legend}" />
+                        <!-- Nothing else in its title row: the legend beside the title when it fits (TitleRow). -->
+                        <ctl:TitleRow Margin="0,0,0,10">
+                            <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                            <ctl:ChartLegend ItemsSource="{Binding Legend}" Margin="0,0,-22,0" MinHeight="0" />
+                        </ctl:TitleRow>
                         <!-- Watts are a reading, so hours are lines; energy adds up, so days are bars. -->
                         <ctl:ReadingChart Height="300" Panel.ZIndex="1" Data="{Binding Lines}" AutomationProperties.Name="{Binding ChartTitle}" Visibility="{Binding Lines, Converter={StaticResource Vis}}" />
                         <ctl:PowerChart Height="300" Panel.ZIndex="1" Slots="{Binding Slots}" AutomationProperties.Name="{Binding ChartTitle}" Visibility="{Binding Lines, Converter={StaticResource Vis}, ConverterParameter=Invert}" />

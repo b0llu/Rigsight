@@ -16,7 +16,7 @@ namespace Rigsight.Services;
 /// <summary>
 /// The window a click on RigSight shows at once (the approved mock-up "Blue Hour", 2026-12-10): a deep blue and indigo
 /// aurora drifting behind the logo, whose heartbeat line draws itself while the amber dot sends out ripples, a soft halo
-/// keeping the logo apart from the sky, and a few specks rising. It stands where the window will open, at its size, and
+/// keeping the logo apart from the sky (the rising specks under it were taken out 2026-12-11 at the owner's word). It stands where the window will open, at its size, and
 /// fades into the window once that has drawn its first frame. Before it, nothing showed for 1 to 6 seconds after a click
 /// (measured from the log, 2026-12-09 and 10), and people clicked again thinking they'd missed.
 /// It runs on a thread of its own, so it keeps moving (and Windows never calls it Not responding) while the app's own
@@ -278,7 +278,7 @@ public static partial class StartupLoader
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, Track(p => p.S));
     }
 
-    // The logo, a little above the middle, with its halo, its name under it and the specks rising past it.
+    // The logo, a little above the middle, with its halo and its name under it.
     private static UIElement Centre(bool moving)
     {
         // A 300 × 300 square on the window's centre; the tile's centre 52 px above it (as in the mock-up).
@@ -319,29 +319,6 @@ public static partial class StartupLoader
             name.Opacity = 0;
         }
 
-        if (moving)
-        {
-            // Specks rising and fading, from below the logo.
-            (double X, double Y, double Size, Color Tint, double Delay)[] specks =
-            [
-                (-130, 232, 3, Color.FromRgb(0xBF, 0xE3, 0xFF), 0), (40, 272, 2, Color.FromRgb(0xC9, 0xFF, 0xE8), 1.2), (160, 252, 3, Color.FromRgb(0xBF, 0xE3, 0xFF), 2.4),
-                (-60, 292, 2, Color.FromRgb(0xFF, 0xE7, 0xA8), 3.3), (100, 312, 2, Color.FromRgb(0xC9, 0xFF, 0xE8), 4.1),
-            ];
-            foreach (var s in specks)
-            {
-                var speck = new Ellipse { Width = s.Size, Height = s.Size, Fill = Frozen(new SolidColorBrush(s.Tint)), Opacity = 0 };
-                var rise = new TranslateTransform();
-                speck.RenderTransform = rise;
-                Put(c, speck, cx + s.X, cy + s.Y);
-                var begin = TimeSpan.FromSeconds(s.Delay);
-                rise.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, -260, TimeSpan.FromSeconds(5)) { BeginTime = begin, RepeatBehavior = RepeatBehavior.Forever });
-                var fade = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(5), BeginTime = begin, RepeatBehavior = RepeatBehavior.Forever };
-                fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-                fade.KeyFrames.Add(new LinearDoubleKeyFrame(.8, KeyTime.FromPercent(.15)));
-                fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)));
-                speck.BeginAnimation(UIElement.OpacityProperty, fade);
-            }
-        }
         return c;
     }
 

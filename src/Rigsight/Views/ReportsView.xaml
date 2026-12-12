@@ -201,8 +201,9 @@
                         <!-- The colours are named in Where the time went above; here only the marks, at the right of the title's row
                              (the user, 2026-12-08: the room there was empty). An hour on with nothing in use is named only where one is
                              drawn (1.24.0). -->
-                        <DockPanel Margin="0,0,0,12">
-                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,-22,0">
+                        <ctl:TitleRow Margin="0,0,0,12">
+                            <TextBlock Text="{Binding BarsTitleShown}" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                            <WrapPanel VerticalAlignment="Center" Margin="0,0,-22,0">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,22,2" Visibility="{Binding Key, ElementName=ActiveBars, Converter={StaticResource Vis}}">
                                     <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="3 3" VerticalAlignment="Center" Margin="0,1,7,0" />
                                     <TextBlock Text="{Binding Key, ElementName=ActiveBars}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
@@ -212,8 +213,7 @@
                                     <TextBlock Text="{ctl:T 'On, nothing in use'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </WrapPanel>
-                            <TextBlock Text="{Binding BarsTitleShown}" Style="{StaticResource H2}" VerticalAlignment="Center" />
-                        </DockPanel>
+                        </ctl:TitleRow>
                         <ctl:DailyBars x:Name="ActiveBars" ctl:Roomy.Height="200" OpenCommand="{Binding OpenBarCommand}" Days="{Binding Report.Days}" Only="{Binding PickedKinds}" ShowTemps="False"
                                        Usual="{Binding Report.UsualHours}" UsualName="{Binding UsualHoursName}" UsualDay="{Binding Report.UsualDay}"
                                        ShowIdle="True" Gaps="{Binding Gaps}" Live="{Binding LiveRefresh}" />
@@ -225,10 +225,10 @@
                      line goes minute by minute, which the bars' hours above can't follow (the user, 2026-12-08). -->
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,13,0,0" Visibility="{Binding HasPeriodTemps, Converter={StaticResource Vis}}">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,12">
-                            <ctl:ChartLegend DockPanel.Dock="Right" ItemsSource="{Binding TempsLegend}" VerticalAlignment="Center" Margin="16,0,-22,0" />
+                        <ctl:TitleRow Margin="0,0,0,12">
                             <TextBlock Text="{Binding TempsTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
-                        </DockPanel>
+                            <ctl:ChartLegend ItemsSource="{Binding TempsLegend}" VerticalAlignment="Center" Margin="0,0,-22,0" MinHeight="0" />
+                        </ctl:TitleRow>
                         <ctl:ReadingChart x:Name="TempBars" ctl:Roomy.Height="200" Panel.ZIndex="1" PlotLeft="40" Data="{Binding TempsData}"
                                           AutomationProperties.Name="{Binding TempsTitle}" />
                     </StackPanel>

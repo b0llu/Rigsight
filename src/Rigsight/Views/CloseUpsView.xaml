@@ -571,9 +571,8 @@
                             <TextBlock Text="{Binding MomentsHeader}" Style="{StaticResource CardTitle}" Visibility="{Binding HasChips, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                             <ItemsControl ItemsSource="{Binding Chips}" ItemTemplate="{StaticResource ChipTemplate}" ItemsPanel="{StaticResource Inline}" Focusable="False"
                                           Visibility="{Binding HasChips, Converter={StaticResource Vis}}" />
-                            <ctl:MomentsStrip Height="56" Margin="0,14,0,0" Moments="{Binding Moments}" Selected="{Binding SelectedMoment}" StartMs="{Binding StartMs}" EndMs="{Binding EndMs}"
-                                              Panel.ZIndex="2" AutomationProperties.Name="{ctl:T 'Every moment'}" />
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <!-- The key in its own row right above the strip (2026-12-11). -->
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                 <Ellipse Width="9" Height="9" Fill="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
                                 <TextBlock Text="{ctl:T 'Long driver delay'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,18,0" />
                                 <Ellipse Width="9" Height="9" Fill="{DynamicResource PurpleBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -581,6 +580,8 @@
                                 <Ellipse Width="9" Height="9" Fill="{DynamicResource SkyBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
                                 <TextBlock Text="{ctl:T 'Marked by you'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" />
                             </StackPanel>
+                            <ctl:MomentsStrip Height="56" Margin="0,8,0,0" Moments="{Binding Moments}" Selected="{Binding SelectedMoment}" StartMs="{Binding StartMs}" EndMs="{Binding EndMs}"
+                                              Panel.ZIndex="2" AutomationProperties.Name="{ctl:T 'Every moment'}" />
                             <Border Background="{DynamicResource Surface2Brush}" CornerRadius="12" Padding="20,18" Margin="0,16,0,0">
                                 <StackPanel>
                                     <DockPanel>

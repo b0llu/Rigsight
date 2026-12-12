@@ -170,6 +170,17 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.30.1", 12, 12,
+            better: [Lang.T("Opening a page for the first time shows one loader, then the whole page together, instead of its cards filling in one by one."),
+                Lang.T("Going back to a page brings it in softly, in about a tenth of a second."),
+                Lang.T("Going back to Timeline is much quicker, since the page stays ready after you leave it."),
+                Lang.T("Text on RigSight's notifications is sharper and evenly spaced, with no coloured edges."),
+                Lang.T("A chart's legend sits beside its title where there's room, and right above the chart where there isn't."),
+                Lang.T("Space you could free on Storage is ready sooner on a PC that still has its previous Windows installation."),
+                Lang.T("The opening screen no longer has dots rising under the logo.")],
+            fixedBugs: [Lang.T("Crashes no longer shows 0 for a moment while it opens."),
+                Lang.T("Icons on notifications sit in the middle of their squares."),
+                Lang.T("Switches no longer slide into place by themselves as a page opens.")]),
         V("1.30.0", 12, 11,
             added: [Lang.T("What's new has a link to report a problem or suggest something, which opens a short form in your browser."),
                 Lang.T("A box at the foot of What's new stops it opening by itself after updates, leaving its button in the title bar.")],

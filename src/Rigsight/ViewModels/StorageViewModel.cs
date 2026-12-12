@@ -255,7 +255,11 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
         foreach (var v in DriveTabs) v.IsPicked = string.Equals(v.Root, PickedRoot, StringComparison.OrdinalIgnoreCase);
         CleanupChanged();
         BuildGroups();
+        VolumesRead = true;
     }
+
+    /// <summary>The drives have been read once: the page is shown whole from then (MainWindow's page cover).</summary>
+    [ObservableProperty] private bool _volumesRead;
 
     /// <summary>The list made like <paramref name="rows"/>, changing only what changed (it was cleared and rebuilt every five minutes, which flickered).</summary>
     private static void Sync(ObservableCollection<VolumeRow> list, List<VolumeRow> rows)
@@ -397,7 +401,7 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
-        void Add(string title, string description, string path, Func<DiskEntry, bool>? filter = null)
+        void Add(string title, string description, string path, Func<DiskEntry, bool>? filter = null, TimeSpan? keepFor = null)
         {
             long size;
             if (filter is not null)
@@ -410,7 +414,7 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
             else
             {
                 var mine = new Dictionary<string, KeptFolder>(StringComparer.OrdinalIgnoreCase);
-                size = StorageScanner.FolderSize(path, kept?.Folders.GetValueOrDefault(path), mine, now, CleanupSizes.FoldersKeptFor);
+                size = StorageScanner.FolderSize(path, kept?.Folders.GetValueOrDefault(path), mine, now, keepFor ?? CleanupSizes.FoldersKeptFor);
                 folders[path] = mine;
             }
             if (size >= 50L << 20) list.Add(new CleanupItem(title, description, size, path, false));
@@ -425,7 +429,10 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
         Add(Lang.T("DirectX shader cache"), Lang.T("Rebuilt automatically; Disk Cleanup can clear it."), Path.Combine(local, "D3DSCache"));
         Add(Lang.T("AMD shader cache"), Lang.T("Rebuilt automatically by games."), Path.Combine(local, "AMD", "DxCache"));
         Add(Lang.T("Crash dumps"), Lang.T("Memory dumps from crashed apps."), Path.Combine(local, "CrashDumps"));
-        Add(Lang.T("Previous Windows installation"), Lang.T("Left after a Windows upgrade. Remove it with Disk Cleanup."), Path.Combine(Path.GetPathRoot(windows)!, "Windows.old"));
+        // Windows.old doesn't change once an upgrade has left it, it only goes, and counting it is the whole scan's cost: on
+        // the owner's PC 218,000 files took 20 of the scan's 20.5 s, every day (2026-12-11). Its folders are kept a month.
+        Add(Lang.T("Previous Windows installation"), Lang.T("Left after a Windows upgrade. Remove it with Disk Cleanup."), Path.Combine(Path.GetPathRoot(windows)!, "Windows.old"),
+            keepFor: CleanupSizes.OldWindowsKeptFor);
 
         // Kept for the next first visit (the Recycle Bin is asked each time: Windows knows it at once). The whole places
         // keep when they were counted; each folder says its own.
@@ -832,6 +839,8 @@ internal static class CleanupSizes
 {
     public static readonly TimeSpan KeepFor = TimeSpan.FromHours(1);
     public static readonly TimeSpan FoldersKeptFor = TimeSpan.FromDays(1);
+    /// <summary>Windows.old's folders: an upgrade's leftovers stay as they are until deleted (see FindCleanupItems).</summary>
+    public static readonly TimeSpan OldWindowsKeptFor = TimeSpan.FromDays(30);
     internal static string File => Path.Combine(RigsightPaths.DataDir, "cleanup-sizes.json");
 
     /// <summary>As written: Sizes for the whole places, counted at At; Folders by place, then folder name (none in a file an older version wrote).</summary>
