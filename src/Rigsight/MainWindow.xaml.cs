@@ -26,6 +26,7 @@ public partial class MainWindow : Window
         // A page's Export button: that page's own box.
         CommandBindings.Add(new System.Windows.Input.CommandBinding(Controls.PageCommands.Export, (_, _) => vm.ExportPageCommand.Execute(null), (_, e) => e.CanExecute = true));
         vm.PropertyChanged += OnViewModelChanged;
+        vm.Games.PropertyChanged += OnGamesChanged;
         vm.ActivateRequested += BringToFront;
         vm.CustomPageDeleted += key =>
         {
@@ -495,7 +496,7 @@ public partial class MainWindow : Window
         ["home"] = (s => s.Home, s => !s.Home.Loaded),
         ["reports"] = (s => s.ReportsPage, s => !s.ReportsPage.Ready),
         ["apps"] = (s => s.Apps, s => !s.Apps.Ready),
-        ["games"] = (s => s.Games, s => s.Games.IsLoading),
+        ["games"] = (s => s.Games, s => s.Games.IsLoading || s.Games.GameReading),
         ["processes"] = (s => s.Live, s => s.Live.AppsPending),
         ["crashes"] = (s => s.Crashes, s => !s.Crashes.Loaded),
         ["timeline"] = (s => s.Timeline, s => !s.Timeline.Loaded),
@@ -564,6 +565,25 @@ public partial class MainWindow : Window
             KeepOpenPageInView();
             WatchFirstRead(page);
         }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// A game opened on the Games page is a page of its own: the same loader from the click until it's all in (its part of
+    /// the page is built the first time one opens, which left an empty page until then), and the library come back to
+    /// clears as any page does.
+    /// </summary>
+    private void OnGamesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // Opened from another page: Open covers it as the page changes. Not built yet: Open's own loader is up.
+        if (_vm.CurrentPage != "games" || !_pages.ContainsKey("games")) return;
+        if (e.PropertyName == nameof(ViewModels.GamesViewModel.GameReading) && _vm.Games.GameReading)
+        {
+            if (_covering is null) Cover("games");
+            else if (_coverWatch is not null) return;
+            StopReveal();
+            WatchFirstRead("games");
+        }
+        else if (e.PropertyName == nameof(ViewModels.GamesViewModel.IsGame) && _vm.Games.IsLibrary && _covering is null) Settle();
     }
 
     private void Cover(string page)
@@ -674,6 +694,11 @@ public partial class MainWindow : Window
     {
         _spinnerTimer?.Stop();
         _spinnerTimer = null;
+        StopReveal();
+    }
+
+    private void StopReveal()
+    {
         _revealTimer?.Stop();
         _revealTimer = null;
     }
@@ -681,6 +706,7 @@ public partial class MainWindow : Window
     private void WatchFirstRead(string page)
     {
         if (_covering != page) return;
+        Unwatch();
         if (!FirstRead.TryGetValue(page, out var read))
         {
             // A page with nothing to read first (Settings, Widgets): shown once it's laid out.
@@ -704,9 +730,15 @@ public partial class MainWindow : Window
         if (!Reading(page) || over)
         {
             if (over) Core.Log.Write("app", $"{page}: still reading after {CoverAtMost.TotalSeconds:0} s, shown with its own loaders");
-            // After the page's own work for the news has run (its lists filled, laid out), so it shows complete.
-            Dispatcher.BeginInvoke(() => Reveal(page), System.Windows.Threading.DispatcherPriority.Loaded);
             Unwatch();
+            // After the page's own work for the news has run (its lists filled, laid out), so it shows complete. Reading
+            // again by then (Games' library is in, and now the game asked for): the loader stays for that too.
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_covering != page || _coverWatch is not null) return;
+                if (!over && Reading(page)) WatchFirstRead(page);
+                else Reveal(page);
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
         }
     }
 

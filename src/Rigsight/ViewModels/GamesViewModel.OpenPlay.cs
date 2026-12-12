@@ -6,6 +6,13 @@ public sealed partial class GamesViewModel
     /// <param name="start">When the play began.</param>
     public async Task OpenPlayAsync(string key, DateTime start, (string Page, string Name)? from = null)
     {
+        ReadingGame(1);
+        try { await OpenPlayOfAsync(key, start, from); }
+        finally { ReadingGame(-1); }
+    }
+
+    private async Task OpenPlayOfAsync(string key, DateTime start, (string Page, string Name)? from)
+    {
         if (!Ready) await LoadAsync();
         await OpenKeyAsync(key, from);
         // The play as Games joined it (its start to the minute): none with frames there, the game stays open.
@@ -17,6 +24,6 @@ public sealed partial class GamesViewModel
         _play = play;
         OnPropertyChanged(nameof(CanSeeOnLatency));
         FramesView = true;
-        _ = ShowRunsAsync();
+        await ShowRunsAsync();
     }
 }

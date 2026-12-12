@@ -4457,6 +4457,7 @@
     "NEW PAGE": "PÁGINA NUEVA",
     "NEW FEATURE": "FUNCIÓN NUEVA",
     "REMOVED": "ELIMINADO",
+    "Opening a game on Games shows the loader and then the whole page, instead of an empty page that fills in bit by bit.": "Al abrir un juego en Juegos se ve el indicador de carga y luego la página entera, en lugar de una página vacía que se llena poco a poco.",
     "Opening a page for the first time shows one loader, then the whole page together, instead of its cards filling in one by one.": "Al abrir una página por primera vez se ve un solo indicador de carga y luego la página entera, en lugar de tarjetas que se llenan una a una.",
     "Going back to a page brings it in softly, in about a tenth of a second.": "Al volver a una página, esta aparece con suavidad, en una décima de segundo aproximadamente.",
     "Going back to Timeline is much quicker, since the page stays ready after you leave it.": "Volver a Cronología es mucho más rápido, porque la página sigue lista después de salir de ella.",

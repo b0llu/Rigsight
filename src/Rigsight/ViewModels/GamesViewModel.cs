@@ -270,7 +270,12 @@ public sealed partial class GamesViewModel : ObservableObject
         Ready = true;
         OnPropertyChanged(nameof(IsEmpty));
         _ = LoadNotGamesAsync(installed);
-        if (_pendingOpen is { } key) { _pendingOpen = null; await OpenKeyAsync(key); }
+        if (_pendingOpen is { } key)
+        {
+            _pendingOpen = null;
+            await OpenKeyAsync(key);
+            OnPropertyChanged(nameof(GameReading)); // no such game: nothing was read for it
+        }
         else if (Opened is { } open && _all.FirstOrDefault(g => g.Key == open.Entry.Key) is { } fresh) await OpenAsync(fresh, quiet: true);
     }
 
@@ -556,6 +561,21 @@ public sealed partial class GamesViewModel : ObservableObject
     public bool IsGame => Opened is not null;
     partial void OnOpenedChanged(GameStory? value) => OnPropertyChanged(nameof(IsLibrary), nameof(IsGame), nameof(OpenedLive), nameof(OpenedNotRunning));
     partial void OnIsOpeningChanged(bool value) => OnPropertyChanged(nameof(IsLibrary));
+
+    // How many openings are still reading: a play opened from another page opens its game first, then itself.
+    private int _gameReads;
+
+    /// <summary>
+    /// A game asked for and not all in yet: its story, its settings and How it runs. The window's loader stands in its place
+    /// until then, as for a page opened for the first time (see MainWindow.Cover).
+    /// </summary>
+    public bool GameReading => _gameReads > 0 || _pendingOpen is not null;
+
+    private void ReadingGame(int by)
+    {
+        _gameReads += by;
+        OnPropertyChanged(nameof(GameReading));
+    }
 
     /// <summary>Where the game was opened from (Reports, Crashes…), for "Back to …"; null from the library itself.</summary>
     [ObservableProperty] private string _backText = Lang.T("Back to library");
@@ -1011,12 +1031,24 @@ public sealed partial class GamesViewModel : ObservableObject
 
     private async Task OpenAsync(GameEntry entry, bool quiet = false)
     {
+        // The page's own refresh of the game that's open changes it in place, with no loader.
+        if (quiet) { await ReadAsync(entry, quiet); return; }
+        ReadingGame(1);
+        try { await ReadAsync(entry, quiet); }
+        finally { ReadingGame(-1); }
+    }
+
+    private async Task ReadAsync(GameEntry entry, bool quiet)
+    {
         if (!quiet) IsOpening = true;
         var story = await _reports.QueryAsync((db, s) => GameHistory.Story(db, entry, s, DateTime.Now)) ?? new GameStory { Entry = entry };
         // Another game: "How it runs" starts again on the last 30 days. A quiet refresh of the same one keeps the range,
         // the view and the play picked (2026-10-27: every refresh put it back on All plays).
         if (!quiet || Opened?.Entry.Key != entry.Key) { (_runsDays, _runsBack, _runsCustom, _play) = (30, 0, null, null); FramesView = false; OpenedFromList = false; }
         _framesSince = await _reports.QueryAsync((db, _) => db.FirstFrameMinute());
+        // The first game opened builds its part of the page, which holds the window up: the loader is drawn before that.
+        if (!quiet && SynchronizationContext.Current is System.Windows.Threading.DispatcherSynchronizationContext)
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         Fill(story);
         Opened = story;
         IsOpening = false;

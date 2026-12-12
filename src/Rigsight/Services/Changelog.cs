@@ -170,6 +170,8 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.30.2", 12, 12,
+            fixedBugs: [Lang.T("Opening a game on Games shows the loader and then the whole page, instead of an empty page that fills in bit by bit.")]),
         V("1.30.1", 12, 12,
             better: [Lang.T("Opening a page for the first time shows one loader, then the whole page together, instead of its cards filling in one by one."),
                 Lang.T("Going back to a page brings it in softly, in about a tenth of a second."),
