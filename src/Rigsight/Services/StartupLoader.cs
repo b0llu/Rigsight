@@ -104,9 +104,25 @@ public static partial class StartupLoader
             loader = _hwnd;
         }
         bool wasFront = GetForegroundWindow() == loader;
-        main.ShowActivated = false;
-        // Under the loader in the z-order before it shows, and again after (a maximized window is shown activated).
-        main.SourceInitialized += (_, _) => SetWindowPos(new WindowInteropHelper(main).Handle, loader, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        // Not for a window that opens maximized: WPF refuses to show one without the focus, so every opening failed for
+        // anyone who last closed it maximized (GitHub issue #22). It takes the focus as it shows, and stays under the loader.
+        main.ShowActivated = main.WindowState == WindowState.Maximized;
+        // Right under the loader until that has faded, whatever Windows does with the window meanwhile: a maximized one is
+        // shown activated, which puts it in front of everything, the loader too.
+        bool faded = false;
+        IntPtr StayUnder(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            // WINDOWPOS: hwnd, hwndInsertAfter, x, y, cx, cy, flags.
+            if (!faded && msg == WM_WINDOWPOSCHANGING && loader != IntPtr.Zero && (Marshal.ReadInt32(lParam, 2 * IntPtr.Size + 16) & SWP_NOZORDER) == 0)
+                Marshal.WriteIntPtr(lParam, IntPtr.Size, loader);
+            return IntPtr.Zero;
+        }
+        main.SourceInitialized += (_, _) =>
+        {
+            var hwnd = new WindowInteropHelper(main).Handle;
+            HwndSource.FromHwnd(hwnd)?.AddHook(StayUnder);
+            SetWindowPos(hwnd, loader, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        };
         void Raise(object? s, EventArgs e) => SetWindowPos(loader, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         main.Activated += Raise;
         void Rendered(object? s, EventArgs e)
@@ -115,6 +131,7 @@ public static partial class StartupLoader
             _dispatcher?.BeginInvoke(() => FadeOut(() => main.Dispatcher.BeginInvoke(() =>
             {
                 main.Activated -= Raise;
+                faded = true;
                 if (wasFront) main.Activate();
                 Close();
                 GiveBackLater(main.Dispatcher);
@@ -476,7 +493,8 @@ public static partial class StartupLoader
 
     private const int GWL_EXSTYLE = -20;
     private const long WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_LAYERED = 0x80000;
-    private const uint LWA_ALPHA = 2, SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
+    private const int WM_WINDOWPOSCHANGING = 0x0046;
+    private const uint LWA_ALPHA = 2, SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
     private static readonly IntPtr HWND_TOP = IntPtr.Zero;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2;
 

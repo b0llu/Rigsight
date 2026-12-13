@@ -4457,6 +4457,7 @@
     "NEW PAGE": "PÁGINA NUEVA",
     "NEW FEATURE": "FUNCIÓN NUEVA",
     "REMOVED": "ELIMINADO",
+    "RigSight opens normally again when its window was maximized the last time you closed it.": "RigSight vuelve a abrirse con normalidad cuando su ventana estaba maximizada la última vez que la cerraste.",
     "Opening a game on Games shows the loader and then the whole page, instead of an empty page that fills in bit by bit.": "Al abrir un juego en Juegos se ve el indicador de carga y luego la página entera, en lugar de una página vacía que se llena poco a poco.",
     "Opening a page for the first time shows one loader, then the whole page together, instead of its cards filling in one by one.": "Al abrir una página por primera vez se ve un solo indicador de carga y luego la página entera, en lugar de tarjetas que se llenan una a una.",
     "Going back to a page brings it in softly, in about a tenth of a second.": "Al volver a una página, esta aparece con suavidad, en una décima de segundo aproximadamente.",

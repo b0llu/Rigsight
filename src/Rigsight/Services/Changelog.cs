@@ -170,6 +170,8 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.30.3", 12, 13,
+            fixedBugs: [Lang.T("RigSight opens normally again when its window was maximized the last time you closed it.")]),
         V("1.30.2", 12, 12,
             fixedBugs: [Lang.T("Opening a game on Games shows the loader and then the whole page, instead of an empty page that fills in bit by bit.")]),
         V("1.30.1", 12, 12,
