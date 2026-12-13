@@ -918,8 +918,7 @@ public sealed class LineChart : FrameworkElement
         // The same box as every chart's (the rich hover, 2026-12-02: this one was the last of the old plain ones): what was
         // in front with its own icon under the time, each line's figure in its colour (its highest and lowest under it),
         // the load and the power then, and the usual.
-        var who = Who?.Invoke(start, start + span) is { IsEmpty: false } w ? w : null;
-        var first = who?.Front[0];
+        var who = Who?.Invoke(start, start + span);
         var tipRows = new List<RichRow>();
         foreach (var r in rows)
         {
@@ -943,8 +942,7 @@ public sealed class LineChart : FrameworkElement
         if (!Long && !stats) facts.AddRange((Also?.Invoke(t) ?? []).Select(a => new RichFact(a.Name, a.Value)));
         var tip = new RichTip(when)
         {
-            Sub = who?.FrontWords ?? (Who is not null && !Long ? HeatHover.NoApp : null),
-            SubIcon = first is null ? null : Services.IconCache.Get(first.Path) is { } image ? new RichIcon(Image: image) : new RichIcon(Letter: first.Name.Length > 0 ? first.Name[..1].ToUpperInvariant() : "?"),
+            App = who?.App ?? (Who is not null && !Long ? RichApp.None() : null),
             Rows = tipRows,
             Facts = facts,
             Aside = usual,

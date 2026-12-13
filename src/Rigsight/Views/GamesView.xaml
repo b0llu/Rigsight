@@ -1079,128 +1079,141 @@
 
                         <!-- Every play: each row is one button that opens its play in How it runs (issue #18). -->
                         <ctl:SmoothBorder x:Name="EveryPlayCard" Style="{StaticResource Card}" Margin="0,18,0,0" Visibility="{Binding Rows.Count, Converter={StaticResource Vis}}">
-                            <StackPanel Grid.IsSharedSizeScope="True">
-                                <DockPanel Margin="0,0,0,10">
-                                    <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Breaks under 15 minutes are joined; a shut-off always ends a play'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
+                            <StackPanel>
+                                    <StackPanel.Resources>
+                                        <!-- The grey line under a figure. -->
+                                        <Style x:Key="PlayUnder" TargetType="TextBlock">
+                                            <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Label}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                        </Style>
+                                    </StackPanel.Resources>
                                     <TextBlock Text="{ctl:T 'Every play'}" Style="{StaticResource H2}" />
-                                </DockPanel>
-                                <Grid Margin="6,0,6,6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="1.4*" />
-                                        <ColumnDefinition Width="76" />
-                                        <ColumnDefinition Width="120" />
-                                        <ColumnDefinition Width="0.9*" />
-                                        <ColumnDefinition Width="132" />
-                                        <ColumnDefinition Width="128" />
-                                        <ColumnDefinition Width="16" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{ctl:T 'WHEN'}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" />
-                                    <TextBlock Grid.Column="1" Text="{ctl:T 'PLAYED'}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" />
-                                    <TextBlock Grid.Column="2" Text="{ctl:T 'FPS · 1% LOW'}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" />
-                                    <TextBlock Grid.Column="3" Text="{ctl:T 'GPU, AVERAGE'}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" />
-                                    <TextBlock Grid.Column="4" Text="{ctl:T 'GPU POWER, AVERAGE'}" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,10,0" />
-                                    <TextBlock Grid.Column="5" Text="{ctl:T 'RAM, AVERAGE'}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" />
-                                </Grid>
-                                <ScrollViewer x:Name="PlaysScroll" Style="{StaticResource CardScroll}" ctl:Roomy.MaxHeight="400" ctl:WheelChain.Enabled="True">
-                                    <ItemsControl ItemsSource="{Binding Rows}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid>
-                                                    <!-- A play -->
-                                                    <Button Style="{StaticResource FlatRowButton}" Focusable="True" Padding="0" Foreground="{DynamicResource TextBrush}" Command="{Binding DataContext.OpenPlayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                                            AutomationProperties.Name="{Binding Day}" AutomationProperties.HelpText="{Binding Times}" Visibility="{Binding IsPlay, Converter={StaticResource Vis}}">
+                                    <TextBlock Text="{ctl:T 'Breaks under 15 minutes are joined; a shut-off always ends a play'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" Margin="0,2,0,14" />
+                                    <!-- Even columns (2026-12-13, approved mock-up): the figure and its grey line in each, no lines between plays; FPS and
+                                         stutters last, beside the link that asks about them. -->
+                                    <Grid Margin="14,0,14,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.5*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="184" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{ctl:T 'WHEN'}" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,12,0" />
+                                        <TextBlock Grid.Column="1" Text="{ctl:T 'PLAYED'}" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,12,0" />
+                                        <TextBlock Grid.Column="2" Text="{ctl:T 'GPU'}" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,12,0" />
+                                        <TextBlock Grid.Column="3" Text="{ctl:T 'GPU POWER'}" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,12,0" />
+                                        <TextBlock Grid.Column="4" Text="{ctl:T 'RAM'}" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,12,0" />
+                                        <TextBlock Grid.Column="5" Text="{ctl:T 'FPS'}" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,12,0" />
+                                        <TextBlock Grid.Column="6" Text="{ctl:T 'STUTTERS'}" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,12,0" />
+                                    </Grid>
+                                    <ScrollViewer x:Name="PlaysScroll" Style="{StaticResource CardScroll}" ctl:Roomy.MaxHeight="400" ctl:WheelChain.Enabled="True">
+                                        <ItemsControl ItemsSource="{Binding Rows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
                                                     <Grid>
-                                                    <!-- Open in How it runs: outlined. -->
-                                                    <Border BorderBrush="{DynamicResource FaintBrush}" BorderThickness="1.5" CornerRadius="{x:Static ctl:Corner.Button}" Visibility="{Binding IsOpen, Converter={StaticResource Vis}}" />
-                                                    <Border Padding="6,9">
-                                                        <Border.Style>
-                                                            <Style TargetType="Border" BasedOn="{StaticResource KvLine}">
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding AfterChange}" Value="True"><Setter Property="BorderThickness" Value="0" /></DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="1.4*" />
-                                                                <ColumnDefinition Width="76" />
-                                                                <ColumnDefinition Width="120" />
-                                                                <ColumnDefinition Width="0.9*" />
-                                                                <ColumnDefinition Width="132" />
-                                                                <ColumnDefinition Width="128" />
-                                                                <ColumnDefinition Width="16" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <StackPanel VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding Day}" FontWeight="Medium" />
-                                                                <!-- A play that ended badly says so after its times: amber for a crash or the PC going off, grey for a power cut. -->
-                                                                <TextBlock FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap">
-                                                                    <Run Text="{Binding Times, Mode=OneWay}" /><Run Text="{Binding EndedJoin, Mode=OneWay}" /><Run Text="{Binding Ended, Mode=OneWay}">
-                                                                        <Run.Style>
-                                                                            <Style TargetType="Run">
-                                                                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                        <!-- A play -->
+                                                        <Button Style="{StaticResource FlatRowButton}" Focusable="True" Padding="0" Margin="0,1" Foreground="{DynamicResource TextBrush}" Command="{Binding DataContext.OpenPlayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                                AutomationProperties.Name="{Binding Day}" AutomationProperties.HelpText="{Binding Times}" Visibility="{Binding IsPlay, Converter={StaticResource Vis}}">
+                                                            <Grid>
+                                                                <!-- Open in How it runs: shaded, a little over the panel's own shade. -->
+                                                                <Grid Visibility="{Binding IsOpen, Converter={StaticResource Vis}}">
+                                                                    <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Button}" />
+                                                                    <Border Background="{DynamicResource TextBrush}" Opacity="0.06" CornerRadius="{x:Static ctl:Corner.Button}" />
+                                                                </Grid>
+                                                                <Grid Margin="14,10">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="1.5*" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="184" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <StackPanel Margin="0,0,12,0">
+                                                                        <TextBlock Text="{Binding Day}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" />
+                                                                        <TextBlock Text="{Binding Times}" Style="{StaticResource PlayUnder}" />
+                                                                        <!-- A play that ended badly says so on a line of its own: amber for a crash or the PC going off, grey for a power cut. -->
+                                                                        <TextBlock Text="{Binding Ended}" Visibility="{Binding Ended, Converter={StaticResource Vis}}">
+                                                                            <TextBlock.Style>
+                                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource PlayUnder}">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding EndedWarm}" Value="True"><Setter Property="Foreground" Value="{DynamicResource WarmBrush}" /><Setter Property="FontWeight" Value="SemiBold" /></DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </TextBlock.Style>
+                                                                        </TextBlock>
+                                                                    </StackPanel>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Played}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Margin="0,0,12,0" />
+                                                                    <StackPanel Grid.Column="2" Margin="0,0,12,0" Visibility="{Binding Gpu, Converter={StaticResource Vis}}">
+                                                                        <TextBlock Text="{Binding Gpu}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource GpuBrush}" />
+                                                                        <TextBlock Text="{Binding GpuPeak}" Style="{StaticResource PlayUnder}" />
+                                                                        <!-- Only when it ran hotter or cooler than its usual: amber for hotter. -->
+                                                                        <TextBlock Text="{Binding Usual}" Visibility="{Binding Usual, Converter={StaticResource Vis}}">
+                                                                            <TextBlock.Style>
+                                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource PlayUnder}">
+                                                                                    <Style.Triggers><DataTrigger Binding="{Binding UsualWarm}" Value="True"><Setter Property="Foreground" Value="{DynamicResource WarmBrush}" /></DataTrigger></Style.Triggers>
+                                                                                </Style>
+                                                                            </TextBlock.Style>
+                                                                        </TextBlock>
+                                                                    </StackPanel>
+                                                                    <TextBlock Grid.Column="2" Text="{ctl:T 'Not recorded'}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,0,12,0" Visibility="{Binding Gpu, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                                                    <!-- On battery (a laptop), how far the battery went down in the play (1.18.0) in place of "average". -->
+                                                                    <StackPanel Grid.Column="3" Margin="0,0,12,0" Visibility="{Binding Power, Converter={StaticResource Vis}}">
+                                                                        <TextBlock Text="{Binding Power}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" />
+                                                                        <TextBlock Text="{Binding PowerNote}" Style="{StaticResource PlayUnder}" />
+                                                                    </StackPanel>
+                                                                    <TextBlock Grid.Column="3" Text="{ctl:T 'Not recorded'}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,0,12,0" Visibility="{Binding Power, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                                                    <!-- The game's own RAM in the play: its average, then its peak (from the hours it touched). -->
+                                                                    <StackPanel Grid.Column="4" Margin="0,0,12,0" Visibility="{Binding Ram, Converter={StaticResource Vis}}">
+                                                                        <TextBlock Text="{Binding Ram}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" />
+                                                                        <TextBlock Text="{Binding RamPeak}" Style="{StaticResource PlayUnder}" />
+                                                                    </StackPanel>
+                                                                    <TextBlock Grid.Column="4" Text="{ctl:T 'Not recorded'}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,0,12,0" Visibility="{Binding Ram, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                                                    <StackPanel Grid.Column="5" Margin="0,0,12,0" Visibility="{Binding Fps, Converter={StaticResource Vis}}">
+                                                                        <TextBlock Text="{Binding Fps}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource FpsBrush}" />
+                                                                        <TextBlock Text="{Binding Low}" Style="{StaticResource PlayUnder}" />
+                                                                    </StackPanel>
+                                                                    <TextBlock Grid.Column="5" Text="{ctl:T 'Not recorded'}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,0,12,0" Visibility="{Binding Fps, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                                                    <!-- From every frame: amber once they're felt (a stutter every two minutes). -->
+                                                                    <StackPanel Grid.Column="6" Margin="0,0,12,0" Visibility="{Binding Stutters, Converter={StaticResource Vis}}">
+                                                                        <TextBlock Text="{Binding Stutters}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold">
+                                                                            <TextBlock.Style>
+                                                                                <Style TargetType="TextBlock">
+                                                                                    <Style.Triggers><DataTrigger Binding="{Binding StuttersWarm}" Value="True"><Setter Property="Foreground" Value="{DynamicResource WarmBrush}" /></DataTrigger></Style.Triggers>
+                                                                                </Style>
+                                                                            </TextBlock.Style>
+                                                                        </TextBlock>
+                                                                        <TextBlock Text="{Binding StutterRate}" Style="{StaticResource PlayUnder}" />
+                                                                    </StackPanel>
+                                                                    <TextBlock Grid.Column="6" Text="{ctl:T 'Not recorded'}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,0,12,0" Visibility="{Binding Stutters, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                                                    <!-- Ended badly or stuttered: ask why, a quiet link on the open play and on the one pointed at or reached by keyboard
+                                                                         (nearly every row had a button; hidden while the AI is off). -->
+                                                                    <Border Grid.Column="7" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{Binding HasAsk, Converter={StaticResource Vis}}">
+                                                                        <Border.Style>
+                                                                            <Style TargetType="Border">
+                                                                                <Setter Property="Opacity" Value="0" />
                                                                                 <Style.Triggers>
-                                                                                    <DataTrigger Binding="{Binding EndedWarm}" Value="True"><Setter Property="Foreground" Value="{DynamicResource WarmBrush}" /><Setter Property="FontWeight" Value="SemiBold" /></DataTrigger>
+                                                                                    <DataTrigger Binding="{Binding IsOpen}" Value="True"><Setter Property="Opacity" Value="1" /></DataTrigger>
+                                                                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True"><Setter Property="Opacity" Value="1" /></DataTrigger>
+                                                                                    <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Button}}" Value="True"><Setter Property="Opacity" Value="1" /></DataTrigger>
                                                                                 </Style.Triggers>
                                                                             </Style>
-                                                                        </Run.Style>
-                                                                    </Run>
-                                                                </TextBlock>
-                                                                <!-- Ended badly or stuttered: ask why (hidden while the AI is off). -->
-                                                                <Border HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding HasAsk, Converter={StaticResource Vis}}">
-                                                                    <Button Style="{StaticResource AiButtonSmall}" Content="{Binding AskText}" CommandParameter="{Binding Ask}" AutomationProperties.Name="{Binding AskText}" />
-                                                                </Border>
-                                                            </StackPanel>
-                                                            <TextBlock Grid.Column="1" Text="{Binding Played}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Visibility="{Binding Fps, Converter={StaticResource Vis}}">
-                                                                <TextBlock>
-                                                                    <Run Text="{Binding Fps, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource FpsBrush}" /> <Run Text="{Binding Low, Mode=OneWay}" Foreground="{DynamicResource FaintBrush}" />
-                                                                </TextBlock>
-                                                                <!-- From every frame: amber once they're felt (a stutter every two minutes). -->
-                                                                <TextBlock Text="{Binding Stutters}" FontSize="{x:Static ctl:TextSize.Label}" Visibility="{Binding Stutters, Converter={StaticResource Vis}}">
-                                                                    <TextBlock.Style>
-                                                                        <Style TargetType="TextBlock">
-                                                                            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
-                                                                            <Style.Triggers><DataTrigger Binding="{Binding StuttersWarm}" Value="True"><Setter Property="Foreground" Value="{DynamicResource WarmBrush}" /></DataTrigger></Style.Triggers>
-                                                                        </Style>
-                                                                    </TextBlock.Style>
-                                                                </TextBlock>
-                                                            </StackPanel>
-                                                            <!-- Nothing measured: said quietly, not in a reading's colour. -->
-                                                            <TextBlock Grid.Column="2" Text="{ctl:T 'Not recorded'}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"
-                                                                       Visibility="{Binding Fps, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                                                            <StackPanel Grid.Column="3" VerticalAlignment="Center">
-                                                                <TextBlock Visibility="{Binding Gpu, Converter={StaticResource Vis}}">
-                                                                    <Run Text="{Binding Gpu, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource GpuBrush}" /> <Run Text="{Binding GpuPeak, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" />
-                                                                </TextBlock>
-                                                                <TextBlock Text="{ctl:T 'Not recorded'}" Foreground="{DynamicResource FaintBrush}" Visibility="{Binding Gpu, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                                                                <TextBlock Text="{Binding Usual}" FontSize="{x:Static ctl:TextSize.Label}" Visibility="{Binding Usual, Converter={StaticResource Vis}}">
-                                                                    <TextBlock.Style>
-                                                                        <Style TargetType="TextBlock">
-                                                                            <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
-                                                                            <Style.Triggers><DataTrigger Binding="{Binding UsualWarm}" Value="True"><Setter Property="Foreground" Value="{DynamicResource WarmBrush}" /></DataTrigger></Style.Triggers>
-                                                                        </Style>
-                                                                    </TextBlock.Style>
-                                                                </TextBlock>
-                                                            </StackPanel>
-                                                            <!-- A play on battery (a laptop): under its power, how far the battery went down in it (1.18.0). -->
-                                                            <StackPanel Grid.Column="4" VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding Power}" FontWeight="SemiBold" />
-                                                                <TextBlock Text="{Binding Battery}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}"
-                                                                           Visibility="{Binding Battery, Converter={StaticResource Vis}}" />
-                                                            </StackPanel>
-                                                            <!-- The game's own RAM in the play: its average, then its peak (from the hours it touched). -->
-                                                            <TextBlock Grid.Column="5" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="{Binding Ram, Converter={StaticResource Vis}}">
-                                                                <Run Text="{Binding Ram, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding RamPeak, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" />
-                                                            </TextBlock>
-                                                            <TextBlock Grid.Column="5" Text="{ctl:T 'Not recorded'}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"
-                                                                       Visibility="{Binding Ram, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                                                            <TextBlock Grid.Column="6" Text="&#xE76C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                        </Grid>
-                                                    </Border>
-                                                    </Grid>
-                                                    </Button>
-                                                    <!-- A change between plays: blue for drivers, Windows and fans; amber for the game's own update. -->
-                                                    <Border CornerRadius="{x:Static ctl:Corner.Field}" Padding="6,7" Margin="0,2" BorderThickness="1" Visibility="{Binding IsChange, Converter={StaticResource Vis}}">
+                                                                        </Border.Style>
+                                                                        <Button Style="{StaticResource AiLink}" Content="{Binding AskText}" CommandParameter="{Binding Ask}" AutomationProperties.Name="{Binding AskText}" />
+                                                                    </Border>
+                                                                </Grid>
+                                                            </Grid>
+                                                        </Button>
+                                                        <!-- A change between plays: blue for drivers, Windows and fans; amber for the game's own update. -->
+                                                    <Border CornerRadius="{x:Static ctl:Corner.Field}" Padding="13,7" Margin="0,3" BorderThickness="1" Visibility="{Binding IsChange, Converter={StaticResource Vis}}">
                                                         <Border.Style>
                                                             <Style TargetType="Border">
                                                                 <Setter Property="Background" Value="{DynamicResource FpsNoteBrush}" />

@@ -464,9 +464,10 @@ public sealed partial class FansViewModel : ObservableObject
     /// <summary>What was in front over a stretch of the day chart (its ends in Unix milliseconds).</summary>
     public Func<long, long, Controls.HeatWho?> ChartWho => (from, to) =>
     {
-        var front = HeatWhoReader.FrontOf(StretchOf(from, to), id => _chartApps.TryGetValue(id, out var a)
+        var stretch = StretchOf(from, to).ToList();
+        var front = HeatWhoReader.FrontOf(stretch, id => _chartApps.TryGetValue(id, out var a)
             ? (NameOf(a, _settings.Current), a.Path, CategoryOf(a, _settings.Current) == Core.Settings.AppCategory.Game) : null);
-        return front.Count == 0 ? null : new Controls.HeatWho(front, Timed: to - from >= 30 * 60_000);
+        return stretch.Count == 0 ? null : new Controls.HeatWho(front, Timed: to - from >= 30 * 60_000);
     };
 
     /// <summary>

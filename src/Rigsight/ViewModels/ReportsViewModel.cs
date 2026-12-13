@@ -590,6 +590,7 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
         foreach (var t in r.Temps) byTime[Unix(t.Time) + 30] = t;
         var paths = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var a in r.Apps) paths.TryAdd(a.Name, a.Path);
+        var games = r.Apps.Where(a => a.Category == Core.Settings.AppCategory.Game).Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         static System.Windows.Media.Brush Ink(string key) => Converters.ResourceBrushConverter.Of(key) ?? System.Windows.Media.Brushes.Gray;
         return at =>
         {
@@ -608,9 +609,7 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
             string? name = seg is { Away: false, App: { Length: > 0 } app } ? app : null;
             return new Controls.RichTip(MinuteTitle(at))
             {
-                Sub = name is null ? null : Lang.T($"{name} in front"),
-                SubIcon = name is null ? null : Services.IconCache.Get(paths.GetValueOrDefault(name)) is { } image
-                    ? new Controls.RichIcon(Image: image) : new Controls.RichIcon(Letter: name[..1].ToUpperInvariant()),
+                App = name is null ? Controls.RichApp.None() : Controls.RichApp.Of(name, paths.GetValueOrDefault(name), Controls.RichApp.Now(games.Contains(name))),
                 Rows = rows,
             };
         };

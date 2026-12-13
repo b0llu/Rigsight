@@ -12,6 +12,9 @@ public sealed record HeatHour(DateTime Hour, double? Cpu, double? Gpu, string? A
     public double? GpuHigh { get; init; }
     /// <summary>The app's file, for its icon in the hover (1.24).</summary>
     public string? AppPath { get; init; }
+    /// <summary>How long it was in front in the hour (seconds), and whether it's a game (2026-12-13, for the hover's words).</summary>
+    public double AppSec { get; init; }
+    public bool AppIsGame { get; init; }
 }
 
 /// <summary>A tile of the Temperatures page's "Motherboard" (in its chip's group, <see cref="BoardChip"/>): a board sensor, with the steps its colour goes by.</summary>

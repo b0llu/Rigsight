@@ -115,8 +115,6 @@ public sealed record PlayRow : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool IsChange { get; init; }
     public bool IsPlay => !IsChange;
-    /// <summary>A play right under a change's box: no line over it (the box already sets it apart).</summary>
-    public bool AfterChange { get; init; }
     public bool IsNow { get; init; }
     public string Day { get; init; } = "";
     public string Times { get; init; } = "";
@@ -124,23 +122,26 @@ public sealed record PlayRow : INotifyPropertyChanged
     public string? Fps { get; init; }
     public string? Low { get; init; }
     public bool HasFps => Fps is not null;
-    /// <summary>"12 stutters", from every frame of the play (recorded since 2026-10-25); null before.</summary>
+    /// <summary>How many stutters ("499", "None"), from every frame of the play (recorded since 2026-10-25); null before.</summary>
     public string? Stutters { get; init; }
+    /// <summary>"365 an hour", so a long play and a short one compare.</summary>
+    public string StutterRate { get; init; } = "";
     public bool StuttersWarm { get; init; }
     public string? Gpu { get; init; }
     public string? GpuPeak { get; init; }
     public bool HasGpu => Gpu is not null;
     public string? Usual { get; init; }
     public bool UsualWarm { get; init; }
-    public string Power { get; init; } = "";
-    /// <summary>The game's own RAM in the play, on average ("9.6 GB") and at most ("peak 11.4"); null when not recorded.</summary>
+    public string? Power { get; init; }
+    /// <summary>Under the power: "average", or on battery how far it went down.</summary>
+    public string PowerNote => Battery ?? Lang.T("average");
+    /// <summary>The game's own RAM in the play, on average ("9.6 GB") and at most ("peak 11.4 GB"); null when not recorded.</summary>
     public string? Ram { get; init; }
     public string? RamPeak { get; init; }
     /// <summary>A play on battery: "Battery 82% to 47%"; null on the charger or a desktop.</summary>
     public string? Battery { get; init; }
     /// <summary>How a play ended, only when it ended badly ("Game crashed 1h 30m in"); a closed game says nothing.</summary>
     public string? Ended { get; init; }
-    public string EndedJoin => Ended is null ? "" : " · ";
     public bool EndedWarm { get; init; }
     /// <summary>A play that ended badly, else one with felt stutters: its AI button asks why ("Why did it end?").</summary>
     public AiQuestion? Ask { get; init; }
@@ -1269,7 +1270,7 @@ public sealed partial class GamesViewModel : ObservableObject
         {
             foreach (var c in st.Changes.Where(c => c.After == i).Reverse())
                 rows.Add(ChangeRow(c.Change));
-            rows.Add(PlayRowOf(st.Plays[i], st.Usual, st.Entry.Name) with { AfterChange = rows.Count > 0 && rows[^1].IsChange });
+            rows.Add(PlayRowOf(st.Plays[i], st.Usual, st.Entry.Name));
         }
         Rows = rows;
         MarkOpenRow();
@@ -1405,13 +1406,12 @@ public sealed partial class GamesViewModel : ObservableObject
         ];
     }
 
-    /// <summary>A play's own RAM for Every play: "9.6 GB" and "peak 11.4" (the unit said once where both are in GB).</summary>
+    /// <summary>A play's own RAM for Every play: "9.6 GB" and "peak 11.4 GB".</summary>
     internal static (string? Ram, string? Peak) PlayRam(PlayStats s)
     {
         if (s.MemAvg is not double avg) return (null, null);
         if (s.MemMax is not double most) return (Units.Megabytes(avg), null);
-        string peak = avg >= 1024 && most >= 1024 ? (most / 1024).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) : Units.Megabytes(most);
-        return (Units.Megabytes(avg), Lang.T($"peak {peak}"));
+        return (Units.Megabytes(avg), Lang.T($"peak {Units.Megabytes(most)}"));
     }
 
     private static PlayRow ChangeRow(SystemChange c) => new()
@@ -1432,7 +1432,6 @@ public sealed partial class GamesViewModel : ObservableObject
             double diff = p.Stats.Gpu!.Value - usual!.Gpu;
             string degrees = Units.Degrees(diff);
             if (Math.Abs(diff) >= 4) { note = diff > 0 ? Lang.T($"{degrees} hotter than usual") : Lang.T($"{degrees} cooler than usual"); warm = diff > 0; }
-            else note = Lang.T("as usual");
         }
         // Only a play that ended badly says how: amber for a crash or the PC going off, grey for a power cut.
         var (endedIn, endWarm) = EndedOf(p);
@@ -1448,15 +1447,16 @@ public sealed partial class GamesViewModel : ObservableObject
             Times = Lang.T($"{p.StartTime:h:mm tt} to {p.EndTime:h:mm tt}"),
             Played = Units.Duration(p.ActiveSec),
             Fps = p.Stats.Fps is double f ? $"{f:0}" : null,
-            Low = p.Stats.FpsLow is double l ? $"· {l:0}" : null,
-            Stutters = p.Stats.Stutters switch { null => null, 0 => Lang.T("No stutters"), 1 => Lang.T("1 stutter"), int n => Lang.T($"{n} stutters") },
+            Low = p.Stats.FpsLow is double l ? Lang.T($"1% low {l:0}") : null,
+            Stutters = p.Stats.Stutters switch { null => null, 0 => Lang.T("None"), int n => n.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) },
+            StutterRate = p.Stats is { Stutters: > 0, StuttersAnHour: double rate } ? Lang.T($"{Math.Round(rate):N0} an hour") : "",
             // Amber from a stutter every two minutes on: felt, not a one-off.
             StuttersWarm = p.Stats.StuttersAnHour is >= 30,
             Gpu = p.Stats.Gpu is double g ? Units.TempShort(g) : null,
             GpuPeak = p.Stats.GpuMax is double gm ? Lang.T($"peak {Units.TempShort(gm)}") : null,
             Usual = note,
             UsualWarm = warm,
-            Power = p.Stats.GpuPower is double w ? $"{w:0} W" : "",
+            Power = p.Stats.GpuPower is double w ? $"{w:0} W" : null,
             Battery = p.Stats is { BatteryFrom: int bf, BatteryTo: int bt } ? Lang.T($"Battery {bf}% to {bt}%") : null,
             Ram = PlayRam(p.Stats).Ram,
             RamPeak = PlayRam(p.Stats).Peak,

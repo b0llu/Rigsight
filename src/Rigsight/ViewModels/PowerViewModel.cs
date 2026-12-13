@@ -317,7 +317,6 @@ public sealed partial class PowerViewModel : ObservableObject
         string title = when.Date == DateTime.Today ? Lang.T($"Today, {time}") : Lang.T($"{when.ToString("ddd d MMM", CultureInfo.CurrentCulture)}, {time}");
         if (m is null) return new RichTip(title) { Big = Wording.NotRecorded };
         string app = m.FgApp is long id && page.Names.TryGetValue(id, out var n) ? n : "";
-        RichIcon? icon = app.Length == 0 ? null : IconCache.Get(page.Paths.GetValueOrDefault(m.FgApp!.Value)) is { } img ? new RichIcon(Image: img) : new RichIcon(Letter: app[..1].ToUpperInvariant());
         static double Both(SystemMinute x) => (x.CpuPower ?? 0) + (x.GpuPower ?? 0);
         double total = Both(m);
         Brush cpu = ChartPaint.CpuBrush, gpu = ChartPaint.Brush(ChartPaint.Gpu);
@@ -339,8 +338,7 @@ public sealed partial class PowerViewModel : ObservableObject
             : Lang.T($"{PowerReport.Watts(-diff)} less than the day's average of {PowerReport.Watts(average)}");
         return new RichTip(title)
         {
-            Sub = app.Length > 0 ? Lang.T($"{app} in front") : Lang.T("Nothing in front"),
-            SubIcon = icon,
+            App = app.Length > 0 ? RichApp.Of(app, page.Paths.GetValueOrDefault(m.FgApp!.Value), RichApp.Now(IsGame(page.Report, m.FgApp))) : RichApp.None(),
             Big = PowerReport.Watts(total),
             BigWord = two ? Lang.T("CPU and GPU together") : m.CpuPower is not null ? "CPU" : "GPU",
             Split = split.Count > 1 ? split : [],
@@ -472,6 +470,9 @@ public sealed partial class PowerViewModel : ObservableObject
         _ => Lang.T("in this period"),
     };
 
+    /// <summary>Whether an app in front counts as a game, as the period's apps have it.</summary>
+    private static bool IsGame(PowerReport r, long? app) => r.Apps.Any(a => a.App == app && a.IsGame);
+
     /// <summary>An hour's hover (the average watts of each part) or a month's (their energy, the cost), with the app in front for most of it.</summary>
     private static RichTip StretchTip(PowerReport r, PowerBucket b, string title, Func<long, string> name, IReadOnlyDictionary<long, string?> paths, (double PerKwh, string Code)? price)
     {
@@ -483,11 +484,11 @@ public sealed partial class PowerViewModel : ObservableObject
         if (b.CpuWh is double c) { rows.Add(new RichRow(cpu, "CPU", Of(c), hour ? Lang.T("average") : null)); split.Add((cpu, c)); }
         if (b.GpuWh is double g) { rows.Add(new RichRow(gpu, "GPU", Of(g), hour ? Lang.T("average") : null)); split.Add((gpu, g)); }
         string top = b.TopApp is long id ? name(id) : "";
-        RichIcon? icon = top.Length == 0 ? null : IconCache.Get(paths.GetValueOrDefault(b.TopApp!.Value)) is { } img ? new RichIcon(Image: img) : new RichIcon(Letter: top[..1].ToUpperInvariant());
+        // An hour says how long it was in use; a month that the most energy went then (its time there isn't what picked it).
+        string line = hour ? RichApp.For(IsGame(r, b.TopApp), (b.Apps?.FirstOrDefault(a => a.App == b.TopApp)?.Minutes ?? 0) * 60.0) : Lang.T("The most energy while in use");
         return new RichTip(title)
         {
-            Sub = top.Length == 0 ? Lang.T("Nothing in front") : hour ? Lang.T($"{top} in front") : Lang.T($"Most of it with {top} in front"),
-            SubIcon = icon,
+            App = top.Length == 0 ? RichApp.None() : RichApp.Of(top, paths.GetValueOrDefault(b.TopApp!.Value), line),
             Big = hour ? "" : PowerReport.Kwh(b.Wh),
             BigWord = hour ? "" : b.CpuWh is not null && b.GpuWh is not null ? Lang.T("CPU and GPU") : b.CpuWh is not null ? "CPU" : "GPU",
             Split = !hour && split.Count > 1 ? split : [],
@@ -542,14 +543,12 @@ public sealed partial class PowerViewModel : ObservableObject
         BatteryTip = (s, m) =>
         {
             string app = Name(m.App);
-            RichIcon? icon = app.Length == 0 ? null : IconCache.Get(page.Paths.GetValueOrDefault(m.App!.Value)) is { } img ? new RichIcon(Image: img) : new RichIcon(Letter: app[..1].ToUpperInvariant());
             var facts = new List<RichFact>();
             if (m.Draw is double w) facts.Add(new RichFact(Lang.T("Draw"), PowerReport.Watts(w)));
             facts.Add(new RichFact(Lang.T("This stretch"), Lang.T($"{s.Start}% to {s.End}% in {Units.Duration(s.Length * 60.0)}")));
             return new RichTip(Lang.T($"{Day(m.Ts)}, {Time(m.Ts)}"))
             {
-                Sub = app.Length > 0 ? Lang.T($"{app} in front") : Lang.T("Nothing in front"),
-                SubIcon = icon,
+                App = app.Length > 0 ? RichApp.Of(app, page.Paths.GetValueOrDefault(m.App!.Value), RichApp.Now(IsGame(page.Report, m.App))) : RichApp.None(),
                 Big = $"{m.Level}%",
                 BigWord = Lang.T("battery level"),
                 Facts = facts,

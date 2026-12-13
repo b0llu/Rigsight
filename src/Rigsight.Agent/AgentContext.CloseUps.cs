@@ -101,23 +101,23 @@ internal sealed partial class AgentContext
         SampleGpuLimits();
     }
 
-    // What held an NVIDIA card's clocks back while a game was in front (issue #20, 9a): seconds of each, written a minute
+    // What limited an NVIDIA card's speed while a game was in front (issue #20, 9a): seconds of each, written a minute
     // at a time. Nothing on other cards.
     private long _gpuLimitMinute;
-    private int _gpuPower, _gpuHeat, _gpuHardware, _gpuNone;
+    private int _gpuPower, _gpuHeat, _gpuHardware, _gpuBrake, _gpuNone;
 
     private void SampleGpuLimits()
     {
         long minute = TimeUtil.NowUnix() / 60 * 60;
         if (minute != _gpuLimitMinute)
         {
-            if (_gpuPower + _gpuHeat + _gpuHardware + _gpuNone > 0)
+            if (_gpuPower + _gpuHeat + _gpuHardware + _gpuBrake + _gpuNone > 0)
             {
-                try { _db.AddGpuLimitMinute(_gpuLimitMinute, _gpuPower, _gpuHeat, _gpuHardware, _gpuNone); }
+                try { _db.AddGpuLimitMinute(_gpuLimitMinute, _gpuPower, _gpuHeat, _gpuHardware, _gpuBrake, _gpuNone); }
                 catch (Exception ex) { _errors.Failed("gpu limits", ex); }
             }
             _gpuLimitMinute = minute;
-            _gpuPower = _gpuHeat = _gpuHardware = _gpuNone = 0;
+            _gpuPower = _gpuHeat = _gpuHardware = _gpuBrake = _gpuNone = 0;
         }
         if (_tracker.FrontGame.Pid == 0 || Sensors.NvidiaReasons.Read() is not { } reasons) return;
         var limit = Core.Parts.GpuLimits.Of(reasons);
@@ -125,6 +125,7 @@ internal sealed partial class AgentContext
         if (limit.HasFlag(Core.Parts.GpuLimits.Limit.Power)) _gpuPower++;
         if (limit.HasFlag(Core.Parts.GpuLimits.Limit.Heat)) _gpuHeat++;
         if (limit.HasFlag(Core.Parts.GpuLimits.Limit.Hardware)) _gpuHardware++;
+        if (limit.HasFlag(Core.Parts.GpuLimits.Limit.Brake)) _gpuBrake++;
     }
 
     /// <summary>

@@ -19,7 +19,11 @@ public sealed record LatencyDriver(string Driver, DriverPart? Part, int LongestU
 /// <param name="Others">Since 1.22.0, for its hover: the other drivers busy in it with their longest, longest first (null: not read, the game views).</param>
 /// <param name="Game">Since 1.22.0: the game in front for most of it (null: none).</param>
 public sealed record LatencySlot(DateTime Start, DateTime End, int? LongestUs, string Driver, int Long, bool Lost, int? WakeUs, int? WakeMedianUs,
-    IReadOnlyList<LatencySlotDriver>? Others = null, long? Game = null);
+    IReadOnlyList<LatencySlotDriver>? Others = null, long? Game = null)
+{
+    /// <summary>How long that game was in front in it, in minutes.</summary>
+    public int GameMinutes { get; init; }
+}
 
 /// <summary>A driver busy in a slot, and its longest call then (µs).</summary>
 public sealed record LatencySlotDriver(string Driver, int Us);
@@ -162,7 +166,7 @@ public sealed record LatencyReport(DateTime From, DateTime To, LatencyFilter Fil
                 if (m.Key >= s) count[m.Value] = count.GetValueOrDefault(m.Value) + 1;
             }
             long? game = count.Count == 0 ? null : count.MaxBy(kv => kv.Value).Key;
-            result.Add(slot with { Others = others, Game = game });
+            result.Add(slot with { Others = others, Game = game, GameMinutes = game is long g ? count[g] : 0 });
         }
         return result;
     }

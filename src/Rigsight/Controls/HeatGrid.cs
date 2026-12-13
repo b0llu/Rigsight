@@ -97,8 +97,7 @@ public sealed class HeatGrid : FrameworkElement
         var warmest = (Hours ?? []).Where(x => x.Cpu is not null || x.Gpu is not null).MaxBy(x => Math.Max(x.Cpu ?? 0, x.Gpu ?? 0));
         return new RichTip(title)
         {
-            Sub = read.App is { Length: > 0 } app ? Lang.T($"{app} in front") : Lang.T("No app in front for long"),
-            SubIcon = read.App is { Length: > 0 } name ? Services.IconCache.Get(read.AppPath) is { } img ? new RichIcon(Image: img) : new RichIcon(Letter: name[..1].ToUpperInvariant()) : null,
+            App = read.App is { Length: > 0 } app ? RichApp.Of(app, read.AppPath, RichApp.For(read.AppIsGame, read.AppSec)) : RichApp.None(Lang.T("No app in use for long")),
             Rows = rows,
             Foot = warmest is null ? null : warmest.Hour == hour ? Lang.T("The warmest hour this week")
                 : Lang.T($"The warmest hour this week was {warmest.Hour.ToString("dddd", culture)}, {TimeText.At(warmest.Hour, "h tt")}"),

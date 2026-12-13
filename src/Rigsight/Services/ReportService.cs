@@ -69,12 +69,13 @@ public sealed partial class ReportService(SettingsModel settings)
                     + $"{(report.Swap is { } w ? $"{w.NewName} at {w.At:d MMM HH:mm}" : "none")}, figures counted from {report.CountedFrom:d MMM HH:mm}");
             // A day is drawn from its minutes.
             var minutes = report.Step == Core.Parts.PartStep.Hour ? db.GetMinutes(TimeUtil.ToUnix(from), TimeUtil.ToUnix(to)) : [];
+            var limits = part == Core.Parts.Part.Gpu ? db.GetGpuLimits(TimeUtil.ToUnix(from), TimeUtil.ToUnix(to)) : Core.Parts.GpuLimitReport.Empty;
             var ids = report.Apps.Select(a => a.App).Concat(report.Slots.SelectMany(x => x.GameTimes).Select(g => g.App)).Concat(minutes.Select(m => m.FgApp).OfType<long>())
-                .Concat(report.Marks.SelectMany(m => m.Before.ByGame.Keys.Concat(m.After.ByGame.Keys))).Distinct().ToList();
+                .Concat(report.Marks.SelectMany(m => m.Before.ByGame.Keys.Concat(m.After.ByGame.Keys)))
+                .Concat(limits.Times.SelectMany(t => t.Apps).Select(a => a.App).Where(games.Contains)).Distinct().ToList();
             var names = ids.ToDictionary(id => id, id => ReportBuilder.NameOf(apps, s, id));
             var paths = ids.ToDictionary(id => id, id => apps.TryGetValue(id, out var a) ? a.Path : null);
             IconCache.Warm(paths.Values);
-            var limits = part == Core.Parts.Part.Gpu ? db.GetGpuLimits(TimeUtil.ToUnix(from), TimeUtil.ToUnix(to)) : default;
             return new ViewModels.PartPage(report, names, paths) { Minutes = minutes, Games = games, Limits = limits };
         });
     }
@@ -367,13 +368,17 @@ public sealed partial class ReportService(SettingsModel settings)
             var apps = db.LoadApps().ToDictionary(a => a.Id);
             string? Name(long id) => apps.TryGetValue(id, out var a) ? s.AppNames.TryGetValue(a.Exe, out var alias) ? alias : Core.Apps.AppCatalog.KnownName(a.Exe) ?? a.Name : null;
             var tops = db.GetAppHours(from, to).GroupBy(h => TimeUtil.LocalHourStart(TimeUtil.FromUnix(h.Ts)))
-                .ToDictionary(g => g.Key, g => g.MaxBy(h => h.FgSec) is { FgSec: >= 600 } top ? top.AppId : (long?)null);
-            var front = tops.ToDictionary(kv => kv.Key, kv => kv.Value is long id ? Name(id) : null);
-            var frontPath = tops.ToDictionary(kv => kv.Key, kv => kv.Value is long id && apps.TryGetValue(id, out var a) ? a.Path : null);
+                .ToDictionary(g => g.Key, g => g.MaxBy(h => h.FgSec) is { FgSec: >= 600 } top ? top : null);
             return db.GetTempHours(from, to).Select(m =>
             {
                 var hour = TimeUtil.LocalHourStart(TimeUtil.FromUnix(m.Ts));
-                return new Models.HeatHour(hour, m.CpuTemp ?? m.CpuTempMax, m.GpuTemp ?? m.GpuTempMax, front.GetValueOrDefault(hour)) { CpuHigh = m.CpuTempMax, GpuHigh = m.GpuTempMax, AppPath = frontPath.GetValueOrDefault(hour) };
+                var top = tops.GetValueOrDefault(hour);
+                return new Models.HeatHour(hour, m.CpuTemp ?? m.CpuTempMax, m.GpuTemp ?? m.GpuTempMax, top is null ? null : Name(top.AppId))
+                {
+                    CpuHigh = m.CpuTempMax, GpuHigh = m.GpuTempMax,
+                    AppPath = top is not null && apps.TryGetValue(top.AppId, out var a) ? a.Path : null,
+                    AppSec = top?.FgSec ?? 0, AppIsGame = top is not null && ReportBuilder.CategoryOf(apps, s, top.AppId) == Core.Settings.AppCategory.Game,
+                };
             }).ToList();
         });
     }

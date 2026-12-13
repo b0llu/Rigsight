@@ -18,20 +18,20 @@ using Rigsight.Services;
 
 namespace Rigsight.ViewModels;
 
-/// <summary>The GPU or CPU page's history for a period, with the names and files of the apps it mentions.</summary>
-/// <summary>A row of the GPU's "What held the clocks back": the reason, its time, its share (0 to 100) and its bar's colour (a brush's name).</summary>
-public sealed record GpuLimitRow(string Name, string Time, double Share, string Brush)
-{
-    public double Front => Share / 100;
-}
+/// <summary>
+/// A row of the GPU's "What limited the GPU's speed": the limit, what it means in a line, its icon, its colours (brushes by
+/// name), its time, its share of the time in games (0 to 1) and its hover.
+/// </summary>
+public sealed record GpuLimitRow(string Name, string Meaning, string Glyph, string Ink, string Back, string Time, double Share, Func<RichTip> Tip);
 
+/// <summary>The GPU or CPU page's history for a period, with the names and files of the apps it mentions.</summary>
 public sealed record PartPage(PartReport Report, IReadOnlyDictionary<long, string> Names, IReadOnlyDictionary<long, string?> Paths)
 {
     /// <summary>A day's minutes, where the period is one (or two); none otherwise.</summary>
     public IReadOnlyList<SystemMinute> Minutes { get; init; } = [];
     public IReadOnlySet<long> Games { get; init; } = new HashSet<long>();
-    /// <summary>The GPU's: seconds NVIDIA said each held its clocks back while a game ran (issue #20); all 0 on other cards.</summary>
-    public (long Power, long Heat, long Hardware, long None) Limits { get; init; }
+    /// <summary>The GPU's: what NVIDIA said limited its speed while a game ran (issue #20); empty on other cards.</summary>
+    public GpuLimitReport Limits { get; init; } = GpuLimitReport.Empty;
 }
 
 /// <summary>
@@ -641,24 +641,68 @@ public sealed partial class PartViewModel : ObservableObject
     public bool HasApps => Apps.Count > 0;
     partial void OnAppsChanged(IReadOnlyList<PartAppView> value) => OnPropertyChanged(nameof(HasApps));
 
-    // ── What held the clocks back (issue #20, 9a) ──
+    // ── What limited the GPU's speed (issue #20, 9a; redrawn 2026-12-13, approved mock-up) ──
 
-    /// <summary>NVIDIA's reasons while a game ran in the period: a row each with its time and its share as a bar.</summary>
+    /// <summary>NVIDIA's reasons while a game ran in the period: a row each, with what it means, its time and its share as a bar.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasLimits))] private IReadOnlyList<GpuLimitRow> _limitRows = [];
+    /// <summary>The time read, at the card's right: "6h 23m in games".</summary>
+    [ObservableProperty] private string _limitsCaption = "";
     public bool HasLimits => LimitRows.Count > 0 && !IsSecond;
 
     private void FillLimits()
     {
-        var (power, heat, hardware, none) = _page?.Limits ?? default;
-        long all = power + heat + hardware + none;
-        if (all < 60) { LimitRows = []; return; }
-        var rows = new List<GpuLimitRow>();
-        void Add(string name, long sec, string brush) { if (sec > 0) rows.Add(new GpuLimitRow(name, Units.Duration(sec), 100.0 * sec / all, brush)); }
-        Add(Lang.T("Its power limit"), power, "GpuBrush");
-        Add(Lang.T("Its temperature limit"), heat, "GpuBrush");
-        Add(Lang.T("A hardware slowdown"), hardware, "GpuBrush");
-        Add(Lang.T("Nothing held it back"), none, "MutedBrush");
-        LimitRows = rows;
+        if (_page is not { Limits: { Seconds: >= 60 } limits } page) { LimitRows = []; LimitsCaption = ""; return; }
+        LimitsCaption = Lang.T($"{Units.Duration(limits.Seconds)} in games");
+        LimitRows = LimitRowsOf(page);
+    }
+
+    internal static IReadOnlyList<GpuLimitRow> LimitRowsOf(PartPage page) => [.. page.Limits.Shown.Select(t => RowOf(t, page.Limits, page))];
+
+    // The colours are the tiles' above: power indigo, temperature cyan; amber only for the two that are worth a look.
+    private static GpuLimitRow RowOf(GpuLimitTime t, GpuLimitReport all, PartPage page)
+    {
+        var (name, meaning, glyph, ink, back) = t.Limit switch
+        {
+            GpuLimits.Limit.Power => (Lang.T("Power limit"), Lang.T("Speed was kept down to stay within the GPU's power limits. Common in games."), "\uE945", "IndigoBrush", "IndigoSoftBrush"),
+            GpuLimits.Limit.Heat => (Lang.T("Temperature limit"), Lang.T("Speed was kept down to stop it getting too hot."), "\uE9CA", "GpuBrush", "GpuSoftBrush"),
+            GpuLimits.Limit.Hardware => (Lang.T("Hardware slowdown"), Lang.T("The GPU's own protection cut its speed. Worth a look if it keeps happening."), "\uEA18", "WarmBrush", "WarmSoftBrush"),
+            GpuLimits.Limit.Brake => (Lang.T("Power brake"), Lang.T("A signal from outside the GPU, such as from the power supply, cut its speed. Worth a look if it keeps happening."), "\uE7BA", "WarmBrush", "WarmSoftBrush"),
+            _ => (Lang.T("No limit"), Lang.T("None of these was keeping its speed down."), "\uE73E", "MutedBrush", "Surface2Brush"),
+        };
+        return new GpuLimitRow(name, meaning, glyph, ink, back, Units.Duration(t.Seconds), Math.Min(1, (double)t.Seconds / all.Seconds), () => LimitTip(name, t, all, page));
+    }
+
+    /// <summary>A limit's hover: its time, the games it was in, and the GPU's watts or its highest temperatures then.</summary>
+    internal static RichTip LimitTip(string name, GpuLimitTime t, GpuLimitReport all, PartPage page)
+    {
+        const int shown = 5;
+        var games = t.Apps.Where(a => page.Games.Contains(a.App) && page.Names.ContainsKey(a.App)).ToList();
+        var items = games.Take(shown).Select(a => new RichItem(IconOf(page, a.App), page.Names[a.App], Units.Duration(a.Seconds))).ToList();
+        if (games.Count > shown)
+        {
+            int more = games.Count - shown;
+            items.Add(new RichItem(null, more == 1 ? Lang.T("1 more game") : Lang.T($"{more} more games"), Units.Duration(games.Skip(shown).Sum(a => a.Seconds))));
+        }
+        var facts = new List<RichFact>();
+        if (t.Limit is GpuLimits.Limit.Power or GpuLimits.Limit.Brake or GpuLimits.Limit.None)
+        {
+            if (t.Watts is double w) facts.Add(new RichFact(Lang.T("Average GPU power"), $"{Math.Round(w):0} W"));
+            if (t.WattsHighest is double high) facts.Add(new RichFact(Lang.T("Highest minute"), $"{Math.Round(high):0} W"));
+        }
+        else
+        {
+            if (t.TempHighest is double temp) facts.Add(new RichFact(Lang.T("Highest temperature"), Units.TempShort(temp)));
+            if (t.HotSpotHighest is double hot) facts.Add(new RichFact(Lang.T("Highest hot spot"), Units.TempShort(hot)));
+        }
+        return new RichTip(name)
+        {
+            Big = Units.Duration(t.Seconds),
+            BigWord = Lang.T($"of {Units.Duration(all.Seconds)} in games"),
+            Notes = items.Count > 0 ? [new RichNote(Lang.T("Games"), items)] : [],
+            NotesFirst = true,
+            Facts = facts,
+            Aside = t.Limit == GpuLimits.Limit.Power ? Lang.T("This doesn't mean your power supply is too weak.") : null,
+        };
     }
 
     private void Fill()
@@ -842,8 +886,7 @@ public sealed partial class PartViewModel : ObservableObject
         Fact(PartMetric.Clock, IsGpu ? m.GpuClock : m.CpuClock);
         return new RichTip(Minute(m.Ts))
         {
-            Sub = name is null ? null : Lang.T($"{name} in front"),
-            SubIcon = name is null ? null : IconOf(page, m.FgApp!.Value),
+            App = m.FgApp is not long front ? RichApp.None() : name is null ? null : RichApp.Of(name, page.Paths.GetValueOrDefault(front), RichApp.Now(page.Games.Contains(front))),
             Big = MinuteOf(m) is double v ? PartReport.Figure(Metric, v) : "—",
             BigWord = StatShown switch { ReadingStat.Highest => Lang.T("highest"), ReadingStat.Lowest => Lang.T("lowest"), _ => Lang.T("average") },
             Facts = facts,
@@ -987,15 +1030,10 @@ public sealed partial class PartViewModel : ObservableObject
             return IconCache.Get(page.Paths.GetValueOrDefault(id)) is { } img ? new RichIcon(Image: img) : new RichIcon(Letter: n.Length > 0 ? n[..1].ToUpperInvariant() : "?");
         }
         var games = s.GameTimes.Where(g => Name(g.App).Length > 0).ToList();
-        string? sub;
-        RichIcon? subIcon = null;
-        if (step == PartStep.Hour)
-        {
-            if (games.Count > 0) { sub = Lang.T($"{Name(games[0].App)} in front"); subIcon = IconOf(games[0].App); }
-            else sub = Lang.T("No game in front");
-        }
         // A day's or a week's split is on each side's own label (2026-12-02: the sentence under the date wrapped and said the sides twice).
-        else sub = null;
+        RichApp? app = step != PartStep.Hour ? null
+            : games.Count > 0 ? RichApp.Of(Name(games[0].App), page.Paths.GetValueOrDefault(games[0].App), RichApp.For(true, games[0].Minutes * 60.0))
+            : RichApp.None(Lang.T("No game played"));
 
         var facts = new List<RichFact>();
         void Side(PartSide? side, string label, Brush brush)
@@ -1013,8 +1051,7 @@ public sealed partial class PartViewModel : ObservableObject
         var driver = page.Report.Marks.FirstOrDefault(m => m.Kind == PartMarkKind.Driver && m.Slot == index);
         return new RichTip(title)
         {
-            Sub = sub,
-            SubIcon = subIcon,
+            App = app,
             Facts = facts,
             Notes = notes,
             Mark = driver is null ? null : PartMarks.DayLine(driver, step),

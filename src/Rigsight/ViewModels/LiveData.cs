@@ -973,7 +973,8 @@ public sealed partial class LiveData : ObservableObject
         for (; i < minutes.Count && minutes[i].Ts < to; i++) inStretch.Add(minutes[i]);
         var front = Core.Reports.HeatWhoReader.FrontOf(inStretch, id => apps.TryGetValue(id, out var a) ? a : null);
         // An hour or more is said with how long each app was in front; a minute, or a few, without.
-        return front.Count == 0 ? null : new Controls.HeatWho(front, Timed: toMs - fromMs >= 30 * 60_000);
+        // Recorded with nobody using the PC is said ("No app in use"); a stretch with no minute at all names nothing.
+        return inStretch.Count == 0 ? null : new Controls.HeatWho(front, Timed: toMs - fromMs >= 30 * 60_000);
     }
 
     private sealed class MinuteByTime : IComparer<Core.Data.SystemMinute>

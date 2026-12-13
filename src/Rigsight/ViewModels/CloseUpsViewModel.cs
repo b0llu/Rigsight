@@ -671,7 +671,7 @@ public sealed partial class CloseUpOpened : ObservableObject
         SeenKind.Trim => new("", "PurpleBrush", Lang.T($"Windows took back {Units.Bytes(s.Bytes)} of the game's memory"), Before(s.BeforeMs)),
         SeenKind.LeftDirect => new("", "GpuBrush", Lang.T("The game left its fast path to the screen"), Before(s.BeforeMs), s.Name ?? ""),
         SeenKind.InputLate => new("", "SkyBrush", Lang.T("Windows was slow to hand the game its input"), PartInk.Ms(s.Ms)),
-        SeenKind.GpuLimit => new("", "GpuBrush", Lang.T($"NVIDIA said {GpuLimitWords((ulong)s.Count)} held the GPU's clocks back"), ""),
+        SeenKind.GpuLimit => new("", "GpuBrush", Lang.T($"NVIDIA said {GpuLimitWords((Core.Parts.GpuLimits.Limit)s.Count)} held the GPU's clocks back"), ""),
         SeenKind.DriverCall => new(LatencyWords.Icon(s.File ?? "", null), AreaBrush(s.File ?? ""), Lang.T($"{DriverWords.Who(s.File ?? "", null)} kept a core busy"), PartInk.Ms(s.Ms), s.File ?? ""),
         SeenKind.OtherApp => new("", "CpuBrush", Lang.T($"{s.Name} was busy on the CPU"), PartInk.Ms(s.Ms)),
         _ => null,
@@ -679,13 +679,14 @@ public sealed partial class CloseUpOpened : ObservableObject
 
     private static string Before(double ms) => ms < 1 ? Lang.T("in the frame") : Lang.T($"{ms:0} ms before");
 
-    internal static string GpuLimitWords(ulong reasons)
+    /// <summary>The limits a close-up recorded, which it keeps already grouped (not NVIDIA's own bits: read as those, the power limit came out as "a limit").</summary>
+    internal static string GpuLimitWords(Core.Parts.GpuLimits.Limit l)
     {
-        var l = Core.Parts.GpuLimits.Of(reasons);
         var words = new List<string>();
         if (l.HasFlag(Core.Parts.GpuLimits.Limit.Power)) words.Add(Lang.T("its power limit"));
         if (l.HasFlag(Core.Parts.GpuLimits.Limit.Heat)) words.Add(Lang.T("its temperature limit"));
         if (l.HasFlag(Core.Parts.GpuLimits.Limit.Hardware)) words.Add(Lang.T("a hardware slowdown"));
+        if (l.HasFlag(Core.Parts.GpuLimits.Limit.Brake)) words.Add(Lang.T("a power brake"));
         return words.Count == 0 ? Lang.T("a limit") : Wording.JoinAnd(words);
     }
 

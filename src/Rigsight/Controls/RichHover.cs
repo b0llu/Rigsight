@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using Rigsight.Core;
 
 namespace Rigsight.Controls;
 
@@ -28,15 +29,42 @@ public sealed record RichItem(RichIcon? Icon, string Text, string? Right = null,
 public sealed record RichNote(string Label, IReadOnlyList<RichItem> Items);
 
 /// <summary>
-/// What a rich hover says (1.22.0, the approved mock-up's richTip): a title and a grey line under it (with an icon, a game
-/// in front), one big figure with its word, a split bar in the parts' colours and their rows, the facts in a shaded box,
+/// The app a hover names, on a line of its own under the title (2026-12-13, the approved mock-up; before, "Google Chrome in
+/// front" in small grey was read past): its icon, its name, and how it was used in grey under it ("In use", "Playing", "In
+/// use for 21m, Google Chrome for 16m"). With no <see cref="Name"/>, <see cref="Line"/> alone ("No app in use"), in the same
+/// height, so the box doesn't jump as the pointer moves. It says what was in use, never that it made the heat.
+/// </summary>
+public sealed record RichApp(string? Name, string Line, RichIcon Icon)
+{
+    /// <summary>An app with its own icon, or its first letter when it has none.</summary>
+    public static RichApp Of(string name, string? path, string line) => new(name, line,
+        Services.IconCache.Get(path) is { } image ? new RichIcon(Image: image) : new RichIcon(Letter: name.Length > 0 ? name[..1].ToUpperInvariant() : "?"));
+
+    /// <summary>No app to name, and why (<see cref="NoApp"/> when none is given).</summary>
+    public static RichApp None(string? line = null) => new(null, line ?? NoApp, new RichIcon(Glyph: "\uE7F4", Ink: ChartPaint.Faint));
+
+    /// <summary>Nothing was in front and in use (the screen locked, nobody at the PC).</summary>
+    public static string NoApp => Lang.T("No app in use");
+
+    /// <summary>A minute's line.</summary>
+    public static string Now(bool game) => game ? Lang.C("app", "Playing") : Lang.T("In use");
+
+    /// <summary>A longer stretch's line, with how long.</summary>
+    public static string For(bool game, double seconds) =>
+        game ? Lang.T($"Played for {Units.Duration(seconds)}") : Lang.T($"In use for {Units.Duration(seconds)}");
+}
+
+/// <summary>
+/// What a rich hover says (1.22.0, the approved mock-up's richTip): a title and a grey line under it (or the app in use
+/// then, see <see cref="RichApp"/>), one big figure with its word, a split bar in the parts' colours and their rows, the facts in a shaded box,
 /// notes of what's behind it with their icons, a line in the update colour, and what a click does under a thin line. Any
 /// part left empty is left out.
 /// </summary>
 public sealed record RichTip(string Title)
 {
     public string? Sub { get; init; }
-    public RichIcon? SubIcon { get; init; }
+    /// <summary>The app in use then, under the title (in place of <see cref="Sub"/>).</summary>
+    public RichApp? App { get; init; }
     public string Big { get; init; } = "";
     public string BigWord { get; init; } = "";
     public Brush? BigBrush { get; init; }
@@ -44,6 +72,8 @@ public sealed record RichTip(string Title)
     public IReadOnlyList<RichRow> Rows { get; init; } = [];
     public IReadOnlyList<RichFact> Facts { get; init; } = [];
     public IReadOnlyList<RichNote> Notes { get; init; } = [];
+    /// <summary>The notes go above the facts (what limited the GPU: which games it was comes before its watts).</summary>
+    public bool NotesFirst { get; init; }
     public string? Mark { get; init; }
     /// <summary>A quiet line after <see cref="Mark"/>, in the faint grey (1.23.0: an older part's day on the GPU and CPU history).</summary>
     public string? Aside { get; init; }
@@ -59,7 +89,7 @@ public sealed record RichTip(string Title)
 internal static class RichHover
 {
     public const double Width = 340;
-    private const double PadX = 14, PadY = 12, BoxPad = 10, Corner = 10, IconSize = 20;
+    private const double PadX = 14, PadY = 12, BoxPad = 10, Corner = 10, IconSize = 20, AppIcon = 28, AppH = 36;
 
     private static readonly Typeface IconFace = new(new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
@@ -96,19 +126,41 @@ internal static class RichHover
     {
         double inner = Width - 2 * PadX, left = x + PadX, top = y + PadY, ty = top;
 
-        // The title, and the grey line under it (an icon in front of it: the game in front).
+        // The title, and the grey line under it.
         var title = One(v, t.Title, 13, ChartPaint.TextBrush, inner, bold: true);
         dc?.DrawText(title, new Point(left, ty));
         ty += title.Height;
         if (t.Sub is { Length: > 0 } subText)
         {
             ty += 2;
-            double iconW = t.SubIcon is null ? 0 : 16 + 6;
-            var sub = One(v, subText, 12, ChartPaint.Muted, inner - iconW);
-            double lineH = Math.Max(sub.Height, t.SubIcon is null ? 0 : 16);
-            if (t.SubIcon is { } si && dc is not null) DrawIcon(dc, v, si, new Rect(left, ty + (lineH - 16) / 2, 16, 16));
-            dc?.DrawText(sub, new Point(left + iconW, ty + (lineH - sub.Height) / 2));
-            ty += lineH;
+            var sub = One(v, subText, 12, ChartPaint.Muted, inner);
+            dc?.DrawText(sub, new Point(left, ty));
+            ty += sub.Height;
+        }
+
+        // The app in use then: its icon, its name, and its grey line; with none to name, that line alone, in the same height.
+        if (t.App is { } app)
+        {
+            ty += 8;
+            if (dc is not null)
+            {
+                double tx = left + AppIcon + 10, room = inner - AppIcon - 10;
+                DrawIcon(dc, v, app.Icon, new Rect(left, ty + (AppH - AppIcon) / 2, AppIcon, AppIcon));
+                if (app.Name is { Length: > 0 } appName)
+                {
+                    var name = One(v, appName, 15, ChartPaint.TextBrush, room, bold: true);
+                    var line = One(v, app.Line, 12, ChartPaint.Muted, room);
+                    double nameY = ty + (AppH - name.Height - line.Height) / 2;
+                    dc.DrawText(name, new Point(tx, nameY));
+                    dc.DrawText(line, new Point(tx, nameY + name.Height));
+                }
+                else
+                {
+                    var line = One(v, app.Line, 14, ChartPaint.Muted, room);
+                    dc.DrawText(line, new Point(tx, ty + (AppH - line.Height) / 2));
+                }
+            }
+            ty += AppH + 3;
         }
 
         // The big figure and its word on one baseline.
@@ -176,6 +228,44 @@ internal static class RichHover
             }
         }
 
+        // Each note in a shaded box of its own: its label, then its lines with their icons and figures.
+        void NoteBoxes()
+        {
+            foreach (var note in t.Notes)
+            {
+                if (note.Items.Count == 0) continue;
+                ty += 8;
+                double boxTop = ty, ny = ty + 9, w = inner - 2 * BoxPad;
+                var drawn = new List<(FormattedText Text, Point At)>();
+                var icons = new List<(RichIcon Icon, Rect At)>();
+                var label = One(v, note.Label.ToUpper(CultureInfo.CurrentCulture), 10, ChartPaint.Faint, w, bold: true);
+                drawn.Add((label, new Point(left + BoxPad, ny)));
+                ny += label.Height;
+                foreach (var item in note.Items)
+                {
+                    ny += 5;
+                    double ix = left + BoxPad, iconW = item.Icon is null ? 0 : IconSize + 8;
+                    var right = item.Right is { Length: > 0 } r ? One(v, r, 12.5, ChartPaint.TextBrush, w / 2, bold: true) : null;
+                    double textW = w - iconW - (right is null ? 0 : right.Width + 8);
+                    var text = item.Wrap ? Wrapped(v, item.Text, 12.5, ChartPaint.TextBrush, textW) : One(v, item.Text, 12.5, ChartPaint.TextBrush, textW);
+                    double lineH = Math.Max(item.Icon is null ? 0 : IconSize, text.Height);
+                    if (item.Icon is { } icon) icons.Add((icon, new Rect(ix, ny + (lineH - IconSize) / 2, IconSize, IconSize)));
+                    drawn.Add((text, new Point(ix + iconW, ny + (lineH - text.Height) / 2)));
+                    if (right is not null) drawn.Add((right, new Point(ix + w - right.Width, ny + (lineH - right.Height) / 2)));
+                    ny += lineH;
+                }
+                double boxH = ny - boxTop + 9;
+                if (dc is not null)
+                {
+                    dc.DrawRoundedRectangle(ChartPaint.Track, null, new Rect(left, boxTop, inner, boxH), 8, 8);
+                    foreach (var (icon, at) in icons) DrawIcon(dc, v, icon, at);
+                    foreach (var (text, at) in drawn) dc.DrawText(text, at);
+                }
+                ty += boxH;
+            }
+        }
+        if (t.NotesFirst) NoteBoxes();
+
         // The facts in a shaded box, filling its width (2026-12-08, approved mock-up): see Rows.
         if (t.Facts.Count > 0)
         {
@@ -238,39 +328,7 @@ internal static class RichHover
             ty += boxH;
         }
 
-        // Each note in a shaded box of its own: its label, then its lines with their icons and figures.
-        foreach (var note in t.Notes)
-        {
-            if (note.Items.Count == 0) continue;
-            ty += 8;
-            double boxTop = ty, ny = ty + 9, w = inner - 2 * BoxPad;
-            var drawn = new List<(FormattedText Text, Point At)>();
-            var icons = new List<(RichIcon Icon, Rect At)>();
-            var label = One(v, note.Label.ToUpper(CultureInfo.CurrentCulture), 10, ChartPaint.Faint, w, bold: true);
-            drawn.Add((label, new Point(left + BoxPad, ny)));
-            ny += label.Height;
-            foreach (var item in note.Items)
-            {
-                ny += 5;
-                double ix = left + BoxPad, iconW = item.Icon is null ? 0 : IconSize + 8;
-                var right = item.Right is { Length: > 0 } r ? One(v, r, 12.5, ChartPaint.TextBrush, w / 2, bold: true) : null;
-                double textW = w - iconW - (right is null ? 0 : right.Width + 8);
-                var text = item.Wrap ? Wrapped(v, item.Text, 12.5, ChartPaint.TextBrush, textW) : One(v, item.Text, 12.5, ChartPaint.TextBrush, textW);
-                double lineH = Math.Max(item.Icon is null ? 0 : IconSize, text.Height);
-                if (item.Icon is { } icon) icons.Add((icon, new Rect(ix, ny + (lineH - IconSize) / 2, IconSize, IconSize)));
-                drawn.Add((text, new Point(ix + iconW, ny + (lineH - text.Height) / 2)));
-                if (right is not null) drawn.Add((right, new Point(ix + w - right.Width, ny + (lineH - right.Height) / 2)));
-                ny += lineH;
-            }
-            double boxH = ny - boxTop + 9;
-            if (dc is not null)
-            {
-                dc.DrawRoundedRectangle(ChartPaint.Track, null, new Rect(left, boxTop, inner, boxH), 8, 8);
-                foreach (var (icon, at) in icons) DrawIcon(dc, v, icon, at);
-                foreach (var (text, at) in drawn) dc.DrawText(text, at);
-            }
-            ty += boxH;
-        }
+        if (!t.NotesFirst) NoteBoxes();
 
         // A line in the update colour (dropped readings, a change that day).
         if (t.Mark is { Length: > 0 } mark)

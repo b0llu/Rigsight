@@ -733,21 +733,15 @@ public sealed partial class LatencyViewModel : ObservableObject
         IReadOnlyDictionary<long, (string Name, string? Path)>? games)
     {
         var f = LatencyHover.Of(s, hourly, metric, d => parts.GetValueOrDefault(d))!;
-        RichIcon? subIcon = null;
-        string sub = Lang.T("No game in front");
-        if (f.Game is long g && games?.GetValueOrDefault(g) is { Name.Length: > 0 } game)
-        {
-            sub = Lang.T($"{game.Name} in front");
-            subIcon = IconCache.Get(game.Path) is { } img ? new RichIcon(Image: img) : new RichIcon(Letter: game.Name[..1].ToUpperInvariant());
-        }
+        var app = f.Game is long g && games?.GetValueOrDefault(g) is { Name.Length: > 0 } game
+            ? RichApp.Of(game.Name, game.Path, RichApp.For(true, s.GameMinutes * 60.0)) : RichApp.None(Lang.T("No game played"));
         var facts = new List<RichFact>();
         if (f.By is { } by) facts.Add(new RichFact(Lang.T("By"), by.Who, Wide: true, Icon: KindIcon(by), Detail: by.Driver.Length > 0 ? by.Driver : null));
         facts.AddRange(f.Facts.Select(x => new RichFact(x.Label, x.Value)));
         var others = f.Others.Select(o => new RichItem(KindIcon(o), o.Who, o.Ms)).ToList();
         return new RichTip(f.Title)
         {
-            Sub = sub,
-            SubIcon = subIcon,
+            App = app,
             Big = f.Big,
             BigWord = f.BigWord,
             Facts = facts,

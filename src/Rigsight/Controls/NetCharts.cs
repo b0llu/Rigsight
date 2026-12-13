@@ -1020,42 +1020,31 @@ public sealed class BarPair : FrameworkElement
     }
 }
 
-/// <summary>An app's use split three ways: in front, in the background, and while nobody was there (shares, 0–1).</summary>
+/// <summary>
+/// One share of a whole as a rounded bar on a track (what limited the GPU's speed). A share too small to draw is still a dot,
+/// so a few seconds of a day can be seen.
+/// </summary>
 public sealed class ShareBar : FrameworkElement
 {
+    // The colours have no value of their own from the constructor: one set there wins over a row template's, and every bar
+    // came out sky blue (until 2026-12-13).
     public static readonly DependencyProperty FrontProperty = DependencyProperty.Register(
         nameof(Front), typeof(double), typeof(ShareBar), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
-    public static readonly DependencyProperty Background2Property = DependencyProperty.Register(
-        nameof(Background2), typeof(double), typeof(ShareBar), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
-    public static readonly DependencyProperty AwayProperty = DependencyProperty.Register(
-        nameof(Away), typeof(double), typeof(ShareBar), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty BrushProperty = DependencyProperty.Register(
         nameof(Brush), typeof(Brush), typeof(ShareBar), new FrameworkPropertyMetadata(Brushes.DeepSkyBlue, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty TrackProperty = DependencyProperty.Register(
+        nameof(Track), typeof(Brush), typeof(ShareBar), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public ShareBar() => SetResourceReference(BrushProperty, "SkyBrush");
-
+    /// <summary>The share, 0 to 1.</summary>
     public double Front { get => (double)GetValue(FrontProperty); set => SetValue(FrontProperty, value); }
-    /// <summary>The background share (named so it doesn't hide FrameworkElement's own properties).</summary>
-    public double Background2 { get => (double)GetValue(Background2Property); set => SetValue(Background2Property, value); }
-    public double Away { get => (double)GetValue(AwayProperty); set => SetValue(AwayProperty, value); }
     public Brush Brush { get => (Brush)GetValue(BrushProperty); set => SetValue(BrushProperty, value); }
+    public Brush? Track { get => (Brush?)GetValue(TrackProperty); set => SetValue(TrackProperty, value); }
 
     protected override void OnRender(DrawingContext dc)
     {
-        double w = ActualWidth, h = ActualHeight, x = 0;
-        var clip = new RectangleGeometry(new Rect(0, 0, w, h), h / 2, h / 2);
-        clip.Freeze();
-        dc.PushClip(clip);
-        foreach (var (share, opacity) in new[] { (Front, 1.0), (Background2, 0.45), (Away, 0.22) })
-        {
-            double part = w * Math.Clamp(share, 0, 1);
-            if (part <= 0) continue;
-            var brush = Brush.Clone();
-            brush.Opacity = opacity;
-            brush.Freeze();
-            dc.DrawRectangle(brush, null, new Rect(x, 0, part, h));
-            x += part;
-        }
-        dc.Pop();
+        double w = ActualWidth, h = ActualHeight, r = h / 2;
+        if (w <= 0 || h <= 0) return;
+        if (Track is { } track) dc.DrawRoundedRectangle(track, null, new Rect(0, 0, w, h), r, r);
+        if (Front > 0) dc.DrawRoundedRectangle(Brush, null, new Rect(0, 0, Math.Min(w, Math.Max(h, w * Math.Min(1, Front))), h), r, r);
     }
 }
