@@ -290,14 +290,18 @@ public sealed partial class ReportService(SettingsModel settings)
         return Run<(List<Models.DiskUseLine>, DateTime?)?>(db =>
         {
             var apps = db.LoadApps().ToDictionary(a => a.Id);
-            var lines = Core.Storage.AppDrives.Read(db, span, disk).Take(top ?? int.MaxValue)
+            var rows = Core.Storage.AppDrives.Rows(db, span);
+            // What a game read for each hour it was open and again in the same play (1.31): on the list of every drive only.
+            var games = disk is not null ? [] : Core.Storage.GameReads.Of(rows, db.GetSessions(span.From, span.To),
+                GapWords.Within(GapWords.Known(db.GetTraceGaps(TraceGap.Disk, span.From, span.To), TimeUtil.NowUnix()), span.From, Math.Min(span.To, TimeUtil.NowUnix())), span);
+            var lines = Core.Storage.AppDrives.ByApp(rows, disk).Take(top ?? int.MaxValue)
                 .Select(u =>
                 {
                     var app = apps.GetValueOrDefault(u.App);
                     bool system = string.Equals(app?.Exe, "System", StringComparison.OrdinalIgnoreCase);
                     // By the name the person gave it, as the drives' own hover has it.
                     return new Models.DiskUseLine(system ? Lang.T("Windows, for apps") : app is null ? Lang.T("An app") : ReportBuilder.NameOf(apps, s, u.App), system, u.MainDisk, u.Read, u.Write,
-                        system ? null : app?.Path) { Drives = u.Drives };
+                        system ? null : app?.Path) { Drives = u.Drives, Game = games.GetValueOrDefault(u.App) };
                 })
                 .ToList();
             IconCache.Warm(lines.Take(Models.DiskUseRow.InView).Select(l => l.Path));

@@ -14,6 +14,8 @@ internal sealed partial class AgentContext
     private bool _diskFirstLogged, _diskSessionsLogged;
     private int _diskChecks;
     private long _diskEventsBefore;
+    private IReadOnlyDictionary<int, string>? _readersRunning;
+    private int _readersGivenUp;
 
     private static string DiskTraceName => "Rigsight Disk" + RigsightPaths.InstanceSuffix;
 
@@ -48,9 +50,18 @@ internal sealed partial class AgentContext
         if (_isAdmin) FollowGap(TraceGap.Disk, _diskGap, _diskTrace?.Events ?? 0);
         var counts = _diskTrace?.Take();
         MeasureDisksNow(counts);
-        if (_diskTrace is not { } trace || counts is null || counts.Count == 0) return;
+        if (_diskTrace is not { } trace || counts is null) return;
+        // A new list of processes says which readers have ended, reads or no reads this second.
+        var running = ReferenceEquals(_running, _readersRunning) ? null : _running;
+        if (counts.Count == 0)
+        {
+            if (running is not null) trace.SettleReaders([], running);
+            _readersRunning = _running;
+            return;
+        }
         if (!_diskFirstLogged) LogFirstDiskEvents(trace, counts);
-        _tracker.OnDisk(counts, _running);
+        trace.SettleReaders(_tracker.OnDisk(counts, _running), running);
+        _readersRunning = _running;
     }
 
     /// <summary>
@@ -114,7 +125,23 @@ internal sealed partial class AgentContext
             Log.Write("disk", $"Disk use, last hour: {Math.Max(0, events - _diskEventsBefore)} events; {Mb(counted)} put down to apps, "
                 + $"{Mb(noProcess)} with no process named, {Mb(noApp)} of processes gone or not tracked, {Mb(noDrive)} on drives not found");
             _diskEventsBefore = events;
+            LogGameReads();
         }
+    }
+
+    /// <summary>
+    /// Once an hour, when a game read anything: how its reads were told apart, what that takes in memory, and a game there
+    /// was no room for (its split stops there, so the totals under it are short).
+    /// </summary>
+    private void LogGameReads()
+    {
+        var (first, again, untold) = _tracker.TakeGameReads();
+        var (processes, mb, givenUp) = _diskTrace?.Readers() ?? default;
+        if (first + again + untold == 0) return;
+        Log.Write("disk", $"Games' reads, last hour: {Mb(first)} the first time, {Mb(again)} again in the same play, {Mb(untold)} not told apart; "
+            + $"{processes} process(es) remembered now, {mb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} MB"
+            + (givenUp > _readersGivenUp ? $"; {givenUp - _readersGivenUp} read from more places than there's room for ({ReadAreas.MaxPieces} pieces) and stopped being told apart" : ""));
+        _readersGivenUp = givenUp;
     }
 
     private static string Mb(long bytes) => (bytes / 1048576.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " MB";
@@ -126,5 +153,7 @@ internal sealed partial class AgentContext
         _diskWatch.Restarted();
         _diskEventsBefore = 0;
         _diskFirstLogged = false;
+        // A new trace remembers nothing of what was read before it: a game still running starts again there.
+        (_readersRunning, _readersGivenUp) = (null, 0);
     }
 }

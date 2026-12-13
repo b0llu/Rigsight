@@ -44,8 +44,11 @@ public static class AppDrives
     }
 
     /// <summary>Every app's use over a span from the database, split by drive (see <see cref="ByApp"/>).</summary>
-    public static List<AppDriveUse> Read(RigsightDb db, (long From, long To, bool ByHour) span, string? disk = null) =>
-        ByApp(span.ByHour ? db.GetDiskAppHours(span.From, span.To) : db.GetDiskAppDays(span.From, span.To), disk);
+    public static List<AppDriveUse> Read(RigsightDb db, (long From, long To, bool ByHour) span, string? disk = null) => ByApp(Rows(db, span), disk);
+
+    /// <summary>The rows a span is made of: per hour for the last 24 hours, per day for days.</summary>
+    public static List<DiskAppUse> Rows(RigsightDb db, (long From, long To, bool ByHour) span) =>
+        span.ByHour ? db.GetDiskAppHours(span.From, span.To) : db.GetDiskAppDays(span.From, span.To);
 
     /// <summary>
     /// The rows (any number per app, drive and hour or day) added up per app, each app's drives busiest first (reads

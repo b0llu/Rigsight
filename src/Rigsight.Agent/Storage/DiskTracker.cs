@@ -18,6 +18,8 @@ internal sealed class DiskTracker(RigsightDb db)
     /// <summary>Since the last <see cref="TakeSummary"/>: bytes put down to an app, with no process named in the event
     /// (ID 0 or -1), of processes gone or left out of tracking, and on drives with no key.</summary>
     private long _counted, _noProcess, _noApp, _noDrive;
+    /// <summary>Of the games' reads since the last <see cref="TakeGameReads"/>: the first time, again in the same play, and not told apart.</summary>
+    private long _first, _again, _untold;
 
     /// <summary>
     /// The drives as they are now, by their number in Windows; true when that changed. Bytes on a drive with no key
@@ -39,11 +41,11 @@ internal sealed class DiskTracker(RigsightDb db)
 
     /// <summary>
     /// One second's reads and writes: each process's app (null: gone before it could be named, or left out of tracking;
-    /// a process ID of 0 or -1 never gets here as an app) and drive number.
+    /// a process ID of 0 or -1 never gets here as an app) and drive number. Only a game's reads are kept told apart.
     /// </summary>
-    public void OnSecond(IEnumerable<(int Pid, AppInfo? App, int Disk, DiskCounts Counts)> counts)
+    public void OnSecond(IEnumerable<(int Pid, AppInfo? App, bool Game, int Disk, DiskCounts Counts)> counts)
     {
-        foreach (var (pid, app, disk, c) in counts)
+        foreach (var (pid, app, game, disk, c) in counts)
         {
             if (c.IsEmpty) continue;
             if (NoProcess(pid)) { _noProcess += c.Total; continue; }
@@ -59,6 +61,12 @@ internal sealed class DiskTracker(RigsightDb db)
             if (!_chunk.TryGetValue((app.Id, key), out var sum)) _chunk[(app.Id, key)] = sum = new DiskCounts();
             sum.Read += c.Read;
             sum.Write += c.Write;
+            if (!game) continue;
+            sum.First += c.First;
+            sum.Again += c.Again;
+            _first += c.First;
+            _again += c.Again;
+            _untold += c.Read - c.First - c.Again;
         }
     }
 
@@ -66,7 +74,7 @@ internal sealed class DiskTracker(RigsightDb db)
     public void Write(long hour)
     {
         foreach (var ((app, disk), c) in _chunk)
-            if (!c.IsEmpty) db.AddDiskAppUse(new DiskAppUse(hour, app, disk, c.Read, c.Write));
+            if (!c.IsEmpty) db.AddDiskAppUse(new DiskAppUse(hour, app, disk, c.Read, c.Write) { Split = c.First + c.Again > 0 ? (c.First, c.Again) : null });
         _chunk.Clear();
     }
 
@@ -75,6 +83,14 @@ internal sealed class DiskTracker(RigsightDb db)
     {
         var s = (_counted, _noProcess, _noApp, _noDrive);
         _counted = _noProcess = _noApp = _noDrive = 0;
+        return s;
+    }
+
+    /// <summary>For the log: the games' reads the first time, again in the same play, and not told apart, since the last call.</summary>
+    public (long First, long Again, long Untold) TakeGameReads()
+    {
+        var s = (_first, _again, _untold);
+        _first = _again = _untold = 0;
         return s;
     }
 

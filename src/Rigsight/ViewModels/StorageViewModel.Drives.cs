@@ -359,7 +359,7 @@ public sealed partial class StorageViewModel : Views.IDayRange
         FillDiskUse();
     }
 
-    /// <summary>A line on more than one drive clicked: it opens to its split by drive, or closes.</summary>
+    /// <summary>A line on more than one drive, or a game's, clicked: it opens to its split by drive and the game's reads, or closes.</summary>
     [RelayCommand]
     private static void ToggleDiskUse(DiskUseRow? row)
     {
@@ -392,9 +392,10 @@ public sealed partial class StorageViewModel : Views.IDayRange
         _diskKey = key;
         _diskReadAt = DateTime.UtcNow;
         _diskPageWide = opened is null;
+        _diskByHour = span.ByHour;
         BuildDiskRows();
         DiskUseRead = true;
-        DiskUseNote = Opened?.WrittenWeek is double gb ? Lang.T($"Written in the last 7 days {Units.DiskBytes(gb * 1e9)}.") : "";
+        DiskUseNote = Opened?.WrittenWeek is double gb ? Lang.T($"Written in the last 7 days {Core.Storage.DriveGb.Text(gb)}.") : "";
     }
 
     // The lines as read, for the page-wide list or an opened drive's, and the drives on record none of the page's drives
@@ -403,6 +404,7 @@ public sealed partial class StorageViewModel : Views.IDayRange
     private string _diskKey = "";
     private DateTime _diskReadAt;
     private bool _diskPageWide = true;
+    private bool _diskByHour;
     private string _diskPeriod = "";
     private HashSet<string> _diskUnknown = [];
 
@@ -425,7 +427,9 @@ public sealed partial class StorageViewModel : Views.IDayRange
             List<DiskDriveRow> split = page && l.Drives.Count > 1
                 ? [.. l.Drives.Select(d => { var n = Of(d.Disk); return new DiskDriveRow(n.Chip, n.HasLetter, n.Name, d.Read / own, d.Write / own, d.Read, d.Write); })]
                 : [];
-            return new DiskUseRow(l.Name, l.IsWindows, l.Path, l.Read / top, l.Write / top, l.Read, l.Write, caption, split) { IsOpen = split.Count > 1 && open.Contains(l.Name) };
+            var row = new DiskUseRow(l.Name, l.IsWindows, l.Path, l.Read / top, l.Write / top, l.Read, l.Write, caption, split, page && l.Game is { } g ? new GameReadLines(g, _diskByHour) : null);
+            row.IsOpen = row.CanOpen && open.Contains(l.Name);
+            return row;
         })];
         _diskUnknown = [.. names.Where(n => !n.Value.Known).Select(n => n.Key)];
         if (_diskUnknown.Count > 0)

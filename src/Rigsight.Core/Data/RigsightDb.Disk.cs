@@ -9,22 +9,35 @@ namespace Rigsight.Core.Data;
 public sealed record DiskAppUse(long Ts, long App, string? Disk, long Read, long Write)
 {
     public long Total => Read + Write;
+    /// <summary>
+    /// A game's reads told apart (1.31): the first time in a play, and again in the same play, in bytes. Null where they
+    /// weren't: an app that isn't a game, and everything recorded before.
+    /// </summary>
+    public (long First, long Again)? Split { get; init; }
 }
 
 // What each app reads and writes on each physical drive (2026-11-14, from Windows' disk events): per hour and per day, in
 // tables of their own. The system process's row is what Windows' file cache read and wrote for the apps.
 public sealed partial class RigsightDb
 {
-    private void EnsureDiskSchema() => Exec("""
+    private void EnsureDiskSchema()
+    {
+        Exec("""
         CREATE TABLE IF NOT EXISTS disk_app_hour(ts INTEGER NOT NULL, app INTEGER NOT NULL, disk TEXT NOT NULL, read INTEGER NOT NULL,
             write INTEGER NOT NULL, PRIMARY KEY(ts, app, disk)) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS disk_app_day(day INTEGER NOT NULL, app INTEGER NOT NULL, disk TEXT NOT NULL, read INTEGER NOT NULL,
             write INTEGER NOT NULL, PRIMARY KEY(day, app, disk)) WITHOUT ROWID;
         """);
+        foreach (var table in new[] { "disk_app_hour", "disk_app_day" })
+            if (!HasColumn(table, "read_again")) Exec($"ALTER TABLE {table} ADD COLUMN read_first INTEGER; ALTER TABLE {table} ADD COLUMN read_again INTEGER");
+    }
 
     // The app reads a database an older agent made (no tables yet): nothing recorded then.
     private bool? _hasDiskUse;
     private bool HasDiskUse => _hasDiskUse ??= HasTable("disk_app_day");
+    // Told apart since 1.31: asked again until it's there, as the agent adds it while the app may have the file open.
+    private bool _hasReadSplit;
+    private bool HasReadSplit => _hasReadSplit || (_hasReadSplit = HasColumn("disk_app_day", "read_again"));
 
     // ── Writer ────────────────────────────────────────────────────────────
 
@@ -35,9 +48,11 @@ public sealed partial class RigsightDb
         foreach (var (table, key, value) in new[] { ("disk_app_hour", "ts", "$ts"), ("disk_app_day", "day", DayOf("$ts")) })
         {
             using var cmd = Cmd($"""
-                INSERT INTO {table}({key}, app, disk, read, write) VALUES({value}, $app, $disk, $r, $w)
-                ON CONFLICT({key}, app, disk) DO UPDATE SET read = read + excluded.read, write = write + excluded.write
-                """, ("$ts", u.Ts), ("$app", u.App), ("$disk", u.Disk), ("$r", u.Read), ("$w", u.Write));
+                INSERT INTO {table}({key}, app, disk, read, write, read_first, read_again) VALUES({value}, $app, $disk, $r, $w, $first, $again)
+                ON CONFLICT({key}, app, disk) DO UPDATE SET read = read + excluded.read, write = write + excluded.write,
+                    read_first = CASE WHEN excluded.read_first IS NULL THEN read_first ELSE coalesce(read_first, 0) + excluded.read_first END,
+                    read_again = CASE WHEN excluded.read_again IS NULL THEN read_again ELSE coalesce(read_again, 0) + excluded.read_again END
+                """, ("$ts", u.Ts), ("$app", u.App), ("$disk", u.Disk), ("$r", u.Read), ("$w", u.Write), ("$first", u.Split?.First), ("$again", u.Split?.Again));
             cmd.ExecuteNonQuery();
         }
         _hasDiskUse = true;
@@ -56,13 +71,15 @@ public sealed partial class RigsightDb
 
     // ── Reader ────────────────────────────────────────────────────────────
 
+    private string ReadSplitColumns => HasReadSplit ? ", read_first, read_again" : "";
+
     /// <summary>Each app's use of each drive per hour, for the hours from <paramref name="from"/> to <paramref name="to"/>.</summary>
     public List<DiskAppUse> GetDiskAppHours(long from, long to) =>
-        ReadDiskUse("SELECT ts, app, disk, read, write FROM disk_app_hour WHERE ts >= $from AND ts < $to ORDER BY ts", from, to, null);
+        ReadDiskUse($"SELECT ts, app, disk, read, write{ReadSplitColumns} FROM disk_app_hour WHERE ts >= $from AND ts < $to ORDER BY ts", from, to, null);
 
     /// <summary>Each app's use of each drive per local day, for the days from <paramref name="from"/> to <paramref name="to"/> (local midnights).</summary>
     public List<DiskAppUse> GetDiskAppDays(long from, long to) =>
-        ReadDiskUse("SELECT day, app, disk, read, write FROM disk_app_day WHERE day >= $from AND day < $to ORDER BY day", from, to, null);
+        ReadDiskUse($"SELECT day, app, disk, read, write{ReadSplitColumns} FROM disk_app_day WHERE day >= $from AND day < $to ORDER BY day", from, to, null);
 
     /// <summary>
     /// What each app read and wrote from <paramref name="from"/> to <paramref name="to"/>, added up (Ts 0), most first
@@ -99,7 +116,10 @@ public sealed partial class RigsightDb
         using var cmd = Cmd(sql, ("$from", from), ("$to", to), ("$disk", disk), ("$top", top));
         using var r = cmd.ExecuteReader();
         while (r.Read())
-            list.Add(new DiskAppUse(r.GetInt64(0), r.GetInt64(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetInt64(3), r.GetInt64(4)));
+            list.Add(new DiskAppUse(r.GetInt64(0), r.GetInt64(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetInt64(3), r.GetInt64(4))
+            {
+                Split = r.FieldCount > 6 && !r.IsDBNull(5) && !r.IsDBNull(6) ? (r.GetInt64(5), r.GetInt64(6)) : null,
+            });
         return list;
     }
 }

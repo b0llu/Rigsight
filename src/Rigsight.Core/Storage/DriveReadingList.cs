@@ -161,8 +161,8 @@ public static class DriveReadings
         {
             if (since is not DateTime d || wasGb is not double w) return tooSoon;
             double diff = nowGb - w;
-            return diff >= 0.001 ? Lang.T($"Up {Units.DiskBytes(diff * 1e9)} since {d:d MMM}")
-                : diff <= -0.001 ? Lang.T($"Down {Units.DiskBytes(-diff * 1e9)} since {d:d MMM}")
+            return diff >= 0.001 ? Lang.T($"Up {DriveGb.Text(diff)} since {d:d MMM}")
+                : diff <= -0.001 ? Lang.T($"Down {DriveGb.Text(-diff)} since {d:d MMM}")
                 : Lang.T($"Same as on {d:d MMM}");
         }
 
@@ -232,10 +232,10 @@ public static class DriveReadings
                      : Lang.T("The drive works this out itself from how worn its flash is."),
                 "", "PinkBrush", nvme ? Attr(5) : First(LifeIds));
         if (h.WrittenGb is double w)
-            Use(Units.DiskBytes(w * 1e9), Bytes(w, then?.WrittenGb), Lang.T("Data written"), Lang.T("Everything written to it since it was made"), madeCount,
+            Use(DriveGb.Text(w), Bytes(w, then?.WrittenGb), Lang.T("Data written"), Lang.T("Everything written to it since it was made"), madeCount,
                 "", "PinkBrush", nvme ? Attr(7) : First(WrittenIds));
         if (h.ReadGb is double r)
-            Use(Units.DiskBytes(r * 1e9), Bytes(r, then?.ReadGb), Lang.T("Data read"), Lang.T("Everything read from it since it was made"), madeCount,
+            Use(DriveGb.Text(r), Bytes(r, then?.ReadGb), Lang.T("Data read"), Lang.T("Everything read from it since it was made"), madeCount,
                 "", "PurpleBrush", nvme ? Attr(6) : First(ReadIds));
         if (h.PowerOnHours is long hrs)
             Use($"{hrs:N0}", Count(hrs, then?.Hours, upIsBad: false).Text, Lang.T("Hours on"), Lang.T("Every hour it has had power since it was made"), madeCount,
