@@ -11,6 +11,9 @@ internal readonly record struct DiskIoKey(int Pid, int Disk);
 internal sealed class DiskCounts
 {
     public long Read, Write;
+    /// <summary>Of <see cref="Read"/>, what the process read for the first time since it started and what it had read before (see
+    /// <see cref="ReadAreas"/>); both 0 where its reads aren't told apart.</summary>
+    public long First, Again;
     public long Total => Read + Write;
     public bool IsEmpty => Read == 0 && Write == 0;
 }
@@ -32,8 +35,10 @@ internal sealed unsafe class DiskTrace : IDisposable
     /// <summary>The provider's one keyword (its Analytic channel): reads (event 10), writes (11) and flushes (14).</summary>
     internal const ulong KeywordAnalytic = 0x8000000000000000;
     internal const ushort EventRead = 10, EventWrite = 11;
-    /// <summary>DiskNumber (UInt32), IrpFlags (UInt32), TransferSize (UInt32): the part of the payload read.</summary>
+    /// <summary>DiskNumber (UInt32), IrpFlags (UInt32), TransferSize (UInt32): the part of the payload every event is read for.</summary>
     internal const int MinPayload = 12;
+    /// <summary>Then Reserved (UInt32) and ByteOffset (UInt64): where on the drive it was.</summary>
+    private const int OffsetAt = 16;
 
     private const int PropertiesSize = 120 + 2 * 256; // EVENT_TRACE_PROPERTIES, then the session's name
     private const int LogFileSize = 448; // EVENT_TRACE_LOGFILEW (x64)
@@ -48,6 +53,7 @@ internal sealed unsafe class DiskTrace : IDisposable
     private readonly Lock _gate = new();
     private Dictionary<DiskIoKey, DiskCounts> _counts = [];
     private Dictionary<DiskIoKey, DiskCounts> _spare = [];
+    private readonly ReadAreas _areas = new();
     private volatile bool _stopped;
     private long _events;
 
@@ -184,6 +190,31 @@ internal sealed unsafe class DiskTrace : IDisposable
     }
 
     /// <summary>
+    /// The sampler's word on who the readers are, once a second: the processes that aren't games (null: tracking is paused,
+    /// nothing is remembered), and the processes running when that list is new.
+    /// </summary>
+    public void SettleReaders(IReadOnlyCollection<int>? notGames, IReadOnlyDictionary<int, string>? running)
+    {
+        lock (_gate)
+        {
+            if (notGames is null) _areas.Clear();
+            else if (notGames.Count > 0) _areas.NotGames(notGames);
+            if (running is not null) _areas.KeepRunning(running);
+        }
+    }
+
+    /// <summary>For the log: the processes whose reads are told apart now, the memory that takes, and how many there was no room for.</summary>
+    public (int Processes, double Mb, int GivenUp) Readers()
+    {
+        // A piece is 512 bytes of bits, and about 70 more for the array and its place in the list.
+        lock (_gate) return (_areas.Processes, _areas.Pieces * 582 / 1048576.0, _areas.GivenUp);
+    }
+
+    /// <summary>Where on the drive a read or write was, in bytes; -1 when the payload is too short to say.</summary>
+    internal static long Offset(ReadOnlySpan<byte> data) =>
+        data.Length >= OffsetAt + 8 ? (long)MemoryMarshal.Read<ulong>(data[OffsetAt..]) : -1;
+
+    /// <summary>
     /// One event's payload: a read (event 10) or a write (11) of <paramref name="size"/> bytes on drive
     /// <paramref name="disk"/>. False for any other event (a flush, 14) or a payload too short to hold them.
     /// </summary>
@@ -199,12 +230,20 @@ internal sealed unsafe class DiskTrace : IDisposable
     }
 
     /// <summary>Adds one read or write into <paramref name="counts"/> (the trace's thread, under its lock).</summary>
-    internal static void Add(Dictionary<DiskIoKey, DiskCounts> counts, int pid, int disk, bool write, long size)
+    /// <param name="areas">What each process has read before, with the read's place on the drive; null leaves its reads as one.</param>
+    internal static void Add(Dictionary<DiskIoKey, DiskCounts> counts, int pid, int disk, bool write, long size, ReadAreas? areas = null, long offset = -1)
     {
         var key = new DiskIoKey(pid, disk);
         if (!counts.TryGetValue(key, out var c)) counts[key] = c = new DiskCounts();
-        if (write) c.Write += size;
-        else c.Read += size;
+        if (write)
+        {
+            c.Write += size;
+            return;
+        }
+        c.Read += size;
+        if (areas is null || !areas.Count(pid, disk, offset, size, out long first)) return;
+        c.First += first;
+        c.Again += size - first;
     }
 
     // ── The trace's thread ────────────────────────────────────────────────
@@ -218,8 +257,11 @@ internal sealed unsafe class DiskTrace : IDisposable
         int pid = *(int*)(r + 12);                   // EventHeader.ProcessId: the process that asked (-1 when Windows doesn't say)
         ushort length = *(ushort*)(r + 86);          // UserDataLength
         byte* data = *(byte**)(r + 96);              // UserData
-        if (data is null || !Decode(id, new ReadOnlySpan<byte>(data, length), out int disk, out bool write, out long size)) return;
-        lock (_gate) Add(_counts, pid, disk, write, size);
+        if (data is null) return;
+        var payload = new ReadOnlySpan<byte>(data, length);
+        if (!Decode(id, payload, out int disk, out bool write, out long size)) return;
+        long offset = Offset(payload);
+        lock (_gate) Add(_counts, pid, disk, write, size, _areas, offset);
     }
 
     public void Dispose()

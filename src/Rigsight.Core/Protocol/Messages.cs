@@ -116,7 +116,7 @@ public sealed class DriveHealthInfo
     public ulong SizeBytes { get; set; }
     /// <summary>Life left, 100 new to 0 (SSDs; null for a hard drive).</summary>
     public double? Life { get; set; }
-    /// <summary>Everything the drive says it has read and written in its life, in GB.</summary>
+    /// <summary>Everything the drive says it has read and written in its life, in its own GB of 1,024s (see <see cref="Rigsight.Core.Storage.DriveGb"/>).</summary>
     public double? ReadGb { get; set; }
     public double? WrittenGb { get; set; }
     public long? PowerOnHours { get; set; }

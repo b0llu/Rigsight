@@ -207,14 +207,14 @@ public sealed partial class DriveGroup : ObservableObject
     public string TempSub => IsHot && Health?.TemperatureWarning is double warn ? Lang.T($"Warns at {Units.TempShort(warn)}") : "";
 
     private double? _writtenWeek;
-    /// <summary>What it wrote in the last 7 days (GB), from its lifetime count then and now; null until it has a week's rows.</summary>
+    /// <summary>What it wrote in the last 7 days (in the drive's own GB, see <see cref="Core.Storage.DriveGb"/>), from its lifetime count then and now; null until it has a week's rows.</summary>
     public double? WrittenWeek
     {
         get => _writtenWeek;
         set { _writtenWeek = value; OnPropertyChanged(); OnPropertyChanged(nameof(WrittenText)); }
     }
     /// <summary>What it wrote in the last 7 days; under a week of its daily record, too soon; a drive that doesn't count its writes, no reading.</summary>
-    public string WrittenText => WrittenWeek is double gb ? Units.DiskBytes((long)(gb * 1_000_000_000)) : !HasReading ? ""
+    public string WrittenText => WrittenWeek is double gb ? Core.Storage.DriveGb.Text(gb) : !HasReading ? ""
         : Health?.WrittenGb is null ? Wording.NoReading : Lang.T("Too soon to say");
 
     /// <summary>A row with no reading says why, across the health columns.</summary>
@@ -260,8 +260,8 @@ public sealed partial class DriveGroup : ObservableObject
     public string TileLifeLabel => LifeLeft.HasValue || (IsSsd && Sectors is null) ? Lang.T("LIFE LEFT") : Lang.T("BAD SECTORS");
     public string TileLifeValue => LifeLeft is double l ? $"{l:0}%" : Sectors is long s ? s == 0 ? Lang.T("None") : $"{s:N0}" : Lang.T("No reading");
     public string TileLifeSub => LifeSub;
-    public string TileWritten => Health?.WrittenGb is double w ? Units.DiskBytes(w * 1e9) : Lang.T("No reading");
-    public string TileWrittenSub => WrittenWeek is double gb ? Lang.T($"{Units.DiskBytes(gb * 1e9)} in the last 7 days") : "";
+    public string TileWritten => Health?.WrittenGb is double w ? Core.Storage.DriveGb.Text(w) : Lang.T("No reading");
+    public string TileWrittenSub => WrittenWeek is double gb ? Lang.T($"{Core.Storage.DriveGb.Text(gb)} in the last 7 days") : "";
     public string TileHours => Health?.PowerOnHours is long h ? $"{h:N0}" : Lang.T("No reading");
     public string TileHoursSub => Health?.PowerOnCount is long n ? n == 1 ? Lang.T("Switched on once") : Lang.T($"Switched on {n:N0} times") : "";
     public string TileTemp => TempText.Length > 0 ? TempText : Lang.T("No reading");
@@ -284,6 +284,8 @@ public sealed record DiskUseLine(string Name, bool IsWindows, string? MainDisk, 
 {
     public long Total => Read + Write;
     public IReadOnlyList<Core.Storage.DriveShare> Drives { get; init; } = [];
+    /// <summary>A game's reads for each hour open and again in the same play; null for any other app.</summary>
+    public Core.Storage.GameReading? Game { get; init; }
 }
 
 /// <summary>
@@ -293,7 +295,7 @@ public sealed record DiskUseLine(string Name, bool IsWindows, string? MainDisk, 
 /// opened drive's list there are no drives under the name and nothing opens.
 /// </summary>
 public sealed partial class DiskUseRow(string name, bool isWindows, string? path, double readShare, double writeShare, long readBytes, long writeBytes,
-    string caption, IReadOnlyList<DiskDriveRow> split) : ObservableObject
+    string caption, IReadOnlyList<DiskDriveRow> split, GameReadLines? game = null) : ObservableObject
 {
     public string Name { get; } = name;
     public bool IsWindows { get; } = isWindows;
@@ -340,10 +342,34 @@ public sealed partial class DiskUseRow(string name, bool isWindows, string? path
     public bool HasCaption => Caption.Length > 0;
     /// <summary>A line per drive, when it used more than one (none otherwise: there is nothing to split).</summary>
     public IReadOnlyList<DiskDriveRow> Split { get; } = split;
-    /// <summary>It used more than one drive: it has the chevron, and a click opens or closes it.</summary>
-    public bool CanOpen => Split.Count > 1;
+    public bool HasSplit => Split.Count > 1;
+    /// <summary>A game's reads for each hour it was open, and how much was read again in the same play (1.31); null for any other app.</summary>
+    public GameReadLines? Game { get; } = game;
+    public bool HasGame => Game is not null;
+    /// <summary>It used more than one drive, or is a game with something to say: it has the chevron, and a click opens or closes it.</summary>
+    public bool CanOpen => HasSplit || HasGame;
     /// <summary>Opened to its split by drive (kept through a sort, a search, another period or the drives named again).</summary>
     [ObservableProperty] private bool _isOpen;
+}
+
+/// <summary>
+/// What an opened game says over its drives (approved mock-up 2026-12-13): "Read 527 GB an hour on average, over the 33h
+/// 06m it was open", then a bar of what was read the first time and again in the same play, with both figures and, where
+/// only part of the period was told apart, since when. The figures are marked for <see cref="Controls.Bolds"/>.
+/// </summary>
+public sealed class GameReadLines(Core.Storage.GameReading g, bool byHour)
+{
+    public string Hourly { get; } = g.PerHour is double perHour
+        ? Lang.T($"Read **{Core.Units.DiskBytes(perHour)}** an hour on average, over the {Core.Units.Duration(g.OpenSeconds)} it was open") : "";
+    public bool HasHourly => Hourly.Length > 0;
+    public bool HasSplit { get; } = g.HasSplit;
+    private readonly double _all = Math.Max(1, (g.First ?? 0) + (g.Again ?? 0));
+    public double FirstShare => (g.First ?? 0) / _all;
+    public double AgainShare => (g.Again ?? 0) / _all;
+    public string First { get; } = g.First is long f ? Lang.T($"**{Core.Units.DiskBytes(f)}** the first time") : "";
+    public string Again { get; } = g.Again is long a ? Lang.T($"**{Core.Units.DiskBytes(a)}** again in the same play") : "";
+    public string Since { get; } = g.Since is not long s ? ""
+        : byHour ? Lang.T($"Since {TimeUtil.FromUnix(s):h tt}") : Lang.T($"Since {TimeUtil.FromUnix(s):d MMM}");
 }
 
 /// <summary>

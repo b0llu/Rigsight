@@ -320,6 +320,32 @@
              clicked: no shade. -->
         <DataTemplate x:Key="DiskUseSplit">
             <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Margin="54,2,0,8" Padding="8,4,12,4">
+                <StackPanel>
+                <!-- A game (approved mock-up 2026-12-13): what it read for each hour it was open, then how much of it was read again
+                     in the same play, one colour in two strengths. Only what's known is there; nothing says good or bad. -->
+                <StackPanel Margin="6,8,0,8" Visibility="{Binding HasGame, Converter={StaticResource Vis}}">
+                <StackPanel DataContext="{Binding Game}">
+                    <TextBlock ctl:Bolds.Text="{Binding Hourly}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                               Visibility="{Binding HasHourly, Converter={StaticResource Vis}}" />
+                    <StackPanel Visibility="{Binding HasSplit, Converter={StaticResource Vis}}">
+                        <ctl:SplitBar Height="8" Margin="0,10,0,8" First="{Binding FirstShare}" Second="{Binding AgainShare}" Gap="2" SecondOpacity="0.45"
+                                      FirstBrush="{DynamicResource SkyBrush}" SecondBrush="{DynamicResource SkyBrush}" />
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Since}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,0,0,0" VerticalAlignment="Top" />
+                            <WrapPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
+                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource SkyBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock ctl:Bolds.Text="{Binding First}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource SkyBrush}" Opacity="0.45" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock ctl:Bolds.Text="{Binding Again}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </WrapPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </StackPanel>
+                </StackPanel>
                 <ItemsControl ItemsSource="{Binding Split}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -360,13 +386,14 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                </StackPanel>
             </Border>
         </DataTemplate>
 
         <!-- A line of "What reads and writes" (1.23.0 mock-up, Storage): the app's icon and name with its drives under it,
              busiest first ("E:, C: and F:"), its read (blue) and written (pink) as one bar sized against the line with the
-             most, then its total, read and written. A line on more than one drive has the chevron and opens in place to a
-             line per drive; a line on one drive (and every line of an opened drive's list) does nothing, so it has no hover
+             most, then its total, read and written. A line on more than one drive, and a game's, has the chevron and opens in place to a
+             line per drive and the game's reads; any other line on one drive (and every line of an opened drive's list) does nothing, so it has no hover
              shade and no hand (a disabled row button: the page's rule, a shade only where a click does something). -->
         <DataTemplate x:Key="DiskUseLineTemplate">
             <StackPanel>

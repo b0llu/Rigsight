@@ -22,6 +22,11 @@ public sealed class SplitBar : FrameworkElement
     public static readonly DependencyProperty TrackProperty = DependencyProperty.Register(
         nameof(Track), typeof(Brush), typeof(SplitBar), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    /// <summary>How strongly the second part is drawn, for one colour in two strengths (a game's reads the first time and again).</summary>
+    public double SecondOpacity { get; set; } = 1;
+    /// <summary>Room between the two parts, taken from the second.</summary>
+    public double Gap { get; set; }
+
     /// <summary>The first part's share of the whole track (0 to 1).</summary>
     public double First { get => (double)GetValue(FirstProperty); set => SetValue(FirstProperty, value); }
     /// <summary>The second part's share of the whole track (0 to 1).</summary>
@@ -43,7 +48,10 @@ public sealed class SplitBar : FrameworkElement
         // The filled part is one rounded bar: its two colours are cut from it, so only its outer ends are round.
         dc.PushClip(new RectangleGeometry(new Rect(0, 0, filled, h), Math.Min(r, filled / 2), r));
         if (first > 0) dc.DrawRectangle(FirstBrush, null, new Rect(0, 0, first, h));
-        if (second > 0) dc.DrawRectangle(SecondBrush, null, new Rect(first, 0, second, h));
+        double gap = first > 0 && second > Gap ? Gap : 0;
+        if (SecondOpacity < 1) dc.PushOpacity(SecondOpacity);
+        if (second > 0) dc.DrawRectangle(SecondBrush, null, new Rect(first + gap, 0, second - gap, h));
+        if (SecondOpacity < 1) dc.Pop();
         dc.Pop();
     }
 }

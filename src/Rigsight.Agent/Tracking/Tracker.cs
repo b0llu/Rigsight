@@ -904,10 +904,12 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
     /// names the processes (the last process sample's). The system process is Windows' own app ("System"), whose disk
     /// use is what the file cache did for the apps; apps left out of tracking get no record.
     /// </summary>
-    public void OnDisk(Dictionary<DiskIoKey, DiskCounts> byPidAndDisk, IReadOnlyDictionary<int, string> running)
+    /// <returns>The processes that aren't games, whose reads needn't be told apart (see <see cref="ReadAreas"/>); null while tracking is paused.</returns>
+    public IReadOnlyCollection<int>? OnDisk(Dictionary<DiskIoKey, DiskCounts> byPidAndDisk, IReadOnlyDictionary<int, string> running)
     {
-        if (Paused) return;
-        var counts = new List<(int, AppInfo?, int, DiskCounts)>(byPidAndDisk.Count);
+        if (Paused) return null;
+        var counts = new List<(int, AppInfo?, bool, int, DiskCounts)>(byPidAndDisk.Count);
+        var notGames = new HashSet<int>();
         foreach (var (key, c) in byPidAndDisk)
         {
             if (c.IsEmpty) continue;
@@ -917,10 +919,17 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
                 app = _netApps.Of(key.Pid, running, Excluded);
                 if (app is not null && Excluded(app.Exe)) app = null;
             }
-            counts.Add((key.Pid, app, key.Disk, c));
+            bool game = app is not null && IsGame(app);
+            // A process nobody could name yet may be a game that just started: it's asked about again next second.
+            if (!game && (app is not null || running.ContainsKey(key.Pid))) notGames.Add(key.Pid);
+            counts.Add((key.Pid, app, game, key.Disk, c));
         }
         _disk.OnSecond(counts);
+        return notGames;
     }
+
+    /// <summary>For the log: the games' reads told apart since the last call (see <see cref="DiskTracker.TakeGameReads"/>).</summary>
+    public (long First, long Again, long Untold) TakeGameReads() => _disk.TakeGameReads();
 
     /// <summary>
     /// The apps that moved the most on each drive in these counts (the Storage page's hover, only while it's open): named
