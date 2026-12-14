@@ -191,6 +191,7 @@ public static class Changelog
                 Lang.T("Crashes no longer rules out a new driver just because the same problem had happened before it."),
                 Lang.T("Home says your fans are at their usual speeds only when they are."),
                 Lang.T("The app wake-up delay on Latency measures long pauses in full."),
+                Lang.T("Network no longer checks the ping of web pages in your browser, only of calls."),
                 Lang.T("A drive's lifetime reads and writes on Storage no longer show about 7% too low.")]),
         V("1.30.3", 12, 13,
             fixedBugs: [Lang.T("RigSight opens normally again when its window was maximized the last time you closed it.")]),

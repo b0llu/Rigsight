@@ -7,6 +7,7 @@ namespace Rigsight.Core.Net;
 /// server, a call's, remote play's, and any app picked with "Check its ping". The rest (a download, a browser tab, a
 /// sync) get none: their delay isn't felt. A stream counts once it has gone both ways in 20 of the last 30 seconds, so a
 /// short exchange never gets a check; a call app's counts sooner and stays counted while it's quiet (see <see cref="InCall"/>).
+/// Port 443 over UDP is QUIC, ordinary web traffic, so it only counts for a game, remote play or a picked app.
 /// </summary>
 public sealed class StreamPicker
 {
@@ -122,9 +123,14 @@ public sealed class StreamPicker
             && s.Seconds.Sum(x => x.ReceivedBytes) / (double)Window < LiveMostBytesPerSecond;
     }
 
-    /// <summary>Small packets both ways, many a second, and not a download: how voice and games talk.</summary>
+    /// <summary>
+    /// Small packets both ways, many a second, and not a download: how voice and games talk. Never port 443: a web page kept
+    /// busy over QUIC looks the same (the user, 2026-12-14: 30 of chrome.exe's 31 checks were web pages, the other a call on
+    /// 3478). A browser's call that falls back to 443 gets no ping for it.
+    /// </summary>
     private static bool Live(Stream s)
     {
+        if (s.Server.Port == 443) return false;
         double seconds = Window;
         double sent = s.Seconds.Sum(x => x.Sent) / seconds, received = s.Seconds.Sum(x => x.Received) / seconds;
         double bytes = s.Seconds.Sum(x => x.ReceivedBytes) / seconds;

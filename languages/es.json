@@ -4587,6 +4587,7 @@
     "Crashes no longer rules out a new driver just because the same problem had happened before it.": "Fallos ya no descarta un controlador nuevo solo porque el mismo problema había pasado antes.",
     "Home says your fans are at their usual speeds only when they are.": "Inicio dice que tus ventiladores van a su velocidad habitual solo cuando es así.",
     "The app wake-up delay on Latency measures long pauses in full.": "El retraso al despertar aplicaciones en Latencia mide enteras las pausas largas.",
+    "Network no longer checks the ping of web pages in your browser, only of calls.": "Red ya no comprueba el ping de las páginas web de tu navegador, solo el de las llamadas.",
     "A drive's lifetime reads and writes on Storage no longer show about 7% too low.": "Las lecturas y escrituras totales de una unidad en Almacenamiento ya no aparecen un 7% más bajas.",
     "RigSight opens normally again when its window was maximized the last time you closed it.": "RigSight vuelve a abrirse con normalidad cuando su ventana estaba maximizada la última vez que la cerraste.",
     "Opening a game on Games shows the loader and then the whole page, instead of an empty page that fills in bit by bit.": "Al abrir un juego en Juegos se ve el indicador de carga y luego la página entera, en lugar de una página vacía que se llena poco a poco.",

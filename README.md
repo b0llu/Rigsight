@@ -68,7 +68,9 @@ With the window open, sensors are read every second instead of every two, so the
 
 ## Privacy
 
-No account, no telemetry. RigSight goes online by itself only to check for a new version and, if you add a Weather tile, to get its forecast. Everything else lives in one folder on your PC, and you can clear it with one click.
+No account, no telemetry. RigSight goes online by itself only to check for a new version, to get the files for a language you picked, to get the forecast if you add a Weather tile, and to measure your ping. For that it sends small checks to your router, your internet provider, and the servers of the games, calls and remote play you're using. Those servers' IP addresses are kept with their ping in your history.
+
+Everything RigSight records lives in one folder on your PC, and you can clear it with one click.
 
 It knows which app is in front, how hard your hardware is working, and how much each app downloads and uploads. It never records window titles, what you type, what's on your screen, or the websites you visit.
 
