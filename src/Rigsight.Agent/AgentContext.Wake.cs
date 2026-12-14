@@ -50,7 +50,17 @@ internal sealed partial class AgentContext
     {
         if (_wakeCheck?.TakeMinute(ended) is not { } tally) return;
         long hour = ended / 3600 * 3600;
-        if (hour != _wakeHour) { _wakeHourMinutes.Clear(); _wakeHour = hour; }
+        if (hour != _wakeHour)
+        {
+            _wakeHourMinutes.Clear();
+            // An agent started part way through an hour goes on from the minutes that hour already has.
+            if (_wakeHour == 0)
+            {
+                try { _wakeHourMinutes.AddRange(_db.GetWake(hour, ended, minutes: true)); }
+                catch (Exception ex) { _errors.Failed("wake", ex); }
+            }
+            _wakeHour = hour;
+        }
         _wakeHourMinutes.Add(tally);
         try { _db.WriteWake(tally, WakeCheck.Hour(hour, _wakeHourMinutes)); }
         catch (Exception ex) { _errors.Failed("wake", ex); }

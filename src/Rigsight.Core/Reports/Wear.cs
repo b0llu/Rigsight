@@ -338,8 +338,13 @@ public static class Wear
         var weeks = life.GroupBy(d => (int)((d.Day - from) / 604800)).OrderBy(g => g.Key)
             .Select(g => new WearWeek(origin.AddDays(7 * g.Key), g.Last().Life!.Value)).ToList();
         double? perYear = null;
-        if (life.Count >= 2 && Math.Round((life[^1].Day - life[0].Day) / 86400.0) is var span && span >= DriveMinDays) // rounded: a span over a spring-forward night is an hour short
-            perYear = Math.Max(0, (life[0].Life!.Value - life[^1].Life!.Value) / span * 365);
+        // A drive gives its life in whole percent, so one step says little about the pace (1% in 28 days reads as 13% a year):
+        // three points in four weeks, two in three months, or a year of readings.
+        if (life.Count >= 2 && Math.Round((life[^1].Day - life[0].Day) / 86400.0) is var span) // rounded: a span over a spring-forward night is an hour short
+        {
+            double used = life[0].Life!.Value - life[^1].Life!.Value;
+            if (span >= DriveMinDays && used >= 3 || span >= 90 && used >= 2 || span >= 365) perYear = Math.Max(0, used / span * 365);
+        }
         long? sectorsNow = hasSectors ? Sectors(days[^1]) : null, sectorsThen = hasSectors ? Sectors(days[0]) : null;
         double spanDays = Math.Round((days[^1].Day - days[0].Day) / 86400.0);
         var state = sectorsNow > sectorsThen ? WearState.Moved : spanDays < DriveMinDays ? WearState.TooSoon : WearState.Steady;

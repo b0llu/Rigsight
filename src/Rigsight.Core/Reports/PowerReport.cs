@@ -98,9 +98,11 @@ public sealed class PowerReport
         double? gpu = buckets.Any(b => b.GpuWh is not null) ? buckets.Sum(b => b.GpuWh ?? 0) : null;
         double wh = (cpu ?? 0) + (gpu ?? 0);
 
-        var (change, reason) = cpu is null && gpu is null ? ("", "") : Compare(db, period, from, to, wh, parts.GameMinutes, apps, nameOf, games);
+        // What's still going is set against as much of the days before: this morning against their mornings, not whole days.
+        var until = Min(to, now);
+        var (change, reason) = cpu is null && gpu is null ? ("", "") : Compare(db, period, from, until, wh, parts.GameMinutes, apps, nameOf, games, going: until < to, length: to - from);
         var (gameLine, warm) = GamePower(db, from, to, apps, nameOf);
-        var (energyChange, gamesChange) = cpu is null && gpu is null ? ("", "") : Facts(db, period, from, to, wh, parts.GameMinutes, games);
+        var (energyChange, gamesChange) = cpu is null && gpu is null ? ("", "") : Facts(db, period, from, until, wh, parts.GameMinutes, games, to - from);
         var days = step == PowerStep.Day ? buckets.Where(b => b.Wh > 0).ToList() : [];
         // Each day's usual for its hover: the 4 weeks before the period read once, with the period's own days.
         var usual = new Dictionary<DateTime, double>();
@@ -138,8 +140,11 @@ public sealed class PowerReport
     /// The period against the one before it (a day: against the same weekday's usual, the average of the 4 before it that
     /// were recorded), and, when play time moved the same way by an hour or more, how much more or less was played.
     /// </summary>
+    /// <param name="to">Where the period ends, or now while it's still going: each side covers the same stretch.</param>
+    /// <param name="going">A day that isn't over: said as by this time.</param>
+    /// <param name="length">The whole period's length, when <paramref name="to"/> cuts it short.</param>
     internal static (string Change, string Reason) Compare(RigsightDb db, PowerPeriod period, DateTime from, DateTime to, double wh, int gameMinutes,
-        IReadOnlyList<PowerApp> apps, Func<long, string> nameOf, IReadOnlyCollection<long> games)
+        IReadOnlyList<PowerApp> apps, Func<long, string> nameOf, IReadOnlyCollection<long> games, bool going = false, TimeSpan? length = null)
     {
         if (period == PowerPeriod.Day)
         {
@@ -150,12 +155,15 @@ public sealed class PowerReport
             if (before.Count == 0) return ("", reason);
             double usual = before.Average(), diff = wh - usual;
             string day = from.ToString("dddd", CultureInfo.CurrentCulture);
-            string change = Math.Abs(diff) < Math.Max(100, usual * 0.05) ? Lang.T($"About the same as your usual {day}.")
+            string change = going
+                ? Math.Abs(diff) < Math.Max(100, usual * 0.05) ? Lang.T($"About the same as your usual {day} by this time.")
+                    : diff > 0 ? Lang.T($"{Kwh(diff)} more than your usual {day} by this time.") : Lang.T($"{Kwh(-diff)} less than your usual {day} by this time.")
+                : Math.Abs(diff) < Math.Max(100, usual * 0.05) ? Lang.T($"About the same as your usual {day}.")
                 : diff > 0 ? Lang.T($"{Kwh(diff)} more than your usual {day}.") : Lang.T($"{Kwh(-diff)} less than your usual {day}.");
             return (change, reason);
         }
-        var span = to - from;
-        var (previous, previousGames) = db.GetPowerTotal(Unix(from - span), Unix(from), games);
+        var span = length ?? to - from;
+        var (previous, previousGames) = db.GetPowerTotal(Unix(from - span), Unix(to - span), games);
         // Too little recorded before to set against (a PC first used part way through it).
         if (previous is not double pw || pw < wh * 0.1) return ("", "");
         string label = period switch
@@ -189,11 +197,11 @@ public sealed class PowerReport
     /// The energy and the time in games against the period before, each said on its own (1.24): what the minutes show,
     /// without one read as the other's cause. A day keeps its usual weekday. The time in games from an hour's difference.
     /// </summary>
-    internal static (string Energy, string Games) Facts(RigsightDb db, PowerPeriod period, DateTime from, DateTime to, double wh, int gameMinutes, IReadOnlyCollection<long> games)
+    internal static (string Energy, string Games) Facts(RigsightDb db, PowerPeriod period, DateTime from, DateTime to, double wh, int gameMinutes, IReadOnlyCollection<long> games, TimeSpan? length = null)
     {
         if (period == PowerPeriod.Day) return ("", "");
-        var span = to - from;
-        var (previous, previousGames) = db.GetPowerTotal(Unix(from - span), Unix(from), games);
+        var span = length ?? to - from;
+        var (previous, previousGames) = db.GetPowerTotal(Unix(from - span), Unix(to - span), games);
         if (previous is not double pw || pw < wh * 0.1) return ("", "");
         string label = Before(period);
         double pct = (wh - pw) / pw * 100;

@@ -1290,7 +1290,8 @@ public sealed partial class GamesViewModel : ObservableObject
         if (withFps.Count >= 3)
         {
             double max = withFps.Max(p => p.Stats.Fps!.Value), median = withFps.Select(p => p.Stats.Fps!.Value).OrderBy(x => x).ElementAt(withFps.Count / 2);
-            if (median >= max * 0.97)
+            // A GPU that was full most of the time is what kept it flat, not a limit.
+            if (median >= max * 0.97 && !(st.GpuFullShare >= 70))
             {
                 cap = max;
                 // The game's own settings say which it is, when they were read: its frame limit near the flat line, or V-Sync on.
@@ -1324,7 +1325,7 @@ public sealed partial class GamesViewModel : ObservableObject
             string say = full >= 70 ? Lang.T($"The GPU was 95% busy or more in {full:0}% of the minutes you played, so lower settings could give more frames.") + UpscalerHint(set)
                 : full >= 30 ? Lang.T($"The GPU was 95% busy or more in {full:0}% of the minutes you played, so in busy scenes it's the limit.")
                 : cap is double c ? Lang.T($"Your GPU averaged {busy:0}% busy and {load}, so you can raise the settings and keep {c:0} fps.")
-                : Lang.T($"Your GPU averaged {busy:0}% busy and {load}, so something else sets the pace, most likely the CPU.");
+                : Lang.T($"Your GPU averaged {busy:0}% busy and {load}, so something other than the GPU sets the pace.");
             lines.Add(new("", say, Brush("GpuBrush")));
         }
         // NVIDIA's pick for this PC, when the NVIDIA App has one and it differs from how the game is set.

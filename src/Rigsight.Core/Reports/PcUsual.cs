@@ -11,7 +11,7 @@ namespace Rigsight.Core.Reports;
 public sealed record UsualRow(string Key, string Label, string Detail, string Now, string Usual, string UsualDetail, EffectTone Tone, string Means, string? MeansDetail = null);
 
 /// <summary>
-/// A part's temperature in one game at steady load, now and usually, at the same GPU power, with the GPU at rest on both
+/// A part's temperature in one game at steady load, now and usually, at the same power of its own, with it at rest on both
 /// sides (what the room does). <see cref="Tone"/> is Worse or Better only past the drift insight's bar.
 /// </summary>
 public sealed record UsualHeat(string App, string Part, double Now, double Usual, double Low, double High, int NowMinutes, int UsualMinutes,
@@ -20,6 +20,8 @@ public sealed record UsualHeat(string App, string Part, double Now, double Usual
     /// <summary>The difference as shown, each side rounded ("8°").</summary>
     public string Diff => Units.ShownDiff(Now, Usual);
     public bool Hotter => Now > Usual;
+    /// <summary>Its power was read on both sides (and is the same, or it wouldn't be compared): "at the same power" can be said.</summary>
+    public bool SamePower => SteadyLoad.PowerRead(PowerNow, PowerUsual);
 
     /// <summary>The last day the game was played in the period, and the part's temperature that day.</summary>
     public DateTime? LastDay { get; init; }
@@ -32,7 +34,12 @@ public sealed record UsualHeat(string App, string Part, double Now, double Usual
 public enum ShutOff { None, Pc, PowerLikely, PowerPossible }
 
 /// <summary>A motherboard fan's speed now and its usual range, since its speed was last set (a fan's speed isn't compared across a setting).</summary>
-public sealed record UsualFan(string Name, double Now, double Low, double High, DateTime? SetOn);
+public sealed record UsualFan(string Name, double Now, double Low, double High, DateTime? SetOn)
+{
+    private const double Slack = 0.05;
+    /// <summary>Within its usual days' speeds, give or take a twentieth.</summary>
+    public bool AsUsual => Now >= Low * (1 - Slack) && Now <= High * (1 + Slack);
+}
 
 /// <summary>
 /// The problems that are the PC's own (blue screens, graphics driver resets, sudden shut-offs that weren't the power) now
@@ -119,6 +126,13 @@ public sealed class PcUsual
     public DateTime UsualSince { get; init; }
 
     /// <summary>The temperatures were compared (a game, or at least the PC at rest).</summary>
+    /// <summary>At rest a part is as far from its usual as a game would have to be to count: "as usual" isn't said then.</summary>
+    public bool RestMoved => Far(RestNow?.Gpu, RestUsual?.Gpu) || Far(RestNow?.Cpu, RestUsual?.Cpu);
+    private static bool Far(double? a, double? b) => a is double x && b is double y && Math.Abs(x - y) >= MinDiff;
+
+    /// <summary>Every fan compared turned within its usual days' speeds, give or take a twentieth.</summary>
+    public bool FansAsUsual => Fans.Count > 0 && Fans.All(f => f.AsUsual);
+
     public bool HasHeat => Heat is not null || (RestNow is { Minutes: >= MinRestMinutes } && RestUsual is { Minutes: >= MinRestMinutes });
 
     // The drift insight's bar: an hour of the game now, two over three days usually (one evening is a mood, not a usual),
@@ -225,14 +239,13 @@ public sealed class PcUsual
 
     /// <summary>
     /// What a problem counts as, the one rule for every page: the PC's own (a blue screen, a graphics driver reset, a
-    /// shut-off after the GPU hung or with no sign of the power), a shut-off that looks like the power (likely or possibly
+    /// shut-off after the GPU hung or with no sign of the power), a shut-off that looks like the power (possibly
     /// a power cut, a dip, the mains or the power supply: the mains isn't the PC, though a failing power supply looks the
     /// same), or neither (an app, Windows already shutting down, a driver being installed).
     /// </summary>
     public static ShutOff ShutOffOf(CrashEvent e, CrashFinding? f) =>
         !IsPcProblem(e) ? ShutOff.None
         : e.Kind != CrashKind.UnexpectedShutdown ? f is { Outside: true } ? ShutOff.None : ShutOff.Pc
-        : f?.Cause == "A POWER CUT" ? ShutOff.PowerLikely
         : f?.Cause is { } cause && PowerCauses.Contains(cause) ? ShutOff.PowerPossible
         : f is { Outside: true } ? ShutOff.None
         : ShutOff.Pc;
@@ -273,7 +286,8 @@ public sealed class PcUsual
                 // Thursday, after a clean, is fine now; the period as a whole would keep saying hotter for a week.
                 lastPlay = nowRows.Where(h => h.App == n.AppId && h.N >= RangeDayMinutes).MaxBy(h => h.Day);
                 parts.Add(Part("GPU", n, w, n.Gpu, w.Gpu, Range(days, Gpu) ?? (w.Gpu, w.Gpu), restNow!.Gpu, restUsual!.Gpu));
-                if (n.Cpu is double nc && w.Cpu is double wc)
+                // The CPU at its own power: at the same GPU power a scene can still work the CPU harder.
+                if (n.Cpu is double nc && w.Cpu is double wc && SamePower(n.CpuPower, w.CpuPower))
                     parts.Add(Part("CPU", n, w, nc, wc, Range(days, Cpu) ?? (wc, wc), restNow.Cpu, restUsual.Cpu));
             }
         }
@@ -369,7 +383,7 @@ public sealed class PcUsual
             // (the line then says that day's figure, 11° one day and 5° the next); gone once that day is back near usual.
             if (moved && last is double l && (Math.Abs(l - b) < KeepDiff || Math.Sign(l - b) != Math.Sign(diff))) moved = false;
             var tone = !moved ? EffectTone.Same : diff > 0 ? EffectTone.Worse : EffectTone.Better;
-            return new UsualHeat(n.App, part, a, b, range.Low, range.High, n.Minutes, w.Minutes, w.Days, rn, rw, n.GpuPower, w.GpuPower, tone)
+            return new UsualHeat(n.App, part, a, b, range.Low, range.High, n.Minutes, w.Minutes, w.Days, rn, rw, part == "GPU" ? n.GpuPower : n.CpuPower, part == "GPU" ? w.GpuPower : w.CpuPower, tone)
                 { LastDay = lastPlay is null ? null : TimeUtil.FromUnix(lastPlay.Day), LastTemp = last };
         }
     }
@@ -394,7 +408,7 @@ public sealed class PcUsual
                 rest = Math.Abs(r - ((p.Part == "GPU" ? RestUsual?.Gpu : RestUsual?.Cpu) ?? r)) < 1.5
                     ? Lang.T($"At rest {restTemp}, as usual") : Lang.T($"At rest {restTemp}, taken into account");
             }
-            rows.Add(new($"heat-{p.Part.ToLowerInvariant()}", Lang.T($"{p.Part} in {p.App}"), p.Part == "GPU" ? Lang.T("Steady play, same power") : Lang.T("The same minutes"),
+            rows.Add(new($"heat-{p.Part.ToLowerInvariant()}", Lang.T($"{p.Part} in {p.App}"), p.SamePower ? Lang.T("Steady play, same power") : Lang.T("Steady play"),
                 Units.TempShort(p.Now), Span(p.Low, p.High), Lang.T($"{Days(p.UsualDays)} · {Units.Duration(p.UsualMinutes * 60.0)} of play"), p.Tone, means, rest));
         }
         if (RestNow is { Minutes: >= MinRestMinutes } rn && RestUsual is { Minutes: >= MinRestMinutes } ru)
@@ -418,7 +432,7 @@ public sealed class PcUsual
             var set = shown.Where(x => x.SetOn is not null).Select(x => x.SetOn!.Value).DefaultIfEmpty().Max();
             rows.Add(new("fans", Lang.T("Fans"), string.Join(" · ", shown.Select(x => x.Name)), string.Join(" · ", shown.Select(x => $"{x.Now:N0}")),
                 string.Join(" · ", shown.Select(x => SpanRpm(x.Low, x.High))), set == default ? Lang.T("rpm, the days before") : Lang.T($"rpm, since your fan change on {set:d MMM}"),
-                fanWarning is null ? EffectTone.Same : EffectTone.Worse, fanWarning is null ? Lang.T("As usual") : fanWarning.Key == "fan-stopped" ? Lang.T("Stopped") : Lang.T("Slower"), fanWarning?.Line));
+                fanWarning is null ? EffectTone.Same : EffectTone.Worse, fanWarning is null ? FansAsUsual ? Lang.T("As usual") : "" : fanWarning.Key == "fan-stopped" ? Lang.T("Stopped") : Lang.T("Slower"), fanWarning?.Line));
         }
         if (Problems is { } pr)
         {
@@ -428,7 +442,7 @@ public sealed class PcUsual
                 pr.Tone switch { EffectTone.Worse => Lang.T("More than usual"), EffectTone.Better => Lang.T("Fewer than usual"), _ => Lang.T("As usual") },
                 pr.Tone == EffectTone.Worse ? $"{Wording.Capital(pr.Words)}, {pr.UsualWords}" : null));
             if (pr.PowerNow + pr.PowerUsual > 0)
-                rows.Add(new("power", Lang.T("Sudden shut-offs that look like the power"), Lang.T("Likely or possibly a power cut, a dip, the mains or the power supply"), pr.PowerNow.ToString(),
+                rows.Add(new("power", Lang.T("Sudden shut-offs that look like the power"), Lang.T("Possibly a power cut, a dip, the mains or the power supply"), pr.PowerNow.ToString(),
                     pr.PowerUsual == 0 ? Lang.T("None") : Wording.Capital(About(pr.PowerUsual, pr.UsualWeeks, pr.PeriodWeeks)), Lang.T("The weeks before"), pr.PowerTone,
                     pr.PowerTone == EffectTone.Worse ? Lang.T("More than usual") : Lang.T("Not judged"), pr.PowerTone == EffectTone.Worse ? Lang.T("If the mains was steady, check the power supply") : null));
         }
@@ -455,7 +469,8 @@ public sealed class PcUsual
         static double? Ratio(double sum, int n) => n > 0 ? sum / n : null;
         var steady = rows.Where(d => d.App != 0).GroupBy(d => d.App).Where(g => g.Sum(x => x.GpuN) > 0)
             .Select(g => new SteadyLoad(g.Key, nameOf(g.Key), g.Sum(x => x.N), g.Count(), g.Sum(x => x.GpuSum) / g.Sum(x => x.GpuN),
-                Ratio(g.Sum(x => x.CpuSum), g.Sum(x => x.CpuN)), Ratio(g.Sum(x => x.PowerSum), g.Sum(x => x.PowerN))))
+                Ratio(g.Sum(x => x.CpuSum), g.Sum(x => x.CpuN)), Ratio(g.Sum(x => x.PowerSum), g.Sum(x => x.PowerN)))
+                { CpuPower = Ratio(g.Sum(x => x.CpuPowerSum), g.Sum(x => x.CpuPowerN)) })
             .OrderByDescending(s => s.Minutes).ToList();
         var rest = rows.Where(d => d.App == 0).ToList();
         int minutes = rest.Sum(x => x.N);
@@ -485,7 +500,7 @@ public sealed class PcUsual
 
     private static (double Low, double High)? Pair(double? v) => v is double x ? (x, x) : null;
 
-    private static bool SamePower(double? a, double? b) => a is not double pa || b is not double pb || pb <= 0 || Math.Abs(pa - pb) / pb <= PowerShare;
+    private static bool SamePower(double? a, double? b) => SteadyLoad.SameLoad(a, b, PowerShare);
 
     /// <summary>"67–69°", or "68°" when the two ends show the same.</summary>
     internal static string Span(double low, double high)

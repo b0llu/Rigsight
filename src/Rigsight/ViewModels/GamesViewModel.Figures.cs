@@ -31,7 +31,7 @@ public sealed partial class GamesViewModel
     [ObservableProperty] private IReadOnlyList<FigCell> _bannerFigures = [];
     [ObservableProperty] private string _bannerNote = "";
 
-    internal static string LowInfo => Lang.T("The frame rate of the slowest 1 frame in 100. Close to the average means smooth; far below it, you feel it.");
+    internal static string LowInfo => Lang.T("1 frame in 100 was slower than this (the 99th percentile of the frame times). Some tools average those slowest frames instead, which gives a lower figure. Close to the average means smooth; far below it, you feel it.");
     internal static string SmoothInfo => Lang.T("Counted from every frame. A stutter is one frame at least 2.5 times as long as the ones before it, a hitch you feel.");
 
     /// <summary>How many plays each side of an update, and in "Last 5 plays", are set against each other.</summary>

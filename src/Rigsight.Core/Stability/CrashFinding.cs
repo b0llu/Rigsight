@@ -341,7 +341,8 @@ public static class CrashFindings
                     (_, double g) => Lang.T($"In {front}, GPU at {g:0}%."),
                     _ => Lang.T($"In {front}."),
                 };
-            return new(Confidence.Likely, Lang.T("Most likely a power cut."), text,
+            // Nothing on record tells a power cut from a power supply or a board that let go: possible, never more.
+            return new(Confidence.Possible, Lang.T("Possibly a power cut."), text,
                 Lang.T("If other things in the room lost power too, it was the mains, and a battery backup (UPS) stops these. If nothing else did, look at the PC's power cable and power supply."),
                 line + back)
             { Cause = Lang.Key("A POWER CUT"), Outside = true, Points = points, RuledOut = ruled, CantTell = cant };
@@ -826,7 +827,12 @@ public static class CrashFindings
                 _ => Lang.T($"It was installed {days} days before."),
             };
             string beforeTimes = Times(before), sinceTimes = Times(since);
-            return new("ok", Lang.T($"{name} didn't cause it"), installed + " " + Lang.T($"This had already happened {beforeTimes} in the 30 days before it, and {sinceTimes} since."));
+            string counts = installed + " " + Lang.T($"This had already happened {beforeTimes} in the 30 days before it, and {sinceTimes} since.");
+            // It happening before says it isn't only the change; several times as often since, the change stays in question.
+            double usualRate = before / 30.0, rate = since / Math.Max(1.0, (at - change.Earliest).TotalDays);
+            return since >= 3 && rate >= 3 * usualRate
+                ? new("change", Lang.T($"More often since {name}"), counts)
+                : new("ok", Lang.T($"It didn't start with {name}"), counts);
         }
         string title = days switch
         {

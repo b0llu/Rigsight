@@ -255,7 +255,7 @@ public static class ReportBuilder
             .Select(g => (App: g.Key, Rows: g.ToList()))
             .Where(g => g.Rows.Sum(x => x.GpuN) > 0)
             .Select(g => new SteadyLoad(g.App, nameOf(g.App), g.Rows.Sum(x => x.N), g.Rows.Count, g.Rows.Sum(x => x.GpuSum) / g.Rows.Sum(x => x.GpuN),
-                Ratio(g.Rows.Sum(x => x.CpuSum), g.Rows.Sum(x => x.CpuN)), Ratio(g.Rows.Sum(x => x.PowerSum), g.Rows.Sum(x => x.PowerN))))
+                Ratio(g.Rows.Sum(x => x.CpuSum), g.Rows.Sum(x => x.CpuN)), Ratio(g.Rows.Sum(x => x.PowerSum), g.Rows.Sum(x => x.PowerN))) { CpuPower = Ratio(g.Rows.Sum(x => x.CpuPowerSum), g.Rows.Sum(x => x.CpuPowerN)) })
             .OrderByDescending(s => s.Minutes).ToList();
         var rest = days.Where(d => d.App == 0).ToList();
         int restN = rest.Sum(x => x.N);
@@ -980,8 +980,8 @@ public static class ReportBuilder
 
     private sealed class SteadyAcc
     {
-        public int N, CpuN, PowerN;
-        public double Gpu, Cpu, Power;
+        public int N, CpuN, PowerN, CpuPowerN;
+        public double Gpu, Cpu, Power, CpuPower;
         public readonly HashSet<DateTime> Days = [];
     }
 
@@ -1021,10 +1021,12 @@ public static class ReportBuilder
             a.Gpu += gpu;
             if (m.CpuTemp is double c) { a.Cpu += c; a.CpuN++; }
             if (m.GpuPower is double p) { a.Power += p; a.PowerN++; }
+            if (m.CpuPower is double cp) { a.CpuPower += cp; a.CpuPowerN++; }
             a.Days.Add(TimeUtil.FromUnix(m.Ts).Date);
         }
         var steady = byApp.Select(x => new SteadyLoad(x.Key, nameOf(x.Key), x.Value.N, x.Value.Days.Count, x.Value.Gpu / x.Value.N,
-                x.Value.CpuN > 0 ? x.Value.Cpu / x.Value.CpuN : null, x.Value.PowerN > 0 ? x.Value.Power / x.Value.PowerN : null))
+                x.Value.CpuN > 0 ? x.Value.Cpu / x.Value.CpuN : null, x.Value.PowerN > 0 ? x.Value.Power / x.Value.PowerN : null)
+                { CpuPower = x.Value.CpuPowerN > 0 ? x.Value.CpuPower / x.Value.CpuPowerN : null })
             .OrderByDescending(s => s.Minutes).ToList();
         var rest = restN > 0 ? new LoadTemps(restCpuN > 0 ? restCpu / restCpuN : null, restGpuN > 0 ? restGpu / restGpuN : null, restN) : null;
         return (steady, rest, gapN > 0 ? new LoadTemps(null, gap / gapN, gapN) : null);

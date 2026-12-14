@@ -145,9 +145,18 @@ public sealed class StutterFinder
     public const double OldAtLeastMs = 20;
     /// <summary>The meta key holding when rule 2 began on this PC (Unix seconds): plays before it were counted by rule 1.</summary>
     public const string RuleSinceKey = "stutter-rule-2-since";
+    /// <summary>
+    /// Slow frames this close together are one stutter, kept as its longest frame: a hitch often takes several frames, and
+    /// counting each made one hitch read as several (on the developer's PC, 142,579 slow frames were 98,445 stutters).
+    /// </summary>
+    public const double JoinMs = 100;
+    /// <summary>The meta key saying the stutters kept before were joined the same way (see <see cref="Data.RigsightDb.JoinStutters"/>).</summary>
+    public const string JoinedKey = "stutters-joined";
     public const int Window = 30;
     private readonly Queue<uint> _recent = new();
     private readonly uint[] _sorted = new uint[Window];
+    private double _slowEnd = double.NegativeInfinity; // when the last slow frame ended (Unix ms)
+    private bool _kept;                                // that stutter is the last one in the caller's list
 
     /// <summary>Frames of 2 seconds or more seen since this was made (they reset the window, see the class).</summary>
     public int Pauses { get; private set; }
@@ -156,7 +165,11 @@ public sealed class StutterFinder
     public static bool IsStutter(double ms, double usual) => usual <= LoadingMs && ms < PauseMs && ms >= Times * usual && ms - usual >= ExtraMs;
 
     /// <summary>Frames were missed (the game left the front, RivaTuner's list ran over): the frames before don't count.</summary>
-    public void Reset() => _recent.Clear();
+    public void Reset()
+    {
+        _recent.Clear();
+        _slowEnd = double.NegativeInfinity;
+    }
 
     /// <summary>
     /// Frames in the order they came, the last one ending at <paramref name="endMs"/>: the stutters among them, each
@@ -165,6 +178,16 @@ public sealed class StutterFinder
     public List<Stutter> Feed(ReadOnlySpan<uint> frames, long endMs)
     {
         var found = new List<Stutter>();
+        Feed(frames, endMs, found);
+        return found;
+    }
+
+    /// <summary>
+    /// The same, added to <paramref name="into"/> (the minute's, at most <paramref name="most"/>): a slow frame within
+    /// <see cref="JoinMs"/> of the last one is the same stutter, which then keeps the longer of the two.
+    /// </summary>
+    public void Feed(ReadOnlySpan<uint> frames, long endMs, List<Stutter> into, int most = int.MaxValue)
+    {
         // The end of each frame, counted back from the last one.
         long total = 0;
         foreach (var f in frames) total += f;
@@ -183,11 +206,21 @@ public sealed class StutterFinder
                 _recent.CopyTo(_sorted, 0);
                 Array.Sort(_sorted);
                 double usual = (_sorted[Window / 2 - 1] + _sorted[Window / 2]) / 2000.0, ms = us / 1000.0;
-                if (IsStutter(ms, usual)) found.Add(new Stutter((long)Math.Round(at), ms, usual));
+                if (IsStutter(ms, usual))
+                {
+                    bool same = at - ms - _slowEnd <= JoinMs;
+                    _slowEnd = at;
+                    var stutter = new Stutter((long)Math.Round(at), ms, usual);
+                    if (same)
+                    {
+                        // A minute that has just begun has an empty list: the stutter is already in the one before.
+                        if (_kept && into.Count > 0 && into[^1].Ms < ms) into[^1] = stutter;
+                    }
+                    else if (_kept = into.Count < most) into.Add(stutter);
+                }
                 _recent.Dequeue();
             }
             _recent.Enqueue(us);
         }
-        return found;
     }
 }

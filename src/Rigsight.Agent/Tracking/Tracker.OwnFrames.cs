@@ -70,7 +70,7 @@ internal sealed partial class Tracker
         acc.Seconds++;
         var frames = CollectionsMarshal.AsSpan(_ownBuf);
         if (lost) acc.Lost = true;
-        else acc.Stutters.AddRange(_ownStutters.Feed(frames, endMs).Take(Math.Max(0, 300 - acc.Stutters.Count)));
+        else _ownStutters.Feed(frames, endMs, acc.Stutters, 300);
         if (!rtss) FrameStore.Append(app.Id, endMs, frames, FramesFolder);
     }
 

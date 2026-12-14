@@ -167,6 +167,30 @@ internal sealed unsafe class DiskTrace : IDisposable
         *(uint*)(b + 116) = 120;            // LoggerNameOffset
     }
 
+    /// <summary>
+    /// What Windows says it dropped since the trace started (see <see cref="Drivers.DriverTrace.Lost"/>): events it had no
+    /// buffer for, plus whole buffers the reader was too late for. Anything but 0 means some bytes went uncounted.
+    /// </summary>
+    public long Lost
+    {
+        get
+        {
+            if (_session == 0) return 0;
+            IntPtr props = Marshal.AllocHGlobal(PropertiesSize);
+            try
+            {
+                InitProperties(props);
+                if (ControlTraceW(_session, null, props, 0 /* query */) != 0) return 0;
+                byte* b = (byte*)props;
+                return *(uint*)(b + 88) + (long)*(uint*)(b + 100); // EventsLost + RealTimeBuffersLost
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(props);
+            }
+        }
+    }
+
     private void Control(IntPtr props, ulong session, string? name, uint code)
     {
         InitProperties(props);

@@ -96,13 +96,32 @@ public sealed record RecordNote(RecordKind Kind, string Value, string? App, int 
 /// </summary>
 public sealed record SteadyLoad(long AppId, string App, int Minutes, int Days, double Gpu, double? Cpu, double? GpuPower)
 {
+    /// <summary>The CPU's average power over the same minutes: what its temperature is compared at.</summary>
+    public double? CpuPower { get; init; }
+
+    /// <summary>
+    /// Two averages of a part's power are the same load: within <paramref name="share"/> of each other, or read on neither
+    /// side (the same game then says it alone, and no text says "at the same power", see <see cref="PowerRead"/>). Read on
+    /// one side only, they can't be compared.
+    /// </summary>
+    public static bool SameLoad(double? a, double? b, double share) =>
+        (a, b) switch
+        {
+            (null, null) => true,
+            (double x, double y) when y > 0 => Math.Abs(x - y) / y <= share,
+            _ => false,
+        };
+
+    /// <summary>A part's power was read on both sides, so "at the same power" can be said.</summary>
+    public static bool PowerRead(double? a, double? b) => a is > 0 && b is > 0;
+
     /// <summary>Two stretches of the same app's steady load as one (a day and the week before it).</summary>
     public static SteadyLoad Merge(SteadyLoad a, SteadyLoad b)
     {
         int n = a.Minutes + b.Minutes;
         static double? W(double? x, int nx, double? y, int ny) => x is null ? y : y is null ? x : (x * nx + y * ny) / (nx + ny);
         return new SteadyLoad(a.AppId, a.App, n, a.Days + b.Days, (a.Gpu * a.Minutes + b.Gpu * b.Minutes) / n,
-            W(a.Cpu, a.Minutes, b.Cpu, b.Minutes), W(a.GpuPower, a.Minutes, b.GpuPower, b.Minutes));
+            W(a.Cpu, a.Minutes, b.Cpu, b.Minutes), W(a.GpuPower, a.Minutes, b.GpuPower, b.Minutes)) { CpuPower = W(a.CpuPower, a.Minutes, b.CpuPower, b.Minutes) };
     }
 }
 

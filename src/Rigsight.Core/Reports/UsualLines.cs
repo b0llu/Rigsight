@@ -41,7 +41,14 @@ public static class UsualLines
                 ? inProgress ? Lang.T($"With nothing running it sits at its usual {restTemp}") : Lang.T($"With nothing running it sat at its usual {restTemp}")
                 : rn > ru ? Lang.T($"With nothing running it's only {restDiff} warmer than usual") : Lang.T($"With nothing running it's only {restDiff} cooler than usual");
         }
-        string text = (inProgress, hotter) switch
+        string text = !part.SamePower ? (inProgress, hotter) switch
+        {
+            // Its power isn't read on this PC: the same game, and nothing said about power.
+            (true, true) => Lang.T($"In {app}, your {which} runs {diff} hotter than usual, {now} against {span}"),
+            (true, false) => Lang.T($"In {app}, your {which} runs {diff} cooler than usual, {now} against {span}"),
+            (false, true) => Lang.T($"In {app}, your {which} ran {diff} hotter than usual, {now} against {span}"),
+            (false, false) => Lang.T($"In {app}, your {which} ran {diff} cooler than usual, {now} against {span}"),
+        } : (inProgress, hotter) switch
         {
             (true, true) => Lang.T($"In {app}, your {which} runs {diff} hotter than usual at the same power, {now} against {span}"),
             (true, false) => Lang.T($"In {app}, your {which} runs {diff} cooler than usual at the same power, {now} against {span}"),
@@ -114,7 +121,7 @@ public static class UsualLines
         if (insights.FirstOrDefault(i => i.Key == "usual-heat") is { } heat) list.Add(heat);
         // Hotter at the same load than in its first weeks (Wear): in the place of "as usual", while it's true.
         else if (wear is not null) list.Add(wear);
-        else if (usual?.HasHeat == true)
+        else if (usual is { HasHeat: true, RestMoved: false })
         {
             // Only what was compared is said to be as usual (1.24): without admin rights that's the GPU alone.
             bool gpu = usual.Parts.Any(p => p.Part == "GPU") || usual.Heat?.Part == "GPU" || usual is { RestNow.Gpu: not null, RestUsual.Gpu: not null };
@@ -125,7 +132,7 @@ public static class UsualLines
         else if (gaps?.HeatTooSoon == true) list.Add(new Insight(IconTemp, Lang.T("Too soon to say for temperatures"), InsightTone.Neutral, SoonKey));
 
         if (insights.FirstOrDefault(i => i.Key is "fan-stopped" or "fan-slower" or "fan-older") is { } fan) list.Add(fan);
-        else if (usual?.Fans.Count > 0) list.Add(new Insight(IconFan, Lang.T("Fans at their usual speeds"), InsightTone.Neutral, "fans-usual"));
+        else if (usual?.FansAsUsual == true) list.Add(new Insight(IconFan, Lang.T("Fans at their usual speeds"), InsightTone.Neutral, "fans-usual"));
         else if (gaps?.FansTooSoon == true) list.Add(new Insight(IconFan, Lang.T("Too soon to say for fans"), InsightTone.Neutral, SoonKey));
         else if (gaps?.FansUnread == true) list.Add(new Insight(IconFan, Lang.T("Fans aren't read without admin rights"), InsightTone.Neutral, UnreadKey));
 
