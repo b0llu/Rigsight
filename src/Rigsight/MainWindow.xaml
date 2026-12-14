@@ -1297,6 +1297,9 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
+            <!-- An illustrated theme's art, behind the pages list and the page, and still while the page scrolls (1.32.0). -->
+            <ctl:ThemeArt x:Name="PageArt" Grid.ColumnSpan="2" />
+
             <!-- Folded: the card of the icon under the pointer, or all of them, beside it. -->
             <Grid x:Name="FootBox" Grid.ColumnSpan="2" Panel.ZIndex="5" Width="248" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" TextOptions.TextHintingMode="Fixed"
                   SizeChanged="Box_SizeChanged" ButtonBase.Click="FootBox_Click">

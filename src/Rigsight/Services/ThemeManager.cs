@@ -30,11 +30,15 @@ public static class ThemeManager
     private static Color? _accentColor;
     private static bool _keepStatus = true;
     private static bool _listening;
+    private static bool _showArt = true;
     private static readonly Dictionary<AppCategory, string> Categories = [];
 
     public static bool IsLight { get; private set; }
 
     public static bool IsGrey => _palette == "Grey";
+
+    /// <summary>The illustrated theme whose art is drawn behind the page (see <see cref="ThemeArt"/>); null on any other theme, and with the art turned off.</summary>
+    public static string? Art => _showArt && ThemeCatalog.All.FirstOrDefault(t => t.File == _palette) is { Group: ThemeCatalog.Group.Illustrated } t ? t.Key : null;
 
     /// <summary>An accent is picked, so every part's colour is a shade of it (see <see cref="Accents.TakeOver"/>).</summary>
     public static bool AccentTakesOver => _accentColor is not null;
@@ -59,8 +63,11 @@ public static class ThemeManager
     /// <param name="keepStatus">With an accent picked: readings stay blue, green, amber and red by how they are doing (warnings always do).</param>
     /// <param name="darkTheme">With "system": the dark (or colorful) theme shown while Windows is dark.</param>
     /// <param name="lightTheme">With "system": the light theme shown while Windows is light.</param>
-    public static void Apply(string? mode, string? accent = Accents.Mono, bool keepStatus = true, string? darkTheme = null, string? lightTheme = null)
+    /// <param name="art">An illustrated theme's art is shown behind the page.</param>
+    public static void Apply(string? mode, string? accent = Accents.Mono, bool keepStatus = true, string? darkTheme = null, string? lightTheme = null, bool art = true)
     {
+        bool artChanged = art != _showArt;
+        _showArt = art;
         _mode = mode is not null && (mode == System || Palettes.ContainsKey(mode)) ? mode : Dark;
         _darkTheme = ThemeCatalog.IsDarkKind(darkTheme) ? darkTheme! : ThemeCatalog.DefaultDark;
         _lightTheme = ThemeCatalog.IsLight(lightTheme) ? lightTheme! : ThemeCatalog.DefaultLight;
@@ -73,7 +80,11 @@ public static class ThemeManager
         bool light = IsLightTheme(_mode) || (_mode == System && WindowsUsesLight());
         string name = Palettes[_mode == System ? (light ? _lightTheme : _darkTheme) : _mode];
         var accentColor = Accents.ColorFor(_accent, light);
-        if (name == _palette && accentColor == _accentColor && keepStatus == _keepStatus) return;
+        if (name == _palette && accentColor == _accentColor && keepStatus == _keepStatus)
+        {
+            if (artChanged && Version > 0) Changed?.Invoke();
+            return;
+        }
 
         var app = Application.Current;
         var dictionaries = app.Resources.MergedDictionaries;
@@ -176,7 +187,7 @@ public static class ThemeManager
         // A change of Windows' accent arrives as General (or Color on some builds).
         if (e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color)) return;
         if (_mode != System && _accent != Accents.Windows) return;
-        Application.Current?.Dispatcher.BeginInvoke(() => Apply(_mode, _accent, _keepStatus, _darkTheme, _lightTheme));
+        Application.Current?.Dispatcher.BeginInvoke(() => Apply(_mode, _accent, _keepStatus, _darkTheme, _lightTheme, _showArt));
     }
 
     /// <summary>Windows' own app mode is the light one.</summary>

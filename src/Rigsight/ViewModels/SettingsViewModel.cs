@@ -224,12 +224,19 @@ public sealed partial class SettingsViewModel(SettingsModel settings, AgentClien
             _themeGroup = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(VisibleThemes));
+            OnPropertyChanged(nameof(IsIllustrated));
         }
     }
 
+    /// <summary>The Illustrated tab is open: the art's switch is under its cards.</summary>
+    public bool IsIllustrated => ThemeGroup == Rigsight.Core.Settings.ThemeCatalog.Group.Illustrated;
+
+    /// <summary>An illustrated theme's art behind the page; off, its colours stay.</summary>
+    public bool ThemeArt { get => S.ThemeArt; set => Set(s => s.ThemeArt = value); }
+
     private Rigsight.Core.Settings.ThemeCatalog.Group? _themeGroup;
 
-    /// <summary>The open group's cards: always ten, so the card keeps its height whichever tab is open.</summary>
+    /// <summary>The open group's cards: two rows of them whichever tab is open (ten, or the seven illustrated ones).</summary>
     public List<ThemeCard> VisibleThemes => [.. ThemeCards.Where(c => c.Group == ThemeGroup)];
 
     /// <summary>The theme the window shows now: the one picked, or with Match Windows the one for Windows' mode.</summary>

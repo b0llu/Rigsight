@@ -7,15 +7,19 @@ namespace Rigsight.Core.Settings;
 /// </summary>
 public static class ThemeCatalog
 {
-    /// <summary>Which group a theme sits in. Colorful themes are dark ones with a coloured page and accent.</summary>
-    public enum Group { Dark, Light, Colorful }
+    /// <summary>
+    /// Which group a theme sits in. Colorful themes are dark ones with a coloured page and accent; Illustrated ones (1.32.0)
+    /// have drawn art behind the page as well, and are dark or light each on its own.
+    /// </summary>
+    public enum Group { Dark, Light, Colorful, Illustrated }
 
     /// <param name="Key">What settings.json stores ("midnight").</param>
     /// <param name="File">Its palette file in Themes ("Midnight" for Themes/Midnight.xaml).</param>
     /// <param name="Name">Its name as Settings shows it (a language key).</param>
-    public sealed record Theme(string Key, string File, string Name, Group Group)
+    /// <param name="LightArt">An illustrated theme that is a light one.</param>
+    public sealed record Theme(string Key, string File, string Name, Group Group, bool LightArt = false)
     {
-        public bool IsLight => Group == Group.Light;
+        public bool IsLight => Group == Group.Light || LightArt;
     }
 
     /// <summary>Following Windows: its dark mode shows <see cref="RigsightSettings.DarkTheme"/>, its light mode <see cref="RigsightSettings.LightTheme"/>.</summary>
@@ -23,7 +27,7 @@ public static class ThemeCatalog
 
     public const string DefaultDark = "dark", DefaultLight = "light";
 
-    /// <summary>Every theme, in the order Settings shows each group (ten each since 2026-11-05).</summary>
+    /// <summary>Every theme, in the order Settings shows each group (ten each since 2026-11-05, and seven illustrated).</summary>
     public static readonly IReadOnlyList<Theme> All =
     [
         new("dark", "Dark", Lang.Key("Dark"), Group.Dark),
@@ -56,6 +60,13 @@ public static class ThemeCatalog
         new("rose", "Rose", Lang.Key("Rose"), Group.Colorful),
         new("plum", "Plum", Lang.Key("Plum"), Group.Colorful),
         new("neon", "Neon", Lang.Key("Neon"), Group.Colorful),
+        new("mecha", "Mecha", Lang.Key("Mecha"), Group.Illustrated),
+        new("neonnight", "NeonNight", Lang.Key("Neon Night"), Group.Illustrated),
+        new("lofidusk", "LofiDusk", Lang.Key("Lofi Dusk"), Group.Illustrated),
+        new("pixelarcade", "PixelArcade", Lang.Key("Pixel Arcade"), Group.Illustrated),
+        new("blossom", "Blossom", Lang.Key("Blossom"), Group.Illustrated, LightArt: true),
+        new("manga", "Manga", Lang.Key("Manga"), Group.Illustrated, LightArt: true),
+        new("starlight", "Starlight", Lang.Key("Starlight"), Group.Illustrated),
     ];
 
     /// <summary>The themes of a group, in order.</summary>
@@ -69,6 +80,6 @@ public static class ThemeCatalog
     /// <summary>A light theme by its key; false for "system" (that one depends on Windows).</summary>
     public static bool IsLight(string? key) => Find(key)?.IsLight == true;
 
-    /// <summary>A theme that may stand in for Windows' dark mode: a dark or a colorful one.</summary>
+    /// <summary>A theme that may stand in for Windows' dark mode: any that isn't a light one.</summary>
     public static bool IsDarkKind(string? key) => Find(key) is { IsLight: false };
 }

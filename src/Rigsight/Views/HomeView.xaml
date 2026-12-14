@@ -179,7 +179,11 @@
                 <!-- The page's own question for the AI (mock-up board 5), left of Export. -->
                 <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Ask about today'}" CommandParameter="{x:Static svc:PageAsks.Home}" AutomationProperties.Name="{ctl:T 'Ask about today'}" />
                 <StackPanel>
-                    <TextBlock Text="{Binding Greeting}" Style="{StaticResource H1}" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Greeting}" Style="{StaticResource H1}" />
+                        <!-- An illustrated theme's small friend, on Home only. -->
+                        <ctl:ThemeSticker Width="38" Height="38" Margin="12,-4,0,-4" VerticalAlignment="Center" Visibility="Collapsed" />
+                    </StackPanel>
                     <TextBlock Text="{Binding DateText}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
                     <!-- The parts by name with their readings now (1.24). With the agent off, the one quiet line saying since
                          when nothing is recorded, and no reading: the last ones aren't now. -->
