@@ -79,13 +79,51 @@ public static partial class SteamDownloads
         return [];
     }
 
-    /// <summary>A log Steam is writing to: read without locking it.</summary>
-    private static IEnumerable<string> ReadShared(string path)
+    /// <summary>
+    /// A log Steam is writing to: read without locking it, and only the lines <see cref="Parse"/> uses (about a fifth of
+    /// them). The rest are passed over without becoming text: reading all 8 MB of it took 45 MB of the agent's memory for a
+    /// few seconds (measured 2026-12-14).
+    /// </summary>
+    internal static IEnumerable<string> ReadShared(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream);
-        while (reader.ReadLine() is { } line) yield return line;
+        var buffer = new char[8192];
+        int held = 0; // characters at the buffer's start not yet given out: the beginning of a line
+        while (true)
+        {
+            int got = reader.Read(buffer, held, buffer.Length - held);
+            int end = held + got, start = 0;
+            while (Array.IndexOf(buffer, '\n', start, end - start) is >= 0 and var at)
+            {
+                if (Line(start, at) is { } line) yield return line;
+                start = at + 1;
+            }
+            if (got == 0)
+            {
+                // The last line, when the file doesn't end with a line break.
+                if (end > start && Line(start, end) is { } last) yield return last;
+                yield break;
+            }
+            held = end - start;
+            Array.Copy(buffer, start, buffer, 0, held);
+            if (held == buffer.Length) Array.Resize(ref buffer, buffer.Length * 2); // a line longer than the buffer
+        }
+
+        string? Line(int from, int to)
+        {
+            var line = buffer.AsSpan(from, to - from).TrimEnd('\r');
+            return Used(line) ? line.ToString() : null;
+        }
     }
+
+    /// <summary>What <see cref="Parse"/> acts on: every text it looks for has to be here too.</summary>
+    private static readonly System.Buffers.SearchValues<string> UsedWords = System.Buffers.SearchValues.Create(
+        ["update started", "Downloading", "Staging", "Committing", "update changed : Running Update", "App update changed : None",
+            "finished update", "finished uninstall", "update canceled"], StringComparison.Ordinal);
+
+    /// <summary>The line says something about a download: the others don't change what <see cref="Parse"/> finds.</summary>
+    internal static bool Used(ReadOnlySpan<char> line) => line.Contains("] AppID ", StringComparison.Ordinal) && line.ContainsAny(UsedWords);
 
     /// <summary>
     /// The downloads in Steam's log lines. A download starts at an app's first "update started" with something to
