@@ -331,6 +331,8 @@ public static class ChangeEffects
                 foreach (var (part, a, b, rn, rw, warm) in new[] { ("GPU", n1.Gpu, w1.Gpu, nowRest!.Gpu, wasRest!.Gpu, GpuWarm), ("CPU", n1.Cpu ?? double.NaN, w1.Cpu ?? double.NaN, nowRest.Cpu, wasRest.Cpu, CpuWarm) })
                 {
                     if (double.IsNaN(a) || double.IsNaN(b)) continue;
+                    // The CPU at its own power: at the same GPU power it can still work harder.
+                    if (part == "CPU" && !_plan && !SamePower(n1.CpuPower, w1.CpuPower)) continue;
                     var f = Temp(part, Lang.T($"in {n1.App}"), n1.App, a, b, rn, rw, warm, sureHeat, thisOne);
                     rows.Add(f.Row with { Detail = part == "GPU" ? Lang.T($"Same load, after the first 10 minutes · {Play(w1.Minutes)} before, {Play(n1.Minutes)} {Since}") : Lang.T("Same minutes") });
                     if (f.Finding is { } found)
@@ -347,10 +349,11 @@ public static class ChangeEffects
                         any = true;
                     }
                 }
-                rows.Add(new(Lang.T($"GPU power in {n1.App}"), _plan ? Lang.T("A power plan changes power on purpose, so it isn't compared at the same power") : Lang.T("Within 15%, so it's the same load"),
+                bool powerRead = SteadyLoad.PowerRead(n1.GpuPower, w1.GpuPower);
+                if (powerRead) rows.Add(new(Lang.T($"GPU power in {n1.App}"), _plan ? Lang.T("A power plan changes power on purpose, so it isn't compared at the same power") : Lang.T("Within 15%, so it's the same load"),
                     Watts(w1.GpuPower), Watts(n1.GpuPower), EffectTone.Same, _plan ? "" : Lang.T("Same load")));
                 checks.Add(new(true, Lang.T("The same game on both sides"), Lang.T($"{Play(w1.Minutes)} of {n1.App} before, {Play(n1.Minutes)} {Since}.")));
-                if (!_plan) checks.Add(new(true, Lang.T("The same load"), Lang.T($"GPU power {Watts(w1.GpuPower)} before, {Watts(n1.GpuPower)} {Since}.")));
+                if (!_plan && powerRead) checks.Add(new(true, Lang.T("The same load"), Lang.T($"GPU power {Watts(w1.GpuPower)} before, {Watts(n1.GpuPower)} {Since}.")));
                 playWhy = Lang.T($"{Play(w1.Minutes)} and {Play(n1.Minutes)} of {n1.App}");
                 if (thin)
                 {
@@ -607,7 +610,8 @@ public static class ChangeEffects
             var rows = heat.Where(d => d.Day >= f && d.Day < t).ToList();
             var steady = rows.Where(d => d.App != 0).GroupBy(d => d.App).Where(g => g.Sum(x => x.GpuN) > 0)
                 .Select(g => new SteadyLoad(g.Key, nameOf(g.Key), g.Sum(x => x.N), g.Count(), g.Sum(x => x.GpuSum) / g.Sum(x => x.GpuN),
-                    Ratio(g.Sum(x => x.CpuSum), g.Sum(x => x.CpuN)), Ratio(g.Sum(x => x.PowerSum), g.Sum(x => x.PowerN)))).ToList();
+                    Ratio(g.Sum(x => x.CpuSum), g.Sum(x => x.CpuN)), Ratio(g.Sum(x => x.PowerSum), g.Sum(x => x.PowerN)))
+                    { CpuPower = Ratio(g.Sum(x => x.CpuPowerSum), g.Sum(x => x.CpuPowerN)) }).ToList();
             var rest = rows.Where(d => d.App == 0).ToList();
             int minutes = rest.Sum(x => x.N);
             return (steady, minutes > 0 ? new LoadTemps(Ratio(rest.Sum(x => x.CpuSum), rest.Sum(x => x.CpuN)), Ratio(rest.Sum(x => x.GpuSum), rest.Sum(x => x.GpuN)), minutes) : null);
@@ -646,7 +650,7 @@ public static class ChangeEffects
     private static bool SamePower(SteadyLoad a, SteadyLoad b) => SamePower(a.GpuPower, b.GpuPower);
 
     private static bool SamePower(double? a, double? b) =>
-        a is not double pa || b is not double pb || pb <= 0 || Math.Abs(pa - pb) / pb <= PowerShare;
+        SteadyLoad.SameLoad(a, b, PowerShare);
 
     /// <summary>"3 graphics driver resets and 1 blue screen".</summary>
     private static string Words(IEnumerable<ChangeProblem> problems) =>

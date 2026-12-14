@@ -305,8 +305,8 @@
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="{x:Static ctl:CrashStrip.InfoBrush}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{ctl:T 'Cause likely outside the PC'}" Style="{StaticResource Legend}"
-                                               ToolTip="{ctl:T 'A sudden shut-off while asleep or shutting down, one most likely from a power cut, and an app that crashed while a driver was being installed'}" />
+                                    <TextBlock Text="{ctl:T 'Cause possibly outside the PC'}" Style="{StaticResource Legend}"
+                                               ToolTip="{ctl:T 'A sudden shut-off while asleep or shutting down, one that was possibly a power cut, and an app that crashed while a driver was being installed'}" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <Rectangle Width="6" Height="6" Fill="{DynamicResource CpuBrush}" VerticalAlignment="Center" Margin="1,0">

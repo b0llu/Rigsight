@@ -67,7 +67,8 @@ public static class KeySensors
             keys.Remove(CpuDieTemp);
         Add(keys, all, CpuLoad, IsCpu, SensorKind.Load, "CPU Total");
         Add(keys, all, CpuPower, IsCpu, SensorKind.Power, "Package", "CPU Package", "Core (SMU)");
-        Add(keys, all, CpuClock, IsCpu, SensorKind.Clock, "Cores (Average)", "Core #1", "CPU Core #1");
+        // Intel's 12th generation and newer name their cores by kind ("P-Core #1"), and give no average of them.
+        Add(keys, all, CpuClock, IsCpu, SensorKind.Clock, "Cores (Average)", "Core #1", "CPU Core #1", "P-Core #1");
         Add(keys, all, CpuVoltage, IsCpu, SensorKind.Voltage, "Core (SVI2 TFN)", "Core (SVI3 TFN)", "CPU Core", "Core #1 VID", "Core VID");
 
         if (Gpus(all, preferred).FirstOrDefault() is { } gpu)

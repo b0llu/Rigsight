@@ -76,7 +76,7 @@ public static class NoticeWatch
                 return fans.All(f => f.Gpu) && r.GpuTemp is not >= GpuFanHeat ? null : true;
             case "Space" when key.Length >= 2 && key[1].Length == 1:
                 foreach (var (letter, free, total) in r.Drives)
-                    if (letter == key[1][0] && total > 0) return free < NoticeChecks.FullBytes && free < total * NoticeChecks.FullShare;
+                    if (letter == key[1][0] && total > 0) return NoticeChecks.AlmostFull(free, total); // the rule the notification went by
                 return null;
             case "DeviceBattery" when key.Length >= 2:
                 // Charging and still low is neither: it's being dealt with.

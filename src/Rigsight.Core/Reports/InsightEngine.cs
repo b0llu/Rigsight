@@ -140,8 +140,9 @@ public static class InsightEngine
                 .OrderByDescending(p => Math.Min(p.Now.Minutes, p.Then!.Minutes)).FirstOrDefault();
             if (match.Now is { } now && match.Then is { } before && nowRest is { Minutes: >= DriftRestMinutes } && then.Rest is { Minutes: >= DriftRestMinutes })
             {
-                void Drift(string part, double? a, double? b, double? restNow, double? restThen)
+                void Drift(string part, double? a, double? b, double? restNow, double? restThen, double? powerNow, double? powerThen)
                 {
+                    if (!SteadyLoad.SameLoad(powerNow, powerThen, DriftPowerShare)) return; // the part at its own power
                     if (a is not double x || b is not double y || restNow is not double rn || restThen is not double rt || heatSaid.Contains(part)) return;
                     double diff = x - y, beyondRoom = diff - (rn - rt);
                     if (Math.Abs(diff) < DriftMinDiff || Math.Abs(beyondRoom) < DriftMinBeyondRoom || Math.Sign(diff) != Math.Sign(beyondRoom)) return;
@@ -153,7 +154,13 @@ public static class InsightEngine
                         ? inProgress ? Lang.T($"With nothing running it sits at {restTemp}, as it did then") : Lang.T($"With nothing running it sat at {restTemp}, as it did then")
                         : rn > rt ? Lang.T($"With nothing running it's only {restDiff} warmer than then") : Lang.T($"With nothing running it's only {restDiff} cooler than then");
                     string app = now.App, by = Units.ShownDiff(x, y), tNow = Units.TempShort(x), tThen = Units.TempShort(y);
-                    string head = (inProgress, hotter) switch
+                    string head = !SteadyLoad.PowerRead(powerNow, powerThen) ? (inProgress, hotter) switch
+                    {
+                        (true, true) => Lang.T($"In {app}, your {part} runs {by} hotter than {when}, {tNow} against {tThen}."),
+                        (true, false) => Lang.T($"In {app}, your {part} runs {by} cooler than {when}, {tNow} against {tThen}."),
+                        (false, true) => Lang.T($"In {app}, your {part} ran {by} hotter than {when}, {tNow} against {tThen}."),
+                        (false, false) => Lang.T($"In {app}, your {part} ran {by} cooler than {when}, {tNow} against {tThen}."),
+                    } : (inProgress, hotter) switch
                     {
                         (true, true) => Lang.T($"In {app}, your {part} runs {by} hotter than {when} at the same power, {tNow} against {tThen}."),
                         (true, false) => Lang.T($"In {app}, your {part} runs {by} cooler than {when} at the same power, {tNow} against {tThen}."),
@@ -173,8 +180,8 @@ public static class InsightEngine
                         Lang.T($"{now.Minutes} minutes of steady play now, {before.Minutes} {when}; at rest {restTemp} now, {Units.TempShort(rt)} then"))
                         { Short = shortLine, Ask = hotter ? Lang.T($"Why does {app} run {by} hotter than {when}?") : null, AskPage = Ai.AiPages.Temperatures });
                 }
-                Drift("GPU", now.Gpu, before.Gpu, nowRest.Gpu, then.Rest.Gpu);
-                Drift("CPU", now.Cpu, before.Cpu, nowRest.Cpu, then.Rest.Cpu);
+                Drift("GPU", now.Gpu, before.Gpu, nowRest.Gpu, then.Rest.Gpu, now.GpuPower, before.GpuPower);
+                Drift("CPU", now.Cpu, before.Cpu, nowRest.Cpu, then.Rest.Cpu, now.CpuPower, before.CpuPower);
             }
         }
 
@@ -746,7 +753,7 @@ public static class InsightEngine
     }
 
     private static bool SamePower(SteadyLoad a, SteadyLoad b) =>
-        a.GpuPower is not double pa || b.GpuPower is not double pb || pb <= 0 || Math.Abs(pa - pb) / pb <= DriftPowerShare;
+        SteadyLoad.SameLoad(a.GpuPower, b.GpuPower, DriftPowerShare);
 
     /// <summary>A day's steady load with the week's before it: one app, one line.</summary>
     private static List<SteadyLoad> MergeSteady(List<SteadyLoad> a, List<SteadyLoad> b) =>

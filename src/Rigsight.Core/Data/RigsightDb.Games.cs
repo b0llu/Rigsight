@@ -200,6 +200,55 @@ public sealed partial class RigsightDb
         }
     }
 
+    /// <summary>
+    /// The stutters kept before slow frames close together were one (see <see cref="Games.StutterFinder.JoinMs"/>), joined the
+    /// same way, once: each keeps its longest frame, and its minute's count loses the others. Returns how many there were and are.
+    /// </summary>
+    public (int Before, int After)? JoinStutters()
+    {
+        if (!HasFrames || GetMeta(Games.StutterFinder.JoinedKey) is not null) return null;
+        var drop = new List<(long Ts, long App)>();
+        int all = 0;
+        using (var cmd = Cmd("SELECT app, ts_ms, ms FROM stutter ORDER BY app, ts_ms"))
+        using (var r = cmd.ExecuteReader())
+        {
+            long app = -1, keptTs = 0, endMs = 0;
+            double keptMs = 0;
+            while (r.Read())
+            {
+                all++;
+                long a = r.GetInt64(0), ts = r.GetInt64(1);
+                double ms = r.GetDouble(2);
+                if (a == app && ts - ms - endMs <= Games.StutterFinder.JoinMs)
+                {
+                    if (ms > keptMs) { drop.Add((keptTs, app)); (keptTs, keptMs) = (ts, ms); }
+                    else drop.Add((ts, app));
+                }
+                else (app, keptTs, keptMs) = (a, ts, ms);
+                endMs = ts;
+            }
+        }
+        using var tx = BeginTransaction();
+        using (var gone = Cmd("DELETE FROM stutter WHERE ts_ms = $ts AND app = $app", ("$ts", 0L), ("$app", 0L)))
+            foreach (var (ts, app) in drop)
+            {
+                gone.Parameters["$ts"].Value = ts;
+                gone.Parameters["$app"].Value = app;
+                gone.ExecuteNonQuery();
+            }
+        using (var count = Cmd("UPDATE frame_minute SET stutters = max(0, stutters - $n) WHERE ts = $ts AND app = $app", ("$n", 0), ("$ts", 0L), ("$app", 0L)))
+            foreach (var g in drop.GroupBy(d => (Minute: d.Ts / 60_000 * 60, d.App)))
+            {
+                count.Parameters["$n"].Value = g.Count();
+                count.Parameters["$ts"].Value = g.Key.Minute;
+                count.Parameters["$app"].Value = g.Key.App;
+                count.ExecuteNonQuery();
+            }
+        SetMeta(Games.StutterFinder.JoinedKey, "1");
+        tx.Commit();
+        return (all, all - drop.Count);
+    }
+
     /// <summary>A game's frames from <paramref name="from"/> to <paramref name="to"/> (Unix seconds) added up: their spread, the minutes with frames, the stutters.</summary>
     public (Games.FrameSpread Spread, int Minutes, int Stutters) GetFrameSpread(long appId, long from, long to)
     {

@@ -211,6 +211,8 @@ internal sealed partial class AgentContext : ApplicationContext
             _db.SetMeta(Core.Games.StutterFinder.RuleSinceKey, Core.Data.TimeUtil.NowUnix().ToString(System.Globalization.CultureInfo.InvariantCulture));
             Log.Write("games", "Stutter rule 2 starts now: frames 2.5 times usual and 8 ms longer, 2 seconds or more a pause");
         }
+        if (_db.JoinStutters() is { } joined)
+            Log.Write("games", $"Stutters kept before are joined where slow frames came within {Core.Games.StutterFinder.JoinMs:0} ms of each other: {joined.Before} are {joined.After}");
         MemoryAt("database open");
 
         _widgets = new WidgetManager(() => _settings, MutateSettings, id => OpenApp("widgets", id));

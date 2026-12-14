@@ -193,8 +193,16 @@ public sealed partial class RigsightDb : IDisposable
         Exec("""
             CREATE TABLE IF NOT EXISTS heat_day(day INTEGER NOT NULL, app INTEGER NOT NULL, n INTEGER NOT NULL,
                 gpu_sum REAL NOT NULL, gpu_n INTEGER NOT NULL, cpu_sum REAL NOT NULL, cpu_n INTEGER NOT NULL,
-                power_sum REAL NOT NULL, power_n INTEGER NOT NULL, PRIMARY KEY(day, app)) WITHOUT ROWID;
+                power_sum REAL NOT NULL, power_n INTEGER NOT NULL, cpu_power_sum REAL NOT NULL DEFAULT 0, cpu_power_n INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(day, app)) WITHOUT ROWID;
             """);
+        // The CPU's power too (1.31.0): its temperature is only compared at the same power of its own. The days before are
+        // added up again, once.
+        if (!newHeat && !HasColumn("heat_day", "cpu_power_sum"))
+        {
+            Exec("ALTER TABLE heat_day ADD COLUMN cpu_power_sum REAL NOT NULL DEFAULT 0; ALTER TABLE heat_day ADD COLUMN cpu_power_n INTEGER NOT NULL DEFAULT 0;");
+            newHeat = true;
+        }
         if (newHeat)
         {
             using var all = Cmd($"INSERT OR REPLACE INTO heat_day {HeatSql}", ("$from", long.MinValue / 2), ("$to", long.MaxValue / 2));
@@ -317,20 +325,21 @@ public sealed partial class RigsightDb : IDisposable
     /// </summary>
     private static readonly string HeatSql = $"""
         WITH m AS (
-          SELECT ts, gpu_temp, cpu_temp, gpu_power, gpu_app, active_sec, cpu_load, gpu_load,
+          SELECT ts, gpu_temp, cpu_temp, gpu_power, cpu_power, gpu_app, active_sec, cpu_load, gpu_load,
                  max(CASE WHEN gpu_load >= {Reports.LoadBands.GpuHeavyLoad} OR cpu_load >= {Reports.LoadBands.CpuHeavyLoad} THEN ts END)
                    OVER (ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS last_busy
           FROM system_minute WHERE ts >= $from - {(Reports.ReportBuilder.RestAfterMinutes + 1) * 60} AND ts < $to),
         runs AS (
-          SELECT ts, gpu_temp, cpu_temp, gpu_power, gpu_app, ts / 60 - row_number() OVER (PARTITION BY gpu_app ORDER BY ts) AS run
+          SELECT ts, gpu_temp, cpu_temp, gpu_power, cpu_power, gpu_app, ts / 60 - row_number() OVER (PARTITION BY gpu_app ORDER BY ts) AS run
           FROM m WHERE ts >= $from AND gpu_load >= {Reports.LoadBands.GpuHeavyLoad} AND gpu_app IS NOT NULL),
         steady AS (
           SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY gpu_app, run ORDER BY ts) AS k FROM runs)
           WHERE k > {Reports.ReportBuilder.WarmUpMinutes} AND gpu_temp IS NOT NULL)
-        SELECT {DayOf("ts")}, gpu_app, count(*), total(gpu_temp), count(gpu_temp), total(cpu_temp), count(cpu_temp), total(gpu_power), count(gpu_power)
+        SELECT {DayOf("ts")}, gpu_app, count(*), total(gpu_temp), count(gpu_temp), total(cpu_temp), count(cpu_temp), total(gpu_power), count(gpu_power),
+          total(cpu_power), count(cpu_power)
         FROM steady GROUP BY 1, 2
         UNION ALL
-        SELECT {DayOf("ts")}, 0, count(*), total(gpu_temp), count(gpu_temp), total(cpu_temp), count(cpu_temp), 0, 0 FROM m
+        SELECT {DayOf("ts")}, 0, count(*), total(gpu_temp), count(gpu_temp), total(cpu_temp), count(cpu_temp), 0, 0, 0, 0 FROM m
         WHERE ts >= $from AND active_sec >= 20 AND cpu_load < {Reports.LoadBands.IdleMaxLoad} AND gpu_load < {Reports.LoadBands.IdleMaxLoad}
           AND (last_busy IS NULL OR ts >= last_busy + {(Reports.ReportBuilder.RestAfterMinutes + 1) * 60})
         GROUP BY 1
@@ -1398,16 +1407,18 @@ public sealed partial class RigsightDb : IDisposable
     public List<HeatDay> GetHeatDays(long from, long to)
     {
         if (!(_hasHeat ??= HasTable("heat_day"))) return [];
-        using var cmd = Cmd("SELECT day, app, n, gpu_sum, gpu_n, cpu_sum, cpu_n, power_sum, power_n FROM heat_day WHERE day >= $from AND day < $to",
+        bool cpuPower = _hasHeatCpuPower ??= HasColumn("heat_day", "cpu_power_sum");
+        using var cmd = Cmd($"SELECT day, app, n, gpu_sum, gpu_n, cpu_sum, cpu_n, power_sum, power_n{(cpuPower ? ", cpu_power_sum, cpu_power_n" : "")} FROM heat_day WHERE day >= $from AND day < $to",
             ("$from", from), ("$to", to));
         using var r = cmd.ExecuteReader();
         var list = new List<HeatDay>();
         while (r.Read())
-            list.Add(new HeatDay(r.GetInt64(0), r.GetInt64(1), r.GetInt32(2), r.GetDouble(3), r.GetInt32(4), r.GetDouble(5), r.GetInt32(6), r.GetDouble(7), r.GetInt32(8)));
+            list.Add(new HeatDay(r.GetInt64(0), r.GetInt64(1), r.GetInt32(2), r.GetDouble(3), r.GetInt32(4), r.GetDouble(5), r.GetInt32(6), r.GetDouble(7), r.GetInt32(8),
+                cpuPower ? r.GetDouble(9) : 0, cpuPower ? r.GetInt32(10) : 0));
         return list;
     }
 
-    private bool? _hasHeat;
+    private bool? _hasHeat, _hasHeatCpuPower;
 
     public List<AppHour> GetAppHours(long from, long to)
     {

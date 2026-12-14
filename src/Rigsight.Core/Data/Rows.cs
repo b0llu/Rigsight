@@ -302,7 +302,8 @@ public sealed record FanLevelDay(long Day, int Silent, int Quiet, int Busy, int 
     public int[] Levels => [Silent, Quiet, Busy, Loud];
 }
 
-public sealed record HeatDay(long Day, long App, int N, double GpuSum, int GpuN, double CpuSum, int CpuN, double PowerSum, int PowerN);
+/// <param name="PowerSum">The GPU's power; <paramref name="CpuPowerSum"/> the CPU's (kept since 1.31.0, filled in for the days before).</param>
+public sealed record HeatDay(long Day, long App, int N, double GpuSum, int GpuN, double CpuSum, int CpuN, double PowerSum, int PowerN, double CpuPowerSum = 0, int CpuPowerN = 0);
 
 /// <param name="NoReadings">Nothing at all was recorded in the five minutes before it, though recording had begun by then
 /// (not the same as a temperature that wasn't read in a recorded minute).</param>

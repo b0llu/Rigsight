@@ -35,7 +35,7 @@ internal sealed class WakeCheck : IDisposable
     private readonly AutoResetEvent _go = new(false);
     private readonly double _usPerTick = 1_000_000.0 / Stopwatch.Frequency;
     private volatile bool _stopped, _recheck = true;
-    private long _signalledAt;
+    private long _signalledAt; // when the waiter was woken, 0 once it has run: a check it hasn't answered keeps its own start
     private volatile int _rate = Background;
     private bool _gameInFront, _pageOpen;
 
@@ -112,8 +112,8 @@ internal sealed class WakeCheck : IDisposable
             long t = Environment.TickCount64;
             lock (_gate) _rateMs[r] = _rateMs.GetValueOrDefault(r) + (t - last);
             last = t;
-            Interlocked.Exchange(ref _signalledAt, Stopwatch.GetTimestamp());
-            _go.Set();
+            // Still waiting since the last one: that check goes on, so a long pause is measured whole.
+            if (Interlocked.CompareExchange(ref _signalledAt, Stopwatch.GetTimestamp(), 0) == 0) _go.Set();
         }
     }
 
@@ -127,7 +127,9 @@ internal sealed class WakeCheck : IDisposable
             _go.WaitOne();
             long now = Stopwatch.GetTimestamp();
             if (_stopped) return;
-            int us = (int)Math.Min(int.MaxValue, Math.Max(0, (now - Interlocked.Read(ref _signalledAt)) * _usPerTick));
+            long at = Interlocked.Exchange(ref _signalledAt, 0);
+            if (at == 0) continue;
+            int us = (int)Math.Min(int.MaxValue, Math.Max(0, (now - at) * _usPerTick));
             if (us >= TooLongUs) continue;
             Add(us, TimeUtil.NowUnix());
         }

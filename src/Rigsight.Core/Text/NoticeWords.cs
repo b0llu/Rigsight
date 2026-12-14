@@ -208,7 +208,7 @@ public static class NoticeWords
     {
         string diff = Diff(h.Now, h.Usual), now = Temp(h.Now), span = Math.Round(h.Low) == Math.Round(h.High) ? Temp(h.Low) : $"{Units.TempShort(h.Low).TrimEnd('°')}–{Temp(h.High)}";
         string game = Name(h.App), part = h.Part;
-        string body = Lang.T($"It averaged {now} against its usual {span}, at the same power.");
+        string body = h.SamePower ? Lang.T($"It averaged {now} against its usual {span}, at the same power.") : Lang.T($"It averaged {now} against its usual {span}.");
         if (h.RestNow is double rn && h.RestUsual is double ru)
             body += " " + (Math.Abs(rn - ru) < 1.5 ? Lang.T($"With nothing running it sits at its usual {Temp(rn)}.")
                 : rn > ru ? Lang.T($"With nothing running it's only {Diff(rn, ru)} warmer than usual.") : Lang.T($"With nothing running it's only {Diff(rn, ru)} cooler than usual."));
@@ -217,7 +217,7 @@ public static class NoticeWords
     }
 
     /// <summary>The same, as the last sentence of the game's summary: "The GPU ran 7°C hotter than usual at the same power."</summary>
-    public static string HotterInSummary(UsualHeat h) => Lang.T($"The {h.Part} ran {Diff(h.Now, h.Usual)} hotter than usual at the same power.");
+    public static string HotterInSummary(UsualHeat h) => !h.SamePower ? Lang.T($"The {h.Part} ran {Diff(h.Now, h.Usual)} hotter than usual.") : Lang.T($"The {h.Part} ran {Diff(h.Now, h.Usual)} hotter than usual at the same power.");
 
     /// <summary>The PC's own problems past their usual: "3 graphics driver resets in the last 7 days" / "Your PC usually has none."</summary>
     public static NoticeText MoreProblems(string what, string span, int usual, double usualWeeks, double periodWeeks) =>

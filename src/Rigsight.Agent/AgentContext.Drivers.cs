@@ -100,6 +100,7 @@ internal sealed partial class AgentContext
         if (minute == _driverMinute) return;
         long ended = _driverMinute;
         _driverMinute = minute;
+        CheckTraceLoss();
 
         if (_driverTrace is not { } trace || trace.Ended)
         {
@@ -119,7 +120,14 @@ internal sealed partial class AgentContext
         {
             _db.WriteDriverMinute(ended, tallies);
             long hour = ended / 3600 * 3600;
-            if (hour != _driverHour) { _driverHourTallies.Clear(); _driverHour = hour; }
+            if (hour != _driverHour)
+            {
+                _driverHourTallies.Clear();
+                // An agent started part way through an hour goes on from what that hour already has.
+                if (_driverHour == 0)
+                    foreach (var had in _db.GetDriverHours(hour, hour + 3600)) _driverHourTallies[had.Driver] = had;
+                _driverHour = hour;
+            }
             foreach (var t in tallies)
             {
                 _driverHourTallies[t.Driver] = _driverHourTallies.TryGetValue(t.Driver, out var h)
