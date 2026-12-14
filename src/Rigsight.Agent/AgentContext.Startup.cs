@@ -23,5 +23,8 @@ internal sealed partial class AgentContext
         if (now < _startsDueAt) return;
         _startsDueAt = now + StartsDailyMs;
         if (StartupLogReader.Record(_db, _isAdmin, DateTime.Now) is not null) _startsDueAt = now + StartsSoonMs;
+        // Windows' logs are read record by record, about 45 MB of them in all: handed back now, or it stays until the next
+        // collection happens to come (measured 2026-12-14, a minute or more at 115 to 125 MB instead of 70).
+        CompactMemory();
     }
 }
