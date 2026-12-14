@@ -554,10 +554,10 @@
             </DataTemplate.Triggers>
         </DataTemplate>
 
-        <!-- A driver keeping the CPU busy much longer than usual (issue #15 follow-up, approved mock-up 2026-11-24): the
+        <!-- A driver keeping the CPU busy much longer than usual (issue #15 follow-up, approved mock-up 2026-11-24), or a slow moment (R8): the
              whole line is one button that opens what happened in place, with a hover of its own and an arrow at the end. -->
         <DataTemplate x:Key="DelayEntry">
-            <Button Style="{StaticResource RowButton}" Command="{Binding DataContext.OpenDelayCommand, ElementName=Page}" CommandParameter="{Binding}"
+            <Button Style="{StaticResource RowButton}" Command="{Binding DataContext.OpenChildCommand, ElementName=Page}" CommandParameter="{Binding}"
                     AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{ctl:T 'Open what happened'}">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -657,9 +657,16 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <!-- No count beside the title (approved mock-up v3): the Show list's "Everything (146)" says it. -->
-        <ctl:PageHeader Title="{ctl:T 'Timeline'}" Subtitle="{ctl:T 'What was installed, updated, removed or switched on this PC, day by day.'}">
+        <ctl:PageHeader Title="{ctl:T 'Timeline'}" Subtitle="{ctl:T 'What changed on this PC and what went wrong, day by day.'}">
             <DockPanel>
                 <Button Style="{StaticResource PageExportButton}" />
+                <!-- For a time someone remembers, found slow or not (R8, approved mock-up 2026-12-14). -->
+                <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" VerticalAlignment="Top" Margin="8,0,0,0" Command="{Binding LookUpCommand}" AutomationProperties.Name="{ctl:T 'Look up a time'}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE916;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,0,8,0" />
+                        <TextBlock Text="{ctl:T 'Look up a time'}" />
+                    </StackPanel>
+                </Button>
                 <!-- The tab's own question for the AI (mock-up board 5), left of Export. -->
                 <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Did a change hurt?'}" CommandParameter="{x:Static svc:PageAsks.Timeline}" AutomationProperties.Name="{ctl:T 'Did a change hurt?'}" />
             </DockPanel>
@@ -764,6 +771,11 @@
                     <StackPanel HorizontalAlignment="Center" Margin="0,48,0,0" Visibility="{Binding IsEmpty, Converter={StaticResource Vis}}">
                         <TextBlock Text="&#xE81C;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S30}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" />
                         <TextBlock Text="{Binding EmptyText}" Style="{StaticResource H2}" HorizontalAlignment="Center" Margin="0,12,0,4" />
+                        <TextBlock Text="{Binding EmptyNote}" Style="{StaticResource Muted}" HorizontalAlignment="Center" Visibility="{Binding HasEmptyNote, Converter={StaticResource Vis}}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0" Visibility="{Binding HasLookUpLink, Converter={StaticResource Vis}}">
+                            <TextBlock Text="{ctl:T 'Remember one?'}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <Button Style="{StaticResource GhostButton}" Content="{ctl:T 'Look up a time'}" Command="{Binding LookUpCommand}" VerticalAlignment="Center" />
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
@@ -1327,6 +1339,9 @@
         </StackPanel>
     </ScrollViewer>
     </DataTemplate></ctl:LazyTab.Body></ctl:LazyTab>
+
+    <!-- A slow moment, or a time looked up (R8), in place of the list until Back. -->
+    <ctl:LazyTab Shown="{Binding IsSlowShown}"><ctl:LazyTab.Body><DataTemplate><views:SlowView /></DataTemplate></ctl:LazyTab.Body></ctl:LazyTab>
 
     <!-- Every driver on this PC (1.22.0, approved mock-up v8), opened from This PC now's "Drivers": the makers' drivers by
          kind, then the ones no longer here, then Windows' own in a box that scrolls. A row opens that driver. -->

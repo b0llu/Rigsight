@@ -559,6 +559,9 @@ internal sealed partial class AgentContext : ApplicationContext
                         long twk = Stopwatch.GetTimestamp();
                         SampleWake();
                         Measure("wake check", twk);
+                        long tsl = Stopwatch.GetTimestamp();
+                        SampleSlow();
+                        Measure("slow moments", tsl);
                         long tfr = Stopwatch.GetTimestamp();
                         SampleFrames();
                         Measure("frames", tfr);
@@ -783,6 +786,7 @@ internal sealed partial class AgentContext : ApplicationContext
         Step("driver trace", () => _driverTrace?.Dispose(), took);
         Step("sound trace", () => _soundTrace?.Dispose(), took);
         Step("wake check", () => _wakeCheck?.Dispose(), took);
+        Step("freeze watch", () => _freezeWatch?.Dispose(), took);
         Step("frames trace", () => _presentTrace?.Dispose(), took);
         Step("line check", () => _line?.Dispose(), took);
         Step("server ping", () => _serverPing?.Dispose(), took);

@@ -1069,6 +1069,7 @@ public sealed partial class ShellViewModel : ObservableObject
             case Core.Reports.InsightOpens.Storage: CurrentPage = "storage"; break;
             case Core.Reports.InsightOpens.Game when open.Game is { } game: OpenGame(game); break;
             case Core.Reports.InsightOpens.Startup: Startup.ShowDay(open.From); CurrentPage = "startup"; break;
+            case Core.Reports.InsightOpens.Slow: _ = Timeline.ShowSlowMomentsAsync(); CurrentPage = "timeline"; break;
         }
     }
 
@@ -1127,6 +1128,14 @@ public sealed partial class ShellViewModel : ObservableObject
                 var (range, anchor) = HomeViewModel.Bounds(period, DateTime.Today);
                 CurrentPage = "reports";
                 ReportsPage.ShowPeriod(range, anchor);
+                ActivateRequested?.Invoke();
+                return;
+            }
+            // A notification's settings icon: that tab of Settings.
+            if (page == "settings" && arg is not null && SettingsViewModel.Tabs.Contains(arg))
+            {
+                SettingsPage.Tab = arg;
+                CurrentPage = "settings";
                 ActivateRequested?.Invoke();
                 return;
             }

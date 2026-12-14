@@ -51,7 +51,8 @@ internal sealed partial class AgentContext
             // The sound trace's heard glitches (sound dropouts), while it runs; null otherwise, and the sound isn't checked.
             var sound = _soundTrace is { Ended: false } soundTrace ? soundTrace.Recent(nowMs - DriverRules.LookBackSec * 1000L) : null;
 
-            var found = LookBack.Check(now, bursts, parts, UsualOf, points, NameOf, sound, _isAdmin);
+            var (freezes, slowDrive) = SlowLookBack(nowMs);
+            var found = LookBack.Check(now, bursts, parts, UsualOf, points, NameOf, sound, _isAdmin, freezes, slowDrive);
             // The device's file goes on a line of its own (issue #15 follow-up): the Timeline shows it grey under the mark.
             try { _db.AddProblemMark(nowUnix, found.FileLine is { } line ? $"{found.TimelineText}\n{line}" : found.TimelineText); }
             catch (Exception ex) { _errors.Failed("look back mark", ex); }

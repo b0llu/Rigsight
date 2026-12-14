@@ -67,6 +67,9 @@ internal static partial class SystemState
         return GlobalMemoryStatusEx(ref status) && status.TotalPhys > 0 ? 100.0 * status.AvailPhys / status.TotalPhys : null;
     }
 
+    /// <summary>The PC is running on its battery.</summary>
+    public static bool OnBattery() => GetSystemPowerStatus(out var status) && Battery(status.AcLine, status.BatteryFlag, status.BatteryPercent).OnBattery == true;
+
     /// <summary>Battery Saver (Energy Saver) is on: SYSTEM_POWER_STATUS's SystemStatusFlag is 1 (the app wake-up check pauses).</summary>
     public static bool BatterySaver() => GetSystemPowerStatus(out var status) && status.SystemStatusFlag == 1;
 

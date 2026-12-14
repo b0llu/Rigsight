@@ -37,9 +37,13 @@ internal sealed partial class AgentContext
         var disks = _sensors.ReadDiskMap();
         var map = new Dictionary<int, string>();
         foreach (var d in disks) map.TryAdd(d.Number, d.Key);
-        if (!_tracker.SetDiskMap(map)) return;
+        bool changed = _tracker.SetDiskMap(map);
+        // Their answer times need only Windows' own counters, so without the sensors' drives (no admin rights) Windows is asked.
+        if (disks.Count == 0) disks = DiskCounters.Find();
+        NoteSlowDrives(disks);
+        if (!changed) return;
         // The serial itself stays out of the log (logs are shared in issues): only whether the key is one.
-        Log.Write("disk", disks.Count == 0 ? "Expected the drives from the sensors for disk use, found none: nothing is recorded until they're found"
+        Log.Write("disk", map.Count == 0 ? "Expected the drives from the sensors for disk use, found none: nothing is recorded until they're found"
             : $"Drives for disk use: {string.Join("; ", disks.OrderBy(d => d.Number).Select(d =>
                 $"{d.Number} = {d.Model} ({(d.Letters.Count == 0 ? "no letter" : string.Join(", ", d.Letters))}, keyed by {(d.Key.Contains('|') ? "model and size" : "serial")})"))}");
     }

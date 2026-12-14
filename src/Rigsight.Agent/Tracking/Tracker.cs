@@ -269,6 +269,12 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
     private bool Excluded(string exe) =>
         _settings.Tracking.ExcludedApps.Any(e => e.Equals(exe, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>The app's row in the history, or null for one that isn't kept (tracking paused, or the app left out of it).</summary>
+    public long? AppIdOf(string exe, int pid) => _cleared || Paused || Excluded(exe) ? null : apps.Get(exe, pid).Id;
+
+    /// <summary>What the person calls the app.</summary>
+    public string NameOf(string exe, int pid) => AppResolver.DisplayName(apps.Get(exe, pid), _settings);
+
     private AppHour Delta(long appId)
     {
         long hour = HourStartUnix();
@@ -1089,6 +1095,7 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
             {
                 _lastPrune = LocalToday;
                 FrameStore.Prune(LocalToday, FramesFolder);
+                db.ThinDriveMinutes(now);
                 if (_settings.Tracking.KeepHistoryDays > 0)
                     pruned = db.Prune(TimeUtil.ToUnix(PruneDay(LocalToday, db.LastMinuteBefore(_minuteTs)).AddDays(-_settings.Tracking.KeepHistoryDays)));
             }

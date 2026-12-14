@@ -139,6 +139,17 @@ public static class Accents
         palette["IndigoBrush"] = Brush(indigo, 1);
         palette["IndigoSoftBrush"] = Brush(indigo, 0.16);
         palette["PinkSoftBrush"] = Brush((Color)palette["PinkColor"], 0.16);
+        // Slow moments (lime) and a drive's answer times (fuchsia), R8's mock-up: bright on the dark themes, deep on the light ones.
+        var bg = (Color)palette["BgColor"];
+        bool light = bg.R + bg.G + bg.B > 382;
+        Put("Lime", light ? Color.FromRgb(0x4D, 0x7C, 0x0F) : Color.FromRgb(0xBE, 0xF2, 0x64));
+        Put("Drive", light ? Color.FromRgb(0xA2, 0x1C, 0xAF) : Color.FromRgb(0xF0, 0xAB, 0xFC));
+        void Put(string name, Color c)
+        {
+            palette[name + "Color"] = c;
+            palette[name + "Brush"] = Brush(c, 1);
+            palette[name + "SoftBrush"] = Brush(c, 0.16);
+        }
     }
 
     /// <summary>

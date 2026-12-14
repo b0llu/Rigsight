@@ -792,8 +792,54 @@ public sealed partial class ReportService(SettingsModel settings)
             marks.AddRange(Core.Drivers.DriverDelays.Marks(db, games).Select(d => new TimelineMark(TimeUtil.FromUnix(d.From), d.Title) { Delay = d, Detail = d.Detail }));
             marks.Sort((a, b) => a.Time.CompareTo(b.Time));
             marks.AddRange(AgentMarks(db));
+            // The times the PC was slow (R8): a line each, opening what was going on.
+            var slow = Core.Slow.SlowMoments.Read(db, 0, long.MaxValue / 2, games);
+            var drives = slow.Count == 0 ? [] : db.GetSlowDrives();
+            marks.AddRange(slow.Select(m =>
+            {
+                string app = ReportBuilder.NameOf(byId, s, m.App), drive = m.Drive is int d && drives.TryGetValue(d, out var seen) ? seen.Name : Lang.T("drive");
+                return new TimelineMark(m.Time, Core.Slow.SlowWords.Title(m, app, drive)) { Slow = m, App = app, Detail = Core.Slow.SlowWords.Detail(m, app, drive) };
+            }));
             marks.Sort((a, b) => a.Time.CompareTo(b.Time));
-            return new TimelineData(changes, problems, db.GetInventory()) { Results = results, Marks = marks, Drivers = db.GetDriverHistory(DateTime.Now, changes) };
+            long? since = db.SlowSince;
+            return new TimelineData(changes, problems, db.GetInventory())
+            {
+                Results = results, Marks = marks, Drivers = db.GetDriverHistory(DateTime.Now, changes),
+                Slow = slow, SlowSince = since is long at ? TimeUtil.FromUnix(at) : null, SlowUse = since is long from ? SlowUse(db, from) : [],
+            };
+        });
+    }
+
+    /// <summary>How long the PC was in use each day since RigSight began checking for slow moments; the first day from then on.</summary>
+    private static List<(DateTime Day, double ActiveSec)> SlowUse(RigsightDb db, long since)
+    {
+        var first = TimeUtil.FromUnix(since).Date;
+        long next = TimeUtil.ToUnix(first.AddDays(1));
+        return [(first, db.GetActiveSec(since, next)), .. db.GetDayUse(next, long.MaxValue / 2).Select(d => (TimeUtil.FromUnix(d.Day).Date, d.ActiveSec))];
+    }
+
+    /// <summary>A slow moment opened from the Timeline.</summary>
+    public Task<Models.SlowPage?> SlowCaseAsync(Core.Slow.SlowMoment moment, IReadOnlyList<Core.Slow.SlowMoment> all) =>
+        SlowPageAsync(db => Core.Slow.SlowCases.Open(db, moment, all));
+
+    /// <summary>What the PC was doing around a time, and the slow moment there if one was found.</summary>
+    public Task<Models.SlowPage?> LookUpAsync(DateTime at, IReadOnlyList<Core.Slow.SlowMoment> all) =>
+        SlowPageAsync(db => Core.Slow.SlowCases.At(db, TimeUtil.ToUnix(at), all));
+
+    private Task<Models.SlowPage?> SlowPageAsync(Func<RigsightDb, Core.Slow.SlowCase> read)
+    {
+        var s = Snapshot();
+        return Run(db =>
+        {
+            var apps = db.LoadApps().ToDictionary(a => a.Id);
+            var c = read(db);
+            var named = c.Top.Select(t => t.App).Concat(c.Minutes.Select(m => m.Front).OfType<long>()).Concat(c.Minutes.SelectMany(m => m.Apps).Select(a => a.App))
+                .Distinct().Where(apps.ContainsKey).ToDictionary(id => id, id =>
+                    new Models.SlowAppName(ReportBuilder.NameOf(apps, s, id), apps[id].Path, apps[id].Exe, ReportBuilder.CategoryOf(apps, s, id) == AppCategory.Game));
+            if (c.Moment is { } m && apps.ContainsKey(m.App) && !named.ContainsKey(m.App))
+                named[m.App] = new Models.SlowAppName(ReportBuilder.NameOf(apps, s, m.App), apps[m.App].Path, apps[m.App].Exe, false);
+            IconCache.Warm(named.Values.Select(v => v.Path));
+            return new Models.SlowPage(c, id => named.GetValueOrDefault(id));
         });
     }
 
@@ -913,6 +959,12 @@ public sealed record TimelineData(List<Core.Stability.SystemChange> Changes, Lis
 
     /// <summary>Every device's driver and each version it has had (empty before the agent's first look).</summary>
     public Core.Stability.DriverHistory? Drivers { get; init; }
+
+    /// <summary>The times the PC was slow, oldest first (each also a mark).</summary>
+    public List<Core.Slow.SlowMoment> Slow { get; init; } = [];
+    /// <summary>When RigSight began checking for them, and how long the PC was in use each day since.</summary>
+    public DateTime? SlowSince { get; init; }
+    public List<(DateTime Day, double ActiveSec)> SlowUse { get; init; } = [];
 }
 
 /// <summary>
@@ -942,6 +994,9 @@ public sealed record TimelineMark(DateTime Time, string Text)
 
     /// <summary>A driver keeping the CPU busy much longer than usual (issue #15 follow-up): the line opens what happened.</summary>
     public Core.Drivers.DelayStretch? Delay { get; init; }
+
+    /// <summary>A time the PC was slow (R8): the line opens what was going on. <see cref="App"/> is the one that froze, or was in front.</summary>
+    public Core.Slow.SlowMoment? Slow { get; init; }
 
     /// <summary>A quiet line about RigSight's background agent (1.24.0, see <see cref="Core.Stability.AgentLines"/>): what happened to the recording.</summary>
     public Core.Stability.AgentLineKind? Agent { get; init; }

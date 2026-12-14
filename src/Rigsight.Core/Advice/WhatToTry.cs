@@ -227,6 +227,23 @@ public static class WhatToTry
     }
 
     /// <summary>
+    /// A slow moment (R8) whose app has been slow with the same thing short at least <see cref="Slow.SlowRules.TryAfter"/>
+    /// times in 30 days; null before that: once says nothing of why. <paramref name="top"/> is the app busiest every time.
+    /// </summary>
+    public static TryBlock? Slow(Core.Slow.SlowShort what, int times, string app, string drive, string? top, string subject)
+    {
+        if (times < Core.Slow.SlowRules.TryAfter || what == Core.Slow.SlowShort.None) return null;
+        var steps = new List<TryStep>();
+        if (what.HasFlag(Core.Slow.SlowShort.Memory))
+            steps.Add(Page("w1", Lang.T("Close what you aren't using."), "memory", Lang.Key("Open Memory"), top is null ? null : Lang.T($"{top} held the most memory each time.")));
+        if (what.HasFlag(Core.Slow.SlowShort.Drive))
+            steps.Add(Page("w2", Lang.T($"See what reads and writes on the {drive}."), "storage", Lang.Key("Open Storage"), top is null ? null : Lang.T($"{top} read and wrote the most each time.")));
+        if (what.HasFlag(Core.Slow.SlowShort.Cpu))
+            steps.Add(Page("w3", Lang.T("See what's using the CPU as it happens."), "processes", Lang.Key("Open Processes"), top is null ? null : Lang.T($"{top} used it the most each time.")));
+        return new($"slow|{what}|{app}", steps) { Subject = subject, AskPage = AiPages.Timeline };
+    }
+
+    /// <summary>
     /// A start that took longer than its usual (the Start-up page, 1.22.0): the startup apps first, then an update for each
     /// app Windows itself named as slower to start (at most two). Null for any other start: nothing to try.
     /// </summary>

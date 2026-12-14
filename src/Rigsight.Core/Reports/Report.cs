@@ -73,7 +73,7 @@ public sealed record NoticeText(string Title, string Body)
 }
 
 /// <summary>A page a line opens: the proof of something that moved, or an event to look at.</summary>
-public enum InsightOpens { None, Usual, Crashes, Temperatures, Fans, Network, Storage, Game, Startup, YourUsual, Sensors }
+public enum InsightOpens { None, Usual, Crashes, Temperatures, Fans, Network, Storage, Game, Startup, YourUsual, Sensors, Slow }
 
 /// <summary>Minutes a part spent over its warm line (<see cref="Report.HotLine"/>) put down to one app.</summary>
 public sealed record HotShare(string App, int Minutes);

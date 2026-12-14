@@ -32,6 +32,8 @@ public static class InsightLinks
         "net-upload" or "net-drops" => InsightOpens.Network,
         // A start clearly longer than its usual (1.22.0): that day on Start-up, its start opened.
         Startup.StartupReport.HomeKey => InsightOpens.Startup,
+        // The same thing slowing the PC again and again: the Timeline's slow moments.
+        Slow.SlowHome.Key => InsightOpens.Slow,
         _ => InsightOpens.None,
     };
 

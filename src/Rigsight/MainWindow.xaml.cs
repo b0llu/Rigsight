@@ -435,6 +435,7 @@ public partial class MainWindow : Window
                 case "timeline":
                     _vm.Timeline.CloseChangeCommand.Execute(null);
                     _vm.Timeline.CloseDriversCommand.Execute(null);
+                    _vm.Timeline.CloseSlowCommand.Execute(null);
                     break;
             }
         // Picked from the pages that came over the page: they go, the one already open too.

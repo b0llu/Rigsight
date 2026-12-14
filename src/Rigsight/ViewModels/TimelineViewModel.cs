@@ -133,7 +133,7 @@ public sealed partial class TimelineEntry : ObservableObject
     public bool HasChildren => Children.Count > 0;
 
     /// <summary>A folded line's own line opens something (a crash, a driver mark, a game): lit on hover, with an arrow.</summary>
-    public bool CanOpen => IsDelay || IsProblem || GameKey is not null || DriverKey is not null;
+    public bool CanOpen => IsDelay || IsSlow || IsProblem || GameKey is not null || DriverKey is not null;
 
     /// <summary>What a screen reader says for a folded line: its title and its grey part.</summary>
     public string SpokenName => HasVersions ? SpokenDriver : Detail is { Length: > 0 } d ? $"{Title}, {d}" : Title;
@@ -335,17 +335,17 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// </summary>
     internal static readonly (string Key, string Name)[] FoldKinds =
     [
-        ("sound", Lang.Key("Sound cut-outs")), ("apps", Lang.Key("App updates")), ("games", Lang.Key("Game updates")),
+        ("sound", Lang.Key("Sound cut-outs")), ("slow", Lang.Key("Slow moments")), ("apps", Lang.Key("App updates")), ("games", Lang.Key("Game updates")),
         ("problems", Lang.Key("Repeated problems")), ("delays", Lang.Key("Driver delays")), ("marks", Lang.Key("Problems you marked")),
         ("agent", Lang.Key("Background agent")),
     ];
 
     /// <summary>
     /// The Fold list: each kind ticked or not, as saved; sound cut-outs alone until someone changes it (the user,
-    /// 2026-11-26: "by default, only the sound should be folded"). A change rebuilds the days and is kept for good.
+    /// 2026-11-26: "by default, only the sound should be folded"), and slow moments on a day with many (see SlowFold). A change rebuilds the days and is kept for good.
     /// </summary>
     public List<FoldChoice> FoldChoices => _foldChoices ??= [.. FoldKinds.Select(k => new FoldChoice(k.Key, k.Name,
-        settings?.Current.Timeline.Folds is { } saved ? saved.Contains(k.Key) : k.Key == "sound", OnFoldsChanged))];
+        settings?.Current.Timeline.Folds is { } saved ? saved.Contains(k.Key) : k.Key is "sound" or "slow", OnFoldsChanged))];
     private List<FoldChoice>? _foldChoices;
 
     /// <summary>Beside "Fold" when not every kind is ticked: "1 of 6".</summary>
@@ -425,6 +425,8 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     [ObservableProperty] private string _matchText = "";
     [ObservableProperty] private string _emptyText = "";
     [ObservableProperty] private bool _isEmpty;
+    /// <summary>No slow moments: a way to look at a time RigSight found nothing at.</summary>
+    [ObservableProperty] private bool _hasLookUpLink;
 
     /// <summary>This PC now, line by line (see <see cref="NowGroups"/> for how it's drawn).</summary>
     [ObservableProperty]
@@ -523,7 +525,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// </summary>
     internal const string MarkedKey = "marked", DelaysKey = "delays";
 
-    private static bool IsMarked(TimelineMark m) => m is { Sound: false, Delay: null, Agent: null };
+    private static bool IsMarked(TimelineMark m) => m is { Sound: false, Delay: null, Agent: null, Slow: null };
 
     private static readonly (string Key, string Name, ChangeKind[] Kinds)[] Kinds =
     [
@@ -567,6 +569,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         int marked = inMarks.Count(IsMarked), delays = inMarks.Count(m => m.Delay is not null);
         if (marked > 0 || key == MarkedKey) filters.Add(new(MarkedKey, Lang.T("Problems you marked"), marked));
         if (delays > 0 || key == DelaysKey) filters.Add(new(DelaysKey, Lang.T("Driver delays"), delays));
+        if (_data?.SlowSince is not null || key == SlowKey) filters.Add(new(SlowKey, Lang.T("Slow moments"), inMarks.Count(m => m.Slow is not null)));
         filters.AddRange(Kinds.Select(k => new TimelineFilter(k.Key, Lang.T(k.Name), inChanges.Count(c => k.Kinds.Contains(c.Kind)))).Where(f => f.Count > 0 || f.Key == key));
         // The same kinds and counts (only the filter or the grouping changed): the dropdown keeps its list.
         if (!filters.SequenceEqual(Filters) || Filter is null)
@@ -579,14 +582,15 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
 
         bool all = Filter.Key == "all";
         var kinds = Kinds.FirstOrDefault(k => k.Key == Filter.Key).Kinds;
-        bool marksOnly = Filter.Key is MarkedKey or DelaysKey;
+        bool marksOnly = Filter.Key is MarkedKey or DelaysKey or SlowKey;
         List<SystemChange> Of(List<SystemChange> from) => all ? from
             : marksOnly ? []
             : Filter.Key == ResultsKey ? [.. from.Where(c => _results.TryGetValue(c.Time.Date, out var r) && r.Changes.Contains(c))]
             : [.. from.Where(c => kinds.Contains(c.Kind))];
         List<TimelineMark> MarksOf(List<TimelineMark> from) => all ? from
             : Filter.Key == MarkedKey ? [.. from.Where(IsMarked)]
-            : Filter.Key == DelaysKey ? [.. from.Where(m => m.Delay is not null)] : [];
+            : Filter.Key == DelaysKey ? [.. from.Where(m => m.Delay is not null)]
+            : Filter.Key == SlowKey ? [.. from.Where(m => m.Slow is not null)] : [];
         var changes = Of(inChanges);
         // Problems, and the ones marked from the tray, are context for everything together; a list of one kind is just that
         // kind. A mark is never a change: it has no filter of its own, as problems have none.
@@ -614,7 +618,11 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         AddDays(shown);
 
         IsEmpty = _dayOrder.Count == 0;
+        bool noSlow = IsEmpty && words.Length == 0 && Filter.Key == SlowKey;
+        EmptyNote = noSlow ? CheckedNote() : "";
+        HasLookUpLink = noSlow;
         EmptyText = words.Length > 0 ? Lang.T("Nothing matches")
+            : noSlow ? Period is { } when ? Lang.T($"No slow moments {when.ShownWords}") : Lang.T("No slow moments")
             : Period is { } period ? (all ? Lang.T($"No changes {period.ShownWords}") : Lang.T($"Nothing of this kind changed {period.ShownWords}"))
             : all ? Lang.T("No changes yet") : Lang.T("Nothing of this kind has changed");
         int count = changes.Count;
@@ -695,10 +703,12 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         var marked = marks.Where(IsMarked).ToList();
         var agent = marks.Where(m => m.Agent is not null).ToList();
         bool foldAgent = Folds("agent", agent.Count);
+        var slow = marks.Where(m => m.Slow is not null).ToList();
+        bool foldSlow = slow.Count >= SlowFold && Folds("slow", slow.Count);
         bool foldSound = Folds("sound", sound.Count), foldDelays = Folds("delays", delays.Count), foldMarked = Folds("marks", marked.Count);
         foreach (var m in marks)
         {
-            if (foldSound && sound.Contains(m) || foldDelays && m.Delay is not null || foldMarked && IsMarked(m) || foldAgent && m.Agent is not null) continue;
+            if (foldSound && sound.Contains(m) || foldDelays && m.Delay is not null || foldMarked && IsMarked(m) || foldAgent && m.Agent is not null || foldSlow && m.Slow is not null) continue;
             entries.Add((m.Time, MarkEntry(m, TimeText.Time(m.Time))));
         }
         if (foldSound)
@@ -719,6 +729,10 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         if (foldMarked)
             entries.Add(Folded(day, "marks", MarkIcon, TimelineKinds.Marked, Lang.T($"{marked.Count} problems marked"), Span(marked.Select(m => m.Time)),
                 [.. marked.Select(m => (m.Time, new TimelineEntry { TimeText = TimeText.Time(m.Time), IconBrush = TimelineKinds.Marked, Title = m.Text, Detail = m.Detail }))]));
+
+        if (foldSlow)
+            entries.Add(Folded(day, "slow", SlowIcon, TimelineKinds.Slow, Core.Slow.SlowWords.Times(slow.Count), Span(slow.Select(m => m.Time)),
+                [.. slow.Select(m => (m.Time, SlowEntry(m, TimeText.Time(m.Time))))]));
 
         if (foldAgent)
             entries.Add(Folded(day, "agent", AgentIcon(agent.Any(m => m.Agent == AgentLineKind.Crash) ? AgentLineKind.Crash : agent[0].Agent), "FaintBrush", AgentTitle(agent), Span(agent.Select(m => m.Time)),
@@ -880,6 +894,15 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
                 ShowText = Lang.T("Show all"), HideText = Lang.T("Hide"), IsExpanded = _expanded.Contains((month, "delays")),
             });
         }
+        var slow = marks.Where(m => m.Slow is not null).OrderByDescending(m => m.Time).ToList();
+        if (slow.Count == 1) entries.Add(MarkEntry(slow[0], Span([slow[0].Time])));
+        else if (slow.Count > 1)
+            entries.Add(new TimelineEntry
+            {
+                Key = "slow", TimeText = Span(slow.Select(m => m.Time)), Icon = SlowIcon, IconBrush = TimelineKinds.Slow, Title = Core.Slow.SlowWords.Times(slow.Count),
+                Children = [.. slow.Select(m => new TimelineEntry { Title = m.Text, Detail = TimeText.At(m.Time, "d MMM, h:mm tt"), Slow = m.Slow })],
+                ShowText = Lang.T("Show all"), HideText = Lang.T("Hide"), IsExpanded = _expanded.Contains((month, "slow")),
+            });
         var agent = marks.Where(m => m.Agent is not null).OrderByDescending(m => m.Time).ToList();
         if (agent.Count == 1) entries.Add(MarkEntry(agent[0], Span([agent[0].Time])));
         else if (agent.Count > 1)
@@ -994,6 +1017,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
         ? new() { TimeText = when, Icon = SoundIcon, IconBrush = TimelineKinds.Sound, Title = m.Text, Detail = m.Detail, Note = m.Note }
         : m.Delay is not null
             ? new() { TimeText = when, Icon = DelayIcon, IconBrush = TimelineKinds.Delay, Title = m.Text, Detail = m.Detail, Delay = m.Delay }
+            : m.Slow is not null ? SlowEntry(m, when)
             : new() { TimeText = when, Icon = MarkIcon, IconBrush = TimelineKinds.Marked, Title = m.Text, Note = m.Detail };
 
     /// <summary>A line about RigSight's background agent: crashed, quit, updated, started again, recording again.</summary>
@@ -1077,6 +1101,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     private void OpenChild(TimelineEntry entry)
     {
         if (entry.IsDelay) OpenDelay(entry);
+        else if (entry.IsSlow) _ = OpenSlow(entry);
         else if (entry.IsProblem) OpenCrashes(entry);
         else if (entry.GameKey is not null) OpenGame(entry);
         else if (entry.DriverKey is not null) OpenDriverEntry(entry);
@@ -1164,6 +1189,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
                 .Concat(Marked(day.Marks.Where(IsMarked).ToList()))
                 .Concat(day.Marks.Where(m => m.Agent is not null).ToList() is { Count: > 0 } agent ? [agent.Count == 1 ? agent[0].Text : AgentTitle(agent)] : [])
                 .Concat(Delays(day.Marks.Where(m => m.Delay is not null).ToList()))
+                .Concat(Slow(day.Marks.Where(m => m.Slow is not null).ToList()))
                 .Concat(Sound(day.Marks.Where(m => m.Sound).ToList()))
                 .Concat(day.Changes.OrderByDescending(c => c.IsSystemLevel).Take(5).Select(ShownOf)).ToList();
             if (day.Changes.Count > 5) lines.Add(Lang.T($"and {day.Changes.Count - 5} more"));
@@ -1175,6 +1201,8 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
             marks.Count switch { 0 => [], 1 => [marks[0].Text], var n => [Lang.T($"{n} problems marked")] };
         static string[] Sound(List<TimelineMark> marks) =>
             marks.Count switch { 0 => [], 1 => [marks[0].Text], _ => [Core.Sound.SoundDropouts.Title(marks.Sum(m => m.Count), null)] };
+        static string[] Slow(List<TimelineMark> marks) =>
+            marks.Count switch { 0 => [], 1 => [marks[0].Text], var n => [Core.Slow.SlowWords.Times(n)] };
         static string[] Delays(List<TimelineMark> marks) =>
             marks.Count switch { 0 => [], 1 => [marks[0].Text], var n => [Lang.T($"Drivers kept the CPU busy much longer than usual {n} times")] };
         CalendarTitle = TimeText.At(m, "MMMM yyyy");
@@ -1253,13 +1281,13 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// <summary>The change opened from its result: the page shows it in place of the list until Back.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsChangeOpen), nameof(IsListShown))]
-    [NotifyPropertyChangedFor(nameof(IsDriverShown), nameof(IsEveryDriverShown))]
+    [NotifyPropertyChangedFor(nameof(IsDriverShown), nameof(IsEveryDriverShown), nameof(IsSlowShown))]
     private Models.ChangeCase? _opened;
 
     public bool IsChangeOpen => Opened is not null;
 
-    /// <summary>The list, the calendar and This PC now: hidden while a change, a driver or every driver is open.</summary>
-    public bool IsListShown => Opened is null && !IsDriverViewOpen;
+    /// <summary>The list, the calendar and This PC now: hidden while a change, a driver, every driver or a slow moment is open.</summary>
+    public bool IsListShown => Opened is null && !IsDriverViewOpen && !IsSlowShown;
 
     // ── A driver mark (issue #15 follow-up): opens on the Latency page ──
 

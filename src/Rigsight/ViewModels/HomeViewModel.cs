@@ -464,6 +464,9 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
         if (worse is not null && changeLines.Any(l => l.ChangeDay == worse.ChangeDay)) worse = null;
         Changes = Kept.Or(Changes, changeLines);
         _allHealth = HealthLines(Today, read?.Problems ?? [], read?.Mains ?? 0, Live.Drives, HomeCards.Fullest(), worse, read?.MainsLikely, read?.Wear, Gaps(read));
+        if (await reports.QueryAsync((db, s) => Core.Slow.SlowHome.Read(db, s, now)) is { } slow)
+            _allHealth = HomeCards.HealthOrder([.. _allHealth, new HomeLine(slow.Icon, InsightBrushConverter.KeyOf(slow), slow.Line) { TextBrush = "WarmBrush", Opens = slow.Opens, Key = slow.Key }],
+                null, true, l => l.TextBrush == "WarmBrush");
         SplitHidden();
     }
 

@@ -333,6 +333,6 @@ public sealed class TimelineEntryTemplates : DataTemplateSelector
     public DataTemplate? Big { get; set; }
 
     public override DataTemplate? SelectTemplate(object item, DependencyObject container) =>
-        item is not TimelineEntry entry ? Plain : entry.IsDelay ? Delay : entry.IsProblem ? Problem : entry.HasResult ? Result : entry.HasChildren ? Rich
+        item is not TimelineEntry entry ? Plain : entry.IsDelay || entry.IsSlow ? Delay : entry.IsProblem ? Problem : entry.HasResult ? Result : entry.HasChildren ? Rich
         : entry.IsBig ? Big : entry.IsDriverLine ? Driver : entry.GameKey is not null ? Game : Plain;
 }

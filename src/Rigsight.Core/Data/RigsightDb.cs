@@ -257,6 +257,7 @@ public sealed partial class RigsightDb : IDisposable
         EnsureDriverHistorySchema();
         EnsureBatterySchema();
         EnsureAgentRunSchema();
+        EnsureSlowSchema();
     }
 
     private const string FansFreshKey = "fans_fresh";
@@ -1105,6 +1106,7 @@ public sealed partial class RigsightDb : IDisposable
         PruneChanges(before);
         PruneAgentRuns(before);
         PruneStartup(before);
+        PruneSlow(before);
         PruneDriverHistory(before);
         if (HasSteamDownloads) using (var c7 = Cmd("DELETE FROM steam_download WHERE ended < $t", ("$t", before))) c7.ExecuteNonQuery();
         return minutes;
@@ -1153,6 +1155,7 @@ public sealed partial class RigsightDb : IDisposable
             + " DELETE FROM driver_minute; DELETE FROM driver_hour; DELETE FROM driver_missed; DELETE FROM problem_mark; DELETE FROM agent_run;");
         ClearSound();
         ClearStartup();
+        ClearSlow();
     }
 
     // ── Reader ────────────────────────────────────────────────────────────

@@ -10,13 +10,13 @@ namespace Rigsight.ViewModels;
 /// a proper color"). On this page colour says what happened, which overrides the app's rule of never green, amber or red
 /// for a kind: installed and a startup program turned on green, removed and turned off red (the icon only), updated blue,
 /// a driver violet, hardware and the BIOS cyan, sound cut-outs amber, drivers keeping the CPU busy orange, problems marked
-/// pink, settings and the rest grey, a problem red. The same colours on the rows' icons, the day dots, the calendar's
+/// pink, a slow moment lime, settings and the rest grey, a problem red. The same colours on the rows' icons, the day dots, the calendar's
 /// dots and the Show list.
 /// </summary>
 internal static class TimelineKinds
 {
     public const string Installed = "GoodBrush", Removed = "HotBrush", Updated = "CpuBrush", Driver = "PurpleBrush", Hardware = "GpuBrush",
-        Sound = "WarmBrush", Delay = "OrangeBrush", Marked = "PinkBrush", Other = "MutedBrush", Agent = "FaintBrush", Problem = "HotBrush";
+        Sound = "WarmBrush", Delay = "OrangeBrush", Marked = "PinkBrush", Slow = "LimeBrush", Other = "MutedBrush", Agent = "FaintBrush", Problem = "HotBrush";
 
     /// <summary>A kind's palette brush, where the kind alone says it (a startup change goes by its own line, see <see cref="BrushOf(SystemChange)"/>).</summary>
     public static string BrushOf(ChangeKind kind) => kind switch
@@ -47,11 +47,12 @@ internal static class TimelineKinds
         "startup" => Installed,
         TimelineViewModel.MarkedKey => Marked,
         TimelineViewModel.DelaysKey => Delay,
+        TimelineViewModel.SlowKey => Slow,
         _ => TimelineViewModel.KindsOf(filter) is not null ? Other : null,
     };
 
     /// <summary>A line's mark (a stretch of sound cut-outs, a driver delay, a problem marked, a line about the agent).</summary>
-    public static string BrushOf(Services.TimelineMark m) => m.Agent is not null ? Agent : m.Sound ? Sound : m.Delay is not null ? Delay : Marked;
+    public static string BrushOf(Services.TimelineMark m) => m.Agent is not null ? Agent : m.Sound ? Sound : m.Delay is not null ? Delay : m.Slow is not null ? Slow : Marked;
 
     /// <summary>Several changes as one line (a month's "5 startup changes"): their colour when they share one, else the kind's.</summary>
     public static string BrushOf(IReadOnlyCollection<SystemChange> changes) =>
@@ -73,7 +74,7 @@ internal static class TimelineKinds
         !p.Outside && p.Kind is CrashKind.SystemCrash or CrashKind.UnexpectedShutdown or CrashKind.GpuDriverReset;
 
     /// <summary>Between colours seen as often on a day, the first of these goes first.</summary>
-    private static readonly string[] Order = [Updated, Driver, Hardware, Installed, Removed, Marked, Delay, Sound, Other, Agent];
+    private static readonly string[] Order = [Updated, Driver, Hardware, Installed, Removed, Marked, Slow, Delay, Sound, Other, Agent];
 
     /// <summary>
     /// A day's colours by how often each happened, most first: each change once, each kind of mark once a day (a day's

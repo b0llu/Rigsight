@@ -102,8 +102,8 @@ public sealed partial class TimelineViewModel
     [NotifyPropertyChangedFor(nameof(IsListShown), nameof(IsDriverShown), nameof(IsEveryDriverShown))]
     private Models.EveryDriverPage? _everyDriver;
 
-    public bool IsDriverShown => Opened is null && OneDriver is not null;
-    public bool IsEveryDriverShown => Opened is null && OneDriver is null && EveryDriver is not null;
+    public bool IsDriverShown => Opened is null && !IsSlowShown && OneDriver is not null;
+    public bool IsEveryDriverShown => Opened is null && !IsSlowShown && OneDriver is null && EveryDriver is not null;
     private bool IsDriverViewOpen => OneDriver is not null || EveryDriver is not null;
 
     /// <summary>Raised when a driver view opens or goes back, to scroll it to the top.</summary>
@@ -162,6 +162,7 @@ public sealed partial class TimelineViewModel
     {
         if (_driverHistory?.Find(key) is null) return false;
         Opened = null;
+        CloseSlow();
         ShowDriver(key, fromList: false);
         return true;
     }

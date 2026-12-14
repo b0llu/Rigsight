@@ -1,3 +1,4 @@
+using Rigsight.Core.Slow;
 using Rigsight.Core.Sound;
 using Rigsight.Core.Stability;
 
@@ -18,10 +19,15 @@ public sealed record LookBackResult(bool Found, string Title, string Body, strin
     public string? FileLine { get; init; }
 }
 
+/// <summary>An app in front that froze in the 2 minutes before, by the name the person knows it by.</summary>
+public sealed record LookBackFreeze(string App, int Ms);
+
 /// <summary>
 /// "Something just went wrong" (issue #15, approved mock-up v6, 2026-11-22): the person felt a stutter or a hitch and
 /// pressed the tray's item, and the 2 minutes before are looked over. First match wins, in this order:
 /// <list type="number">
+/// <item>the app in front froze (R8, 2026-12-14), with what was short then said beside it: a drive slow to answer, memory,
+/// or the CPU;</item>
 /// <item>the sound cut out (heard glitches Windows' audio engine logged, as cuts; sound dropouts, 2026-11-22), with the
 /// device of the next check said beside it when one was over its usual;</item>
 /// <item>a device whose driver kept a CPU core to itself for much longer than its usual (named, with a week of history, a
@@ -60,7 +66,7 @@ public static class LookBack
     /// (Windows refused it), which the text says rather than asking for admin rights it has.</param>
     public static LookBackResult Check(DateTime now, IReadOnlyList<DriverBurst>? bursts, IReadOnlyDictionary<string, DriverPart> parts,
         Func<string, int?> usualOf, IReadOnlyList<CloseUpPoint> points, Func<long, string?>? nameOf = null, IReadOnlyList<SoundGlitch>? sound = null,
-        bool admin = false)
+        bool admin = false, IReadOnlyList<LookBackFreeze>? freezes = null, string? slowDrive = null)
     {
         long nowMs = new DateTimeOffset(now).ToUnixTimeMilliseconds();
         long fromMs = nowMs - DriverRules.LookBackSec * 1000L;
@@ -94,6 +100,21 @@ public static class LookBack
         }
         string? who = best is null ? null : DriverWords.Who(best, bestPart);
         string? fileLine = best is null ? null : DriverWords.FileLine(best, bestPart, bestUs, bestUsual);
+
+        // ── A freeze: the surest sign there is that something was felt ──
+        if (freezes is { Count: > 0 })
+        {
+            var by = freezes.GroupBy(f => f.App).MaxBy(g => g.Sum(f => f.Ms))!;
+            string froze = SlowWords.Froze(by.Key, by.Count(), by.Sum(f => f.Ms)) + ".";
+            bool memoryFull = recent.Any(p => p.Commit >= CommitFull), cpuFull = recent.Count(p => p.CpuLoad >= CpuFull) >= CpuBusyLeast;
+            string beside = slowDrive is not null ? " " + Lang.T($"The {slowDrive} was slow to answer at the same time.")
+                : memoryFull ? " " + Lang.T("Windows was nearly out of memory at the same time.")
+                : cpuFull ? " " + Lang.T("Your CPU was fully busy at the same time.") : "";
+            return new LookBackResult(true, Lang.T($"Found something at {now:h:mm tt}"), froze + beside, Lang.T("You marked a problem.") + " " + froze + beside)
+            {
+                Detail = $"{by.Key} froze {by.Count()} time(s), {by.Sum(f => f.Ms)} ms in all, slow drive {slowDrive ?? "none"}, memory {(memoryFull ? "full" : "not full")}, CPU {(cpuFull ? "full" : "not full")}; {Checked(bursts, recent, sound)}",
+            };
+        }
 
         // ── The sound ──
         var cuts = sound is null ? new List<SoundGlitch>() : SoundDropouts.Cuts(sound.Where(g => g.AtMs >= fromMs && g.AtMs <= nowMs + 1000));

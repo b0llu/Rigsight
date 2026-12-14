@@ -213,7 +213,13 @@ internal sealed class NotificationCenter(Func<RigsightSettings> settings, TrayCo
             if (_ui is { } ui) ui.Post(_ => openApp(n.Page, n.Arg), null);
             else openApp(n.Page, n.Arg);
         }
-        _cards.Show(n, s.CardSeconds, Click);
+        // Its settings icon: the app's own Notifications settings (the user, 2026-12-14).
+        void Settings()
+        {
+            if (_ui is { } ui) ui.Post(_ => openApp("settings", "notifications"), null);
+            else openApp("settings", "notifications");
+        }
+        _cards.Show(n, s.CardSeconds, Click, Settings);
     }
 
     public void CloseAll()
@@ -255,10 +261,11 @@ internal sealed class CardStack(Func<(Rectangle Area, bool Cut)>? place = null) 
     public event Action? Emptied;
 
     /// <summary>Shows a card (any thread).</summary>
-    public void Show(Notice n, int seconds, Action onClick)
+    /// <param name="onSettings">What its settings icon does.</param>
+    public void Show(Notice n, int seconds, Action onClick, Action? onSettings = null)
     {
         Interlocked.Increment(ref _up);
-        if (Post(() => Add(n, seconds, onClick))) return;
+        if (Post(() => Add(n, seconds, onClick, onSettings))) return;
         Interlocked.Decrement(ref _up);
     }
 
@@ -297,7 +304,7 @@ internal sealed class CardStack(Func<(Rectangle Area, bool Cut)>? place = null) 
     /// <summary>The resolution changed or a screen came or went: the cards up go where they belong now (they were left off screen).</summary>
     private void OnDisplayChanged(object? sender, EventArgs e) => Post(Relayout);
 
-    private void Add(Notice n, int seconds, Action onClick)
+    private void Add(Notice n, int seconds, Action onClick, Action? onSettings)
     {
         ToastForm? toast = null;
         try
@@ -305,7 +312,7 @@ internal sealed class CardStack(Func<(Rectangle Area, bool Cut)>? place = null) 
             // Keep at most three cards; the oldest makes room (it leaves the list as it starts to fade).
             while (_open.Count >= MaxCards) _open[0].Dismiss();
 
-            toast = new ToastForm(n, seconds, onClick, wake: Wake,
+            toast = new ToastForm(n, seconds, onClick, onSettings, wake: Wake,
                 onLeaving: () => _open.Remove(toast!),
                 onClosed: () =>
                 {
@@ -481,6 +488,7 @@ internal sealed class ToastForm : Form
 
     private readonly Notice _notice;
     private readonly Action _onClick;
+    private readonly Action? _onSettings;
     private readonly Action _wake;
     private readonly Action _onLeaving;
     private readonly Action _onClosed;
@@ -490,9 +498,10 @@ internal sealed class ToastForm : Form
     private double _shownAt, _hoverStartedAt, _pausedMs, _enterAt = double.NaN, _leaveAt = double.NaN, _moveAt = double.NaN;
     private bool _hover, _closing, _closed, _placed, _moving;
     private double _alpha, _leaveFrom;
-    // In the picture: the card (the rest is its shadow) and the close button, in pixels.
+    // In the picture: the card (the rest is its shadow) and its two buttons, in pixels; and the one under the pointer.
     private Rectangle _card;
-    private RectangleF _closeRect;
+    private RectangleF _closeRect, _settingsRect;
+    private CardButton _hot;
     // The card's top-left on screen: where it is, and where a slide or glide started and ends.
     private PointF _at, _from, _to;
     // The working area's right edge: nothing is drawn past it, so the card comes out from behind it.
@@ -509,10 +518,11 @@ internal sealed class ToastForm : Form
     public bool Hovered => _hover;
 
     /// <param name="wake">Called when it begins to move or fade, for the frames to start.</param>
-    public ToastForm(Notice notice, int seconds, Action onClick, Action wake, Action onLeaving, Action onClosed)
+    public ToastForm(Notice notice, int seconds, Action onClick, Action? onSettings, Action wake, Action onLeaving, Action onClosed)
     {
         _notice = notice;
         _onClick = onClick;
+        _onSettings = onSettings;
         _wake = wake;
         _onLeaving = onLeaving;
         _onClosed = onClosed;
@@ -671,6 +681,7 @@ internal sealed class ToastForm : Form
             {
                 _pausedMs += now - _hoverStartedAt;
                 _hover = false;
+                Point(CardButton.None);
                 Render();
                 changed = true;
             }
@@ -708,8 +719,18 @@ internal sealed class ToastForm : Form
     private void Render()
     {
         if (!IsHandleCreated || _closed) return;
-        using var bmp = ToastRenderer.Render(_notice, _scale, _hover, DarkMenuRenderer.Light, DarkMenuRenderer.Grey, out _closeRect, out _card);
+        using var bmp = ToastRenderer.Render(_notice, _scale, _hover, DarkMenuRenderer.Light, DarkMenuRenderer.Grey, _hot, out _closeRect, out _settingsRect, out _card);
         _surface.Set(bmp);
+    }
+
+    /// <summary>Which of the card's buttons is at a point of the picture.</summary>
+    private CardButton ButtonAt(Point p) => _closeRect.Contains(p) ? CardButton.Close : _settingsRect.Contains(p) ? CardButton.Settings : CardButton.None;
+
+    /// <summary>The pointer is on a button, or off them: the hand, and the button lit when it's next drawn.</summary>
+    private void Point(CardButton button)
+    {
+        _hot = button;
+        Cursor = button == CardButton.None ? Cursors.Default : Cursors.Hand;
     }
 
     /// <summary>Puts the picture where the card is now, cut at the screen's edge, as solid as it is now.</summary>
@@ -738,20 +759,31 @@ internal sealed class ToastForm : Form
                 return;
             }
             case WM_MOUSEMOVE:
-                if (!_hover && !_closing)
+            {
+                if (_closing) break;
+                var button = ButtonAt(PointToClient(Cursor.Position));
+                bool came = !_hover;
+                if (!came && button == _hot) break;
+                if (came)
                 {
                     _hover = true;
                     _hoverStartedAt = CardClock.Now;
-                    Render();
-                    Present();
-                    _wake();
                 }
+                Point(button);
+                Render();
+                Present();
+                if (came) _wake();
                 break;
+            }
             case WM_LBUTTONUP:
             {
                 var at = PointToClient(Cursor.Position);
                 if (!_card.Contains(at)) return;
-                if (!_closeRect.Contains(at)) _onClick();
+                switch (ButtonAt(at))
+                {
+                    case CardButton.None: _onClick(); break;
+                    case CardButton.Settings: _onSettings?.Invoke(); break;
+                }
                 Dismiss();
                 return;
             }
@@ -772,10 +804,13 @@ internal sealed class ToastForm : Form
     }
 }
 
+/// <summary>A card's buttons, at its top right while the pointer is on it.</summary>
+internal enum CardButton { None, Close, Settings }
+
 /// <summary>
 /// Draws a notification card (1.24, mock-up UxfaZbsBHHZWGfC8imKkz3, A): one picture, the app's or game's own icon or, where
 /// there is none, one of RigSight's in the same shape (see <see cref="CardIcons"/>); the title and the sentence beside it;
-/// the × on hover; and for a notice that carries one, its figure against its usual. No line with RigSight's name and no
+/// a settings icon and the × on hover, each lit when the pointer is on it; and for a notice that carries one, its figure against its usual. No line with RigSight's name and no
 /// badge on the icon (the user, 2026-11-30: people know whose card it is, and the same glyph showed twice). A solid
 /// dark card with a thin edge and a soft shadow, in the app's Theme (dark, grey or light).
 /// </summary>
@@ -914,15 +949,20 @@ internal static class ToastRenderer
     internal static Bitmap Render(Notice n, float scale, bool hover, bool light, out RectangleF closeRect, bool grey = false) =>
         Render(n, scale, hover, light, grey, out closeRect, out _);
 
-    /// <param name="closeRect">The × in the picture's pixels (hover only).</param>
+    internal static Bitmap Render(Notice n, float scale, bool hover, bool light, bool grey, out RectangleF closeRect, out Rectangle card) =>
+        Render(n, scale, hover, light, grey, CardButton.None, out closeRect, out _, out card);
+
+    /// <param name="hot">The button the pointer is on: a round shade behind it and its icon in the text's own colour.</param>
+    /// <param name="closeRect">The × in the picture's pixels (drawn on hover only).</param>
+    /// <param name="settingsRect">The settings icon, left of it.</param>
     /// <param name="card">The card in the picture's pixels; the rest is its shadow.</param>
-    internal static Bitmap Render(Notice n, float scale, bool hover, bool light, bool grey, out RectangleF closeRect, out Rectangle card)
+    internal static Bitmap Render(Notice n, float scale, bool hover, bool light, bool grey, CardButton hot, out RectangleF closeRect, out RectangleF settingsRect, out Rectangle card)
     {
         var look = light ? LightLook : grey ? GreyLook : DarkLook;
         using var titleFont = TextFont("Segoe UI Semibold", 16, scale);
         using var bodyFont = TextFont("Segoe UI", 14, scale);
-        // The title ends before the ×, whether it shows or not, so nothing moves or is covered on hover.
-        float textX = PadX + IconSize + 13, textW = CardWidth - textX - PadX, titleW = CardWidth - textX - 36;
+        // The title ends before the two buttons, whether they show or not, so nothing moves or is covered on hover.
+        float textX = PadX + IconSize + 13, textW = CardWidth - textX - PadX, titleW = CardWidth - textX - 36 - ButtonStep;
 
         // The title wraps onto a second line rather than cut off its end: "You played Phantom Blade Zero for 2 hours…" must
         // still say how long. Past two lines it ends in "…" at a word. A number stays on the line of its unit ("2 hours").
@@ -982,11 +1022,16 @@ internal static class ToastRenderer
         }
 
         var close = new RectangleF(CardWidth - 8 - 24, 8, 24, 24);
+        var settings = close with { X = close.X - ButtonStep };
         if (hover)
         {
-            using var hb = new SolidBrush(look.CloseHover);
-            g.FillEllipse(hb, close);
-            using var xp = new Pen(look.Close, 1.3f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            if (hot != CardButton.None)
+            {
+                using var hb = new SolidBrush(look.CloseHover);
+                g.FillEllipse(hb, hot == CardButton.Close ? close : settings);
+            }
+            Gear(g, settings, hot == CardButton.Settings ? look.Text : look.Close);
+            using var xp = new Pen(hot == CardButton.Close ? look.Text : look.Close, 1.3f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             float c = 4.2f, cx = close.X + 12, cy = close.Y + 12;
             g.DrawLine(xp, cx - c, cy - c, cx + c, cy + c);
             g.DrawLine(xp, cx + c, cy - c, cx - c, cy + c);
@@ -1013,9 +1058,33 @@ internal static class ToastRenderer
 
         if (n.Figure is { } f) Figure(g, f, new RectangleF(Px(textX, scale), Px(figureY, scale), Px(textW, scale), Px(figureH, scale)), look, scale);
 
-        closeRect = new RectangleF((close.X + Inset) * scale, (close.Y + Inset) * scale, close.Width * scale, close.Height * scale);
+        RectangleF InPicture(RectangleF r) => new((r.X + Inset) * scale, (r.Y + Inset) * scale, r.Width * scale, r.Height * scale);
+        (closeRect, settingsRect) = (InPicture(close), InPicture(settings));
         card = new Rectangle((int)Math.Round(Inset * scale), (int)Math.Round(Inset * scale), (int)Math.Round(CardWidth * scale), (int)Math.Round(height * scale));
         return bmp;
+    }
+
+    /// <summary>From one button to the next.</summary>
+    private const float ButtonStep = 26;
+
+    /// <summary>Windows' own settings icon (Windows 10 has it in its older icon font), its ink in the middle of the button.</summary>
+    private static void Gear(Graphics g, RectangleF at, Color color)
+    {
+        using var path = new GraphicsPath();
+        foreach (string name in (string[])["Segoe Fluent Icons", "Segoe MDL2 Assets"])
+        {
+            using var font = new Font(name, 14, FontStyle.Regular, GraphicsUnit.Pixel);
+            if (!font.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
+            path.AddString("\uE713", font.FontFamily, 0, 14, PointF.Empty, StringFormat.GenericTypographic);
+            break;
+        }
+        if (path.PointCount == 0) return;
+        var ink = path.GetBounds();
+        using var move = new Matrix();
+        move.Translate(at.X + (at.Width - ink.Width) / 2 - ink.X, at.Y + (at.Height - ink.Height) / 2 - ink.Y);
+        path.Transform(move);
+        using var brush = new SolidBrush(color);
+        g.FillPath(brush, path);
     }
 
     /// <summary>
