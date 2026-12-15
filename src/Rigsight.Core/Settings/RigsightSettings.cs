@@ -44,6 +44,9 @@ public sealed class RigsightSettings
     /// </summary>
     public bool KeepStatusColors { get; set; }
 
+    /// <summary>An illustrated theme's art behind the page (1.32.0). Off, the theme keeps its colours.</summary>
+    public bool ThemeArt { get; set; } = true;
+
     /// <summary>How often the app's live views refresh while it is open.</summary>
     public int LiveRefreshMs { get; set; } = 1000;
 

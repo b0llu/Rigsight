@@ -379,6 +379,8 @@
                                          IsChecked="{Binding ThemeGroup, Converter={StaticResource Equals}, ConverterParameter=Light}" />
                             <RadioButton Style="{StaticResource Segment}" GroupName="ThemeGroup" Content="{ctl:T Colorful}"
                                          IsChecked="{Binding ThemeGroup, Converter={StaticResource Equals}, ConverterParameter=Colorful}" />
+                            <RadioButton Style="{StaticResource Segment}" GroupName="ThemeGroup" Content="{ctl:T Illustrated}"
+                                         IsChecked="{Binding ThemeGroup, Converter={StaticResource Equals}, ConverterParameter=Illustrated}" />
                         </StackPanel>
                     </Border>
                     <ItemsControl x:Name="ThemeCardList" ItemsSource="{Binding VisibleThemes}" Margin="-6,14,-6,4" Focusable="False"
@@ -399,6 +401,10 @@
                                                 <Grid>
                                                     <Border x:Name="Ring" CornerRadius="{x:Static ctl:Corner.Tile}" Margin="-3" BorderThickness="2" BorderBrush="{DynamicResource AccentBrush}" Opacity="0" />
                                                     <Border Height="64" CornerRadius="{x:Static ctl:Corner.Control}" Background="{Binding Look.Bg}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1">
+                                                        <Grid>
+                                                        <!-- An illustrated theme's own art and its small friend; nothing on the others. -->
+                                                        <ctl:ThemeArt ThemeKey="{Binding Key}" Scale="0.36" Round="7" />
+                                                        <ctl:ThemeSticker ThemeKey="{Binding Key}" Width="26" Height="26" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,7,6" />
                                                         <Grid Margin="16,10,10,10">
                                                             <Border Width="3" Height="16" CornerRadius="{x:Static ctl:Corner.Bar}" Margin="-10,2,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Background="{Binding Look.Accent}" />
                                                             <StackPanel>
@@ -406,6 +412,7 @@
                                                                 <Border Height="5" Width="34" CornerRadius="{x:Static ctl:Corner.Mark}" HorizontalAlignment="Left" Background="{Binding Look.Muted}" Margin="0,6,0,0" />
                                                                 <Border Height="14" Width="72" CornerRadius="{x:Static ctl:Corner.Chip}" HorizontalAlignment="Left" Background="{Binding Look.Card}" Margin="0,8,0,0" />
                                                             </StackPanel>
+                                                        </Grid>
                                                         </Grid>
                                                     </Border>
                                                 </Grid>
@@ -435,6 +442,9 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ThemeArt}" Margin="0,4,0,10" Visibility="{Binding IsIllustrated, Converter={StaticResource Vis}}">
+                        <TextBlock Text="{ctl:T 'Show background art'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                    </CheckBox>
                     <Border CornerRadius="{x:Static ctl:Corner.Tile}" Background="{DynamicResource Surface2Brush}" Padding="14,10" Margin="0,4,0,6"
                             Visibility="{Binding MatchWindows, Converter={StaticResource Vis}}">
                         <TextBlock Text="{Binding MatchLine}" Style="{StaticResource Body}" TextWrapping="Wrap" />

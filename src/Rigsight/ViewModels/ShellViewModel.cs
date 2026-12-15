@@ -216,7 +216,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Settings.Changed += () =>
         {
             ThemeManager.Apply(Settings.Current.Theme, Settings.Current.Accent, Settings.Current.KeepStatusColors,
-                Settings.Current.DarkTheme, Settings.Current.LightTheme);
+                Settings.Current.DarkTheme, Settings.Current.LightTheme, Settings.Current.ThemeArt);
             Live.ApplySettings();
             Widgets.Refresh();
             Overlay.Refresh();
