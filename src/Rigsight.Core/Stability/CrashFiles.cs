@@ -29,6 +29,87 @@ public static class CrashFiles
     /// <summary>Where the setting lives for one program, under HKEY_LOCAL_MACHINE.</summary>
     public static string KeyFor(string program) => $@"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\{program}";
 
+    /// <summary>
+    /// .NET's own crash file of the agent, which needs no Windows Error Reporting (issue #10's PC has it off: no crash
+    /// file, no "Application Error" entry, and Windows' old error box). The runtime reads these only as it starts, so
+    /// the agent starts again with them set (see its Program). It saves a minidump (type 1: threads, stacks and modules,
+    /// about 1.3 MB measured) named as Windows names its own ("Rigsight.Agent.exe.13588.dmp"), so About finds either.
+    /// Checked 2026-12-15 on a test program crashing inside .NET's native memory copy with Windows Error Reporting
+    /// left out for it: .NET Runtime 1023 "internal error" 0x80131506, no Application Error entry, and the file saved.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> DotNetDumpSettings(string? folder = null) => new Dictionary<string, string>
+    {
+        ["DOTNET_DbgEnableMiniDump"] = "1",
+        ["DOTNET_DbgMiniDumpType"] = "1",
+        // In quotes: .NET puts it on createdump's command line as it is, and "Crash files" has a space (without them no
+        // file was saved, checked on the test program).
+        ["DOTNET_DbgMiniDumpName"] = '"' + Path.Combine(folder ?? Folder, "%e.%p.dmp") + '"',
+    };
+
+    /// <summary>
+    /// Only the newest <see cref="DumpCount"/> of each program are kept: Windows keeps its own to that count, .NET's
+    /// own crash files aren't counted by anything. What can't be deleted stays. Returns how many went.
+    /// </summary>
+    public static int KeepNewest(string? folder = null)
+    {
+        int gone = 0;
+        foreach (var group in All(folder).GroupBy(ProgramOf, StringComparer.OrdinalIgnoreCase))
+            foreach (var old in group.Skip(DumpCount))
+                try
+                {
+                    old.Delete();
+                    gone++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return gone;
+    }
+
+    /// <summary>
+    /// Why Windows Error Reporting won't handle a crash of the agent on this PC, in the words of what was found; null
+    /// when nothing turns it off. With it off, Windows saves no crash file of its own and logs no "Application Error"
+    /// entry; .NET's own crash file of the agent is still saved.
+    /// </summary>
+    public static string? ReportingOff() => ReportingOff(ReadRegistry);
+
+    /// <param name="read">A registry value by its full key ("HKLM\SOFTWARE\…" or "HKCU\Software\…") and name; null when it isn't there.</param>
+    internal static string? ReportingOff(Func<string, string, object?> read)
+    {
+        const string Wer = @"Microsoft\Windows\Windows Error Reporting";
+        var found = new List<string>();
+        foreach (var (key, what) in new[]
+                 {
+                     ($@"HKLM\SOFTWARE\Policies\{Wer}", "a policy for this PC"),
+                     ($@"HKLM\SOFTWARE\{Wer}", "this PC's setting"),
+                     ($@"HKCU\Software\Policies\{Wer}", "a policy for this account"),
+                     ($@"HKCU\Software\{Wer}", "this account's setting"),
+                 })
+            if (IsOne(read(key, "Disabled"))) found.Add($"Windows Error Reporting is turned off by {what} (Disabled = 1 in {key})");
+        if (read(@"HKLM\SYSTEM\CurrentControlSet\Services\WerSvc", "Start") is int start && start == 4)
+            found.Add("Windows Error Reporting's service (WerSvc) is disabled");
+        foreach (var hive in new[] { @"HKLM\SOFTWARE", @"HKCU\Software" })
+            if (IsOne(read($@"{hive}\{Wer}\ExcludedApplications", Programs[0])))
+                found.Add($"{Programs[0]} is left out of Windows Error Reporting (ExcludedApplications in {hive})");
+        return found.Count == 0 ? null : string.Join("; ", found);
+
+        static bool IsOne(object? value) => value is int i && i == 1;
+    }
+
+    private static object? ReadRegistry(string key, string name)
+    {
+        try
+        {
+            var (root, path) = key.StartsWith(@"HKLM\", StringComparison.Ordinal)
+                ? (Microsoft.Win32.Registry.LocalMachine, key[5..])
+                : (Microsoft.Win32.Registry.CurrentUser, key[5..]);
+            using var open = root.OpenSubKey(path);
+            return open?.GetValue(name);
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The crash files there are, newest first; none when the folder isn't there or can't be read.</summary>
     public static IReadOnlyList<FileInfo> All(string? folder = null)
     {
@@ -52,12 +133,15 @@ public static class CrashFiles
         Programs.FirstOrDefault(p => file.Name.StartsWith(p + ".", StringComparison.OrdinalIgnoreCase)) ?? file.Name;
 
     /// <summary>One line for the copied logs: how many there are and the newest ("Crash files: 2, newest Rigsight.Agent.exe on 2026-11-21 22:10, 3.1 MB").</summary>
-    public static string ReportLine(string? folder = null)
+    public static string ReportLine(string? folder = null) => ReportLine(folder, ReportingOff());
+
+    /// <param name="reportingOff">What <see cref="ReportingOff()"/> found, said after the files ("…; Windows Error Reporting is turned off by…").</param>
+    internal static string ReportLine(string? folder, string? reportingOff)
     {
         var all = All(folder);
-        if (all.Count == 0) return "Crash files: none";
-        var newest = all[0];
-        return $"Crash files: {all.Count}, newest {ProgramOf(newest)} on {newest.LastWriteTime:yyyy-MM-dd HH:mm}, {newest.Length / 1048576.0:0.0} MB";
+        string files = all.Count == 0 ? "Crash files: none"
+            : $"Crash files: {all.Count}, newest {ProgramOf(all[0])} on {all[0].LastWriteTime:yyyy-MM-dd HH:mm}, {all[0].Length / 1048576.0:0.0} MB";
+        return reportingOff is null ? files : $"{files}; {reportingOff}";
     }
 
     /// <summary>
