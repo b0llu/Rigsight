@@ -61,6 +61,27 @@ public sealed record CoolingPart
         _ => Lang.T("Too soon to say.") + " " + WearTiles.NeedsWeeks(Row.History.Count),
     };
 
+    /// <summary>The day the card is read on: which weeks are recent.</summary>
+    public DateTime Today { get; init; } = DateTime.Today;
+
+    /// <summary>
+    /// When the part's last week compared is two whole weeks or more behind (it spent too little time at its usual load
+    /// since), when that was: the line would otherwise just stop short of the other part's (the user, 2026-12-15). Empty
+    /// while its weeks are recent.
+    /// </summary>
+    public string StaleText
+    {
+        get
+        {
+            var weeks = Row.Weeks;
+            if (Points.Count <= OldCount || weeks.Count == 0) return "";
+            var last = weeks[^1].Start;
+            return last < Wear.WeekOf(Today).AddDays(-14)
+                ? Lang.T($"Last compared in the week of {last.ToString("d MMM", CultureInfo.CurrentCulture)}. It hasn't spent long enough under its usual load since.")
+                : "";
+        }
+    }
+
     /// <summary>The chart's name for screen readers.</summary>
     public string ChartName => Lang.T($"{Name} above rest under load, {(ByMonth ? Lang.T("month by month") : Lang.T("week by week"))}");
 
@@ -112,10 +133,11 @@ public static class CoolingCard
     /// <summary>The smallest span the scale shows (°C): a wobble of a degree stays a wobble.</summary>
     public const double MinSpan = 4;
 
-    public static IReadOnlyList<CoolingPart> Of(WearRow cpu, WearRow? gpu, bool byMonth, string cpuName = "", string gpuName = "", bool needsAdmin = false)
+    public static IReadOnlyList<CoolingPart> Of(WearRow cpu, WearRow? gpu, bool byMonth, string cpuName = "", string gpuName = "", bool needsAdmin = false, DateTime? today = null)
     {
-        var parts = new List<CoolingPart> { Part("CPU", "CpuBrush", cpu, byMonth) with { FullName = cpuName, NeedsAdmin = needsAdmin } };
-        if (gpu is not null) parts.Add(Part("GPU", "GpuBrush", gpu, byMonth) with { FullName = gpuName });
+        var day = today ?? DateTime.Today;
+        var parts = new List<CoolingPart> { Part("CPU", "CpuBrush", cpu, byMonth) with { FullName = cpuName, NeedsAdmin = needsAdmin, Today = day } };
+        if (gpu is not null) parts.Add(Part("GPU", "GpuBrush", gpu, byMonth) with { FullName = gpuName, Today = day });
         var values = parts.SelectMany(p => p.Points.Select(w => w.Value)
             .Concat(p.Row.BandLow is double lo ? [lo] : []).Concat(p.Row.BandHigh is double hi ? [hi] : [])).ToList();
         if (values.Count == 0) return parts;

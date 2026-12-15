@@ -4022,6 +4022,7 @@
     "Not compared, since your GPU doesn't report its power.": "No se compara, ya que tu GPU no informa de su potencia.",
     "Not compared, since your CPU doesn't report its power.": "No se compara, ya que tu CPU no informa de su potencia.",
     "Too soon to say since the {0} came in on {1}.": "Es pronto para saberlo desde que llegó la {0} el {1}.",
+    "Last compared in the week of {0}. It hasn't spent long enough under its usual load since.": "Comparado por última vez la semana del {0}. Desde entonces no ha pasado el tiempo suficiente bajo su carga habitual.",
     "Too soon to say.": "Es pronto para saberlo.",
     "{0} above rest under load, {1}": "{0} por encima del reposo bajo carga, {1}",
     "month by month": "mes a mes",
