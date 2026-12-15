@@ -165,7 +165,15 @@ public sealed class DailyBars : FrameworkElement
     private double _maxHoursDrawn;
     private readonly ChartTween _tween;
 
-    public DailyBars() => _tween = new ChartTween(this);
+    public DailyBars()
+
+    {
+
+        KeptPicture.Keep(this);
+
+        _tween = new ChartTween(this);
+
+    }
 
     /// <summary>
     /// New bars: as many as before, at the same spacing (another week, another day), each grows or shrinks from where

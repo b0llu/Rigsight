@@ -1099,6 +1099,8 @@
                                                 <TextBlock Text="{TemplateBinding Tag}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S16}" Foreground="{TemplateBinding Foreground}"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </ctl:SmoothBorder>
+                                            <!-- Progress round the tile's edge, where the button gives it one (the update downloading or installing). -->
+                                            <ctl:EdgeProgress Height="40" Stroke="{TemplateBinding Foreground}" />
                                             <!-- How many share it -->
                                             <Border x:Name="Badge" Background="{TemplateBinding Foreground}" MinWidth="16" Height="16" CornerRadius="{x:Static ctl:Corner.Control}" Padding="4,0" Margin="0,-5,-5,0"
                                                     HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
@@ -1122,6 +1124,7 @@
                         <Button Style="{StaticResource FootIcon}" Tag="&#xE896;" Foreground="{DynamicResource GoodBrush}" BorderBrush="{DynamicResource StrokeBrush}"
                                 CommandParameter="update" AutomationProperties.Name="{Binding Update.LineTitle}" Visibility="{Binding Update.ShowLine, Converter={StaticResource Vis}}" />
                         <Button Style="{StaticResource FootIcon}" Tag="&#xE896;" Foreground="{DynamicResource GoodBrush}" BorderBrush="{DynamicResource StrokeBrush}"
+                                ctl:EdgeProgress.Share="{Binding Update.Progress}" ctl:EdgeProgress.Turning="{Binding Update.IsInstalling}"
                                 CommandParameter="update" AutomationProperties.Name="{Binding Update.ProgressTitle}" Visibility="{Binding Update.ShowProgress, Converter={StaticResource Vis}}" />
                         <Button Style="{StaticResource FootIcon}" Tag="&#xE930;" Foreground="{DynamicResource GoodBrush}" BorderBrush="{DynamicResource GoodBrush}"
                                 CommandParameter="update" AutomationProperties.Name="{Binding Update.PromptTitle}" Visibility="{Binding Update.ShowPrompt, Converter={StaticResource Vis}}" />

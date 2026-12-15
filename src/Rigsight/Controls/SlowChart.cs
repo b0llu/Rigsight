@@ -14,6 +14,8 @@ namespace Rigsight.Controls;
 /// </summary>
 public sealed class SlowChart : FrameworkElement
 {
+    public SlowChart() => KeptPicture.Keep(this);
+
     public static readonly DependencyProperty PageProperty = DependencyProperty.Register(
         nameof(Page), typeof(Models.SlowPage), typeof(SlowChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 

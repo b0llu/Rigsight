@@ -34,30 +34,36 @@ public static class NavInk
     private static void OnFollowsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not ButtonBase item || e.NewValue is not true) return;
-        Action themed = () => Apply(item, hovered: false, animate: false);
+        Action themed = () => Apply(item, Move.Pick, animate: false);
         item.Loaded += (_, _) =>
         {
             ThemeManager.Changed -= themed;
             ThemeManager.Changed += themed;
-            Apply(item, hovered: false, animate: false);
+            Apply(item, Move.Pick, animate: false);
         };
         item.Unloaded += (_, _) => ThemeManager.Changed -= themed;
         if (item is ToggleButton toggle)
         {
-            toggle.Checked += (_, _) => Apply(item, hovered: false, animate: true);
-            toggle.Unchecked += (_, _) => Apply(item, hovered: false, animate: true);
+            toggle.Checked += (_, _) => Apply(item, Move.Pick, animate: true);
+            toggle.Unchecked += (_, _) => Apply(item, Move.Pick, animate: true);
         }
-        item.MouseEnter += (_, _) => Apply(item, hovered: true, animate: true);
-        item.MouseLeave += (_, _) => Apply(item, hovered: false, animate: true);
-        Apply(item, hovered: false, animate: false);
+        item.MouseEnter += (_, _) => Apply(item, Move.Enter, animate: true);
+        item.MouseLeave += (_, _) => Apply(item, Move.Leave, animate: true);
+        Apply(item, Move.Pick, animate: false);
     }
 
     /// <summary>The palette brush for how the control stands now: picked, under the pointer, or at rest.</summary>
     private static string KeyOf(ButtonBase item) =>
         item is ToggleButton { IsChecked: true } ? GetChecked(item) : item.IsMouseOver ? "TextBrush" : "MutedBrush";
 
-    /// <param name="hovered">The pointer just came over it: as quick as its shade comes in (the other changes take the slower time).</param>
-    private static void Apply(ButtonBase item, bool hovered, bool animate)
+    /// <summary>What moved the text: the pointer coming (Enter) or going (Leave), or the item being picked or let go (Pick).</summary>
+    private enum Move { Enter, Leave, Pick }
+
+    /// <summary>
+    /// In step with the shade beside it (Theme.xaml): the pointer's moves take the quick time, coming in easing out and
+    /// going easing in; being picked or let go takes the standard time, easing out, as the item's bar does.
+    /// </summary>
+    private static void Apply(ButtonBase item, Move move, bool animate)
     {
         string key = KeyOf(item);
         if (item.TryFindResource(key) is not SolidColorBrush palette) return;
@@ -68,14 +74,14 @@ public static class NavInk
             item.SetValue(InkProperty, ink);
             item.Foreground = ink;
         }
-        var time = item.TryFindResource(hovered ? "MotionFast" : "MotionNormal") is Duration { HasTimeSpan: true } d ? d.TimeSpan : TimeSpan.Zero;
+        var time = item.TryFindResource(move == Move.Pick ? "MotionNormal" : "MotionFast") is Duration { HasTimeSpan: true } d ? d.TimeSpan : TimeSpan.Zero;
         if (!animate || time == TimeSpan.Zero || !item.IsLoaded)
         {
             ink.BeginAnimation(SolidColorBrush.ColorProperty, null);
             ink.Color = target;
             return;
         }
-        var fade = new ColorAnimation(target, time) { EasingFunction = hovered ? null : item.TryFindResource("MotionEase") as IEasingFunction };
+        var fade = new ColorAnimation(target, time) { EasingFunction = item.TryFindResource(move == Move.Leave ? "MotionEaseIn" : "MotionEase") as IEasingFunction };
         // Kept as the brush's own colour once it's there, so the animation isn't held on to: unless the control has
         // since been sent another way (that animation is the one running now).
         fade.Completed += (_, _) =>

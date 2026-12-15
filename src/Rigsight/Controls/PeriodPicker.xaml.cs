@@ -102,7 +102,8 @@ public partial class PeriodPicker : UserControl
         }
     }
 
-    private static readonly TimeSpan BusyAfter = TimeSpan.FromMilliseconds(300);
+    // The loaders' grace (Services/Motion.cs): a period read at once never flashes it.
+    private static readonly TimeSpan BusyAfter = Services.Motion.Grace;
     private System.Windows.Threading.DispatcherTimer? _busyDelay;
     private long _pickedAt = long.MinValue;
 

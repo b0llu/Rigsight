@@ -13,6 +13,8 @@ namespace Rigsight.Controls;
 /// </summary>
 public sealed class ChangeChart : FrameworkElement
 {
+    public ChangeChart() => KeptPicture.Keep(this);
+
     private const double Left = 64, Right = 14, RowA = 44, RowB = 104, AxisY = 138, Dot = 6;
 
     public static readonly DependencyProperty DaysProperty = DependencyProperty.Register(

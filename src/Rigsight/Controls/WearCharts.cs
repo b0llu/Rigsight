@@ -49,6 +49,8 @@ public sealed class WearBars : FrameworkElement
 
     public WearBars()
     {
+
+        KeptPicture.Keep(this);
         Unloaded += (_, _) => HideTip();
         IsVisibleChanged += (_, _) => { if (!IsVisible) HideTip(); };
     }
@@ -172,6 +174,8 @@ public sealed class WearLine : FrameworkElement
 
     public WearLine()
     {
+
+        KeptPicture.Keep(this);
         _tip = new RichPopup(this);
         Unloaded += (_, _) => HideTip();
         IsVisibleChanged += (_, _) => { if (!IsVisible) HideTip(); };

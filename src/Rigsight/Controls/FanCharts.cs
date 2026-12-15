@@ -30,6 +30,8 @@ public abstract class FanChartBase : FrameworkElement
 
     protected FanChartBase()
     {
+
+        KeptPicture.Keep(this);
         SetResourceReference(GridBrushProperty, "StrokeBrush");
         SetResourceReference(LabelBrushProperty, "FaintBrush");
         SetResourceReference(MutedBrushProperty, "MutedBrush");

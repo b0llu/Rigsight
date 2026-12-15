@@ -23,6 +23,7 @@ public partial class MainWindow : Window
         // A test copy's window and taskbar button show its own icon, never the installed RigSight's logo (the user, 2026-11-14).
         if (Rigsight.Core.RigsightPaths.IsTestInstance) Icon = TestLogo.Image();
         DataContext = _vm = vm;
+        PreviewMouseMove += SkipStillMovesWhileScrolling;
         // A page's Export button: that page's own box.
         CommandBindings.Add(new System.Windows.Input.CommandBinding(Controls.PageCommands.Export, (_, _) => vm.ExportPageCommand.Execute(null), (_, e) => e.CanExecute = true));
         vm.PropertyChanged += OnViewModelChanged;
@@ -319,7 +320,7 @@ public partial class MainWindow : Window
             {
                 new System.Windows.Media.Animation.DiscreteDoubleKeyFrame(1, TimeSpan.Zero),
                 new System.Windows.Media.Animation.DiscreteDoubleKeyFrame(1, TimeSpan.FromSeconds(1.2)),
-                new System.Windows.Media.Animation.LinearDoubleKeyFrame(0, TimeSpan.FromSeconds(1.6)),
+                new System.Windows.Media.Animation.EasingDoubleKeyFrame(0, TimeSpan.FromSeconds(1.2) + Motion.Standard, Motion.EaseIn),
             },
         });
     }
@@ -379,8 +380,8 @@ public partial class MainWindow : Window
     private void OnSupportOpened(object? sender, PropertyChangedEventArgs e)
     {
         if (!_vm.Support.IsOpen || !Motion.Enabled) return;
-        SupportLayer.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
-            { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+        SupportLayer.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, Motion.Reveal)
+            { EasingFunction = Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
         Motion.PopIn(SupportCard);
     }
 
@@ -391,8 +392,8 @@ public partial class MainWindow : Window
     private void OnWhatsNewOpened(object? sender, PropertyChangedEventArgs e)
     {
         if (!_vm.WhatsNew.IsOpen || !Motion.Enabled) return;
-        WhatsNewLayer.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
-            { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+        WhatsNewLayer.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, Motion.Reveal)
+            { EasingFunction = Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
         Motion.PopIn(WhatsNewCardHost);
     }
 
@@ -526,11 +527,13 @@ public partial class MainWindow : Window
     // goes at the click; the spinner waits a moment, so a quick page never flashes it, then fades in; once it shows it
     // stays long enough to be seen, not a flicker; and the page shows through as the loader fades away. First visits
     // only: a page already open is there at once, a little dimmed, and clears in a tenth of a second (Settle).
-    private static readonly TimeSpan SpinnerAfter = TimeSpan.FromMilliseconds(100);
-    private static readonly Duration SpinnerFadeIn = new(TimeSpan.FromMilliseconds(120));
+    // The app's motion since 2026-12-15 (Services/Motion.cs): the wait is the loaders' grace, the spinner comes in quick,
+    // the page shows through at the standard time, a page come back to clears in the quick time.
+    private static readonly TimeSpan SpinnerAfter = Motion.Grace;
+    private static readonly Duration SpinnerFadeIn = new(Motion.Quick);
     private static readonly TimeSpan SpinnerAtLeast = TimeSpan.FromMilliseconds(300);
-    private static readonly Duration CoverFadeOut = new(TimeSpan.FromMilliseconds(150));
-    private static readonly Duration SettleFor = new(TimeSpan.FromMilliseconds(120));
+    private static readonly Duration CoverFadeOut = new(Motion.Standard);
+    private static readonly Duration SettleFor = new(Motion.Quick);
     private const double SettleFrom = 0.7;
     private System.Windows.Threading.DispatcherTimer? _spinnerTimer;
     private System.Windows.Threading.DispatcherTimer? _revealTimer;
@@ -674,6 +677,22 @@ public partial class MainWindow : Window
         var fade = new System.Windows.Media.Animation.DoubleAnimation(from, to, length) { EasingFunction = Services.Motion.Ease };
         System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(fade, 60);
         return fade;
+    }
+
+    private Point? _pointerAt;
+
+    /// <summary>
+    /// While a page scrolls, WPF says the pointer moved each time the page moves under it, though the pointer itself
+    /// stays put: every chart passing under it worked out and drew its hover on each frame of the scroll (2026-12-15, the
+    /// user: chart pages lag when scrolled). Such a move, with the pointer where it was and nothing held, goes no further.
+    /// A real move, a drag (a scroll bar's thumb) and any move once the scroll has settled go through as before.
+    /// </summary>
+    private void SkipStillMovesWhileScrolling(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        var at = e.GetPosition(this);
+        bool still = _pointerAt is { } was && Math.Abs(was.X - at.X) < 0.5 && Math.Abs(was.Y - at.Y) < 0.5;
+        _pointerAt = at;
+        if (still && Controls.Scrolling.IsGoing && System.Windows.Input.Mouse.Captured is null) e.Handled = true;
     }
 
     /// <summary>

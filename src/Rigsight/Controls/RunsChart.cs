@@ -100,6 +100,8 @@ public sealed class RunsChart : FrameworkElement
 
     public RunsChart()
     {
+
+        KeptPicture.Keep(this);
         // Not clipped by the element: the chart clips its own drawing, and a minute's rich hover may rise above it (over
         // the card's heading, as Power's does).
         ClipToBounds = false;
@@ -118,7 +120,7 @@ public sealed class RunsChart : FrameworkElement
             SetValue(ZoomProperty, play ? 1.0 : 0.0);
             return;
         }
-        BeginAnimation(ZoomProperty, new DoubleAnimation(play ? 1 : 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        BeginAnimation(ZoomProperty, new DoubleAnimation(play ? 1 : 0, Services.Motion.Standard) { EasingFunction = Services.Motion.Ease });
     }
 
     protected override void OnMouseMove(MouseEventArgs e)

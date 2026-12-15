@@ -41,6 +41,8 @@ public sealed class MemorySplit : FrameworkElement
 
     public MemorySplit()
     {
+
+        KeptPicture.Keep(this);
         Height = Above + Bar;
         _tip = new RichPopup(this);
         Unloaded += (_, _) => Leave();

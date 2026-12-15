@@ -74,7 +74,7 @@ public sealed partial class UpdateViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowLine), nameof(ShowProgress), nameof(ShowPrompt), nameof(ShowFailed), nameof(LineTitle), nameof(LineIcon),
         nameof(LineTip), nameof(ProgressTitle), nameof(PromptText), nameof(StatusText), nameof(ActionText), nameof(IsBusy), nameof(ActionIsPrimary),
-        nameof(AnswerText), nameof(AnswerIcon))]
+        nameof(AnswerText), nameof(AnswerIcon), nameof(IsInstalling), nameof(PressDoesIt))]
     [NotifyCanExecuteChangedFor(nameof(ActionCommand))]
     private UpdateState _state;
 
@@ -92,6 +92,16 @@ public sealed partial class UpdateViewModel : ObservableObject
 
     public string Version => _release?.Version.ToString(3) ?? "";
     public bool IsBusy => IsChecking || State is UpdateState.Downloading or UpdateState.Installing;
+
+    /// <summary>Installing: the folded sidebar's tile shows an arc going round its edge (there is no share to show).</summary>
+    public bool IsInstalling => State == UpdateState.Installing;
+
+    /// <summary>
+    /// A press on the folded sidebar's update tile does the card's main action at once (the user, 2026-12-15: "I can
+    /// just directly press the download icon to start the download"): Download, or Update once it's downloaded. One that
+    /// didn't finish opens its card, which has more than one way on.
+    /// </summary>
+    public bool PressDoesIt => State is UpdateState.Available or UpdateState.Ready or UpdateState.Waiting;
 
     // ── Sidebar: one quiet line, a progress card, the restart prompt, or what went wrong ──
 

@@ -18,7 +18,7 @@ public sealed class RowSlide(ItemsControl list)
     private bool _waiting;
 
     /// <summary>How long the rows take.</summary>
-    public TimeSpan Takes { get; set; } = TimeSpan.FromMilliseconds(260);
+    public TimeSpan Takes { get; set; } = Services.Motion.Standard;
 
     /// <summary>The rows that weren't there before come in with a fade (a group opened), not at once.</summary>
     public bool FadeNew { get; init; }
@@ -66,7 +66,7 @@ public sealed class RowSlide(ItemsControl list)
             row.RenderTransform = shift;
             // The rows going up pass over those going down.
             Panel.SetZIndex(row, by > 0 ? 2 : 1);
-            var slide = new DoubleAnimation(by, 0, Takes) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
+            var slide = new DoubleAnimation(by, 0, Takes) { EasingFunction = Services.Motion.Ease, FillBehavior = FillBehavior.Stop };
             slide.Completed += (_, _) => { if (ReferenceEquals(row.RenderTransform, shift)) Still(row); };
             shift.BeginAnimation(TranslateTransform.YProperty, slide);
         }

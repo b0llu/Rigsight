@@ -932,6 +932,8 @@ public sealed class NetSpark : FrameworkElement
 
     public NetSpark()
     {
+
+        KeptPicture.Keep(this);
         ToolTip = _tip;
         System.Windows.Controls.ToolTipService.SetInitialShowDelay(this, 0);
         System.Windows.Controls.ToolTipService.SetBetweenShowDelay(this, 0);

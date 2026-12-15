@@ -13,6 +13,8 @@ namespace Rigsight.Controls;
 /// </summary>
 public sealed class Treemap : FrameworkElement
 {
+    public Treemap() => KeptPicture.Keep(this);
+
     public static readonly DependencyProperty ItemsProperty = DependencyProperty.Register(
         nameof(Items), typeof(IReadOnlyList<FolderNode>), typeof(Treemap), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 

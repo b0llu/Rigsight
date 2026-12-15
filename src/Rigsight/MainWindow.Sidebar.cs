@@ -302,7 +302,16 @@ public partial class MainWindow
         else
         {
             _pagesSlide.End();
+            bool comes = shown && PagesColumn.Visibility != Visibility.Visible;
             PagesColumn.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            // Shown again (Ctrl + B): the page makes room at once, as before; the pages' names fade in over it in the
+            // standard time rather than being there in one frame (the app's motion, Services/Motion.cs; no slide).
+            if (comes && !atOnce && Motion.Enabled)
+            {
+                var fade = new DoubleAnimation(0, 1, Motion.Standard) { EasingFunction = Motion.Ease, FillBehavior = FillBehavior.Stop };
+                fade.Completed += (_, _) => PagesInner.BeginAnimation(OpacityProperty, null);
+                PagesInner.BeginAnimation(OpacityProperty, fade);
+            }
         }
     }
 
@@ -310,7 +319,6 @@ public partial class MainWindow
     private sealed class BoxSlide(FrameworkElement box)
     {
         private const double Far = 6;
-        private static readonly IEasingFunction Away = Frozen(new CubicEase { EasingMode = EasingMode.EaseIn });
         private int _run;
 
         public void Go(bool comes, Action done)
@@ -323,10 +331,11 @@ public partial class MainWindow
             }
             box.Visibility = Visibility.Visible;
             if (box.RenderTransform is not TranslateTransform slide) box.RenderTransform = slide = new TranslateTransform(comes ? -Far : 0, 0);
-            var time = TimeSpan.FromMilliseconds(comes ? 140 : 110);
-            var move = new DoubleAnimation(comes ? 0 : -Far, time) { EasingFunction = comes ? Motion.Ease : Away };
+            // The app's motion (Services/Motion.cs): out in the standard time easing out, away in the quick time easing in.
+            var time = comes ? Motion.Standard : Motion.Quick;
+            var move = new DoubleAnimation(comes ? 0 : -Far, time) { EasingFunction = comes ? Motion.Ease : Motion.EaseIn };
             // From where it is, should it turn round half way.
-            var fade = new DoubleAnimation(comes ? 1 : 0, comes ? TimeSpan.FromMilliseconds(90) : time);
+            var fade = new DoubleAnimation(comes ? 1 : 0, comes ? Motion.Quick : time) { EasingFunction = comes ? Motion.Ease : Motion.EaseIn };
             int run = ++_run;
             move.Completed += (_, _) =>
             {
@@ -381,6 +390,12 @@ public partial class MainWindow
     {
         if (((Button)sender).CommandParameter is not string key) return;
         _hoverOpen.Stop();
+        // The update tile does what its card's main button does; the card is still the pointer's, to read and to press.
+        if (key == "update" && _vm.Update.PressDoesIt && _vm.Update.ActionCommand.CanExecute(null))
+        {
+            _vm.Update.ActionCommand.Execute(null);
+            return;
+        }
         if (CardsOut == key && _cardsStay)
         {
             _hoverDone = key;
@@ -514,7 +529,7 @@ public partial class MainWindow
         }
         RailTipBox.Visibility = rail || fold ? Visibility.Visible : Visibility.Collapsed;
         if (RailTipBox.Visibility == Visibility.Visible && Motion.Enabled)
-            RailTipBox.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)) { FillBehavior = FillBehavior.Stop });
+            RailTipBox.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Motion.Quick) { EasingFunction = Motion.Ease, FillBehavior = FillBehavior.Stop });
     }
 
     // ── Settings' menu ──
@@ -559,7 +574,7 @@ public partial class MainWindow
     private void SwapNames()
     {
         if (!Motion.Enabled || !_columnOut || !_vm.Sidebar.PagesFloat) return;
-        var fade = new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(100)) { FillBehavior = FillBehavior.Stop };
+        var fade = new DoubleAnimation(0.25, 1, Motion.Quick) { EasingFunction = Motion.Ease, FillBehavior = FillBehavior.Stop };
         fade.Completed += (_, _) => NavScroll.BeginAnimation(OpacityProperty, null);
         NavScroll.BeginAnimation(OpacityProperty, fade);
     }

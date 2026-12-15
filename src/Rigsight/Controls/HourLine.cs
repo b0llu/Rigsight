@@ -117,6 +117,8 @@ public sealed class HourLine : FrameworkElement
 
     public HourLine()
     {
+
+        KeptPicture.Keep(this);
         // A page switched away under a resting pointer takes the chart with it and no "mouse left" is said: the tip
         // (a window of its own) must not be left open behind it.
         Unloaded += (_, _) => HideTip();

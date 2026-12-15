@@ -16,6 +16,8 @@ namespace Rigsight.Controls;
 /// </summary>
 public sealed class DayTimeline : FrameworkElement
 {
+    public DayTimeline() => KeptPicture.Keep(this);
+
     private const double Left = 40, Right = 8, BandHeight = 26, Gap = 12, AxisHeight = 26;
 
     public static readonly DependencyProperty SegmentsProperty = DependencyProperty.Register(

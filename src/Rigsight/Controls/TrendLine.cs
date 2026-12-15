@@ -35,6 +35,8 @@ public sealed class TrendLine : FrameworkElement
 
     public TrendLine()
     {
+
+        KeptPicture.Keep(this);
         Unloaded += (_, _) => HideTip();
         IsVisibleChanged += (_, _) => { if (!IsVisible) HideTip(); };
     }

@@ -83,6 +83,8 @@ public sealed class StartupChart : FrameworkElement
 
     public StartupChart()
     {
+
+        KeptPicture.Keep(this);
         SetResourceReference(BiosBrushProperty, "PinkBrush");
         SetResourceReference(WindowsBrushProperty, "CpuBrush");
         SetResourceReference(AfterBrushProperty, "PurpleBrush");

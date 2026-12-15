@@ -38,6 +38,8 @@ public sealed class HeatGrid : FrameworkElement
 
     public HeatGrid()
     {
+
+        KeptPicture.Keep(this);
         _tip = new RichPopup(this);
         // A page switched away under a resting pointer takes the chart with it and no "mouse left" is said.
         Unloaded += (_, _) => HideTip();

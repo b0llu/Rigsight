@@ -58,6 +58,8 @@ public sealed class StretchStripChart : FrameworkElement
 
     public StretchStripChart()
     {
+
+        KeptPicture.Keep(this);
         Cursor = Cursors.Hand;
         Focusable = false;
         SetResourceReference(InkProperty, "WarmBrush");

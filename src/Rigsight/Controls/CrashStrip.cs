@@ -135,6 +135,7 @@ public sealed class CrashStrip : FrameworkElement
     public CrashStrip()
     {
         _bars = new ChartLayer(Draw);
+        KeptPicture.Keep(_bars);
         _over = new ChartLayer(DrawOver);
         AddVisualChild(_over);
         AddVisualChild(_bars);

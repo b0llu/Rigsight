@@ -19,7 +19,7 @@ namespace Rigsight.Controls;
 /// </summary>
 public static partial class LiveText
 {
-    internal static readonly TimeSpan Glide = TimeSpan.FromMilliseconds(180);
+    internal static readonly TimeSpan Glide = Services.Motion.Standard;
     // About 30 a second: a dozen figures gliding every second must not cost more than drawing them once did.
     private static readonly TimeSpan Apart = TimeSpan.FromMilliseconds(30);
 

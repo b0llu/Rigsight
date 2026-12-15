@@ -179,6 +179,8 @@ public sealed class SlowFramesChart : FrameworkElement
 
     public SlowFramesChart()
     {
+
+        KeptPicture.Keep(this);
         Focusable = true;
         Cursor = Cursors.Arrow;
     }
@@ -314,6 +316,8 @@ public sealed record LaneRow(string Name, IReadOnlyList<Stretch> Stretches, Lane
 /// </summary>
 public sealed class LanesChart : FrameworkElement
 {
+    public LanesChart() => KeptPicture.Keep(this);
+
     public static readonly DependencyProperty LanesProperty = DependencyProperty.Register(nameof(Lanes), typeof(IReadOnlyList<LaneRow>), typeof(LanesChart),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.AffectsMeasure));
     public static readonly DependencyProperty FromMsProperty = DependencyProperty.Register(nameof(FromMs), typeof(double), typeof(LanesChart),
@@ -479,7 +483,15 @@ public sealed class MomentsStrip : FrameworkElement
 
     private int _hover = -1;
 
-    public MomentsStrip() => Focusable = true;
+    public MomentsStrip()
+
+    {
+
+        KeptPicture.Keep(this);
+
+        Focusable = true;
+
+    }
 
     protected override HitTestResult HitTestCore(PointHitTestParameters p) => new PointHitTestResult(this, p.HitPoint);
 

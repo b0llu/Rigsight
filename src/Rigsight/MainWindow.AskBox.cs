@@ -149,19 +149,20 @@ public partial class MainWindow
         AskBox.Opacity = 0;
         AskDropRoot.UpdateLayout();
         bool grow = SystemParameters.ClientAreaAnimation;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var ease = Services.Motion.Ease;
         if (grow)
         {
             // From the box's own size to the panel's, hanging from its top; the contents come in once it has grown.
             double sx = Math.Clamp(AskBox.ActualWidth / DropWidth, 0.1, 1), sy = Math.Clamp(AskBox.ActualHeight / Math.Max(1, AskDropRoot.ActualHeight), 0.05, 1);
-            AskDropScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, new DoubleAnimation(sx, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
-            AskDropScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, new DoubleAnimation(sy, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
-            AskDropContent.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)) { BeginTime = TimeSpan.FromMilliseconds(90) });
+            AskDropScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, new DoubleAnimation(sx, 1, Services.Motion.Reveal) { EasingFunction = ease });
+            AskDropScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, new DoubleAnimation(sy, 1, Services.Motion.Reveal) { EasingFunction = ease });
+            // The contents in the standard time, ending with the panel's growth (the app's motion, Services/Motion.cs).
+            AskDropContent.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Services.Motion.Standard) { EasingFunction = ease, BeginTime = Services.Motion.Reveal - Services.Motion.Standard });
         }
         else
         {
             AskDropContent.Opacity = 1;
-            AskDropRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150)));
+            AskDropRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Services.Motion.Standard) { EasingFunction = ease });
         }
         Dispatcher.BeginInvoke(() => { if (!_vm.Ask.ShowFirstQuestion) { AskDropText.Focus(); AskDropText.CaretIndex = AskDropText.Text.Length; } }, System.Windows.Threading.DispatcherPriority.Input);
     }
@@ -175,18 +176,18 @@ public partial class MainWindow
         {
             if (instant) { Done(); return; }
             _dropClosing = true;
-            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(120));
+            var fade = new DoubleAnimation(0, Services.Motion.Quick) { EasingFunction = Services.Motion.EaseIn };
             fade.Completed += (_, _) => { Done(); AskDropRoot.BeginAnimation(OpacityProperty, null); AskDropRoot.Opacity = 1; };
             AskDropRoot.BeginAnimation(OpacityProperty, fade);
             return;
         }
         _dropClosing = true;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var ease = Services.Motion.EaseIn;
         double sx = Math.Clamp(AskBox.ActualWidth / DropWidth, 0.1, 1), sy = Math.Clamp(AskBox.ActualHeight / Math.Max(1, AskDropRoot.ActualHeight), 0.05, 1);
-        AskDropContent.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(80)));
-        var shrink = new DoubleAnimation(sy, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease, BeginTime = TimeSpan.FromMilliseconds(40) };
+        AskDropContent.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Services.Motion.Quick) { EasingFunction = ease });
+        var shrink = new DoubleAnimation(sy, Services.Motion.Standard) { EasingFunction = ease, BeginTime = TimeSpan.FromMilliseconds(40) };
         shrink.Completed += (_, _) => Done();
-        AskDropScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, new DoubleAnimation(sx, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease, BeginTime = TimeSpan.FromMilliseconds(40) });
+        AskDropScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, new DoubleAnimation(sx, Services.Motion.Standard) { EasingFunction = ease, BeginTime = TimeSpan.FromMilliseconds(40) });
         AskDropScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, shrink);
     }
 

@@ -102,7 +102,7 @@
                 <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
                     <Trigger.EnterActions>
                         <BeginStoryboard x:Name="ExplainIn">
-                            <Storyboard><DoubleAnimation Storyboard.TargetName="Ex" Storyboard.TargetProperty="Opacity" To="1" Duration="{StaticResource MotionFast}" /></Storyboard>
+                            <Storyboard><DoubleAnimation Storyboard.TargetName="Ex" Storyboard.TargetProperty="Opacity" To="1" Duration="{StaticResource MotionFast}" EasingFunction="{StaticResource MotionEase}" /></Storyboard>
                         </BeginStoryboard>
                     </Trigger.EnterActions>
                     <Trigger.ExitActions><RemoveStoryboard BeginStoryboardName="ExplainIn" /></Trigger.ExitActions>

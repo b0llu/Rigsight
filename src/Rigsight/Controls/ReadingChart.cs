@@ -147,6 +147,8 @@ public sealed class ReadingChart : FrameworkElement
         _tween = new ChartTween(this);
         _back = new ChartLayer(DrawBack);
         _lines = new ChartLayer(dc => { LinesDrawn++; DrawLines(dc); });
+        // The lines kept as a picture, as LineChart's: scrolling moves it, the hover layers either side are drawn on their own.
+        KeptPicture.Keep(_lines);
         _front = new ChartLayer(DrawFront);
         AddVisualChild(_back);
         AddVisualChild(_lines);

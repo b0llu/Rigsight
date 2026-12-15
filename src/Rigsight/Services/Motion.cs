@@ -18,9 +18,29 @@ public static class Motion
     /// <summary>Whether to animate at all: Windows' own setting for it.</summary>
     public static bool Enabled => SystemParameters.ClientAreaAnimation;
 
+    // The app's one motion (2026-12-15, the user: "each and every animation in the app should have the same feel"), the
+    // same three times and pair of curves as Theme.xaml's MotionFast, MotionNormal, MotionReveal, MotionEase, MotionEaseIn.
+    // Loops (spinner, shimmer, the start-up loader) and figures gliding to a new reading keep their own pace.
+
+    /// <summary>The pointer's moves: a hover, a press, a tip.</summary>
+    public static readonly TimeSpan Quick = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>A state that changes: a switch, a segment, something picked, something going.</summary>
+    public static readonly TimeSpan Standard = TimeSpan.FromMilliseconds(160);
+
+    /// <summary>A surface coming in: a card over the window, a panel, a page's figures once read.</summary>
+    public static readonly TimeSpan Reveal = TimeSpan.FromMilliseconds(220);
+
+    /// <summary>How long a loader waits before it shows, so what's ready at once never flashes one.</summary>
+    public static readonly TimeSpan Grace = TimeSpan.FromMilliseconds(110);
+
+    /// <summary>Coming in: fast at first, settling into place.</summary>
     public static readonly IEasingFunction Ease = Frozen(new CubicEase { EasingMode = EasingMode.EaseOut });
 
-    private static readonly Duration CardDuration = new(TimeSpan.FromMilliseconds(260));
+    /// <summary>Going: slow at first, then away.</summary>
+    public static readonly IEasingFunction EaseIn = Frozen(new CubicEase { EasingMode = EasingMode.EaseIn });
+
+    private static readonly Duration CardDuration = new(Reveal);
 
     /// <summary>
     /// The durations the controls' hover and press animations use (Theme.xaml: MotionFast, MotionNormal): set to nothing
@@ -31,7 +51,7 @@ public static class Motion
         if (Enabled) return;
         // Set where they're defined (Theme.xaml, merged in): its styles find their own dictionary's values first.
         foreach (var dictionary in resources.MergedDictionaries.Append(resources))
-            foreach (var key in new[] { "MotionFast", "MotionNormal" })
+            foreach (var key in new[] { "MotionFast", "MotionNormal", "MotionReveal" })
                 if (dictionary.Contains(key)) dictionary[key] = new Duration(TimeSpan.Zero);
     }
 

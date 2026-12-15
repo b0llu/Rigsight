@@ -121,41 +121,45 @@
                     <StackPanel Visibility="{Binding Ready, Converter={StaticResource Vis}}">
                         <!-- The last game played, or the one being played: its banner, logo and figures. -->
                         <Grid Height="290" ClipToBounds="True" Visibility="{Binding HasHero, Converter={StaticResource Vis}}" AutomationProperties.Name="{ctl:T 'Last played'}">
-                            <Image Source="{Binding HeroBanner}" Stretch="UniformToFill" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
-                            <Border Style="{StaticResource IconTile}" Width="150" Height="150" CornerRadius="34" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,40,28,0"
-                                    Visibility="{Binding HeroHasBanner, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                                <Grid>
-                                    <Image Source="{Binding HeroIcon}" Width="108" Height="108" RenderOptions.BitmapScalingMode="HighQuality" />
-                                    <TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S64}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               Visibility="{Binding HeroIcon, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                                </Grid>
-                            </Border>
-                            <Rectangle Fill="{DynamicResource BgBrush}">
-                                <Rectangle.OpacityMask>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                        <GradientStop Color="#EB000000" Offset="0" />
-                                        <GradientStop Color="#8C000000" Offset="0.45" />
-                                        <GradientStop Color="#1A000000" Offset="1" />
-                                    </LinearGradientBrush>
-                                </Rectangle.OpacityMask>
-                            </Rectangle>
-                            <Rectangle Fill="{DynamicResource BgBrush}">
-                                <Rectangle.OpacityMask>
-                                    <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
-                                        <GradientStop Color="#FF000000" Offset="0" />
-                                        <GradientStop Color="#00000000" Offset="0.45" />
-                                    </LinearGradientBrush>
-                                </Rectangle.OpacityMask>
-                            </Rectangle>
-                            <!-- The right edge melts into the page too: on a window wider than the page the banner ended in a hard edge. -->
-                            <Rectangle Fill="{DynamicResource BgBrush}">
-                                <Rectangle.OpacityMask>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                        <GradientStop Color="#00000000" Offset="0.82" />
-                                        <GradientStop Color="#FF000000" Offset="1" />
-                                    </LinearGradientBrush>
-                                </Rectangle.OpacityMask>
-                            </Rectangle>
+                            <!-- The banner and the fades over it kept as one picture: scaling the art and three masks over it were
+                                 worked out again on every frame of a scroll (2026-12-15). The words and buttons over it stay live. -->
+                            <Grid ctl:KeptPicture.On="True">
+                                <Image Source="{Binding HeroBanner}" Stretch="UniformToFill" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <Border Style="{StaticResource IconTile}" Width="150" Height="150" CornerRadius="34" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,40,28,0"
+                                        Visibility="{Binding HeroHasBanner, Converter={StaticResource Vis}, ConverterParameter=Invert}">
+                                    <Grid>
+                                        <Image Source="{Binding HeroIcon}" Width="108" Height="108" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S64}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Visibility="{Binding HeroIcon, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                    </Grid>
+                                </Border>
+                                <Rectangle Fill="{DynamicResource BgBrush}">
+                                    <Rectangle.OpacityMask>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Color="#EB000000" Offset="0" />
+                                            <GradientStop Color="#8C000000" Offset="0.45" />
+                                            <GradientStop Color="#1A000000" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Rectangle.OpacityMask>
+                                </Rectangle>
+                                <Rectangle Fill="{DynamicResource BgBrush}">
+                                    <Rectangle.OpacityMask>
+                                        <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+                                            <GradientStop Color="#FF000000" Offset="0" />
+                                            <GradientStop Color="#00000000" Offset="0.45" />
+                                        </LinearGradientBrush>
+                                    </Rectangle.OpacityMask>
+                                </Rectangle>
+                                <!-- The right edge melts into the page too: on a window wider than the page the banner ended in a hard edge. -->
+                                <Rectangle Fill="{DynamicResource BgBrush}">
+                                    <Rectangle.OpacityMask>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Color="#00000000" Offset="0.82" />
+                                            <GradientStop Color="#FF000000" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Rectangle.OpacityMask>
+                                </Rectangle>
+                            </Grid>
                             <!-- The library's question for the AI (mock-up board 5), left of Export, over the banner. -->
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,22,0">
                                 <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Which game needs tuning?'}" CommandParameter="{x:Static svc:PageAsks.Games}" AutomationProperties.Name="{ctl:T 'Which game needs tuning?'}" Height="30" Padding="12,0" Margin="0" Background="{DynamicResource Surface2Brush}" />
@@ -278,7 +282,7 @@
                                                                         <!-- Rounded to the inside of the frame's line, so the picture never covers the line's corners (the hover outline). -->
                                                                         <!-- A clip its own size, not a mask bound by name: a name inside a mask's picture isn't always
                                                                              found when the library's filter rebuilds the cards (binding errors, 2026-11-08). -->
-                                                                        <Grid ctl:RoundClip.Radius="{Binding TopLeft, Source={x:Static ctl:Corner.Button}}">
+                                                                        <Grid ctl:RoundClip.Radius="{Binding TopLeft, Source={x:Static ctl:Corner.Button}}" ctl:KeptPicture.On="True">
                                                                             <Image Source="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
                                                                                    Visibility="{Binding HasCover, Converter={StaticResource Vis}}" />
                                                                             <!-- No picture: the game's own icon in its tile, then its name. -->
@@ -797,7 +801,7 @@
                                                                             <BeginStoryboard>
                                                                                 <Storyboard>
                                                                                     <DoubleAnimation Storyboard.TargetName="Chevron" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="90"
-                                                                                                     Duration="{StaticResource MotionFast}" />
+                                                                                                     Duration="{StaticResource MotionNormal}" EasingFunction="{StaticResource MotionEase}" />
                                                                                 </Storyboard>
                                                                             </BeginStoryboard>
                                                                         </DataTrigger.EnterActions>
@@ -805,7 +809,7 @@
                                                                             <BeginStoryboard>
                                                                                 <Storyboard>
                                                                                     <DoubleAnimation Storyboard.TargetName="Chevron" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="0"
-                                                                                                     Duration="{StaticResource MotionFast}" />
+                                                                                                     Duration="{StaticResource MotionNormal}" EasingFunction="{StaticResource MotionEase}" />
                                                                                 </Storyboard>
                                                                             </BeginStoryboard>
                                                                         </DataTrigger.ExitActions>

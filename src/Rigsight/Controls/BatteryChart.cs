@@ -15,6 +15,8 @@ namespace Rigsight.Controls;
 /// </summary>
 public sealed class BatteryChart : FrameworkElement
 {
+    public BatteryChart() => KeptPicture.Keep(this);
+
     public static readonly DependencyProperty StretchesProperty = DependencyProperty.Register(
         nameof(Stretches), typeof(IReadOnlyList<BatteryStretch>), typeof(BatteryChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty TipProperty = DependencyProperty.Register(

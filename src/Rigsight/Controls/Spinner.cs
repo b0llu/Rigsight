@@ -101,8 +101,9 @@ public sealed class Spinner : FrameworkElement
     {
         var fade = new DoubleAnimationUsingKeyFrames();
         fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(250))));
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(400))));
+        // The loaders' grace, then in at the standard time (Services/Motion.cs).
+        fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(Services.Motion.Grace)));
+        fade.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(Services.Motion.Grace + Services.Motion.Standard), Services.Motion.Ease));
         fade.Freeze();
         return fade;
     }

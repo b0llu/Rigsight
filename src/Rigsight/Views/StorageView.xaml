@@ -847,7 +847,7 @@
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding BinFading}" Value="True">
                                                 <DataTrigger.EnterActions>
-                                                    <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="{StaticResource MotionNormal}" /></Storyboard></BeginStoryboard>
+                                                    <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="{StaticResource MotionNormal}" EasingFunction="{StaticResource MotionEaseIn}" /></Storyboard></BeginStoryboard>
                                                 </DataTrigger.EnterActions>
                                                 <DataTrigger.ExitActions>
                                                     <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0" /></Storyboard></BeginStoryboard>

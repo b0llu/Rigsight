@@ -94,9 +94,15 @@
          How long a control takes to show a change (hover, press, on/off): in on the quick side, back out a little slower.
          Only on a change: the states below are the controls' visual states, which don't animate a page as it opens.
          Set to nothing at startup when Windows' animation effects are off (see Services/Motion.cs). -->
-    <Duration x:Key="MotionFast">0:0:0.12</Duration>
-    <Duration x:Key="MotionNormal">0:0:0.2</Duration>
+    <!-- The app's one motion (2026-12-15, the user: every animation the same feel): three times and one pair of curves.
+         Quick for the pointer's moves (hover, press), Standard for a state that changes (a switch, a segment, a pick),
+         Reveal for a surface coming in (a card, a panel). Coming in eases out, going eases in. Services/Motion.cs has the
+         same for code; loops (spinner, shimmer) and figures gliding to a new value keep their own. -->
+    <Duration x:Key="MotionFast">0:0:0.1</Duration>
+    <Duration x:Key="MotionNormal">0:0:0.16</Duration>
+    <Duration x:Key="MotionReveal">0:0:0.22</Duration>
     <CubicEase x:Key="MotionEase" EasingMode="EaseOut" />
+    <CubicEase x:Key="MotionEaseIn" EasingMode="EaseIn" />
 
     <!-- ── Converters ──────────────────────────────────────────────────── -->
     <conv:TempToBrushConverter x:Key="TempBrush" />
@@ -492,8 +498,8 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualStateGroup.Transitions>
-                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" />
-                                    <VisualTransition GeneratedDuration="{StaticResource MotionNormal}" />
+                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEaseIn}" />
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="MouseOver">
@@ -634,9 +640,9 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualStateGroup.Transitions>
-                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" />
-                                    <VisualTransition To="Pressed" GeneratedDuration="0:0:0.05" />
-                                    <VisualTransition GeneratedDuration="{StaticResource MotionNormal}" />
+                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition To="Pressed" GeneratedDuration="0:0:0.05" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEaseIn}" />
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="MouseOver">
@@ -703,9 +709,9 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualStateGroup.Transitions>
-                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" />
-                                    <VisualTransition To="Pressed" GeneratedDuration="0:0:0.05" />
-                                    <VisualTransition GeneratedDuration="{StaticResource MotionNormal}" />
+                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition To="Pressed" GeneratedDuration="0:0:0.05" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEaseIn}" />
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="MouseOver">
@@ -784,9 +790,9 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualStateGroup.Transitions>
-                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" />
-                                    <VisualTransition To="Pressed" GeneratedDuration="0:0:0.05" />
-                                    <VisualTransition GeneratedDuration="{StaticResource MotionNormal}" />
+                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition To="Pressed" GeneratedDuration="0:0:0.05" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEaseIn}" />
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="MouseOver">
@@ -828,8 +834,8 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualStateGroup.Transitions>
-                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" />
-                                    <VisualTransition GeneratedDuration="{StaticResource MotionNormal}" />
+                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEaseIn}" />
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="MouseOver">
@@ -867,9 +873,9 @@
             <VisualStateManager.VisualStateGroups>
                 <VisualStateGroup x:Name="CommonStates">
                     <VisualStateGroup.Transitions>
-                        <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" />
-                        <VisualTransition To="Pressed" GeneratedDuration="0:0:0.05" />
-                        <VisualTransition GeneratedDuration="{StaticResource MotionNormal}" />
+                        <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                        <VisualTransition To="Pressed" GeneratedDuration="0:0:0.05" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                        <VisualTransition GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEaseIn}" />
                     </VisualStateGroup.Transitions>
                     <VisualState x:Name="Normal" />
                     <VisualState x:Name="MouseOver">
@@ -931,8 +937,8 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualStateGroup.Transitions>
-                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" />
-                                    <VisualTransition GeneratedDuration="{StaticResource MotionNormal}" />
+                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEaseIn}" />
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="MouseOver">
@@ -982,8 +988,8 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualStateGroup.Transitions>
-                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" />
-                                    <VisualTransition GeneratedDuration="{StaticResource MotionNormal}" />
+                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEaseIn}" />
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="MouseOver">
@@ -1496,8 +1502,8 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualStateGroup.Transitions>
-                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" />
-                                    <VisualTransition GeneratedDuration="{StaticResource MotionNormal}" />
+                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEaseIn}" />
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="MouseOver">
@@ -1533,8 +1539,8 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualStateGroup.Transitions>
-                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" />
-                                    <VisualTransition GeneratedDuration="{StaticResource MotionNormal}" />
+                                    <VisualTransition To="MouseOver" GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEase}" />
+                                    <VisualTransition GeneratedDuration="{StaticResource MotionFast}" GeneratedEasingFunction="{StaticResource MotionEaseIn}" />
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="MouseOver">

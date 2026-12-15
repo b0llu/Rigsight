@@ -143,7 +143,7 @@ public sealed class TileGrid : Panel
             move.BeginAnimation(property, null);
             return;
         }
-        move.BeginAnimation(property, new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(170)) { EasingFunction = Ease });
+        move.BeginAnimation(property, new DoubleAnimation(from, 0, Services.Motion.Standard) { EasingFunction = Ease });
     }
 
     private static void Stop(TranslateTransform move)
