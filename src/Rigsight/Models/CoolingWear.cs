@@ -29,7 +29,7 @@ public sealed record CoolingPart
     /// <summary>"New GPU" over the line where the new part came in; empty without one.</summary>
     public string SwapLabel => OldCount == 0 ? "" : IsGpu ? Lang.T("New GPU") : Lang.T("New CPU");
 
-    /// <summary>The scale both charts share (see <see cref="CoolingCard.Of"/>).</summary>
+    /// <summary>The chart's scale, its own (see <see cref="CoolingCard.Of"/>).</summary>
     public double ScaleLow { get; init; } = double.NaN;
     public double ScaleSpan { get; init; } = 8;
 
@@ -127,7 +127,7 @@ public sealed record CoolingPart
     private string When(DateTime start) => start.ToString(ByMonth ? "MMM" : "d MMM", CultureInfo.CurrentCulture);
 }
 
-/// <summary>The card's parts, drawn on one scale so a flat line is truly flat.</summary>
+/// <summary>The card's parts, each drawn on its own scale of at least a few degrees, so a flat line stays flat.</summary>
 public static class CoolingCard
 {
     /// <summary>The smallest span the scale shows (°C): a wobble of a degree stays a wobble.</summary>
@@ -138,12 +138,23 @@ public static class CoolingCard
         var day = today ?? DateTime.Today;
         var parts = new List<CoolingPart> { Part("CPU", "CpuBrush", cpu, byMonth) with { FullName = cpuName, NeedsAdmin = needsAdmin, Today = day } };
         if (gpu is not null) parts.Add(Part("GPU", "GpuBrush", gpu, byMonth) with { FullName = gpuName, Today = day });
-        var values = parts.SelectMany(p => p.Points.Select(w => w.Value)
-            .Concat(p.Row.BandLow is double lo ? [lo] : []).Concat(p.Row.BandHigh is double hi ? [hi] : [])).ToList();
-        if (values.Count == 0) return parts;
+        return [.. parts.Select(Scaled)];
+    }
+
+    /// <summary>
+    /// The part's own scale, centred on its line and usual level, at least <see cref="MinSpan"/> with a degree to spare
+    /// each side. One scale for both (until 2026-12-15) put a CPU at 9 to 11° along the bottom of its box and a GPU at
+    /// 17 to 19° against the top, labels squeezed to the edges (the user: "not look good"; ChatGPT agreed). The big
+    /// figures say which climbs more; the lines show how each moved.
+    /// </summary>
+    private static CoolingPart Scaled(CoolingPart p)
+    {
+        var values = p.Points.Select(w => w.Value)
+            .Concat(p.Row.BandLow is double lo ? [lo] : []).Concat(p.Row.BandHigh is double hi ? [hi] : []).ToList();
+        if (values.Count == 0) return p;
         double low = values.Min(), high = values.Max();
-        double span = Math.Max(MinSpan, high - low) + 1;
-        return [.. parts.Select(p => p with { ScaleLow = low - (span - (high - low)) / 2, ScaleSpan = span })];
+        double span = Math.Max(MinSpan, high - low) + 2;
+        return p with { ScaleLow = low - (span - (high - low)) / 2, ScaleSpan = span };
     }
 
     private static CoolingPart Part(string name, string brush, WearRow row, bool byMonth)
