@@ -26,13 +26,13 @@ public sealed class Spinner : FrameworkElement
     internal static readonly bool ShowAll = Core.RigsightPaths.IsTestInstance && Environment.GetEnvironmentVariable("RIGSIGHT_SHOW_LOADERS") == "1";
 
     /// <summary>One go of the arc growing round and shrinking back.</summary>
-    private static readonly TimeSpan Cycle = TimeSpan.FromSeconds(1.6);
+    internal static readonly TimeSpan Cycle = TimeSpan.FromSeconds(1.6);
 
     /// <summary>
     /// The goes the turning runs before it starts again: each ends a quarter turn short of where it began (the arc
     /// grows by three quarters), so four end where the first began and the start again isn't seen.
     /// </summary>
-    private const int Cycles = 4;
+    internal const int Cycles = 4;
 
     public static readonly DependencyProperty StrokeProperty = DependencyProperty.Register(
         nameof(Stroke), typeof(Brush), typeof(Spinner), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -128,17 +128,26 @@ public sealed class Spinner : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        double size = Math.Min(ActualWidth, ActualHeight);
-        if (size <= 0 || Stroke is not { } brush) return;
-        double thick = Math.Min(StrokeThickness, size / 3), r = (size - thick) / 2;
-        var c = new Point(ActualWidth / 2, ActualHeight / 2);
+        if (Stroke is { } brush) Paint(dc, RenderSize, brush, StrokeThickness, (double)GetValue(PhaseProperty), _clock is null);
+    }
+
+    /// <summary>
+    /// The ring at <paramref name="phase"/> (see <see cref="ArcAt"/>), centred in <paramref name="area"/>: also drawn
+    /// by <see cref="OwnThreadSpinner"/>, which turns on a thread of its own.
+    /// </summary>
+    internal static void Paint(DrawingContext dc, Size area, Brush brush, double thickness, double phase, bool still)
+    {
+        double size = Math.Min(area.Width, area.Height);
+        if (size <= 0) return;
+        double thick = Math.Min(thickness, size / 3), r = (size - thick) / 2;
+        var c = new Point(area.Width / 2, area.Height / 2);
 
         var track = brush.Clone();
         track.Opacity = 0.16;
         track.Freeze();
         dc.DrawEllipse(null, new Pen(track, thick), c, r, r);
 
-        var (from, to) = ArcAt((double)GetValue(PhaseProperty), _clock is null);
+        var (from, to) = ArcAt(phase, still);
         Point At(double turns)
         {
             double a = turns * 2 * Math.PI;
