@@ -502,6 +502,8 @@
                                             <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0">
                                                 <Run x:Name="Lead" Text="{Binding LeadText, Mode=OneWay}" /><Run Text="{Binding TailText, Mode=OneWay}" />
                                             </TextBlock>
+                                            <TextBlock Text="{Binding StaleText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"
+                                                       Visibility="{Binding StaleText, Converter={StaticResource Vis}}" />
                                         </StackPanel>
                                         <ctl:WearLine Grid.Column="2" Height="110" Weeks="{Binding Points}" BandLow="{Binding Row.BandLow}" BandHigh="{Binding Row.BandHigh}"
                                                       ScaleLow="{Binding ScaleLow}" ScaleSpan="{Binding ScaleSpan}" Stroke="{Binding Brush, Converter={StaticResource ResourceBrush}}"

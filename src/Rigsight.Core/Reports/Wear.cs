@@ -169,7 +169,7 @@ public static class Wear
         long from = TimeUtil.ToUnix(origin), to = TimeUtil.ToUnix(end);
         string part = gpu ? "gpu" : "cpu", name = gpu ? "GPU" : "CPU";
         var powers = db.SamplePower(gpu, from, to);
-        if (PowerBand(powers) is not { } band) return new WearRow { Part = part, Name = name, State = WearState.TooSoon, NoPower = powers.Count == 0 };
+        if (PowerBand(powers, cpu: !gpu) is not { } band) return new WearRow { Part = part, Name = name, State = WearState.TooSoon, NoPower = powers.Count == 0 };
         var load = ByWeek(db.TempAtPowerByWeek(gpu, band.Low, band.High, from, to, PowerBin));
         var rest = db.GetHeatDays(from, to).Where(d => d.App == 0)
             .GroupBy(d => (int)((d.Day - from) / 604800))
@@ -182,15 +182,19 @@ public static class Wear
     public const double PowerBin = 5;
 
     /// <summary>
-    /// The load a chip usually works at: its power on loaded minutes (above twice its idle draw, and 10 W over it),
-    /// the middle half of them. Null with too few loaded minutes to say.
+    /// The load a chip usually works at: its power on loaded minutes, the middle half of them. Null with too few loaded
+    /// minutes to say. A GPU's minutes count as loaded above twice its idle draw and 10 W over it; a CPU's from 10 W over
+    /// it. A desktop CPU can idle at 30 W or more (much of it the chip's own uncore, there whatever it does), so twice that
+    /// is a load it seldom reaches: the user's (33.5 W idle, 2026-12-15) was compared at 68 to 73 W, which it spent 316 of
+    /// some 62,000 minutes at, and its weeks stopped for want of them while games kept it at 40 to 60 W.
     /// </summary>
-    public static (double Low, double High)? PowerBand(IReadOnlyList<double> powers)
+    public static (double Low, double High)? PowerBand(IReadOnlyList<double> powers, bool cpu = false)
     {
         if (powers.Count < 100) return null;
         var sorted = powers.Order().ToList();
         double idle = sorted[(int)(0.1 * (sorted.Count - 1))];
-        var loaded = sorted.Where(p => p >= Math.Max(idle * 2, idle + 10)).ToList();
+        double floor = cpu ? idle + 10 : Math.Max(idle * 2, idle + 10);
+        var loaded = sorted.Where(p => p >= floor).ToList();
         if (loaded.Count < 50) return null;
         double P(double q) => loaded[(int)Math.Round(q * (loaded.Count - 1))];
         return (Math.Floor(P(0.25)), Math.Ceiling(P(0.75)));
