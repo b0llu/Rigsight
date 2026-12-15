@@ -2538,9 +2538,20 @@
                                 VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="118" AutomationProperties.Name="{ctl:T 'Email support'}" />
                         <StackPanel>
                             <TextBlock Text="{ctl:T 'Contact support'}" Style="{StaticResource Title}" />
-                            <!-- The address as text that can be selected and copied by hand too. -->
-                            <TextBox Text="{Binding SupportAddressText, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"
-                                     Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="0,2,0,0" AutomationProperties.Name="{ctl:T 'Support address'}" />
+                            <!-- The address as text that can be selected and copied by hand too. It looks like the other rows' hint
+                                 line: a bare template, because the theme's own box drew a field (padding, underline) around it,
+                                 the text sitting high in it (the user, 2026-12-15). -2 left: the text box's own inset, so it lines
+                                 up under the title. -->
+                            <TextBox Text="{Binding SupportAddressText, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="False"
+                                     Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Small}" SelectionBrush="{DynamicResource AccentBrush}"
+                                     Margin="-2,2,16,0" Padding="0" MinHeight="0" BorderThickness="0" HorizontalAlignment="Left" AutomationProperties.Name="{ctl:T 'Support address'}">
+                                <TextBox.Template>
+                                    <ControlTemplate TargetType="TextBox">
+                                        <ScrollViewer x:Name="PART_ContentHost" Style="{x:Null}" Padding="0" Margin="0" Focusable="False"
+                                                      HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                                    </ControlTemplate>
+                                </TextBox.Template>
+                            </TextBox>
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Style="{StaticResource Row}">
