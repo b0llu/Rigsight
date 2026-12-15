@@ -499,13 +499,13 @@
                                                            Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
                                             </Grid>
                                             <TextBlock x:Name="Big" Text="{Binding BigText}" FontSize="{x:Static ctl:TextSize.Hero}" FontWeight="SemiBold" Margin="0,8,0,0" />
-                                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0">
+                                            <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0" MinHeight="32">
                                                 <Run x:Name="Lead" Text="{Binding LeadText, Mode=OneWay}" /><Run Text="{Binding TailText, Mode=OneWay}" />
                                             </TextBlock>
                                             <TextBlock Text="{Binding StaleText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"
                                                        Visibility="{Binding StaleText, Converter={StaticResource Vis}}" />
                                         </StackPanel>
-                                        <ctl:WearLine Grid.Column="2" Height="110" Weeks="{Binding Points}" BandLow="{Binding Row.BandLow}" BandHigh="{Binding Row.BandHigh}"
+                                        <ctl:WearLine Grid.Column="2" Height="120" Weeks="{Binding Points}" BandLow="{Binding Row.BandLow}" BandHigh="{Binding Row.BandHigh}"
                                                       ScaleLow="{Binding ScaleLow}" ScaleSpan="{Binding ScaleSpan}" Stroke="{Binding Brush, Converter={StaticResource ResourceBrush}}"
                                                       Moved="{Binding IsWarmer}" FirstLabel="{Binding FirstLabel}" LastLabel="{Binding LastLabel}" Tips="{Binding Tips}" OldCount="{Binding OldCount}" SwapLabel="{Binding SwapLabel}"
                                                       AutomationProperties.Name="{Binding ChartName}" />

@@ -273,19 +273,61 @@ public sealed class WearLine : FrameworkElement
             dc.DrawEllipse(Stroke, null, new Point(XOf(_hover, weeks.Count), YOf(values[_hover])), 4.5, 4.5);
         }
 
-        // The first and last weeks, marked and labelled on the line's outside (under a low point, over a high one, as the
-        // mock-up has them), clear of the line: the change reads without an axis.
-        double Outside(double y) => y > ActualHeight / 2 ? Math.Min(y + Label + 2, ActualHeight - Label / 2) : Math.Max(y - Label - 2, Label / 2);
+        // The first and last weeks, marked and labelled: the change reads without an axis. The first label over its
+        // point and the last under it (ChatGPT's review, 2026-12-15), each on the other side when the line or the dashed
+        // usual level under it would touch it, and never against the box's edge.
         var first = new Point(XOf(0, weeks.Count), YOf(values[0]));
         var last = new Point(XOf(weeks.Count - 1, weeks.Count), YOf(values[^1]));
         if (old > 0) dc.PushOpacity(0.35);
         dc.DrawEllipse(Stroke, null, first, 4, 4);
         if (old > 0) dc.Pop();
         if (old < weeks.Count) dc.DrawEllipse(Moved ? amber : Stroke, null, last, 4.5, 4.5);
+        double? band = BandLow is double l && BandHigh is double h ? YOf((l + h) / 2) : null;
+        var points = values.Select((v, i) => new Point(XOf(i, weeks.Count), YOf(v))).ToList();
         if (FirstLabel.Length > 0)
-            ChartPaint.Text(dc, this, FirstLabel, new Point(0, Outside(first.Y)), Label, faint);
+            ChartPaint.Text(dc, this, FirstLabel, new Point(0, LabelY(FirstLabel, faint, 0, above: true, points, band)), Label, faint);
         if (LastLabel.Length > 0)
-            // Under its point where a new part's name is over it.
-            ChartPaint.Text(dc, this, LastLabel, new Point(ActualWidth, old > 0 ? Math.Min(last.Y + Label + 2, ActualHeight - Label / 2) : Outside(last.Y)), Label, Moved ? amber : faint, ChartPaint.Align.Right);
+        {
+            var brush = Moved ? amber : faint;
+            double width = ChartPaint.Width(this, LastLabel, Label, brush);
+            ChartPaint.Text(dc, this, LastLabel, new Point(ActualWidth, LabelY(LastLabel, brush, ActualWidth - width, above: false, points, band)), Label, brush, ChartPaint.Align.Right);
+        }
     }
+
+    /// <summary>
+    /// Where a label's middle goes: on the side asked for when it clears the line and the usual level across its width,
+    /// else the other side, else whichever side clears the line alone; at least <see cref="Edge"/> from the box's edges.
+    /// </summary>
+    private double LabelY(string text, Brush brush, double left, bool above, IReadOnlyList<Point> points, double? band)
+    {
+        double right = left + ChartPaint.Width(this, text, Label, brush), half = Label * 0.7;
+        var line = LineYs(points, left - 4, right + 4);
+        var all = band is double b ? [.. line, b] : line;
+        double? Fit(IReadOnlyList<double> under, bool up)
+        {
+            double y = under.Count == 0 ? (up ? Edge + half : ActualHeight - Edge - half)
+                : up ? under.Min() - Gap - half : under.Max() + Gap + half;
+            return y - half >= Edge && y + half <= ActualHeight - Edge ? y : null;
+        }
+        return Fit(all, above) ?? Fit(all, !above) ?? Fit(line, above) ?? Fit(line, !above)
+            ?? Math.Clamp(above ? line.DefaultIfEmpty(ActualHeight / 2).Min() - Gap - half : line.DefaultIfEmpty(ActualHeight / 2).Max() + Gap + half, Edge + half, ActualHeight - Edge - half);
+    }
+
+    /// <summary>The line's heights between two x: its points there and where it crosses each end.</summary>
+    private static List<double> LineYs(IReadOnlyList<Point> points, double from, double to)
+    {
+        var ys = new List<double>();
+        for (int i = 0; i < points.Count; i++)
+        {
+            if (points[i].X >= from && points[i].X <= to) ys.Add(points[i].Y);
+            if (i == 0) continue;
+            var (a, c) = (points[i - 1], points[i]);
+            foreach (double x in new[] { from, to })
+                if (x > a.X && x < c.X) ys.Add(a.Y + (c.Y - a.Y) * (x - a.X) / (c.X - a.X));
+        }
+        return ys;
+    }
+
+    /// <summary>A label's room from the line and from the box's edges (px).</summary>
+    private const double Gap = 6, Edge = 2;
 }
