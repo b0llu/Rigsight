@@ -687,7 +687,7 @@ public sealed partial class SettingsViewModel(SettingsModel settings, AgentClien
     private void CopyProblemReport() => SayOnButtons(null, CopyReport() ? Lang.T("Copied") : Lang.T("Couldn't copy"));
 
     // ── Crash file ──────────────────────────────────────────────────────
-    // Windows saves one when the agent or the app crashes (Core.Stability.CrashFiles, issue #10). About shows a row for
+    // Windows saves one when the agent or the app crashes, and .NET one of the agent (Core.Stability.CrashFiles, issue #10). About shows a row for
     // the newest while there is one, and its button hands it over: zipped into Downloads, put on the clipboard, and shown
     // in File Explorer, since GitHub's comment box takes a dragged zip but ignores a pasted one.
 
@@ -701,7 +701,7 @@ public sealed partial class SettingsViewModel(SettingsModel settings, AgentClien
 
     public bool HasCrashFile => _crashFile is not null;
 
-    /// <summary>"Windows saved it when the background agent crashed on Nov 21 at 10:10 PM."</summary>
+    /// <summary>"Saved when the background agent crashed on Nov 21 at 10:10 PM." (Windows or .NET saves it: see CrashFiles.)</summary>
     public string CrashFileLine
     {
         get
@@ -710,8 +710,8 @@ public sealed partial class SettingsViewModel(SettingsModel settings, AgentClien
             var at = file.LastWriteTime;
             string day = at.ToString("MMM d", System.Globalization.CultureInfo.CurrentCulture), time = Core.TimeText.Time(at);
             return Core.Stability.CrashFiles.ProgramOf(file).Equals("Rigsight.exe", StringComparison.OrdinalIgnoreCase)
-                ? Lang.T($"Windows saved it when RigSight crashed on {day} at {time}.")
-                : Lang.T($"Windows saved it when the background agent crashed on {day} at {time}.");
+                ? Lang.T($"Saved when RigSight crashed on {day} at {time}.")
+                : Lang.T($"Saved when the background agent crashed on {day} at {time}.");
         }
     }
 

@@ -32,6 +32,13 @@ public static class RigsightPaths
     public static string LogFile => Path.Combine(DataDir, "rigsight.log");
 
     /// <summary>
+    /// The agent's error output: where .NET writes why it ended the agent (a crash inside .NET itself leaves nothing in
+    /// <see cref="LogFile"/>). The run before's is kept as <see cref="AgentErrorsBefore"/> until the next run logs it.
+    /// </summary>
+    public static string AgentErrors => Path.Combine(DataDir, "agent-errors.txt");
+    public static string AgentErrorsBefore => Path.Combine(DataDir, "agent-errors-before.txt");
+
+    /// <summary>
     /// The Windows sign-in session this process runs in. Pipe names are shared by the whole PC, so anything that is one
     /// per signed-in person carries it.
     /// </summary>

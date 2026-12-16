@@ -293,13 +293,18 @@ internal static class Program
         // Ryzen X3D has 96 MB of L3), filled and emptied over and over by an agent that needs a few. It can only be set
         // before the runtime starts, so, as the app does, start again with it set (about a tenth of a second), and clear
         // it so what the agent starts (the update helper, RivaTuner) doesn't inherit it. See Rigsight's Program.
+        // The same start sets .NET's own crash file and hands over the error output (issue #10): both, too, are read
+        // only as the runtime starts, and neither needs Windows Error Reporting, which some PCs have turned off.
+        var dumpSettings = Core.Stability.CrashFiles.DotNetDumpSettings();
         if (Environment.GetEnvironmentVariable(Gen0Variable) is null && Environment.ProcessPath is { } exe)
         {
+            using var errors = AgentErrors.HandOver(args.Contains("--replace"));
             try
             {
                 var start = new ProcessStartInfo(exe) { UseShellExecute = false };
                 foreach (var a in args) start.ArgumentList.Add(a);
                 start.Environment[Gen0Variable] = Gen0Size;
+                foreach (var (name, value) in dumpSettings) start.Environment[name] = value;
                 using var child = Process.Start(start);
                 if (child is not null) return;
             }
@@ -309,6 +314,9 @@ internal static class Program
             }
         }
         Environment.SetEnvironmentVariable(Gen0Variable, null);
+        // Read by the runtime as it started, so this copy's crash file stays set; what it starts doesn't inherit them.
+        foreach (var name in dumpSettings.Keys) Environment.SetEnvironmentVariable(name, null);
+        AgentErrors.KeepToSelf();
 
         Mutex mutex;
         try
@@ -348,6 +356,7 @@ internal static class Program
         var offset = TimeZoneInfo.Local.GetUtcOffset(DateTime.Now);
         Log.Write("agent", $"Starting {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)} (admin: {isAdmin}, account: {Account.Kind}, process {Environment.ProcessId}{(args.Contains(AfterCrash) ? ", after a crash" : "")}"
             + $", Windows {Environment.OSVersion.Version}, {System.Globalization.CultureInfo.CurrentCulture.Name}, UTC{(offset < TimeSpan.Zero ? "-" : "+")}{offset:hh\\:mm}, from {AppContext.BaseDirectory.TrimEnd('\\')})");
+        AgentErrors.LogRunBefore();
         Application.Run(new AgentContext(args, isAdmin));
         GC.KeepAlive(mutex);
     }

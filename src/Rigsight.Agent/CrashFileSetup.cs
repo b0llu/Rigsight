@@ -10,6 +10,7 @@ namespace Rigsight.Agent;
 /// Asks Windows to save a crash file when RigSight's agent or app crashes (see <see cref="CrashFiles"/>). The installer
 /// sets the same up; the agent checks it at each start with admin rights, so a PC that updated from an older version
 /// (or where something removed it) has it too. Only what differs is written. Without admin rights it is only read.
+/// Each start also keeps the folder to the newest few, and says when Windows Error Reporting is off.
 /// </summary>
 internal static class CrashFileSetup
 {
@@ -31,12 +32,18 @@ internal static class CrashFileSetup
                 key.SetValue("DumpCount", CrashFiles.DumpCount, RegistryValueKind.DWord);
                 changed.Add(program);
             }
+            int pruned = CrashFiles.KeepNewest();
             int saved = CrashFiles.All().Count;
-            Log.Write("crash files", changed.Count > 0
+            Log.Write("crash files", (changed.Count > 0
                 ? $"Asked Windows to save a crash file of {string.Join(" and ", changed)} in {CrashFiles.Folder} (it wasn't set up); {saved} there now"
                 : missing.Count > 0
                     ? $"Windows isn't set to save a crash file of {string.Join(" and ", missing)}, and without admin rights it can't be set here; {saved} in {CrashFiles.Folder}"
-                    : $"Windows saves a crash file of RigSight's programs in {CrashFiles.Folder}; {saved} there now");
+                    : $"Windows saves a crash file of RigSight's programs in {CrashFiles.Folder}; {saved} there now")
+                + (pruned > 0 ? $" ({pruned} older deleted, {CrashFiles.DumpCount} kept for each program)" : ""));
+            // Windows' own crash files and its "Application Error" entries need Windows Error Reporting; .NET's own
+            // crash file of the agent doesn't (see CrashFiles.DotNetDumpSettings).
+            if (CrashFiles.ReportingOff() is { } off)
+                Log.Write("crash files", $"{off}. Windows may then save no crash file of its own and log no crash of RigSight's programs; .NET's own crash file of the agent is saved all the same");
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
