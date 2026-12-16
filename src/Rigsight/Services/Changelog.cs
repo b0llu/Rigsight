@@ -170,6 +170,8 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.32.1", 12, 16,
+            fixedBugs: [Lang.T("Text and icons on the illustrated themes stay easy to read where they pass over the background art.")]),
         V("1.32.0", 12, 16,
             feature: new(Lang.T("Illustrated themes"), Lang.T("Seven free themes, each with its own colours, its own art and a small friend on Home."),
                 [Lang.T("Pick Mecha, Neon Night, Lofi Dusk, Pixel Arcade, Blossom, Manga or Starlight in Settings, Appearance, Illustrated."),
