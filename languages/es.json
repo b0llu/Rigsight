@@ -8899,7 +8899,21 @@
     "In grid cells": "En celdas de la cuadrícula",
     "Narrower": "Más estrecho",
     "Wider": "Más ancho",
-    "Taller": "Más alto"
+    "Taller": "Más alto",
+    "Illustrated themes": "Temas ilustrados",
+    "Seven free themes, each with its own colours, its own art and a small friend on Home.": "Siete temas gratis, cada uno con sus colores, su ilustración y un pequeño amigo en Inicio.",
+    "Pick Mecha, Neon Night, Lofi Dusk, Pixel Arcade, Blossom, Manga or Starlight in Settings, Appearance, Illustrated.": "Elige Mecha, Neon Night, Lofi Dusk, Pixel Arcade, Blossom, Manga o Starlight en Ajustes, Apariencia, Ilustrados.",
+    "Each draws its art in the top corner of every page and along its bottom edge, and it stays still while you scroll.": "Cada uno dibuja su ilustración en la esquina superior de cada página y a lo largo de su borde inferior, y no se mueve al desplazarte.",
+    "Turn off Show background art to keep a theme's colours without its art.": "Desactiva Mostrar la ilustración de fondo para quedarte con los colores de un tema sin su ilustración.",
+    "The update icon in the folded sidebar fills its edge as an update downloads, and pressing it downloads or installs the update straight away.": "El icono de actualización de la barra lateral plegada llena su borde mientras se descarga una actualización, y al pulsarlo se descarga o instala al momento.",
+    "Pages with charts scroll smoothly, since their charts are no longer drawn again at every step of the scroll.": "Las páginas con gráficos se desplazan con suavidad, porque sus gráficos ya no se vuelven a dibujar en cada paso del desplazamiento.",
+    "Every animation in RigSight moves with the same timing and ease, from pointing at a button to opening a page.": "Todas las animaciones de RigSight se mueven con el mismo ritmo y la misma suavidad, desde señalar un botón hasta abrir una página.",
+    "The loader that shows while a page opens keeps turning until the page is there, instead of stopping for a moment.": "El indicador de carga que aparece mientras se abre una página sigue girando hasta que la página está lista, en lugar de detenerse un momento.",
+    "Over the months on Temperatures gives the CPU and the GPU each their own scale, so neither line is pushed to the edge of its box.": "Con los meses, en Temperaturas, da a la CPU y a la GPU su propia escala, así que ninguna línea queda pegada al borde de su recuadro.",
+    "Over the months on Temperatures says when a part was last compared, if that was more than two weeks ago.": "Con los meses, en Temperaturas, indica cuándo se comparó una pieza por última vez, si fue hace más de dos semanas.",
+    "If RigSight's agent crashes, it keeps its own crash file and the reason, even with Windows Error Reporting turned off.": "Si el agente de RigSight se cierra por un fallo, guarda su propio archivo del fallo y el motivo, aunque el Informe de errores de Windows esté desactivado.",
+    "Over the months on Temperatures gets a point every week again for desktop CPUs that draw 30 W or more at rest.": "Con los meses, en Temperaturas, vuelve a tener un punto cada semana en las CPU de sobremesa que consumen 30 W o más en reposo.",
+    "The Contact support address in Settings no longer looks like a box to type in.": "La dirección de Contactar con soporte en Ajustes ya no parece un cuadro para escribir."
   },
   "stale": {
     "More {0} {1} {2}: {3}": "Más {0} {1} {2}: {3}",

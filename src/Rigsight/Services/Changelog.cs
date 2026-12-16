@@ -170,6 +170,21 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.32.0", 12, 16,
+            feature: new(Lang.T("Illustrated themes"), Lang.T("Seven free themes, each with its own colours, its own art and a small friend on Home."),
+                [Lang.T("Pick Mecha, Neon Night, Lofi Dusk, Pixel Arcade, Blossom, Manga or Starlight in Settings, Appearance, Illustrated."),
+                    Lang.T("Each draws its art in the top corner of every page and along its bottom edge, and it stays still while you scroll."),
+                    Lang.T("Turn off Show background art to keep a theme's colours without its art.")],
+                "settings", "\uE790", isPage: false) { OpenText = Lang.T("Open Settings") },
+            added: [Lang.T("The update icon in the folded sidebar fills its edge as an update downloads, and pressing it downloads or installs the update straight away.")],
+            better: [Lang.T("Pages with charts scroll smoothly, since their charts are no longer drawn again at every step of the scroll."),
+                Lang.T("Every animation in RigSight moves with the same timing and ease, from pointing at a button to opening a page."),
+                Lang.T("The loader that shows while a page opens keeps turning until the page is there, instead of stopping for a moment."),
+                Lang.T("Over the months on Temperatures gives the CPU and the GPU each their own scale, so neither line is pushed to the edge of its box."),
+                Lang.T("Over the months on Temperatures says when a part was last compared, if that was more than two weeks ago."),
+                Lang.T("If RigSight's agent crashes, it keeps its own crash file and the reason, even with Windows Error Reporting turned off.")],
+            fixedBugs: [Lang.T("Over the months on Temperatures gets a point every week again for desktop CPUs that draw 30 W or more at rest."),
+                Lang.T("The Contact support address in Settings no longer looks like a box to type in.")]),
         V("1.31.0", 12, 14,
             feature: new(Lang.T("Slow moments"), Lang.T("Timeline keeps the times an app froze, or a drive was slow to answer, while you were using it."),
                 [Lang.T("Opening one shows how the drive, the CPU and memory were doing then, and what else was running."),
