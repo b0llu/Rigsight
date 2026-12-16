@@ -23,12 +23,24 @@ public sealed record ThemeArtwork(Drawing Corner, Drawing Bottom, double BottomH
         {
             if (Made.TryGetValue(key, out var made)) return made;
             var palette = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Rigsight;component/Themes/{theme.File}.xaml") };
-            return Made[key] = new Painter((Color)palette["BgColor"], (Color)palette["MutedColor"]).Paint(key);
+            Color[] Of(string[] names) => [.. names.Select(n => (Color)palette[n + "Color"])];
+            return Made[key] = new Painter((Color)palette["BgColor"], Of(OnPage), Of(PartIcons)).Paint(key);
         }
     }
 
+    /// <summary>
+    /// The colours a text is drawn in straight on the page, with no card under it, so the art can be behind it: the three
+    /// greys, and the four of a temperature (Home's readings, Timeline's events). Each reads at 4.5:1 over every piece of art.
+    /// </summary>
+    public static readonly string[] OnPage = ["Text", "Muted", "Faint", "Cool", "Good", "Warm", "Hot"];
+
+    /// <summary>The part icons on Home, each on a square of its own colour at <see cref="IconTint"/>, read at 3:1 over the art.</summary>
+    public static readonly string[] PartIcons = ["Cpu", "Gpu", "Purple"];
+
+    public const double IconTint = 0.16;
+
     /// <summary>Draws one theme's art. Every colour behind the page goes through <see cref="On"/>, which mixes it into the page's.</summary>
-    private sealed class Painter(Color bg, Color text)
+    private sealed class Painter(Color bg, Color[] text, Color[] icons)
     {
         private readonly List<Color> _behind = [];
         private readonly Random _random = new(7);
@@ -345,13 +357,16 @@ public sealed record ThemeArtwork(Drawing Corner, Drawing Bottom, double BottomH
             return b;
         }
 
-        /// <summary>The page's colour with <paramref name="share"/> of another in it, or as much as leaves the page's quieter text readable over it.</summary>
+        /// <summary>The page's colour with <paramref name="share"/> of another in it, or as much as leaves every text and icon on the page readable over it.</summary>
         private Color Blend(string hex, double share)
         {
             var c = Accents.Mix(Hex(hex), bg, share);
-            while (share > 0 && Accents.Contrast(text, c) < 4.5) c = Accents.Mix(Hex(hex), bg, share -= 0.01);
+            while (share > 0 && !Reads(c)) c = Accents.Mix(Hex(hex), bg, share -= 0.01);
             return c;
         }
+
+        private bool Reads(Color behind) =>
+            text.All(t => Accents.Contrast(t, behind) >= 4.5) && icons.All(i => Accents.Contrast(i, Accents.Mix(i, behind, IconTint)) >= 3);
 
         /// <summary>A solid brush for a piece behind the page, kept among the colours a text could pass over.</summary>
         private SolidColorBrush On(string hex, double share)

@@ -10,7 +10,7 @@
     <Color x:Key="StrokeColor">#34465D</Color>
     <Color x:Key="TextColor">#F2F6FC</Color>
     <Color x:Key="MutedColor">#B7C2D1</Color>
-    <Color x:Key="FaintColor">#9FADC0</Color>
+    <Color x:Key="FaintColor">#ABB8C8</Color>
     <Color x:Key="AccentColor">#B7A0FF</Color>
     <Color x:Key="OnAccentColor">#101522</Color>
     <Color x:Key="CpuColor">#84A8FF</Color>

@@ -10,13 +10,13 @@
     <Color x:Key="StrokeColor">#44304F</Color>
     <Color x:Key="TextColor">#F7F1FC</Color>
     <Color x:Key="MutedColor">#C4B6D1</Color>
-    <Color x:Key="FaintColor">#A99CBC</Color>
-    <Color x:Key="AccentColor">#EB65B6</Color>
+    <Color x:Key="FaintColor">#B6A9C6</Color>
+    <Color x:Key="AccentColor">#EE6EBB</Color>
     <Color x:Key="OnAccentColor">#100D1B</Color>
     <Color x:Key="CpuColor">#7CA3FF</Color>
     <Color x:Key="GpuColor">#22D3EE</Color>
     <Color x:Key="WarmColor">#FBBF24</Color>
-    <Color x:Key="HotColor">#F87171</Color>
+    <Color x:Key="HotColor">#FF8A8A</Color>
     <Color x:Key="PurpleColor">#B18CFF</Color>
     <!-- RigSight AI's own colour: every button that hands something to the AI, and nothing else (2026-10-26). -->
     <Color x:Key="AiColor">#E879F9</Color>
