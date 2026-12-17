@@ -448,7 +448,16 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
 
     private bool _tryHooked;
 
-    private async Task LoadCardsAsync()
+    /// <summary>
+    /// Counts the card loads started. Home opening and each change in the agent's state start one, often several at
+    /// once; only the newest one's lines are kept, and an older one is done when the newest is.
+    /// </summary>
+    private int _cardsRun;
+    private Task _cardsLoad = Task.CompletedTask;
+
+    private Task LoadCardsAsync() => _cardsLoad = LoadCardsAsync(++_cardsRun);
+
+    private async Task LoadCardsAsync(int run)
     {
         if (!_tryHooked)
         {
@@ -458,15 +467,21 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
         var now = DateTime.Now;
         var read = await reports.QueryAsync((db, s) => HomeCards.Read(db, s, now));
         var results = await reports.ChangeResultsAsync();
+        if (run != _cardsRun) { await _cardsLoad; return; } // a newer load started meanwhile: its lines are the ones shown
         var changeLines = HomeChangeLines(read?.Changes ?? [], now.Date, results);
         // One fact, one line: a change that made things worse, on top of "What changed lately", isn't said again here.
         var worse = WorseLine(results, now.Date);
         if (worse is not null && changeLines.Any(l => l.ChangeDay == worse.ChangeDay)) worse = null;
         Changes = Kept.Or(Changes, changeLines);
-        _allHealth = HealthLines(Today, read?.Problems ?? [], read?.Mains ?? 0, Live.Drives, HomeCards.Fullest(), worse, read?.MainsLikely, read?.Wear, Gaps(read));
-        if (await reports.QueryAsync((db, s) => Core.Slow.SlowHome.Read(db, s, now)) is { } slow)
-            _allHealth = HomeCards.HealthOrder([.. _allHealth, new HomeLine(slow.Icon, InsightBrushConverter.KeyOf(slow), slow.Line) { TextBrush = "WarmBrush", Opens = slow.Opens, Key = slow.Key }],
+        // Built here and handed over whole: adding the slow line to _allHealth after the wait below added it again for
+        // each load that overlapped ("The Witcher 3 froze 3 times" three times in PC health).
+        var health = HealthLines(Today, read?.Problems ?? [], read?.Mains ?? 0, Live.Drives, HomeCards.Fullest(), worse, read?.MainsLikely, read?.Wear, Gaps(read));
+        var slow = await reports.QueryAsync((db, s) => Core.Slow.SlowHome.Read(db, s, now));
+        if (run != _cardsRun) { await _cardsLoad; return; }
+        if (slow is not null)
+            health = HomeCards.HealthOrder([.. health, new HomeLine(slow.Icon, InsightBrushConverter.KeyOf(slow), slow.Line) { TextBrush = "WarmBrush", Opens = slow.Opens, Key = slow.Key }],
                 null, true, l => l.TextBrush == "WarmBrush");
+        _allHealth = health;
         SplitHidden();
     }
 
