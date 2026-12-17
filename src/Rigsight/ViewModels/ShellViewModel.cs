@@ -114,6 +114,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Games.OpenLatency = (from, to) => OpenLatency(from: from, to: to, filter: Core.Drivers.LatencyFilter.InGames);
         Latency.OpenCloseUps = () => CurrentPage = "closeups";
         Games.OpenCloseUp = start => { CurrentPage = "closeups"; CloseUps.Show(start.ToString(System.Globalization.CultureInfo.InvariantCulture)); };
+        Games.OpenCrash = OpenCrash;
         WhatsNew = new WhatsNewViewModel(Settings, Core.Updates.ReleaseFeed.Current, go: OpenFeature, factFor: FeatureFactAsync);
         SettingsPage = new SettingsViewModel(Settings, client, Reports) { SeeAllUpdatesCommand = WhatsNew.SeeAllCommand };
         Notices = new NoticesViewModel(Reports, Settings) { OpenSettings = () => { SettingsPage.Tab = "notifications"; CurrentPage = "settings"; } };

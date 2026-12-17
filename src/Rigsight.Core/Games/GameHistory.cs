@@ -385,7 +385,7 @@ public static class GameHistory
         return all with
         {
             Fps = all.Fps ?? spread.Fps, FpsLow = spread.Low1 ?? all.FpsLow, FpsLow01 = spread.Low01, Stutters = stutters, FrameMinutes = minutes,
-            Worst = db.GetStutters(app, from * 1000, to * 1000).MaxBy(x => x.Ms),
+            Worst = db.GetStutters(app, from * 1000, to * 1000).MaxBy(x => x.Ms), LongStutters = db.CountStutters(app, from * 1000, to * 1000, StutterFinder.LongMs),
         };
     }
 
@@ -403,7 +403,7 @@ public static class GameHistory
         return new PlayStats
         {
             Minutes = list.Sum(p => p.Minutes),
-            Gpu = W(p => p.Gpu), Cpu = W(p => p.Cpu), GpuLoad = W(p => p.GpuLoad), GpuPower = W(p => p.GpuPower), Power = W(p => p.Power),
+            Gpu = W(p => p.Gpu), Cpu = W(p => p.Cpu), GpuLoad = W(p => p.GpuLoad), CpuLoad = W(p => p.CpuLoad), GpuPower = W(p => p.GpuPower), Power = W(p => p.Power),
             GpuMax = list.Max(p => p.GpuMax), CpuMax = list.Max(p => p.CpuMax), HotMax = list.Max(p => p.HotMax),
             GpuFullMinutes = list.Sum(p => p.GpuFullMinutes),
             VramMax = list.Max(p => p.VramMax), VramTotal = list.Max(p => p.VramTotal), VramOwnMax = list.Max(p => p.VramOwnMax),

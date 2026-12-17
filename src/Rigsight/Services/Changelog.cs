@@ -170,6 +170,17 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.33.0", 12, 17,
+            feature: new(Lang.T("A clearer game page"), Lang.T("A game's page says how it runs in four figures, and each play opens right in its row."),
+                [Lang.T("Open a play in Every play to see its minutes, its stutters by how long they took, and the other apps that were open."),
+                    Lang.T("See how many stutters an hour took 50 ms or longer, beside all of them."),
+                    Lang.T("While you play puts the GPU, the CPU and memory side by side in one card.")],
+                "games", "\uE7FC", isPage: false) { OpenText = Lang.T("Open Games") },
+            better: [Lang.T("Every play on Games lists only the game's own updates, its graphics drivers and Windows updates between plays."),
+                Lang.T("How it's set on Games shows the main settings first, with every other one behind a single button."),
+                Lang.T("Problems on a game's page list each crash on its own line, which opens it on the Crashes page.")],
+            fixedBugs: [Lang.T("A game found on the PC without a launcher no longer says it isn't installed while it can still be played."),
+                Lang.T("PC health on Home shows a line about a game that keeps freezing once, instead of the same line several times.")]),
         V("1.32.1", 12, 16,
             fixedBugs: [Lang.T("Text and icons on the illustrated themes stay easy to read where they pass over the background art.")]),
         V("1.32.0", 12, 16,

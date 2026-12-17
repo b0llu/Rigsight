@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Rigsight.Controls;
 using Rigsight.Core;
 using Rigsight.Core.Games;
+using Rigsight.Core.Stability;
 using Rigsight.Services;
 
 namespace Rigsight.ViewModels;
@@ -67,7 +68,7 @@ public sealed partial class GamesViewModel
     {
         if (update is not { } at) return new(Lang.T("THE LAST UPDATE"), Lang.T("No update seen"));
         string day = Day(at).ToUpper(System.Globalization.CultureInfo.CurrentCulture);
-        string caption = Lang.T($"THE UPDATE ON {day}");
+        string caption = Lang.T($"SINCE THE UPDATE ON {day}");
         var before = withFps.Where(p => p.EndTime <= at).TakeLast(Against).ToList();
         var after = withFps.Where(p => p.StartTime >= at).Take(Against).ToList();
         if (FpsOf(after) is not double now) return new(caption, Lang.T("Too soon to say"), Sub: Lang.T("No play with FPS since it."));
@@ -86,41 +87,47 @@ public sealed partial class GamesViewModel
             return new(caption, Lang.T("Too soon to say"), Sub: Lang.T($"It needs {2 * Against} plays with FPS, and has {plays.Count} so far."));
         double now = FpsOf([.. plays.TakeLast(Against)])!.Value, was = FpsOf([.. plays.TakeLast(2 * Against).Take(Against)])!.Value;
         var (tag, brush) = Moved(now, was);
-        return new(caption, $"{now:0}", Lang.T("fps average"), Lang.T($"against {was:0} fps in the 5 plays before"), Tag: tag, TagBrush: brush);
+        return new(caption, $"{now:0}", "fps", Lang.T($"over the last 5 plays, {was:0} the 5 before"), Tag: tag, TagBrush: brush);
     }
 
     private static FigCell LowCell(double? low, double? low01, bool framed) => new(Lang.T("1% LOW"), low is double l ? $"{l:0}" : "—", low is null ? "" : "fps",
         framed && low01 is double worst ? Lang.T($"0.1% low {worst:0} fps") : "", LowInfo);
 
-    /// <summary>A range's figures.</summary>
-    private List<FigCell> RangeFigures(Core.Data.PlayStats stats, int plays, DateTime to)
+    /// <summary>
+    /// A range's figures (2026-12-17, approved canvas): the average with how many plays it's from, the 1% low, the stutters
+    /// an hour with how many of them were long, and the newest comparison there is. No verdict: "It stutters" stood over
+    /// nearly every play of a game at 200 fps, where most stutters are hitches of 10 to 40 ms.
+    /// </summary>
+    private List<FigCell> RangeFigures(Core.Data.PlayStats stats, int withFps, int played, DateTime to)
     {
         bool framed = stats.StuttersAnHour is not null;
-        var (verdict, _) = SmoothOf(stats);
+        string plays = withFps == played ? withFps == 1 ? Lang.T("1 play") : Lang.T($"{withFps} plays")
+            : Lang.T($"{withFps} of {played} plays had FPS");
         DateTime? update = _updates.Where(u => u <= to).Select(u => (DateTime?)u).Max();
         return
         [
-            new(Lang.T("AVERAGE"), stats.Fps is double fps ? $"{fps:0}" : "—", stats.Fps is null ? "" : "fps", plays == 1 ? Lang.T("1 play") : Lang.T($"{plays} plays")),
+            new(Lang.T("AVERAGE"), stats.Fps is double fps ? $"{fps:0}" : "—", stats.Fps is null ? "" : "fps", plays),
             LowCell(stats.FpsLow, stats.FpsLow01, framed),
-            new(Lang.T("SMOOTHNESS"), framed ? verdict : Lang.T("Not recorded"), Sub: framed ? PerHour(stats.StuttersAnHour!.Value) : Lang.T("Frame times weren't kept for these plays."), Info: SmoothInfo),
-            UpdateCell(_withFps, update),
-            LastPlaysCell(_withFps, to),
+            framed ? new(Lang.T("STUTTERS"), $"{stats.StuttersAnHour!.Value:N0}", Lang.T("an hour"), LongAnHour(stats.LongStuttersAnHour), SmoothInfo)
+                : new(Lang.T("STUTTERS"), Lang.T("Not recorded"), Sub: Lang.T("Frame times weren't kept for these plays."), Info: SmoothInfo),
+            RecentCell(_withFps, update, to),
         ];
     }
 
-    /// <summary>One play's figures: its average, 1% low, smoothness, and how long, when and how it ended.</summary>
-    private static List<FigCell> PlayFigures(GamePlay p)
+    /// <summary>"43 an hour at 50 ms or more", "None at 50 ms or more".</summary>
+    internal static string LongAnHour(double? rate) => rate is not double r ? "" : r < 0.5 ? Lang.T("None at 50 ms or more")
+        : Lang.T($"{r:N0} an hour at 50 ms or more");
+
+    /// <summary>
+    /// The newest comparison there is: since the last update once <see cref="Against"/> plays with FPS follow it, else the
+    /// last 5 plays against the 5 before, else "Too soon to say".
+    /// </summary>
+    internal static FigCell RecentCell(IReadOnlyList<GamePlay> withFps, DateTime? update, DateTime to)
     {
-        bool framed = p.Stats.FrameMinutes > 0;
-        var (verdict, _) = SmoothOf(p.Stats);
-        var (ended, warm) = EndedOf(p);
-        return
-        [
-            new(Lang.T("AVERAGE"), p.Stats.Fps is double fps ? $"{fps:0}" : Lang.T("Not recorded"), p.Stats.Fps is null ? "" : "fps", p.Stats.Fps is null ? "" : Lang.T("this play")),
-            LowCell(p.Stats.FpsLow, p.Stats.FpsLow01, framed),
-            new(Lang.T("SMOOTHNESS"), framed ? verdict : Lang.T("Not recorded"), Sub: framed ? StuttersIn(p.Stats.Stutters ?? 0) : Lang.T("Frame times weren't kept for this play."), Info: SmoothInfo),
-            new(Lang.T("PLAYED"), Units.Duration(p.ActiveSec), "", Lang.T($"{p.StartTime:h:mm tt} to {p.EndTime:h:mm tt}"), Tag: ended ?? "", TagBrush: warm ? "WarmBrush" : "MutedBrush", TagBelow: true),
-        ];
+        if (update is { } at && withFps.Count(p => p.StartTime >= at && p.StartTime <= to) >= Against && withFps.Count(p => p.EndTime <= at) >= 2)
+            return UpdateCell(withFps, at);
+        var cell = LastPlaysCell(withFps, to);
+        return cell with { Caption = Lang.T("RECENTLY") };
     }
 
     /// <summary>"10 stutters per hour of play", "No stutters".</summary>
@@ -155,7 +162,12 @@ public sealed partial class GamesViewModel
         string since = Day(st.Plays[0].StartTime);
         return
         [
-            new(Lang.T("LAST TIME"), Units.Duration(last.ActiveSec), Sub: Day(last.StartTime)),
+            new(Lang.T("LAST TIME"), Units.Duration(last.ActiveSec), Sub: last.Ending switch
+            {
+                PlayEnd.Crashed => Lang.T($"{Day(last.StartTime)}, it crashed"),
+                PlayEnd.Hung => Lang.T($"{Day(last.StartTime)}, it froze"),
+                _ => Day(last.StartTime),
+            }),
             new(Lang.T("IN ALL"), Units.Duration(e.ActiveSec), Sub: st.Plays.Count == 1 ? Lang.T($"1 play since {since}") : Lang.T($"{st.Plays.Count} plays since {since}")),
         ];
     }
@@ -167,14 +179,95 @@ public sealed partial class GamesViewModel
     public bool HasPlayNote => FramesView && PlayNote.Length > 0;
     /// <summary>The note itself, unless the game has no frame rate at all (the words under it say that).</summary>
     public bool ShowPlayNote => HasPlayNote && HasFps;
-    /// <summary>The chart (a range's plays, or a play's minutes) and its key: there's something to draw.</summary>
-    public bool ShowRunsChart => (HasFps || FramesView) && !HasPlayNote;
-    /// <summary>The figures over it: whenever there's a frame rate, or a play is opened.</summary>
-    public bool ShowRunsFigures => HasFps || FramesView;
+    /// <summary>An opened play's minutes: its frames were kept.</summary>
+    public bool ShowPlayChart => FramesView && PlayNote.Length == 0;
+
+    /// <summary>
+    /// The plays over the range: drawn once there are <see cref="ChartFrom"/> plays with FPS; before that a line says so
+    /// (2026-12-17, approved canvas: two dots on an empty month read as broken).
+    /// </summary>
+    public bool ShowRunsChart => _withFps.Count >= ChartFrom;
+    internal const int ChartFrom = 3;
+    /// <summary>"The chart starts once 3 plays have FPS, and 2 have so far."</summary>
+    public string ChartWait => !HasFps || _withFps.Count >= ChartFrom ? ""
+        : _withFps.Count == 1 ? Lang.T($"The chart starts once {ChartFrom} plays have FPS, and 1 has so far.")
+        : Lang.T($"The chart starts once {ChartFrom} plays have FPS, and {_withFps.Count} have so far.");
+    /// <summary>The figures over it: whenever there's a frame rate.</summary>
+    public bool ShowRunsFigures => HasFps;
     /// <summary>The "No FPS" words: none recorded for the game at all.</summary>
     public bool ShowNoFps => !HasFps;
-    /// <summary>The All plays / one play switch: a play with frames to switch to (not the game's only one), or one opened from the list.</summary>
-    public bool ShowRunsSwitch => HasFramePlays || (FramesView && _play is not null && !(OnlyPlay && _play == _framePlays.LastOrDefault()));
+    /// <summary>Gone with plays opening in their rows (2026-12-17); kept false for the layout's old bindings.</summary>
+    public bool ShowRunsSwitch => false;
+
+    /// <summary>
+    /// The opened play's line over its chart: what its columns don't say. Its GPU's power (or on battery how far it went
+    /// down), and the graphics driver and the game's build it was played on, where those are known.
+    /// </summary>
+    [ObservableProperty] private string _playSummary = "";
+    /// <summary>Its stutters by how long their frame took (2026-12-17, approved canvas), and the frame it usually took.</summary>
+    [ObservableProperty] private IReadOnlyList<SizeBand> _stutterSizes = [];
+    [ObservableProperty] private string _usualFrame = "";
+    /// <summary>The other apps open during it, with how long and how much memory (2026-12-17): said as open, never as why.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasOtherApps))] private IReadOnlyList<HeatRow> _otherApps = [];
+    public bool HasOtherApps => OtherApps.Count > 0;
+    public bool HasStutterSizes => StutterSizes.Count > 0;
+    partial void OnStutterSizesChanged(IReadOnlyList<SizeBand> value) => OnPropertyChanged(nameof(HasStutterSizes), nameof(SizeBar));
+    /// <summary>The size bar's four widths, always four (a play without stutters has none to look up, a binding error each).</summary>
+    public IReadOnlyList<System.Windows.GridLength> SizeBar => StutterSizes.Count == 4 ? [.. StutterSizes.Select(b => b.Width)]
+        : [.. Enumerable.Repeat(new System.Windows.GridLength(1, System.Windows.GridUnitType.Star), 4)];
+
+    private string SummaryOf(GamePlay p)
+    {
+        var parts = new List<string>();
+        if (p.Stats is { BatteryFrom: int bf, BatteryTo: int bt }) parts.Add(Lang.T($"Battery {bf}% to {bt}%"));
+        else if (p.Stats.GpuPower is double w) parts.Add(Lang.T($"{w:0} W on the GPU on average"));
+        if (_changes.Where(c => c.IsGraphicsDriver && c.Time <= p.StartTime).MaxBy(c => c.Time) is { Now: { Length: > 0 } driver }) parts.Add(Lang.T($"Graphics driver {driver}"));
+        if (_changes.Where(c => c.Kind == ChangeKind.GameUpdated && c.Time <= p.StartTime).MaxBy(c => c.Time) is { Now: { Length: > 0 } build })
+        {
+            string name = GameName;
+            parts.Add(build.StartsWith("build ", StringComparison.OrdinalIgnoreCase) ? Lang.T($"{name} build {build[6..]}") : $"{name} {build}");
+        }
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>The changes the story knows of, oldest first (for the driver and build a play was played on).</summary>
+    private List<SystemChange> _changes = [];
+
+    /// <summary>A play's stutters in four bands by how long their frame took, and the frame it usually took (the middle one).</summary>
+    internal static (List<SizeBand> Bands, string Usual) SizesOf(IReadOnlyList<Stutter> stutters)
+    {
+        if (stutters.Count == 0) return ([], "");
+        int a = 0, b = 0, c = 0, d = 0;
+        foreach (var s in stutters)
+        {
+            if (s.Ms < 20) a++;
+            else if (s.Ms < 50) b++;
+            else if (s.Ms < 100) c++;
+            else d++;
+        }
+        var usual = stutters.Select(s => s.UsualMs).Order().ElementAt(stutters.Count / 2);
+        return ([new(Lang.T("Under 20 ms"), a, 0.25), new(Lang.T("20 to 50 ms"), b, 0.5), new(Lang.T("50 to 100 ms"), c, 0.8), new(Lang.T("100 ms or longer"), d, 1)],
+            Lang.T($"Its frames usually took {usual:0.0} ms."));
+    }
+
+    /// <summary>
+    /// The apps open during a play besides the game, the ones holding the most memory first, up to four: how long each was
+    /// open in it and how much memory. System parts and RigSight itself aren't listed.
+    /// </summary>
+    internal static List<HeatRow> OtherAppsOf(Core.Data.RigsightDb db, Core.Settings.RigsightSettings settings, GamePlay play, HashSet<long> game)
+    {
+        var apps = db.LoadApps().ToDictionary(a => a.Id);
+        int span = Math.Max(1, (int)Math.Round((play.End - play.Start) / 60.0));
+        return [.. db.GetAppMinutes(play.Start / 60 * 60, play.End + 60)
+            .Where(m => !game.Contains(m.App) && Core.Reports.ReportBuilder.CategoryOf(apps, settings, m.App) != Core.Settings.AppCategory.System)
+            .GroupBy(m => m.App)
+            .Select(g => (App: g.Key, Minutes: g.Count(), Avg: g.Average(m => m.MemMb), Max: g.Max(m => m.MemMb)))
+            .Where(x => x.Max >= 300)
+            .OrderByDescending(x => x.Max).Take(4)
+            .Select(x => new HeatRow(Core.Reports.ReportBuilder.NameOf(apps, settings, x.App),
+                x.Minutes >= span - 1 ? Lang.T($"the whole play · {Units.Megabytes(x.Avg)}")
+                : x.Minutes == 1 ? Lang.T($"1 minute · {Units.Megabytes(x.Max)}") : Lang.T($"{x.Minutes} minutes · up to {Units.Megabytes(x.Max)}")))];
+    }
 
     /// <summary>Opened from Every play: "Back to Every play" shows, and goes back to the same place in the list.</summary>
     [ObservableProperty] private bool _openedFromList;
@@ -183,34 +276,51 @@ public sealed partial class GamesViewModel
     public event Action? PlayOpened;
     public event Action? BackToList;
 
-    /// <summary>A row of Every play: its play in How it runs, one with no stutters, no frames or no frame rate too.</summary>
+    /// <summary>A row of Every play: opens its play under it (2026-12-17, approved canvas), or closes it when it's the one open.</summary>
     [RelayCommand]
     private void OpenPlay(PlayRow? row)
     {
         if (row is not { IsPlay: true } || _allPlays.FirstOrDefault(p => p.Start == row.Start) is not { } play) return;
+        if (FramesView && _play?.Start == play.Start) { BackToPlays(); return; }
+        OpenPlayAt(play);
+    }
+
+    /// <summary>Opens a play in its row (from the list, or a click on its mark in the chart) and takes the page to it.</summary>
+    private void OpenPlayAt(GamePlay play)
+    {
         _play = play;
         OpenedFromList = true;
         FramesView = true;
+        OnPropertyChanged(nameof(CanSeeOnLatency));
+        MarkOpenRow();
         PlayOpened?.Invoke();
-        _ = ShowRunsAsync();
+        _ = ShowPlayAsync(play);
     }
 
     [RelayCommand]
     private void BackToPlays()
     {
         OpenedFromList = false;
-        // The game's one play with a frame rate is what the card shows by itself.
-        if (OnlyPlay) _play = _framePlays.LastOrDefault();
-        FramesView = OnlyPlay;
+        FramesView = false;
+        MarkOpenRow();
         BackToList?.Invoke();
-        _ = ShowRunsAsync();
     }
 
-    /// <summary>The row of the opened play is outlined.</summary>
+    /// <summary>The rows of Every play, without the opened play's panel.</summary>
+    private List<PlayRow> _plainRows = [];
+
+    /// <summary>The opened play's row is shaded, its panel right under it.</summary>
     private void MarkOpenRow()
     {
         long? open = FramesView ? _play?.Start : null;
-        foreach (var row in Rows) row.IsOpen = row.IsPlay && row.Start == open;
+        var rows = new List<PlayRow>(_plainRows.Count + 1);
+        foreach (var row in _plainRows)
+        {
+            row.IsOpen = row.IsPlay && row.Start == open;
+            rows.Add(row);
+            if (row.IsOpen) rows.Add(new PlayRow { IsPanel = true, Start = row.Start });
+        }
+        if (!rows.SequenceEqual(Rows)) Rows = rows;
     }
 
     /// <summary>Why there's no chart of a play's minutes: no frame rate at all, or its frames weren't kept.</summary>

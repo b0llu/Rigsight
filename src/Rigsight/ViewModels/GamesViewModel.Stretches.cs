@@ -357,8 +357,10 @@ public sealed partial class GamesViewModel
             var row = new StretchRow
             {
                 Index = rows.Count, Title = s.Title, CountText = s.CountText, Spread = s.Spread, RailKey = brush, ColorKey = color,
-                Chips = [.. s.Chips.Select(c => ChipOf(c, s))], Drivers = drivers ?? StutterDrivers.None,
-                NoChips = s.Chips.Count > 0 ? "" : s.Count == 1 ? Lang.T("Nothing stood out around it") : Lang.T("Nothing stood out around them"),
+                // Stutters spread through the play have no chips (2026-12-17, approved canvas): "GPU warmer, 48° to 70°" over a
+                // whole play is the GPU warming up, and beside the stutters it read like their cause. Its hover keeps all of it.
+                Chips = s.Spread ? [] : [.. s.Chips.Select(c => ChipOf(c, s))], Drivers = drivers ?? StutterDrivers.None,
+                NoChips = s.Spread || s.Chips.Count > 0 ? "" : s.Count == 1 ? Lang.T("Nothing stood out around it") : Lang.T("Nothing stood out around them"),
                 NoChipsTip = s.Chips.Count > 0 || s.All.Count == 0 ? null : () => SeenTip(s.Title, s, null),
                 Grain = report.Grain, From = from, To = to,
                 Into = s.Into.Length > 0 ? ", " + s.Into : s.Every.Length > 0 ? ", " + s.Every : "", Each = s.Each, PlayStart = playStart, HasAround = report.BySeconds,

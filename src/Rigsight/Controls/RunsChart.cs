@@ -19,10 +19,13 @@ namespace Rigsight.Controls;
 /// </remarks>
 public sealed record RunsPoint(DateTime At, DateTime End, double ActiveSec, double Fps, double? Low, double? StuttersAnHour, int Plays, bool IsWeek,
     bool CanOpen, bool PowerCut, double? Gpu, double? Watts, double? MemAvg = null, double? MemMax = null, HoverNote? Cause = null, int SoundCuts = 0,
-    int? Stutters = null, Func<RichTip>? Rich = null, double? GpuMax = null, string? Ended = null, bool EndedWarm = false);
+    int? Stutters = null, Func<RichTip>? Rich = null, double? GpuMax = null, string? Ended = null, bool EndedWarm = false, double? LongAnHour = null);
 
-/// <summary>A driver or the game updated: a flag on a dashed line at its time.</summary>
-public sealed record RunsMark(DateTime Time, string Label, string Title);
+/// <summary>
+/// A driver or the game updated. A graphics driver: a flag on a dashed line with its name. The game's own update: a short
+/// tick on the top edge, its name in the hover (2026-12-17, approved canvas: Dota 2 updated 21 times in 30 days).
+/// </summary>
+public sealed record RunsMark(DateTime Time, string Label, string Title, bool Game = false);
 
 /// <summary>A minute of one play, from its frames: the true average, 1% low and its stutters, and a line about its stutters' possible cause (driver activity) when there is one.</summary>
 /// <remarks><see cref="Rich"/>: since 1.23.0 the minute's rich hover (what the game and the PC were doing, see StutterStretches), made when first shown; null: the plain box.</remarks>
@@ -46,7 +49,11 @@ public sealed record RunsStretch(DateTime From, DateTime To, string ColorKey, bo
 /// </summary>
 public sealed class RunsChart : FrameworkElement
 {
-    private const double Left = 44, Right = 14, Top = 34, Bottom = 24, Rail = 12;
+    private const double Left = 44, Right = 14, Top = 34, Bottom = 24;
+    /// <summary>The lane under a play's minutes: a bar a minute of its stutters (2026-12-17, approved canvas; was a tick each).</summary>
+    private const double Rail = 36;
+    /// <summary>The lane under the plays: each one's stutters of 50 ms or longer, an hour.</summary>
+    private const double LongLane = 30;
 
     /// <summary>
     /// The "Sound" fact in a play's or a minute's hover (approved mock-up board 7, 2026-11-22): how many times the sound cut
@@ -379,11 +386,10 @@ public sealed class RunsChart : FrameworkElement
         if (weekLead) (from, to) = (weekFrom.Ticks, Math.Max(to, weekFrom.Ticks + TimeSpan.TicksPerHour));
         double X(DateTime t) => weekly ? weekX0 + (t.Ticks - from) / (to - from) * (w - weekX0 - Right) : axis.X(t);
         _xs.AddRange(weekly ? pts.Select(p => Math.Min(X(p.At), w - Right - 4)) : MarkXs([.. pts.Select(p => p.At)], axis, w - Right));
-        var counted = Enumerable.Range(0, pts.Count).Where(i => pts[i].Stutters is not null).ToList();
-        double CountWidth(int i) => ChartPaint.Width(this, $"{pts[i].Stutters:N0}", weekly ? 10 : 10.5, ChartPaint.Label, true) + (weekly ? 0 : 10);
-        var lanes = Lanes([.. counted.Select(i => (_xs[i], CountWidth(i)))]);
-        bool twoLanes = lanes.Contains(1);
-        double laneRoom = counted.Count == 0 ? 4 : twoLanes ? 44 : 26;
+        // Each play's stutters of 50 ms or longer an hour, as a bar in a lane under the plot (its whole count is in its hover).
+        var counted = Enumerable.Range(0, pts.Count).Where(i => pts[i].LongAnHour is not null).ToList();
+        double longTop = Math.Max(10, counted.Select(i => pts[i].LongAnHour!.Value).DefaultIfEmpty(0).Max());
+        double laneRoom = counted.Count == 0 ? 4 : LongLane;
         // Zooming between the two, the plot's bottom goes with them, so a play's line lands where its dot was.
         double railBase = h - Bottom, plotBottom = railBase - (laneRoom + (Rail - laneRoom) * Zoom);
         double Y(double v) => Top + (hi - v) * (plotBottom - Top) / (hi - lo);
@@ -486,27 +492,21 @@ public sealed class RunsChart : FrameworkElement
                 }
                 dc.DrawEllipse(accent, null, c, r, r);
             }
-            for (int k = 0; k < counted.Count; k++) CountMark(counted[k], lanes[k]);
+            if (counted.Count > 0)
+            {
+                double laneBottom = railBase - 4, room = LongLane - 10;
+                ChartPaint.Text(dc, this, Lang.T("50 ms+"), new Point(Left - 8, laneBottom - 4), 10, ChartPaint.Label, ChartPaint.Align.Right);
+                foreach (int i in counted) LongBar(i, laneBottom, room);
+            }
             DateLabels();
         }
 
-        // A stutter count under its play: in a small amber box (grey for none), plain for a week; a short mark where there's no room.
-        void CountMark(int i, int lane)
+        // A play's stutters of 50 ms or longer an hour: an amber bar on the lane's floor, a faint stub for none.
+        void LongBar(int i, double floor, double room)
         {
-            int n = pts[i].Stutters ?? 0;
-            double y = plotBottom + 13 + Math.Max(0, lane) * 18;
-            if (lane < 0)
-            {
-                if (n > 0) dc.DrawRoundedRectangle(warm, null, new Rect(_xs[i] - 1.5, plotBottom + 8, 3, 9), 1, 1);
-                return;
-            }
-            var ink = n == 0 ? ChartPaint.Muted : warm;
-            if (!weekly)
-            {
-                double bw = CountWidth(i);
-                dc.DrawRoundedRectangle(n == 0 ? ChartPaint.Track : ChartPaint.Brush(warm.Color, 0.16), null, new Rect(_xs[i] - bw / 2, y - 8, bw, 16), 5, 5);
-            }
-            ChartPaint.Text(dc, this, $"{n:N0}", new Point(_xs[i], y), weekly ? 10 : 10.5, ink, ChartPaint.Align.Center, bold: true);
+            double rate = pts[i].LongAnHour ?? 0, bw = weekly ? 5 : 6;
+            double bh = rate < 0.5 ? 2 : Math.Max(3, Math.Min(1, rate / longTop) * room);
+            dc.DrawRoundedRectangle(rate < 0.5 ? ChartPaint.Track : warm, null, new Rect(_xs[i] - bw / 2, floor - bh, bw, bh), 1.5, 1.5);
         }
 
         // The days before the first play: both ends, or over a long range (where the years would differ) only the last.
@@ -561,6 +561,12 @@ public sealed class RunsChart : FrameworkElement
         void Flag(double at, RunsMark mark, double next, ref double free)
         {
             double x = Math.Round(at) + 0.5;
+            if (mark.Game)
+            {
+                dc.DrawLine(new Pen(ChartPaint.Label, 1.5), new Point(x, Top - 14), new Point(x, Top - 7));
+                _flags.Add((new Rect(x - 5, Top - 18, 10, 14), mark));
+                return;
+            }
             dc.DrawLine(new Pen(ChartPaint.Brush(accent.Color, 0.45), 1) { DashStyle = new DashStyle([3, 3], 0) }, new Point(x, Top - 8), new Point(x, plotBottom));
             var diamond = new StreamGeometry();
             using (var g = diamond.Open())
@@ -610,14 +616,21 @@ public sealed class RunsChart : FrameworkElement
                 }
                 Line(run.Select(i => top[i]).ToList(), new Pen(accent, 1.7));
             }
-            long aMs = new DateTimeOffset(a).ToUnixTimeMilliseconds();
-            var tick = ChartPaint.Brush(warm.Color, 0.8);
-            foreach (var s in Stutters ?? [])
+            // Its stutters a minute as a bar each, the ones of 50 ms or longer the darker part at its foot: a tick each ran
+            // into one solid stripe at a thousand an hour (2026-12-17, approved canvas).
+            var longs = (Stutters ?? []).Where(s => s.Ms >= StutterFinder.LongMs)
+                .GroupBy(s => DateTimeOffset.FromUnixTimeMilliseconds(s.AtMs).ToUnixTimeSeconds() / 60).ToDictionary(g => g.Key, g => g.Count());
+            int most = Math.Max(1, mins.Max(m => m.Stutters));
+            double step = mins.Count > 1 ? Math.Abs(_minuteXs[1] - _minuteXs[0]) : 8, bar = Math.Clamp(step * 0.62, 1.5, 9), floor = railBase - 2, room = Rail - 8;
+            var soft = ChartPaint.Brush(warm.Color, 0.35);
+            for (int i = 0; i < mins.Count; i++)
             {
-                double x = Left + (s.AtMs - aMs) / (span / TimeSpan.TicksPerMillisecond) * (w - Left - Right);
-                if (x < Left || x > w - Right) continue;
-                double bh = 4 + Math.Min(1, Math.Max(0, s.Ms - 20) / 80) * (Rail - 2);
-                dc.DrawRectangle(tick, null, new Rect(x - 0.6, railBase - bh, 1.2, bh));
+                int n = mins[i].Stutters;
+                if (n <= 0) continue;
+                double bh = Math.Max(2, (double)n / most * room);
+                dc.DrawRectangle(soft, null, new Rect(_minuteXs[i] - bar / 2, floor - bh, bar, bh));
+                if (longs.TryGetValue(new DateTimeOffset(mins[i].At).ToUnixTimeSeconds() / 60, out int l) && l > 0)
+                    dc.DrawRectangle(warm, null, new Rect(_minuteXs[i] - bar / 2, floor - Math.Max(2, (double)Math.Min(l, n) / most * room), bar, Math.Max(2, (double)Math.Min(l, n) / most * room)));
             }
             int labels = Math.Clamp((int)((w - Left - Right) / 120) + 1, 2, 12);
             for (int k = 0; k < labels; k++)

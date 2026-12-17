@@ -18,6 +18,8 @@ public sealed record PlayStats
     public double? CpuMax { get; init; }
     public double? HotMax { get; init; }
     public double? GpuLoad { get; init; }
+    /// <summary>How busy the CPU was on average (%, every core together) in its minutes (2026-12-17, "While you play").</summary>
+    public double? CpuLoad { get; init; }
     public double? GpuPower { get; init; }
     /// <summary>The CPU's and the graphics card's power together.</summary>
     public double? Power { get; init; }
@@ -59,12 +61,20 @@ public sealed record PlayStats
     /// </summary>
     public double? FpsLow01 { get; init; }
     public int? Stutters { get; init; }
+    /// <summary>
+    /// The stutters whose frame took <see cref="Games.StutterFinder.LongMs"/> or longer (2026-12-17, approved canvas): of a
+    /// thousand an hour at 200 fps most are hitches of 10 to 40 ms; these are the ones that stand out. Null without frames.
+    /// </summary>
+    public int? LongStutters { get; init; }
     public int FrameMinutes { get; init; }
     /// <summary>The worst stutter: how long its frame took and when (Unix ms).</summary>
     public Games.Stutter? Worst { get; init; }
 
     /// <summary>Stutters an hour of play with frames, or null without frames.</summary>
     public double? StuttersAnHour => Stutters is int n && FrameMinutes > 0 ? n * 60.0 / FrameMinutes : null;
+
+    /// <summary>The long ones (see <see cref="LongStutters"/>) an hour of play with frames, or null without frames.</summary>
+    public double? LongStuttersAnHour => LongStutters is int n && FrameMinutes > 0 ? n * 60.0 / FrameMinutes : null;
 }
 
 public sealed partial class RigsightDb
@@ -123,7 +133,7 @@ public sealed partial class RigsightDb
         using var cmd = Cmd($"""
             SELECT COUNT(*), AVG(gpu_temp), max(gpu_temp_max), AVG(cpu_temp), max(cpu_temp_max), max(gpu_hot_max), AVG(gpu_load),
                 AVG(gpu_power), AVG(CASE WHEN cpu_power IS NULL AND gpu_power IS NULL THEN NULL ELSE coalesce(cpu_power, 0) + coalesce(gpu_power, 0) END),
-                SUM(CASE WHEN gpu_load >= 95 THEN 1 ELSE 0 END), {vram}, {fps}, {own}, max(ram_used)
+                SUM(CASE WHEN gpu_load >= 95 THEN 1 ELSE 0 END), {vram}, {fps}, {own}, max(ram_used), AVG(cpu_load)
             FROM system_minute WHERE ts >= $from AND ts < $to AND fg_app = $app
             """, ("$from", from), ("$to", to), ("$app", appId));
         using var r = cmd.ExecuteReader();
@@ -133,7 +143,7 @@ public sealed partial class RigsightDb
             Minutes = r.GetInt32(0), Gpu = D(r, 1), GpuMax = D(r, 2), Cpu = D(r, 3), CpuMax = D(r, 4), HotMax = D(r, 5),
             GpuLoad = D(r, 6), GpuPower = D(r, 7), Power = D(r, 8), GpuFullMinutes = r.IsDBNull(9) ? 0 : r.GetInt32(9),
             VramMax = D(r, 10), VramTotal = D(r, 11), Fps = D(r, 12), FpsLow = D(r, 13), FpsMinutes = r.IsDBNull(14) ? 0 : r.GetInt32(14),
-            VramOwnMax = D(r, 15), RamUsedMax = D(r, 16),
+            VramOwnMax = D(r, 15), RamUsedMax = D(r, 16), CpuLoad = D(r, 17),
         };
         r.Close();
         var (memAvg, memMax) = GetAppMemory(appId, from, to);
@@ -156,8 +166,17 @@ public sealed partial class RigsightDb
         return stats with
         {
             Fps = spread.Fps ?? stats.Fps, FpsLow = spread.Low1 ?? stats.FpsLow, FpsLow01 = spread.Low01,
-            Stutters = stutters, FrameMinutes = minutes, Worst = worst,
+            Stutters = stutters, FrameMinutes = minutes, Worst = worst, LongStutters = CountStutters(appId, from * 1000, to * 1000, Games.StutterFinder.LongMs),
         };
+    }
+
+    /// <summary>How many of a game's stutters from <paramref name="fromMs"/> to <paramref name="toMs"/> (Unix ms) had a frame of <paramref name="atLeastMs"/> or longer.</summary>
+    public int CountStutters(long appId, long fromMs, long toMs, double atLeastMs)
+    {
+        if (!HasFrames) return 0;
+        using var cmd = Cmd("SELECT COUNT(*) FROM stutter WHERE app = $app AND ts_ms >= $from AND ts_ms < $to AND ms >= $ms",
+            ("$app", appId), ("$from", fromMs), ("$to", toMs), ("$ms", atLeastMs));
+        return Convert.ToInt32(cmd.ExecuteScalar() ?? 0, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     // ── Every frame (see Games.FrameSpread) ──

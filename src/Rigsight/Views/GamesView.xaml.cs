@@ -57,33 +57,26 @@ public partial class GamesView : UserControl
         if (Part<RunsChart>("Runs") is { } runs) runs.Opened += point => (DataContext as ViewModels.GamesViewModel)?.OpenFromChart(point);
     }
 
-    // Where the list was when a row of it was opened: how far down the page the card stood, and how far the list was scrolled.
-    private double _listAt, _listOffset;
-
-    /// <summary>A row of Every play opened: How it runs comes into view, and where the list was is kept for the way back.</summary>
+    /// <summary>
+    /// A play opened in Every play (2026-12-17, approved canvas: in its row): the list lets go of its height so the panel
+    /// under the row isn't a box inside a box, and the page brings the row to the top of the window.
+    /// </summary>
     private void ShowRuns()
     {
-        if (RunsCard is null || EveryPlayCard is null) return;
-        _listAt = EveryPlayCard.TranslatePoint(new Point(), PageScroll).Y;
-        _listOffset = PlaysScroll?.VerticalOffset ?? 0;
+        if (PlaysScroll is null) return;
+        Roomy.SetMaxHeight(PlaysScroll, double.PositiveInfinity);
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
-            PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset + RunsCard.TranslatePoint(new Point(), PageScroll).Y - 14));
+        {
+            if (PlaysScroll.Content is not ItemsControl list || list.Items.OfType<ViewModels.PlayRow>().FirstOrDefault(r => r.IsOpen) is not { } open) return;
+            if (list.ItemContainerGenerator.ContainerFromItem(open) is not FrameworkElement row) return;
+            PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset + row.TranslatePoint(new Point(), PageScroll).Y - 90);
+        });
     }
 
-    /// <summary>"Back to Every play": the list where it was on the window, scrolled to the same rows.</summary>
+    /// <summary>The opened play closed: the list is a box of its usual height again.</summary>
     private void ShowList()
     {
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, Back);
-        // The figures over it settle a moment later (a caption on two lines or one): the card stays where it was all the same.
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, Back);
-
-        void Back()
-        {
-            if (EveryPlayCard is null) return;
-            PageScroll.UpdateLayout();
-            PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset + EveryPlayCard.TranslatePoint(new Point(), PageScroll).Y - _listAt);
-            PlaysScroll?.ScrollToVerticalOffset(_listOffset);
-        }
+        if (PlaysScroll is not null) Roomy.SetMaxHeight(PlaysScroll, 400);
     }
 
     /// <summary>

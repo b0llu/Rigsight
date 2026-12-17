@@ -27,15 +27,13 @@ public sealed partial class GameCard : ObservableObject
     public ImageSource? Icon { get; init; }
     public bool HasCover => Cover is not null;
     public bool HasIcon => Icon is not null;
-    public string Badge { get; init; } = "";
-    public bool HasBadge => Badge.Length > 0;
     public string Sub { get; init; } = "";
     /// <summary>Not installed any more: drawn faded, its history kept.</summary>
     public bool Faded => !Entry.IsInstalled;
     [ObservableProperty] private bool _isPlaying;
 
     /// <summary>Whether a card built again for the same game would show just what this one shows: then this one stays.</summary>
-    internal bool Looks(GameCard o) => Entry.Key == o.Entry.Key && Name == o.Name && Sub == o.Sub && Badge == o.Badge && Faded == o.Faded
+    internal bool Looks(GameCard o) => Entry.Key == o.Entry.Key && Name == o.Name && Sub == o.Sub && Faded == o.Faded
         && ReferenceEquals(Cover, o.Cover) && ReferenceEquals(Icon, o.Icon) && IsPlaying == o.IsPlaying;
 }
 
@@ -114,7 +112,9 @@ public sealed record PlayRow : INotifyPropertyChanged
     }
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool IsChange { get; init; }
-    public bool IsPlay => !IsChange;
+    /// <summary>The opened play's own panel, right under its row (2026-12-17, approved canvas: a play opens in its row).</summary>
+    public bool IsPanel { get; init; }
+    public bool IsPlay => !IsChange && !IsPanel;
     public bool IsNow { get; init; }
     public string Day { get; init; } = "";
     public string Times { get; init; } = "";
@@ -126,6 +126,8 @@ public sealed record PlayRow : INotifyPropertyChanged
     public string? Stutters { get; init; }
     /// <summary>"365 an hour", so a long play and a short one compare.</summary>
     public string StutterRate { get; init; } = "";
+    /// <summary>"21 at 50 ms or more": how many of them stood out (see PlayStats.LongStutters); empty without frames.</summary>
+    public string LongLine { get; init; } = "";
     public bool StuttersWarm { get; init; }
     public string? Gpu { get; init; }
     public string? GpuPeak { get; init; }
@@ -152,7 +154,20 @@ public sealed record PlayRow : INotifyPropertyChanged
     public string Text { get; init; } = "";
     public string When { get; init; } = "";
     public bool IsGameUpdate { get; init; }
+    /// <summary>A graphics driver: its icon in the chart's driver blue; every other change is grey.</summary>
+    public bool IsDriver { get; init; }
 }
+
+/// <summary>A band of an opened play's stutters by how long their frame took: its words, how many, how dark its part of the bar.</summary>
+public sealed record SizeBand(string Label, int Count, double Shade)
+{
+    public string CountText => Count.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+    /// <summary>Its share of the bar, as a star width.</summary>
+    public System.Windows.GridLength Width => new(Math.Max(Count, 0.0001), System.Windows.GridUnitType.Star);
+}
+
+/// <summary>A crash of the opened game, a line of Problems that opens it on the Crashes page.</summary>
+public sealed record CrashLine(DateTime Time, string Text);
 
 /// <summary>
 /// The Games page: a library of every game on the PC from any launcher (covers the launchers keep, the game's icon
@@ -378,7 +393,6 @@ public sealed partial class GamesViewModel : ObservableObject
             Entry = g,
             Cover = cover,
             Icon = cover is null ? GamePictures.Icon(g.ExePath ?? GamePictures.ProgramIn(g.Installed?.InstallDir)) : null,
-            Badge = GameLauncher.Badge(g.Launcher),
             Sub = sub,
             IsPlaying = ReferenceEquals(g, playing),
         };
@@ -390,18 +404,27 @@ public sealed partial class GamesViewModel : ObservableObject
         // Launcher games only: their size is known. A game found from its own program (OnDisk) has none to show.
         var idle = _all.Where(g => g.Installed is not null && (g.HasHistory ? g.LastPlayed < cutoff : !(g.Installed.LastPlayed >= cutoff)))
             .OrderByDescending(g => g.Installed!.SizeBytes ?? 0).ToList();
+        // The drive is said once, in the summary, when every game is on the same one (2026-12-17, approved canvas).
+        var drives = idle.Select(g => DriveOf(g.Installed!.InstallDir)).Distinct().ToList();
+        string? oneDrive = drives is [{ Length: > 0 } only] ? only : null;
         var rows = new List<ShelfRow>();
         foreach (var g in idle)
         {
             var thumb = GamePictures.Picture(g.Installed!.Art.Banner, 240);
             string when = g.HasHistory ? LastPlayed(g.LastPlayed!.Value) : g.Installed.LastPlayed is { } lp ? LastPlayed(lp) : NotPlayedYet;
-            rows.Add(new ShelfRow(g, g.Name, $"{when} · {LauncherName(g.Launcher)}", Size(g.Installed.SizeBytes),
-                OnDrive(DriveOf(g.Installed.InstallDir)), thumb, thumb is null ? GamePictures.Icon(g.ExePath ?? GamePictures.ProgramIn(g.Installed.InstallDir)) : null,
+            rows.Add(new ShelfRow(g, g.Name, when, Size(g.Installed.SizeBytes),
+                oneDrive is null ? OnDrive(DriveOf(g.Installed.InstallDir)) : "", thumb, thumb is null ? GamePictures.Icon(g.ExePath ?? GamePictures.ProgramIn(g.Installed.InstallDir)) : null,
                 UninstallThrough(g.Launcher)) { IsRunning = IsRunning(g) });
         }
         Keep(Shelf, rows, (shown, fresh) => shown.Looks(fresh), (shown, fresh) => shown.Entry = fresh.Entry);
         double gb = idle.Sum(g => (g.Installed!.SizeBytes ?? 0) / 1e9);
-        ShelfSummary = idle.Count == 1 ? Lang.T($"1 game · {gb:0} GB") : Lang.T($"{idle.Count} games · {gb:0} GB");
+        ShelfSummary = (idle.Count == 1, oneDrive) switch
+        {
+            (true, null) => Lang.T($"1 game · {gb:0} GB"),
+            (true, _) => Lang.T($"1 game · {gb:0} GB, on the {oneDrive} drive"),
+            (false, null) => Lang.T($"{idle.Count} games · {gb:0} GB"),
+            _ => Lang.T($"{idle.Count} games · {gb:0} GB, all on the {oneDrive} drive"),
+        };
         OnPropertyChanged(nameof(HasShelf));
     }
 
@@ -423,19 +446,17 @@ public sealed partial class GamesViewModel : ObservableObject
         HeroLogo = GamePictures.Picture(hero.Installed?.Art.Logo, 720);
         HeroIcon = HeroBanner is null ? GamePictures.Icon(hero.ExePath) : null;
         var play = _heroStory?.Plays.LastOrDefault();
-        // "Continue" only for a game that can be: one no longer installed (Played before) or never played says so.
+        // When it was last played, not "Continue" (Play starts the game again; it resumes nothing; 2026-12-17, approved canvas).
+        var lastAt = play?.StartTime ?? hero.Installed?.LastPlayed;
         HeroEyebrow = HeroLive ? Lang.T("PLAYING NOW")
-            : !hero.IsInstalled ? (play is null ? Lang.T("NOT INSTALLED") : Lang.T($"LAST PLAYED {play.StartTime:ddd d MMM} · NOT INSTALLED").ToUpperInvariant())
-            : play is not null ? Lang.T($"CONTINUE · LAST PLAYED {play.StartTime:ddd d MMM}").ToUpperInvariant()
-            : hero.HasHistory || hero.Installed?.LastPlayed is not null ? Lang.T("CONTINUE")
+            : !hero.IsInstalled ? (lastAt is not { } gone ? Lang.T("NOT INSTALLED") : Lang.T($"LAST PLAYED {gone:ddd d MMM} · NOT INSTALLED").ToUpperInvariant())
+            : lastAt is { } at ? Lang.T($"LAST PLAYED {at:ddd d MMM}").ToUpperInvariant()
+            : hero.HasHistory ? ""
             : NotPlayedYet.ToUpperInvariant();
         var pills = new List<GamePill>();
         if (play is not null)
         {
             pills.Add(new("", Units.Duration(play.ActiveSec), Lang.T($" last time · {Units.Duration(hero.ActiveSec)} in all")));
-            // The GPU's temperature and its power while played, named (a bare "253 W" said nothing).
-            if (play.Stats.Gpu is double gpu) pills.Add(new(Lang.T("GPU "), Units.TempShort(gpu), play.Stats.GpuPower is double gw ? $" · {gw:0} W" : ""));
-            else if (play.Stats.GpuPower is double w) pills.Add(new(Lang.T("GPU "), $"{w:0} W"));
             if (play.Stats.Fps is double fps) pills.Add(new("", $"{fps:0} fps", play.Stats.FpsLow is double low ? Lang.T($" · 1% low {low:0}") : ""));
         }
         HeroPills = pills;
@@ -608,8 +629,6 @@ public sealed partial class GamesViewModel : ObservableObject
     /// <summary>Showing one play (its minutes) rather than the plays over the range.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowPlaysChart))] private bool _framesView;
     public bool ShowPlaysChart => !FramesView;
-    [RelayCommand] private void ShowFrames() { if (_play is null) return; OpenedFromList = false; FramesView = true; _ = ShowRunsAsync(); }
-    [RelayCommand] private void ShowPlays() { OpenedFromList = false; FramesView = false; _ = ShowRunsAsync(); }
     /// <summary>The switch's second side: "Mon 26 Oct play".</summary>
     [ObservableProperty] private string _framesViewName = "";
     /// <summary>
@@ -711,7 +730,6 @@ public sealed partial class GamesViewModel : ObservableObject
     [RelayCommand]
     private void RunsPrevious()
     {
-        if (FramesView) { StepPlay(-1); return; }
         if (_runsCustom is { } c) _runsCustom = (c.From - (c.To - c.From), c.From); else _runsBack++;
         _ = ShowRunsAsync();
     }
@@ -719,21 +737,12 @@ public sealed partial class GamesViewModel : ObservableObject
     [RelayCommand]
     private void RunsNext()
     {
-        if (FramesView) { StepPlay(1); return; }
         if (_runsCustom is { } c)
         {
             var to = c.To + (c.To - c.From);
             _runsCustom = to >= DateTime.Now ? (DateTime.Now - (c.To - c.From), DateTime.Now) : (c.To, to);
         }
         else _runsBack = Math.Max(0, _runsBack - 1);
-        _ = ShowRunsAsync();
-    }
-
-    private void StepPlay(int by)
-    {
-        int at = _play is null ? -1 : _allPlays.IndexOf(_play);
-        if (at + by < 0 || at + by >= _allPlays.Count) return;
-        _play = _allPlays[at + by];
         _ = ShowRunsAsync();
     }
 
@@ -747,11 +756,7 @@ public sealed partial class GamesViewModel : ObservableObject
             return;
         }
         if (_allPlays.FirstOrDefault(p => p.StartTime == point.At) is not { } play) return;
-        _play = play;
-        OpenedFromList = false;
-        OnPropertyChanged(nameof(CanSeeOnLatency));
-        FramesView = true;
-        _ = ShowRunsAsync();
+        OpenPlayAt(play);
     }
 
     private (DateTime From, DateTime To) RunsRange()
@@ -765,14 +770,21 @@ public sealed partial class GamesViewModel : ObservableObject
         from.Year == to.Year && to.Year == DateTime.Now.Year ? $"{from:d MMM} – {to:d MMM}" : $"{from:d MMM yyyy} – {to:d MMM yyyy}";
 
     /// <summary>
-    /// What "How it runs" shows now: the plays over the range (a point a week past two months) with their numbers, or the
-    /// play picked a minute at a time with its own. Reads the records off the window's thread.
+    /// What "How it runs" shows: the plays over the range (a point a week past two months) with their numbers; and the play
+    /// opened in Every play, in its row (2026-12-17, approved canvas). Reads the records off the window's thread.
     /// </summary>
     private async Task ShowRunsAsync()
+    {
+        if (FramesView && _play is { } open) _ = ShowPlayAsync(open);
+        await ShowRangeAsync();
+    }
+
+    private async Task ShowRangeAsync()
     {
         int ask = ++_runsAsk;
         var (from, to) = RunsRange();
         var inRange = _withFps.Where(p => p.EndTime >= from && p.StartTime <= to).ToList();
+        int playedInRange = _allPlays.Count(p => p.EndTime >= from && p.StartTime <= to);
         // A mark a play; a week once the plays themselves reach back past two months (the axis starts at the first one).
         bool weekly = inRange.Count > 0 && (to - (inRange[0].StartTime > from ? inRange[0].StartTime : from)).TotalDays > 62;
         RunsFrom = from;
@@ -780,113 +792,21 @@ public sealed partial class GamesViewModel : ObservableObject
         var weeks = weekly ? inRange.GroupBy(p => p.StartTime.Date.AddDays(-(((int)p.StartTime.DayOfWeek + 6) % 7))).Select(g => (Monday: g.Key, Plays: g.ToList())).ToList() : [];
         RunsPoints = weekly ? [.. weeks.Select(g => Week(g.Monday, g.Plays, to))] : [.. inRange.Select(PointOf)];
         RunsMarks = _allMarks;
-        ShowStutterKey = FramesView || RunsPoints.Any(p => p.Stutters is not null);
-        StutterKey = FramesView ? Lang.T("Stutters") : weekly ? Lang.T("Stutters in the week") : Lang.T("Stutters in the play");
-        ShowNoPlaysKey = !FramesView && RunsChart.SaysNoPlays(RunsPoints, from, to);
-        CanRunsPrevious = FramesView ? _play is not null && _allPlays.IndexOf(_play) > 0 : from > RunsHistoryStart;
-        CanRunsNext = FramesView ? _play is not null && _allPlays.IndexOf(_play) < _allPlays.Count - 1 : to < DateTime.Now.AddMinutes(-1);
-        OnPropertyChanged(nameof(ShowRunsSwitch));
-        MarkOpenRow();
+        ShowStutterKey = RunsPoints.Any(p => p.LongAnHour is not null);
+        StutterKey = Lang.T("Stutters of 50 ms or longer, an hour");
+        ShowNoPlaysKey = RunsChart.SaysNoPlays(RunsPoints, from, to);
+        CanRunsPrevious = from > RunsHistoryStart;
+        CanRunsNext = to < DateTime.Now.AddMinutes(-1);
         OnPropertyChanged(nameof(RunsPick));
-
-        if (FramesView && _play is { } play)
-        {
-            RunsLabel = $"{play.StartTime:ddd d MMM}, {TimeText.At(play.StartTime, "h:mm tt")}";
-            FramesViewName = Lang.T($"{play.StartTime:ddd d MMM} play");
-            Figures = PlayFigures(play);
-            // Another play: the one before's stretches don't stand under its figures while its own are read.
-            if (_stretchesOf != play.Start) { StretchRows = []; ChartStretches = []; CauseLine = null; DevicesNote = ""; StutterWhy = ""; }
-            PlayNote = NoteFor(play, _framesSince);
-            if (PlayNote.Length > 0)
-            {
-                PlayMinutes = [];
-                PlayStutters = [];
-                PlayStart = play.StartTime;
-                StutterWhy = "";
-                DevicesNote = "";
-                ShowStretchRows(null, null, play.Start, null);
-                return;
-            }
-            long app = _app;
-            string gameName = GameName;
-            var (minutes, stutters, report, cause, devices, drivers, oldRule, closeUps) = await _reports.QueryAsync((db, settings) =>
-            {
-                var s = db.GetStutters(app, play.Start * 1000, (play.End + 60) * 1000);
-                // Counted by rule 1 (issue #20, 10a): a play that began before rule 2 came to this PC.
-                bool oldRule = !long.TryParse(db.GetMeta(Rigsight.Core.Games.StutterFinder.RuleSinceKey), out long ruleSince) || play.Start < ruleSince;
-                // The close-ups recorded during the play (issue #20): a line each under the headline.
-                var closeUps = Rigsight.Core.CloseUps.CloseUpStore.All()
-                    .Where(c => c.IsGame && c.StartMs < (play.End + 60) * 1000 && c.EndMs > play.Start * 1000 && (c.GameApp == app || c.GameApp == 0)).OrderBy(c => c.StartMs).ToList();
-                // Driver activity (issue #15): the part of the PC whose driver was often using the CPU for much longer
-                // than usual right when the game stuttered, said where it met the stutters and on the minutes it shows in.
-                var cause = Rigsight.Core.Drivers.StutterParts.Find(db, s, play.Start, play.End + 60);
-                long first = play.Start / 60 * 60;
-                var missed = db.GetDriverMissed(first, play.End + 60);
-                var partMinutes = cause is null ? new Dictionary<long, Rigsight.Core.Drivers.DriverTally>()
-                    : db.GetDriverMinutes(first, play.End + 60, cause.Part.Driver).ToDictionary(t => t.Ts);
-                HoverNote? Note(long ts, int count) =>
-                    count > 0 && missed.Contains(ts) ? new HoverNote(null, null, Rigsight.Core.Drivers.StutterParts.Missed, Quiet: true)
-                    : cause is not null && Rigsight.Core.Drivers.StutterParts.MinuteLine(cause, count, partMinutes.GetValueOrDefault(ts)) is { } line
-                        ? new HoverNote(null, null, line, Rigsight.Core.Drivers.StutterParts.Detail(cause.Part)) : null;
-                // The sound cutting out in the play, a minute at a time: in the game, or in any app while the game was in front.
-                var sound = Rigsight.Core.Sound.SoundDropouts.OfApp(
-                    Rigsight.Core.Sound.SoundDropouts.Cuts(db.GetSoundGlitches(play.Start * 1000, (play.End + 1) * 1000, heardOnly: true)), app,
-                    db.GetFrontMinutes(app, play.Start, play.End + 60)).CountBy(c => c.AtMs / 60_000 * 60).ToDictionary();
-                // Where it stuttered (1.23.0): the stretches and what was seen around them, and each minute's readings.
-                StutterReport? report;
-                try { report = StutterStretches.Of(db, app, gameName, s, play.Start, play.End + 60, settings, cause); }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    // Logs are all we get: what was asked and what went wrong, and the chart still shows without the panel.
-                    Log.Error("games", ex);
-                    Log.Write("games", $"Where it stuttered: {s.Count} stutters from {TimeUtil.FromUnix(play.Start):yyyy-MM-dd HH:mm} could not be read");
-                    report = null;
-                }
-                var m = db.GetFrameMinutes(app, play.Start, play.End + 60).Select(x =>
-                {
-                    var note = Note(x.Ts, x.Stutters);
-                    int cuts = sound.GetValueOrDefault(x.Ts);
-                    var at = TimeUtil.FromUnix(x.Ts);
-                    StutterMinuteRead? read = report is not null && report.Minutes.TryGetValue(x.Ts, out var r) ? r : null;
-                    Func<RichTip>? rich = report is null ? null : () => MinuteTip(at, x.Fps, x.Low, x.Stutters, cuts, note, read, report, gameName);
-                    return new RunsMinute(at, x.Fps, x.Low, x.Stutters, note, cuts, rich);
-                }).ToList();
-                // No part found: which of the cases it was (issue #15 follow-up): not recorded, too soon, or none stood out.
-                string? devices = cause is null ? Rigsight.Core.Drivers.StutterParts.NoCause(db, s.Count, play.Start, play.End + 60) : null;
-                // Which driver was in each stutter's frame (issue #18), and the hours that was recorded in.
-                var drivers = new StutterDrivers(db.GetDriverParts(), [.. db.GetDriverHours(play.Start / 3600 * 3600, play.End + 61).Select(t => t.Ts)], [.. missed]);
-                return (m, s, report, cause, devices, drivers, oldRule, closeUps);
-            });
-            if (ask != _runsAsk) return;
-            PlayMinutes = minutes ?? [];
-            PlayStutters = stutters ?? [];
-            PlayStart = play.StartTime;
-            StutterWhy = report?.Headline ?? "";
-            DevicesNote = devices ?? "";
-            ShowStretchRows(report, cause, play.Start, drivers);
-            RuleNote = oldRule && (stutters?.Count ?? 0) > 0
-                ? Lang.T($"Counted the earlier way, with only frames of {Rigsight.Core.Games.StutterFinder.OldAtLeastMs:0} ms or more. Plays from now on also count the shorter hitches of high frame rates.")
-                : "";
-            PlayCloseUps = closeUps is null ? [] : [.. closeUps.Select(c =>
-            {
-                var from = DateTimeOffset.FromUnixTimeMilliseconds(c.StartMs).LocalDateTime;
-                var to = DateTimeOffset.FromUnixTimeMilliseconds(c.EndMs).LocalDateTime;
-                return CloseUpsViewModel.RowOf(c, null) with { Title = Lang.T($"{TimeText.Time(from)} to {TimeText.Time(to)}") };
-            })];
-            return;
-        }
-
-        if (_play is { } shown) { PlayStart = shown.StartTime; FramesViewName = Lang.T($"{shown.StartTime:ddd d MMM} play"); }
         RunsLabel = RunsPick switch { 7 => Lang.T("Last 7 days"), 30 => Lang.T("Last 30 days"), 365 => Lang.T("Last 12 months"), _ => RangeText(from, to) };
-        PlayNote = "";
         long game = _app;
         var stats = await _reports.QueryAsync((db, _) => GameHistory.StatsOf(db, game, inRange)) ?? new PlayStats();
         if (ask != _runsAsk) return;
-        Figures = RangeFigures(stats, inRange.Count, to);
+        Figures = RangeFigures(stats, inRange.Count, playedInRange, to);
         // Each mark's hover, against the range's own figures; made when it's first pointed at.
         var all = stats;
         var shownMarks = _allMarks;
-        string range = RunsPick switch { 7 => Lang.T("Last 7 days"), 30 => Lang.T("Last 30 days"), 365 => Lang.T("Last 12 months"), _ => RangeText(from, to) };
+        string range = RunsLabel;
         RunsPoint Hovers(RunsPoint p)
         {
             if (!p.IsWeek) return p with { Rich = () => PlayTip(p, range, all, inRange.Count, shownMarks) };
@@ -930,13 +850,110 @@ public sealed partial class GamesViewModel : ObservableObject
             ? Hovers(pt with { Cause = c }) : pt).ToList();
     }
 
+    private int _playAsk;
+
+    /// <summary>
+    /// The play opened in Every play, in the panel under its row: a line of what isn't in its columns, its minutes with
+    /// its stutters a minute, its stutters by size, the other apps open during it, and where it stuttered.
+    /// </summary>
+    private async Task ShowPlayAsync(GamePlay play)
+    {
+        int ask = ++_playAsk;
+        PlayStart = play.StartTime;
+        PlaySummary = SummaryOf(play);
+        // Another play: the one before's stretches don't stand under its figures while its own are read.
+        if (_stretchesOf != play.Start) { StretchRows = []; ChartStretches = []; CauseLine = null; DevicesNote = ""; StutterWhy = ""; StutterSizes = []; UsualFrame = ""; OtherApps = []; }
+        PlayNote = NoteFor(play, _framesSince);
+        long app = _app;
+        string gameName = GameName;
+        var gameApps = Opened?.Entry.AppIds.ToHashSet() ?? [];
+        if (PlayNote.Length > 0)
+        {
+            PlayMinutes = [];
+            PlayStutters = [];
+            StutterWhy = "";
+            DevicesNote = "";
+            StutterSizes = [];
+            UsualFrame = "";
+            ShowStretchRows(null, null, play.Start, null);
+            var apps = await _reports.QueryAsync((db, settings) => OtherAppsOf(db, settings, play, gameApps));
+            if (ask == _playAsk) OtherApps = apps ?? [];
+            return;
+        }
+        var (minutes, stutters, report, cause, devices, drivers, oldRule, closeUps, others) = await _reports.QueryAsync((db, settings) =>
+        {
+            var s = db.GetStutters(app, play.Start * 1000, (play.End + 60) * 1000);
+            // Counted by rule 1 (issue #20, 10a): a play that began before rule 2 came to this PC.
+            bool oldRule = !long.TryParse(db.GetMeta(Rigsight.Core.Games.StutterFinder.RuleSinceKey), out long ruleSince) || play.Start < ruleSince;
+            // The close-ups recorded during the play (issue #20): a line each under the headline.
+            var closeUps = Rigsight.Core.CloseUps.CloseUpStore.All()
+                .Where(c => c.IsGame && c.StartMs < (play.End + 60) * 1000 && c.EndMs > play.Start * 1000 && (c.GameApp == app || c.GameApp == 0)).OrderBy(c => c.StartMs).ToList();
+            // Driver activity (issue #15): the part of the PC whose driver was often using the CPU for much longer
+            // than usual right when the game stuttered, said where it met the stutters and on the minutes it shows in.
+            var cause = Rigsight.Core.Drivers.StutterParts.Find(db, s, play.Start, play.End + 60);
+            long first = play.Start / 60 * 60;
+            var missed = db.GetDriverMissed(first, play.End + 60);
+            var partMinutes = cause is null ? new Dictionary<long, Rigsight.Core.Drivers.DriverTally>()
+                : db.GetDriverMinutes(first, play.End + 60, cause.Part.Driver).ToDictionary(t => t.Ts);
+            HoverNote? Note(long ts, int count) =>
+                count > 0 && missed.Contains(ts) ? new HoverNote(null, null, Rigsight.Core.Drivers.StutterParts.Missed, Quiet: true)
+                : cause is not null && Rigsight.Core.Drivers.StutterParts.MinuteLine(cause, count, partMinutes.GetValueOrDefault(ts)) is { } line
+                    ? new HoverNote(null, null, line, Rigsight.Core.Drivers.StutterParts.Detail(cause.Part)) : null;
+            // The sound cutting out in the play, a minute at a time: in the game, or in any app while the game was in front.
+            var sound = Rigsight.Core.Sound.SoundDropouts.OfApp(
+                Rigsight.Core.Sound.SoundDropouts.Cuts(db.GetSoundGlitches(play.Start * 1000, (play.End + 1) * 1000, heardOnly: true)), app,
+                db.GetFrontMinutes(app, play.Start, play.End + 60)).CountBy(c => c.AtMs / 60_000 * 60).ToDictionary();
+            // Where it stuttered (1.23.0): the stretches and what was seen around them, and each minute's readings.
+            StutterReport? report;
+            try { report = StutterStretches.Of(db, app, gameName, s, play.Start, play.End + 60, settings, cause); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Logs are all we get: what was asked and what went wrong, and the chart still shows without the panel.
+                Log.Error("games", ex);
+                Log.Write("games", $"Where it stuttered: {s.Count} stutters from {TimeUtil.FromUnix(play.Start):yyyy-MM-dd HH:mm} could not be read");
+                report = null;
+            }
+            var m = db.GetFrameMinutes(app, play.Start, play.End + 60).Select(x =>
+            {
+                var note = Note(x.Ts, x.Stutters);
+                int cuts = sound.GetValueOrDefault(x.Ts);
+                var at = TimeUtil.FromUnix(x.Ts);
+                StutterMinuteRead? read = report is not null && report.Minutes.TryGetValue(x.Ts, out var r) ? r : null;
+                Func<RichTip>? rich = report is null ? null : () => MinuteTip(at, x.Fps, x.Low, x.Stutters, cuts, note, read, report, gameName);
+                return new RunsMinute(at, x.Fps, x.Low, x.Stutters, note, cuts, rich);
+            }).ToList();
+            // No part found: which of the cases it was (issue #15 follow-up): not recorded, too soon, or none stood out.
+            string? devices = cause is null ? Rigsight.Core.Drivers.StutterParts.NoCause(db, s.Count, play.Start, play.End + 60) : null;
+            // Which driver was in each stutter's frame (issue #18), and the hours that was recorded in.
+            var drivers = new StutterDrivers(db.GetDriverParts(), [.. db.GetDriverHours(play.Start / 3600 * 3600, play.End + 61).Select(t => t.Ts)], [.. missed]);
+            return (m, s, report, cause, devices, drivers, oldRule, closeUps, OtherAppsOf(db, settings, play, gameApps));
+        });
+        if (ask != _playAsk) return;
+        PlayMinutes = minutes ?? [];
+        PlayStutters = stutters ?? [];
+        StutterWhy = report?.Headline ?? "";
+        DevicesNote = devices ?? "";
+        (StutterSizes, UsualFrame) = SizesOf(stutters ?? []);
+        OtherApps = others ?? [];
+        ShowStretchRows(report, cause, play.Start, drivers);
+        RuleNote = oldRule && (stutters?.Count ?? 0) > 0
+            ? Lang.T($"Counted the earlier way, with only frames of {Rigsight.Core.Games.StutterFinder.OldAtLeastMs:0} ms or more. Plays from now on also count the shorter hitches of high frame rates.")
+            : "";
+        PlayCloseUps = closeUps is null ? [] : [.. closeUps.Select(c =>
+        {
+            var from = DateTimeOffset.FromUnixTimeMilliseconds(c.StartMs).LocalDateTime;
+            var to = DateTimeOffset.FromUnixTimeMilliseconds(c.EndMs).LocalDateTime;
+            return CloseUpsViewModel.RowOf(c, null) with { Title = Lang.T($"{TimeText.Time(from)} to {TimeText.Time(to)}") };
+        })];
+    }
+
     /// <summary>A play as a mark of the chart.</summary>
     private static RunsPoint PointOf(GamePlay p)
     {
         var (ended, warm) = EndedOf(p);
         return new RunsPoint(p.StartTime, p.EndTime, p.ActiveSec, p.Stats.Fps!.Value, p.Stats.FpsLow, p.Stats.StuttersAnHour, 1, false,
             true, p.Ending == PlayEnd.PowerCut, p.Stats.Gpu, p.Stats.GpuPower, p.Stats.MemAvg, p.Stats.MemMax,
-            Stutters: p.Stats.FrameMinutes > 0 ? p.Stats.Stutters : null, GpuMax: p.Stats.GpuMax, Ended: ended, EndedWarm: warm);
+            Stutters: p.Stats.FrameMinutes > 0 ? p.Stats.Stutters : null, GpuMax: p.Stats.GpuMax, Ended: ended, EndedWarm: warm, LongAnHour: p.Stats.LongStuttersAnHour);
     }
 
     /// <summary>A week of plays as one point: its plays' average and 1% low by time played, and its stutters an hour.</summary>
@@ -953,7 +970,8 @@ public sealed partial class GamesViewModel : ObservableObject
         var end = monday.AddDays(7) < to ? monday.AddDays(7) : to;
         return new RunsPoint(monday + (end - monday) / 2, monday.AddDays(7), plays.Sum(p => p.ActiveSec), fps, low, rate, plays.Count, true, true, false,
             plays.Where(p => p.Stats.Gpu is not null).ToList() is { Count: > 0 } warm ? warm.Sum(p => p.Stats.Gpu!.Value * p.ActiveSec) / Math.Max(1, warm.Sum(p => p.ActiveSec)) : null, null,
-            Stutters: framed.Count > 0 ? framed.Sum(p => p.Stats.Stutters ?? 0) : null);
+            Stutters: framed.Count > 0 ? framed.Sum(p => p.Stats.Stutters ?? 0) : null,
+            LongAnHour: frameMin > 0 ? framed.Sum(p => p.Stats.LongStutters ?? 0) * 60.0 / frameMin : null);
     }
 
     /// <summary>Why a game has no frame rate yet, and what to do about it.</summary>
@@ -1114,8 +1132,17 @@ public sealed partial class GamesViewModel : ObservableObject
         var read = await Task.Run(() => GameSettings.Read(story.Entry, places));
         if (Opened != story) return;
         SettingsRows = [.. read.Facts.Select(f => new HeatRow(Lang.T(f.Label), Shown(f.Value)))];
-        HasNvidiaPick = read.Nvidia is not null;
-        SettingLines = Lines(read);
+        // NVIDIA's column only when it has a pick for one of these settings at least; a column of "Not covered" said
+        // nothing (2026-12-17, approved canvas). With the NVIDIA App there and no pick, one line says so.
+        bool picks = read.Nvidia is not null && read.Rows.Any(r => r.Recommended is not null);
+        HasNvidiaPick = picks;
+        NvidiaNone = read.Nvidia is not null && !picks;
+        SettingsOpen = false;
+        SettingLines = Lines(read, picks);
+        SettingsCount = SettingLines.Count(l => !l.IsGroup) is var n && n > 0
+            ? read.Files.Select(f => f.Path).FirstOrDefault(f => !f.StartsWith("HKEY_", StringComparison.Ordinal)) is { } file
+                ? Lang.T($"All {n} settings in {Path.GetFileName(file)}") : Lang.T($"All {n} settings")
+            : "";
         SettingsDiff = DiffSentence(read);
         SettingsNote = SourceNote(read);
         OnPropertyChanged(nameof(SettingsAsk));
@@ -1124,18 +1151,24 @@ public sealed partial class GamesViewModel : ObservableObject
     }
 
     /// <summary>The settings by group, each group under its heading, with NVIDIA's pick when there is one.</summary>
-    private static List<SettingLine> Lines(GameSettingsRead read)
+    private static List<SettingLine> Lines(GameSettingsRead read, bool picks)
     {
         var lines = new List<SettingLine>();
         foreach (var group in read.Rows.GroupBy(r => r.Group))
         {
             lines.Add(new(true, Lang.T(group.Key)));
             foreach (var r in group)
-                lines.Add(new(false, r.Label, Shown(r.Value), read.Nvidia is null ? "" : r.Recommended is { } rec ? Shown(rec) : Lang.T("Not covered"),
-                    r.Differs, read.Nvidia is not null && r.Recommended is null));
+                lines.Add(new(false, r.Label, Shown(r.Value), picks && r.Recommended is { } rec ? Shown(rec) : "", picks && r.Differs));
         }
         return lines;
     }
+
+    /// <summary>The NVIDIA App is on this PC and has no pick for any of these settings: one line says so, no column.</summary>
+    [ObservableProperty] private bool _nvidiaNone;
+    /// <summary>"All 36 settings in video.txt": the button that shows every setting under the main ones.</summary>
+    [ObservableProperty] private string _settingsCount = "";
+    [ObservableProperty] private bool _settingsOpen;
+    [RelayCommand] private void ToggleSettings() => SettingsOpen = !SettingsOpen;
 
     /// <summary>"NVIDIA's pick for this PC at 2560 × 1440 differs on 2 settings, anti-aliasing and shadow distance." Empty when none do.</summary>
     internal static string DiffSentence(GameSettingsRead read)
@@ -1203,28 +1236,25 @@ public sealed partial class GamesViewModel : ObservableObject
         BannerFigures = BannerCells(e, st);
         BannerNote = st.Plays.Count > 0 ? "" : e.Installed?.LastPlayed is { } lp ? LastPlayed(lp) : NotPlayedYet;
         About = AboutRows(e, st);
+        _changes = [.. st.Changes.Select(c => c.Change).OrderBy(c => c.Time)];
 
         // How it runs: every play (each opens), those with a frame rate, those with frame data, and the updates. What's shown is
         // worked out for the range picked (ShowRunsAsync).
         var withFps = st.Plays.Where(p => p.Stats.Fps is not null).ToList();
+        _withFps = withFps;
         HasFps = withFps.Count > 0;
         _allPlays = [.. st.Plays];
         _updates = [.. st.Changes.Where(c => c.Change.Kind == ChangeKind.GameUpdated).Select(c => c.Change.Time)];
         if (st.LastUpdate is { } seen && !_updates.Contains(seen)) _updates.Add(seen);
-        _withFps = withFps;
         _framePlays = withFps.Where(p => p.Stats.FrameMinutes > 0).ToList();
         _app = e.AppIds.Count > 0 ? e.AppIds[0] : 0;
         bool wasOnlyPlay = OnlyPlay;
         OnlyPlay = withFps.Count == 1 && _framePlays.Count == 1;
         HasFramePlays = _framePlays.Count > 0 && !OnlyPlay;
         _play = _play is { } was ? _allPlays.FirstOrDefault(p => p.Start == was.Start) : null;
-        _play ??= _framePlays.LastOrDefault();
-        if (_play is null) FramesView = false;
-        else if (OnlyPlay) FramesView = true;
-        else if (FramesView && OpenedFromList) { } // a play opened from Every play stays open
-        // It was showing its one play only because there was one: with a second, back to the plays over the range, as
-        // any game with several opens (the gate, 2026-11-15).
-        else if (wasOnlyPlay) FramesView = false;
+        // A play opened in Every play stays open through a quiet refresh; nothing opens by itself (2026-12-17).
+        if (_play is null || !(FramesView && OpenedFromList)) FramesView = false;
+        _ = wasOnlyPlay;
         // Opening on the last 30 days, or longer when the game wasn't played in them.
         if (_runsCustom is null && _runsBack == 0 && withFps.Count > 0 && !withFps.Any(p => p.EndTime >= DateTime.Now.AddDays(-_runsDays)))
         {
@@ -1234,47 +1264,113 @@ public sealed partial class GamesViewModel : ObservableObject
         _allMarks = st.Changes.Where(c => c.Change.IsGraphicsDriver || c.Change.Kind == ChangeKind.GameUpdated)
             .Select(c => new RunsMark(c.Change.Time,
                 c.Change.Kind == ChangeKind.GameUpdated ? Lang.T("Game update") : Lang.T($"Driver {c.Change.Now ?? c.Change.Title.Split(' ').LastOrDefault() ?? ""}"),
-                c.Change.Shown))
+                c.Change.Shown, Game: c.Change.Kind == ChangeKind.GameUpdated))
             .ToList();
+        OnPropertyChanged(nameof(ShowRunsChart), nameof(ChartWait));
 
         Better = BetterLines(st, withFps);
 
         // Problems: the game's own, and the PC's that weren't a power cut, only those that happened. Power cuts in grey.
         Problems = ProblemTiles(st);
+        CrashLines = [.. st.CrashTimes.OrderDescending().Select(t => new CrashLine(t, CrashAt(st, t)))];
         // What to try under the problems (1.21.0): a game that crashed more than once in the period.
         ProblemsTry = st.Crashes >= 2 ? new TryBlockView(Core.Advice.WhatToTry.GameCrashes(st.Entry.Key,
             st.Entry.Installed is { Launcher: Core.Games.Launcher.Steam } g && g.Key.StartsWith("steam:", StringComparison.Ordinal) ? g.Key["steam:".Length..] : null,
             Lang.T($"{st.Entry.Name} crashed {st.Crashes} times.") )) : null;
 
-        // Heat and power, and beside it Memory with as many rows (video memory moved there, 2026-11-14).
-        var heat = new List<HeatRow>
-        {
-            new(Lang.T("GPU while playing"), st.Usual is { } uu ? Lang.T($"{Units.TempShort(uu.Gpu)} usual") : Units.TempShort(st.All.Gpu), Brush("GpuBrush")),
-            new(Lang.T("CPU while playing"), st.Usual is { } uc ? Lang.T($"{Units.TempShort(uc.Cpu)} usual") : Units.TempShort(st.All.Cpu), Brush("CpuBrush")),
-            new(Lang.T("Hot spot peak"), Units.TempShort(st.All.HotMax), Brush("PurpleBrush")),
+        // While you play (2026-12-17, approved canvas): Can it run better, Heat and power and Memory as one card, a column
+        // each for the GPU, the CPU and memory, the game's own memory apart from every app's.
+        string none = Lang.T("Not recorded");
+        GpuTemp = st.Usual is { } uu ? Units.TempShort(uu.Gpu) : st.All.Gpu is double g0 ? Units.TempShort(g0) : "—";
+        CpuTemp = st.Usual is { } uc ? Units.TempShort(uc.Cpu) : st.All.Cpu is double c0 ? Units.TempShort(c0) : "—";
+        TempWord = st.Usual is not null ? Lang.T("usual while playing") : Lang.T("while playing");
+        GameRam = st.All.MemAvg is double avgMem ? Units.Megabytes(avgMem) : "—";
+        GpuRows =
+        [
+            new(Lang.T("Hot spot peak"), st.All.HotMax is double hot ? Units.TempShort(hot) : none, Brush("PurpleBrush")),
+            new(Lang.T("Busy"), st.All.GpuLoad is double gl ? Lang.T($"{gl:0}% on average") : none),
+            new(Lang.T("Video memory"), GraphicsMemory(st.All)),
+        ];
+        CpuRows =
+        [
+            new(Lang.T("Busy"), st.All.CpuLoad is double cl ? Lang.T($"{cl:0}% on average") : none),
             // Without the card's watts the figure is the CPU's alone (an RTX 3050 that gives no power reading, 2026-11-02).
-            new(st.All.GpuPower is null ? Lang.T("CPU power") : Lang.T("CPU and GPU power"), st.All.Power is double p ? Lang.T($"{p:0} W average") : "—"),
-        };
-        Heat = heat;
+            new(st.All.GpuPower is null ? Lang.T("CPU power") : Lang.T("CPU and GPU power"), st.All.Power is double p ? Lang.T($"{p:0} W on average") : none),
+        ];
+        MemoryRowsShown =
+        [
+            new(Lang.T("The game at its peak"), st.All.MemMax is double most ? Units.Megabytes(most) : none, null, Lang.T("The most the game itself held at one time.")),
+            new(Lang.T("Every app together"), st.All.RamUsedMax is not double used ? none : st.RamTotalGb is double total ? Lang.T($"up to {used:0.0} of {total:0} GB") : Lang.T($"up to {used:0.0} GB"),
+                null, Lang.T("Everything in use on the PC while you played, the game included.")),
+        ];
+        Heat = [];
         Memory = MemoryRows(st.All, st.RamTotalGb);
 
         // Play time over the last four weeks
         double top = Math.Max(st.WeekSec.DefaultIfEmpty(0).Max(), 1);
         string[] names = [Lang.T("3 wks ago"), Lang.T("2 wks ago"), Lang.T("Last week"), Lang.T("This week")];
         Weeks = st.WeekSec.Select((s, i) => new WeekBar(names[i], s >= 60 ? Units.Duration(s) : "", Math.Max(2, s / top * 62), i == 3)).ToList();
+        // Bars only once two of the four weeks had play: one bar beside three empty ones read as broken (approved canvas).
+        ShowWeeks = st.WeekSec.Count(s => s >= 60) >= 2;
+        PlayTimeLine = st.Plays.Count == 1 ? Lang.T($"1 play, {Units.Duration(e.ActiveSec)} in all.") : Lang.T($"{st.Plays.Count} plays, {Units.Duration(e.ActiveSec)} in all.");
         PlayedMostOn = st.PlayedMostOn is { } d ? OnDays(d) : "—";
+        LongestPlay = st.Longest is { } longest ? Lang.T($"{Units.Duration(longest.ActiveSec)} on {Day(longest.StartTime)}") : "—";
 
         // Every play, newest first, with the changes between them.
         var rows = new List<PlayRow>();
         for (int i = st.Plays.Count - 1; i >= 0; i--)
         {
-            foreach (var c in st.Changes.Where(c => c.After == i).Reverse())
-                rows.Add(ChangeRow(c.Change));
+            foreach (var c in st.Changes.Where(c => c.After == i && ShownInPlays(c.Change)).Reverse())
+                if (!rows.Any(r => r.IsChange && r.Text == ChangeRow(c.Change).Text))
+                    rows.Add(ChangeRow(c.Change));
             rows.Add(PlayRowOf(st.Plays[i], st.Usual, st.Entry.Name));
         }
-        Rows = rows;
+        _plainRows = rows;
         MarkOpenRow();
     }
+
+    /// <summary>
+    /// The changes Every play lists between plays (2026-12-17, approved canvas): the game's own update, its graphics driver,
+    /// and Windows' own updates. Fans, other drivers (one came "from Windows Update"), memory and apps are the Timeline's.
+    /// </summary>
+    internal static bool ShownInPlays(SystemChange c) => c.Kind switch
+    {
+        ChangeKind.GameUpdated or ChangeKind.Windows => true,
+        ChangeKind.Driver => c.IsGraphicsDriver,
+        ChangeKind.WindowsUpdate => !c.Subject.Contains("driver", StringComparison.OrdinalIgnoreCase) && !c.Title.Contains("driver", StringComparison.OrdinalIgnoreCase),
+        _ => false,
+    };
+
+    /// <summary>"Sat 12 Dec, 7:54 PM, about a minute in": a crash's line, how far into its play when one was on.</summary>
+    private static string CrashAt(GameStory st, DateTime t)
+    {
+        string when = $"{Day(t)}, {TimeText.At(t, "h:mm tt")}";
+        return st.Plays.FirstOrDefault(p => p.Ending == PlayEnd.Crashed && Math.Abs((p.EndTime - t).TotalMinutes) <= 2) is { } play
+            ? play.ActiveSec < 90 ? Lang.T($"{when}, about a minute in") : Lang.T($"{when}, {Units.Duration(play.ActiveSec)} in")
+            : when;
+    }
+
+    // ── While you play, Play time, Details, Problems (2026-12-17, approved canvas) ──
+
+    [ObservableProperty] private string _gpuTemp = "";
+    [ObservableProperty] private string _cpuTemp = "";
+    /// <summary>"usual while playing" (the game's own usual), or "while playing" before it has one.</summary>
+    [ObservableProperty] private string _tempWord = "";
+    [ObservableProperty] private string _gameRam = "";
+    [ObservableProperty] private IReadOnlyList<HeatRow> _gpuRows = [];
+    [ObservableProperty] private IReadOnlyList<HeatRow> _cpuRows = [];
+    [ObservableProperty] private IReadOnlyList<HeatRow> _memoryRowsShown = [];
+    [ObservableProperty] private bool _showWeeks;
+    [ObservableProperty] private string _playTimeLine = "";
+    [ObservableProperty] private string _longestPlay = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasCrashLines))] private IReadOnlyList<CrashLine> _crashLines = [];
+    public bool HasCrashLines => CrashLines.Count > 0;
+
+    /// <summary>Opens a crash on the Crashes page (set by the shell).</summary>
+    public Action<DateTime>? OpenCrash { get; set; }
+
+    [RelayCommand]
+    private void OpenCrashLine(CrashLine? line) { if (line is not null) OpenCrash?.Invoke(line.Time); }
 
     /// <summary>When frames began to be kept at all (Unix seconds), for why an older play has none; null with none.</summary>
     private long? _framesSince;
@@ -1325,7 +1421,9 @@ public sealed partial class GamesViewModel : ObservableObject
             string say = full >= 70 ? Lang.T($"The GPU was 95% busy or more in {full:0}% of the minutes you played, so lower settings could give more frames.") + UpscalerHint(set)
                 : full >= 30 ? Lang.T($"The GPU was 95% busy or more in {full:0}% of the minutes you played, so in busy scenes it's the limit.")
                 : cap is double c ? Lang.T($"Your GPU averaged {busy:0}% busy and {load}, so you can raise the settings and keep {c:0} fps.")
-                : Lang.T($"Your GPU averaged {busy:0}% busy and {load}, so something other than the GPU sets the pace.");
+                // The reading only: a frame limit or V-Sync keep a GPU under full load too (2026-12-17, approved canvas).
+                : full >= 1 ? Lang.T($"The GPU was at full load only {full:0}% of the time while playing.")
+                : Lang.T("The GPU never reached full load while playing.");
             lines.Add(new("", say, Brush("GpuBrush")));
         }
         // NVIDIA's pick for this PC, when the NVIDIA App has one and it differs from how the game is set.
@@ -1363,11 +1461,12 @@ public sealed partial class GamesViewModel : ObservableObject
     {
         var tiles = new List<ProblemTile>();
         Add("", st.ShutOffs, st.ShutOffs == 1 ? Lang.T("1 sudden shut-off that wasn't a power cut") : Lang.T($"{st.ShutOffs} sudden shut-offs that weren't a power cut"), st.ShutOffTimes);
-        Add("", st.Crashes, st.Crashes == 1 ? Lang.T("1 game crash Windows recorded") : Lang.T($"{st.Crashes} game crashes Windows recorded"), st.CrashTimes);
+        // The game itself crashed: Windows recorded it as its own crash (WORDING, "crashed"); each one is a line under it.
+        string game = st.Entry.Name;
+        Add("", st.Crashes, st.Crashes == 1 ? Lang.T($"{game} crashed once") : Lang.T($"{game} crashed {st.Crashes} times"), st.CrashTimes);
         Add("", st.DriverResets, st.DriverResets == 1 ? Lang.T("1 graphics driver reset") : Lang.T($"{st.DriverResets} graphics driver resets"), st.DriverResetTimes);
         Add("", st.Hangs, st.Hangs == 1 ? Lang.T("1 freeze") : Lang.T($"{st.Hangs} freezes"), st.HangTimes);
-        int cuts = st.PowerCuts.Count;
-        Add("", cuts, cuts == 1 ? Lang.T("1 power cut") : Lang.T($"{cuts} power cuts"), st.PowerCuts.Select(p => p.StartTime), grey: true);
+        // A play a power cut ended says so on its own row of Every play, in grey: never a problem of the game (2026-12-17).
         return tiles;
 
         // The count picked out of the whole sentence, wherever the language puts it.
@@ -1375,7 +1474,8 @@ public sealed partial class GamesViewModel : ObservableObject
         {
             if (n <= 0) return;
             string count = n.ToString(System.Globalization.CultureInfo.CurrentCulture);
-            int at = text.IndexOf(count, StringComparison.Ordinal);
+            // From the end: a game's name before the count may hold the same digits ("Cyberpunk 2077 crashed 2 times").
+            int at = text.LastIndexOf(count, StringComparison.Ordinal);
             tiles.Add(at < 0 ? new(glyph, "", "", text, DaysOf(times), grey) : new(glyph, text[..at], count, text[(at + count.Length)..], DaysOf(times), grey));
         }
     }
@@ -1419,6 +1519,7 @@ public sealed partial class GamesViewModel : ObservableObject
     {
         IsChange = true,
         IsGameUpdate = c.Kind == ChangeKind.GameUpdated,
+        IsDriver = c.IsGraphicsDriver,
         Glyph = c.Kind switch { ChangeKind.Fans => "", ChangeKind.GameUpdated => "", ChangeKind.WindowsUpdate or ChangeKind.Windows => "", _ => "" },
         Text = c.Kind == ChangeKind.GameUpdated && c.Now is { } v ? $"{c.Shown} ({v})" : c.Shown,
         When = $"{Day(c.Time)}, {TimeText.At(c.Time, "h:mm tt")}",
@@ -1451,6 +1552,7 @@ public sealed partial class GamesViewModel : ObservableObject
             Low = p.Stats.FpsLow is double l ? Lang.T($"1% low {l:0}") : null,
             Stutters = p.Stats.Stutters switch { null => null, 0 => Lang.T("None"), int n => n.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) },
             StutterRate = p.Stats is { Stutters: > 0, StuttersAnHour: double rate } ? Lang.T($"{Math.Round(rate):N0} an hour") : "",
+            LongLine = p.Stats is { Stutters: > 0, LongStutters: int longs } ? Lang.T($"{longs:N0} at 50 ms or more") : "",
             // Amber from a stutter every two minutes on: felt, not a one-off.
             StuttersWarm = p.Stats.StuttersAnHour is >= 30,
             Gpu = p.Stats.Gpu is double g ? Units.TempShort(g) : null,
@@ -1513,41 +1615,31 @@ public sealed partial class GamesViewModel : ObservableObject
 
     private static string Size(long? bytes) => bytes is long b && b > 0 ? b >= 1e9 ? $"{b / 1e9:0} GB" : $"{b / 1e6:0} MB" : "";
 
-    /// <summary>Everything about the game itself in one place: where it is, how big, which version, when it was played.</summary>
-    private static List<HeatRow> AboutRows(GameEntry e, GameStory st)
+    /// <summary>
+    /// Details (2026-12-17, approved canvas): what the header doesn't say already. Its version, its program and folder,
+    /// when it was first played; whether it's installed when no launcher says so.
+    /// </summary>
+    internal static List<HeatRow> AboutRows(GameEntry e, GameStory st)
     {
         var rows = new List<HeatRow>();
         var inst = e.Installed;
-        string launcher = LauncherName(e.Launcher);
-        if (inst?.AddedThrough is { } through)
+        // A game found from its own program (no launcher lists it) is installed: it has Play (it said "Not any more").
+        if (inst is null) rows.Add(new(Lang.C("about", "Installed"), e.OnDisk ? Lang.T("On this PC, no launcher lists it") : Lang.T("Not any more")));
+        else if (inst.AddedThrough is { } through)
         {
-            string also = LauncherName(through);
-            launcher = Lang.T($"{launcher} (also in {also})");
+            string launcher = LauncherName(e.Launcher), also = LauncherName(through);
+            rows.Add(new(Lang.T("Launcher"), Lang.T($"{launcher} (also in {also})")));
         }
-        rows.Add(new(Lang.T("Launcher"), launcher));
-        if (inst is null)
+        if (!string.IsNullOrEmpty(inst?.Version))
         {
-            rows.Add(new(Lang.C("about", "Installed"), Lang.T("Not any more")));
+            // Steam gives a build number ("build 1234" as the library keeps it): worded here, in the person's language.
+            string build = inst.Version.StartsWith("build ", StringComparison.OrdinalIgnoreCase) ? inst.Version[6..] : inst.Version;
+            rows.Add(new(Lang.T("Version"), inst.Launcher == Core.Games.Launcher.Steam || build.Length != inst.Version.Length
+                ? Lang.T($"Build {build}") : char.ToUpperInvariant(inst.Version[0]) + inst.Version[1..]));
         }
-        else
-        {
-            rows.Add(new(Lang.T("Size on disk"), inst.SizeBytes is long b && b > 0 ? Size(b) : Lang.T("Not listed by the launcher")));
-            string drive = DriveOf(inst.InstallDir);
-            if (drive.Length > 0) rows.Add(new(Lang.T("Drive"), Lang.T($"{drive} drive"))); // the game's drive, not how full it is
-            rows.Add(new(Lang.T("Folder"), inst.InstallDir));
-            if (!string.IsNullOrEmpty(inst.Version))
-            {
-                // Steam gives a build number ("build 1234" as the library keeps it): worded here, in the person's language.
-                string build = inst.Version.StartsWith("build ", StringComparison.OrdinalIgnoreCase) ? inst.Version[6..] : inst.Version;
-                rows.Add(new(Lang.T("Version"), inst.Launcher == Core.Games.Launcher.Steam || build.Length != inst.Version.Length
-                    ? Lang.T($"Build {build}") : char.ToUpperInvariant(inst.Version[0]) + inst.Version[1..]));
-            }
-        }
-        if ((st.LastUpdate ?? inst?.Updated) is { } updated) rows.Add(new(Lang.T("Last updated"), Day(updated)));
         if (e.ExePath is { } exe) rows.Add(new(Lang.T("Program"), Path.GetFileName(exe)));
+        if ((inst?.InstallDir ?? (e.OnDisk ? Path.GetDirectoryName(e.ExePath) : null)) is { Length: > 0 } folder) rows.Add(new(Lang.T("Folder"), folder));
         if (e.FirstPlayed is { } first) rows.Add(new(Lang.T("First played"), Day(first)));
-        if ((e.LastPlayed ?? inst?.LastPlayed) is { } last) rows.Add(new(Lang.T("Last played"), Day(last)));
-        if (st.Longest is { } longest) rows.Add(new(Lang.T("Longest play"), Lang.T($"{Units.Duration(longest.ActiveSec)} on {Day(longest.StartTime)}")));
         return rows;
     }
 

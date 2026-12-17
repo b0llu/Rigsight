@@ -141,6 +141,11 @@ public sealed record Stutter(long AtMs, double Ms, double UsualMs, string? Drv =
 public sealed class StutterFinder
 {
     public const double Times = 2.5, ExtraMs = 8, LoadingMs = 50, PauseMs = 2000;
+    /// <summary>
+    /// A stutter that stands out (2026-12-17, approved canvas): its frame took this long or longer. Counted apart, never as
+    /// another rule: of 35,731 stutters in a month of Dota 2 at 210 fps, 1,489 were this long (on the developer's PC).
+    /// </summary>
+    public const double LongMs = 50;
     /// <summary>Rule 1's floor, said where an old play shows how it was counted.</summary>
     public const double OldAtLeastMs = 20;
     /// <summary>The meta key holding when rule 2 began on this PC (Unix seconds): plays before it were counted by rule 1.</summary>
