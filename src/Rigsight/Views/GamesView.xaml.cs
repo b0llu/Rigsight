@@ -12,6 +12,7 @@ public partial class GamesView : UserControl
     {
         InitializeComponent();
         Covers.LayoutUpdated += (_, _) => FitLibrary();
+        PageScroll.ScrollChanged += HoldPointerWhileScrolling;
         // A game opened is its own page: it starts at its top, and the library keeps its place for the way back.
         DataContextChanged += (_, e) =>
         {
@@ -63,6 +64,7 @@ public partial class GamesView : UserControl
     /// </summary>
     private void ShowRuns()
     {
+        _openedAt = Environment.TickCount64;
         if (PlaysScroll is null) return;
         Roomy.SetMaxHeight(PlaysScroll, double.PositiveInfinity);
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
@@ -71,6 +73,39 @@ public partial class GamesView : UserControl
             if (list.ItemContainerGenerator.ContainerFromItem(open) is not FrameworkElement row) return;
             PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset + row.TranslatePoint(new Point(), PageScroll).Y - 90);
         });
+    }
+
+    private long _openedAt;
+
+    /// <summary>
+    /// The opened play's panel comes in faded and a few pixels higher, into place (2026-12-18: it appeared at once). Opacity
+    /// and a move only, as every pop-in; only when a play was just opened, not each time the page is shown again.
+    /// </summary>
+    private void PlayPanel_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement panel || !Services.Motion.Enabled || Environment.TickCount64 - _openedAt > 1000) return;
+        panel.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, Services.Motion.Standard) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+        // Its own move (one from the template would be frozen, shared by every panel).
+        var move = new System.Windows.Media.TranslateTransform();
+        panel.RenderTransform = move;
+        move.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(-8, 0, Services.Motion.Standard) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+    }
+
+    private System.Windows.Threading.DispatcherTimer? _scrollSettle;
+
+    /// <summary>
+    /// While the page scrolls, Every play takes no pointer (2026-12-18: with a play open the list fills most of the page,
+    /// and each row passing under a still pointer faded its hover in and out, the cost the animation notes measured for
+    /// long lists). It takes the pointer again once the scroll has settled, as <see cref="Scrolling.SettleMs"/> counts it.
+    /// </summary>
+    private void HoldPointerWhileScrolling(object sender, System.Windows.Controls.ScrollChangedEventArgs e)
+    {
+        if (e.VerticalChange == 0 || e.OriginalSource != PageScroll || PlaysScroll?.Content is not UIElement list) return;
+        list.IsHitTestVisible = false;
+        _scrollSettle ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(Scrolling.SettleMs), System.Windows.Threading.DispatcherPriority.Input,
+            (_, _) => { _scrollSettle!.Stop(); if (PlaysScroll?.Content is UIElement l) l.IsHitTestVisible = true; }, Dispatcher);
+        _scrollSettle.Stop();
+        _scrollSettle.Start();
     }
 
     /// <summary>The opened play closed: the list is a box of its usual height again.</summary>

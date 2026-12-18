@@ -770,7 +770,7 @@
                                                    ToolTipService.InitialShowDelay="150" ToolTip="{ctl:T 'Breaks under 15 minutes are joined; a shut-off always ends a play'}"
                                                    AutomationProperties.Name="{ctl:T 'Breaks under 15 minutes are joined; a shut-off always ends a play'}" />
                                     </StackPanel>
-                                    <Grid Margin="14,0,14,6">
+                                    <Grid Margin="36,0,14,6">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="1.5*" />
                                             <ColumnDefinition Width="*" />
@@ -801,7 +801,36 @@
                                                                     <Border Background="{DynamicResource Surface2Brush}" CornerRadius="9,9,0,0" />
                                                                     <Border Background="{DynamicResource TextBrush}" Opacity="0.06" CornerRadius="9,9,0,0" />
                                                                 </Grid>
-                                                                <Grid Margin="14,10">
+                                                                <!-- It opens: a chevron at its start, turned down while open (as Where it stuttered's lines, 2026-12-18). -->
+                                                                <TextBlock Text="&#xE76C;" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
+                                                                           HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,16,0,0" RenderTransformOrigin="0.5,0.5">
+                                                                    <TextBlock.RenderTransform><RotateTransform /></TextBlock.RenderTransform>
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                                                                                    <DataTrigger.EnterActions>
+                                                                                        <BeginStoryboard>
+                                                                                            <Storyboard>
+                                                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="90"
+                                                                                                                 Duration="{StaticResource MotionNormal}" EasingFunction="{StaticResource MotionEase}" />
+                                                                                            </Storyboard>
+                                                                                        </BeginStoryboard>
+                                                                                    </DataTrigger.EnterActions>
+                                                                                    <DataTrigger.ExitActions>
+                                                                                        <BeginStoryboard>
+                                                                                            <Storyboard>
+                                                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="0"
+                                                                                                                 Duration="{StaticResource MotionNormal}" EasingFunction="{StaticResource MotionEase}" />
+                                                                                            </Storyboard>
+                                                                                        </BeginStoryboard>
+                                                                                    </DataTrigger.ExitActions>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                                <Grid Margin="36,10,14,10">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="1.5*" />
                                                                         <ColumnDefinition Width="*" />
@@ -894,7 +923,7 @@
                                                             </Grid>
                                                         </Button>
                                                         <!-- A change between plays: a quiet line, no band (amber is for what needs a look); a graphics driver's icon in the chart's blue. -->
-                                                        <DockPanel Margin="14,6,14,6" Visibility="{Binding IsChange, Converter={StaticResource Vis}}">
+                                                        <DockPanel Margin="36,6,14,6" Visibility="{Binding IsChange, Converter={StaticResource Vis}}">
                                                             <TextBlock Text="{Binding Glyph}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,0,9,0" VerticalAlignment="Center">
                                                                 <TextBlock.Style>
                                                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
@@ -910,7 +939,7 @@
                                                                         Content="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                                             <ContentControl.ContentTemplate>
                                                                 <DataTemplate>
-                                                                    <Border Background="{DynamicResource Surface2Brush}" CornerRadius="0,0,9,9" Margin="0,-1,0,10" Padding="20,6,20,18">
+                                                                    <Border Background="{DynamicResource Surface2Brush}" CornerRadius="0,0,9,9" Margin="0,-1,0,10" Padding="20,6,20,18" Loaded="PlayPanel_Loaded">
                                                                         <StackPanel>
                                                                             <!-- What its columns don't say, and its hours on Latency. -->
                                                                             <DockPanel Margin="0,0,0,10">

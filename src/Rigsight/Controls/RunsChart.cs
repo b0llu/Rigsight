@@ -154,6 +154,9 @@ public sealed class RunsChart : FrameworkElement
 
     protected override void OnMouseLeave(MouseEventArgs e)
     {
+        // Drawn again only if something was lit: a page scrolling past the chart left it every time, and each redraw
+        // made its kept picture again (2026-12-18).
+        if (_hover < 0 && _hoverMinute < 0 && _hoverMark < 0) return;
         _hover = _hoverMinute = _hoverMark = -1;
         InvalidateVisual();
     }

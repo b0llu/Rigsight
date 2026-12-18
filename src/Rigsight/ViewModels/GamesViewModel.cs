@@ -1008,7 +1008,8 @@ public sealed partial class GamesViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<HeatRow> _about = [];
     [ObservableProperty] private IReadOnlyList<WeekBar> _weeks = [];
     [ObservableProperty] private string _playedMostOn = "";
-    [ObservableProperty] private IReadOnlyList<PlayRow> _rows = [];
+    /// <summary>Every play's rows as shown, the opened play's panel among them: changed in place, so opening a play adds one row.</summary>
+    public ObservableCollection<PlayRow> Rows { get; } = [];
     public string ProblemsTitle => Lang.T($"Problems in {GameName}");
 
     /// <summary>Opens a game from another page, by its key (see <see cref="GameEntry.Key"/>) or one of its programs.</summary>

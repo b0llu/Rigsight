@@ -309,18 +309,23 @@ public sealed partial class GamesViewModel
     /// <summary>The rows of Every play, without the opened play's panel.</summary>
     private List<PlayRow> _plainRows = [];
 
-    /// <summary>The opened play's row is shaded, its panel right under it.</summary>
+    /// <summary>
+    /// The opened play's row is shaded, its panel right under it. Only the panel goes in or out: the other rows stay as they
+    /// are, so their chevrons turn and nothing else is built again (2026-12-18).
+    /// </summary>
     private void MarkOpenRow()
     {
         long? open = FramesView ? _play?.Start : null;
-        var rows = new List<PlayRow>(_plainRows.Count + 1);
-        foreach (var row in _plainRows)
+        foreach (var row in _plainRows) row.IsOpen = row.IsPlay && row.Start == open;
+        if (!Rows.Where(r => !r.IsPanel).SequenceEqual(_plainRows, ReferenceEqualityComparer.Instance))
         {
-            row.IsOpen = row.IsPlay && row.Start == open;
-            rows.Add(row);
-            if (row.IsOpen) rows.Add(new PlayRow { IsPanel = true, Start = row.Start });
+            Rows.Clear();
+            foreach (var row in _plainRows) Rows.Add(row);
         }
-        if (!rows.SequenceEqual(Rows)) Rows = rows;
+        for (int i = Rows.Count - 1; i >= 0; i--)
+            if (Rows[i].IsPanel && Rows[i].Start != open) Rows.RemoveAt(i);
+        if (open is long start && !Rows.Any(r => r.IsPanel) && Rows.ToList().FindIndex(r => r.IsOpen) is var at and >= 0)
+            Rows.Insert(at + 1, new PlayRow { IsPanel = true, Start = start });
     }
 
     /// <summary>Why there's no chart of a play's minutes: no frame rate at all, or its frames weren't kept.</summary>
