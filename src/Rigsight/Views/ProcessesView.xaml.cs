@@ -147,10 +147,14 @@ public partial class ProcessesView : UserControl
         box.BeginAnimation(HeightProperty, grow);
     }
 
-    private void OpenedSkeleton_Unloaded(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// The grey box's height, kept as it grows: the app's own box starts from it. Read only when the grey box was taken
+    /// away, it was sometimes not read yet when the app's box came in, which then grew from nothing and let the rows
+    /// under it jump up and back (2026-12-18, the user saw it flash).
+    /// </summary>
+    private void OpenedSkeleton_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        // The grey box's own height, without the margin the app's box keeps too.
-        if (sender is FrameworkElement box && JustOpened(box.DataContext)) _skeletonShown = Math.Max(0, box.ActualHeight - 12);
+        if (sender is FrameworkElement box && JustOpened(box.DataContext)) _skeletonShown = Math.Max(0, e.NewSize.Height - 12);
     }
 
     /// <summary>
@@ -161,7 +165,7 @@ public partial class ProcessesView : UserControl
     {
         if (sender is not Border box || !JustOpened(box.DataContext)) return;
         _opening = default;
-        double full = box.ActualHeight, from = Math.Min(_skeletonShown, full);
+        double full = box.ActualHeight, from = _skeletonShown; // from the grey box's height, taller or shorter
         if (full <= 0 || !Services.Motion.Enabled) return;
         var grow = new System.Windows.Media.Animation.DoubleAnimation(from, full, Services.Motion.Reveal) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
         grow.Completed += (_, _) => { box.BeginAnimation(HeightProperty, null); box.ClipToBounds = false; };

@@ -143,7 +143,7 @@
              250 ms, then the app's own box takes over (2026-12-18, the user: an app opened abruptly). -->
         <DataTemplate x:Key="OpenedSkeleton">
             <!-- Grown from nothing, its margin with it: a box of no height still showed its margin as a gap under the row. -->
-            <Grid Loaded="OpenedSkeleton_Loaded" Unloaded="OpenedSkeleton_Unloaded" IsHitTestVisible="False" ClipToBounds="True">
+            <Grid Loaded="OpenedSkeleton_Loaded" SizeChanged="OpenedSkeleton_SizeChanged" IsHitTestVisible="False" ClipToBounds="True">
             <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Margin="10,2,10,10" Padding="16,14,16,16">
                 <!-- The same parts in the same places as the app's own box (OpenedApp): its figures, the days picker, the two
                      charts with their titles and keys, then its processes in three columns (2026-12-18, the user: the grey box
