@@ -34,6 +34,9 @@ public static class Motion
     /// <summary>How long a loader waits before it shows, so what's ready at once never flashes one.</summary>
     public static readonly TimeSpan Grace = TimeSpan.FromMilliseconds(110);
 
+    /// <summary>A loader that came in stays at least this long, so it's seen and not a flicker (the page loader, an opened play).</summary>
+    public static readonly TimeSpan LoaderAtLeast = TimeSpan.FromMilliseconds(300);
+
     /// <summary>Coming in: fast at first, settling into place.</summary>
     public static readonly IEasingFunction Ease = Frozen(new CubicEase { EasingMode = EasingMode.EaseOut });
 

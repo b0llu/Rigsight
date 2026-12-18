@@ -300,6 +300,8 @@ public sealed partial class GamesViewModel
     [RelayCommand]
     private void BackToPlays()
     {
+        _playShown = null;
+        PlayLoading = false;
         OpenedFromList = false;
         FramesView = false;
         MarkOpenRow();

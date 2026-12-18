@@ -859,6 +859,10 @@ public sealed partial class GamesViewModel : ObservableObject
     private async Task ShowPlayAsync(GamePlay play)
     {
         int ask = ++_playAsk;
+        // A play just opened shows a loader until all of it is read, then comes in at once (2026-12-18: its chart arrived
+        // after the rest and moved everything under it). A refresh of the play already open shows none.
+        var began = DateTime.UtcNow;
+        if (_playShown != play.Start) PlayLoading = true;
         PlayStart = play.StartTime;
         PlaySummary = SummaryOf(play);
         // Another play: the one before's stretches don't stand under its figures while its own are read.
@@ -878,6 +882,7 @@ public sealed partial class GamesViewModel : ObservableObject
             ShowStretchRows(null, null, play.Start, null);
             var apps = await _reports.QueryAsync((db, settings) => OtherAppsOf(db, settings, play, gameApps));
             if (ask == _playAsk) OtherApps = apps ?? [];
+            await PlayReadAsync(ask, play, began);
             return;
         }
         var (minutes, stutters, report, cause, devices, drivers, oldRule, closeUps, others) = await _reports.QueryAsync((db, settings) =>
@@ -945,6 +950,28 @@ public sealed partial class GamesViewModel : ObservableObject
             var to = DateTimeOffset.FromUnixTimeMilliseconds(c.EndMs).LocalDateTime;
             return CloseUpsViewModel.RowOf(c, null) with { Title = Lang.T($"{TimeText.Time(from)} to {TimeText.Time(to)}") };
         })];
+        await PlayReadAsync(ask, play, began);
+    }
+
+    /// <summary>An opened play is still being read: its panel shows a loader in place of its parts.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(PlayReady))] private bool _playLoading;
+    public bool PlayReady => !PlayLoading;
+    private long? _playShown;
+
+    /// <summary>
+    /// All of the play is in: its loader goes, once seen long enough, as the page loader's does (it comes in after
+    /// <see cref="Services.Motion.Grace"/>, then stays <see cref="Services.Motion.LoaderAtLeast"/>).
+    /// </summary>
+    private async Task PlayReadAsync(int ask, GamePlay play, DateTime began)
+    {
+        if (ask != _playAsk) return;
+        if (PlayLoading && DateTime.UtcNow - began > Services.Motion.Grace && Services.Motion.Grace + Services.Motion.LoaderAtLeast - (DateTime.UtcNow - began) is var hold && hold > TimeSpan.Zero)
+        {
+            await Task.Delay(hold);
+            if (ask != _playAsk) return;
+        }
+        PlayLoading = false;
+        _playShown = play.Start;
     }
 
     /// <summary>A play as a mark of the chart.</summary>

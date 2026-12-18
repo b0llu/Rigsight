@@ -531,7 +531,7 @@ public partial class MainWindow : Window
     // the page shows through at the standard time, a page come back to clears in the quick time.
     private static readonly TimeSpan SpinnerAfter = Motion.Grace;
     private static readonly Duration SpinnerFadeIn = new(Motion.Quick);
-    private static readonly TimeSpan SpinnerAtLeast = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan SpinnerAtLeast = Motion.LoaderAtLeast;
     private static readonly Duration CoverFadeOut = new(Motion.Standard);
     private static readonly Duration SettleFor = new(Motion.Quick);
     private const double SettleFrom = 0.7;

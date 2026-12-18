@@ -939,8 +939,12 @@
                                                                         Content="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                                             <ContentControl.ContentTemplate>
                                                                 <DataTemplate>
-                                                                    <Border Background="{DynamicResource Surface2Brush}" CornerRadius="0,0,9,9" Margin="0,-1,0,10" Padding="20,6,20,18" Loaded="PlayPanel_Loaded">
-                                                                        <StackPanel>
+                                                                    <Border Background="{DynamicResource Surface2Brush}" CornerRadius="0,0,9,9" Margin="0,-1,0,10" Padding="20,6,20,18">
+                                                                        <Grid>
+                                                                            <!-- A play just opened: a loader until all of it is read, then it fades up into place, as a page does (2026-12-18). -->
+                                                                            <ctl:Spinner Late="True" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" Margin="0,40,0,40"
+                                                                                         Visibility="{Binding PlayLoading, Converter={StaticResource Vis}}" />
+                                                                            <StackPanel Visibility="{Binding PlayReady, Converter={StaticResource Vis}}" ctl:FadeUp.When="{Binding PlayReady}">
                                                                             <!-- What its columns don't say, and its hours on Latency. -->
                                                                             <DockPanel Margin="0,0,0,10">
                                                                                 <Button DockPanel.Dock="Right" Style="{StaticResource QuietLink}" Command="{Binding SeeOnLatencyCommand}" VerticalAlignment="Center"
@@ -1329,7 +1333,8 @@
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
                                             </StackPanel>
-                                                                        </StackPanel>
+                                                                            </StackPanel>
+                                                                        </Grid>
                                                                     </Border>
                                                                 </DataTemplate>
                                                             </ContentControl.ContentTemplate>
