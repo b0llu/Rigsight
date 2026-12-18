@@ -145,27 +145,170 @@
             <!-- Grown from nothing, its margin with it: a box of no height still showed its margin as a gap under the row. -->
             <Grid Loaded="OpenedSkeleton_Loaded" Unloaded="OpenedSkeleton_Unloaded" IsHitTestVisible="False" ClipToBounds="True">
             <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Margin="10,2,10,10" Padding="16,14,16,16">
+                <!-- The same parts in the same places as the app's own box (OpenedApp): its figures, the days picker, the two
+                     charts with their titles and keys, then its processes in three columns (2026-12-18, the user: the grey box
+                     must look like what comes). -->
                 <StackPanel>
+                    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="6">
+                        <UniformGrid Rows="1" Columns="8">
+                            <StackPanel Margin="8,7">
+                                <Border Width="84" Height="8" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,2,0,0" />
+                                <Border Width="52" Height="13" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,7,0,1" />
+                            </StackPanel>
+                            <StackPanel Margin="8,7">
+                                <Border Width="90" Height="8" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,2,0,0" />
+                                <Border Width="96" Height="13" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,7,0,1" />
+                            </StackPanel>
+                            <StackPanel Margin="8,7">
+                                <Border Width="80" Height="8" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,2,0,0" />
+                                <Border Width="22" Height="13" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,7,0,1" />
+                            </StackPanel>
+                            <StackPanel Margin="8,7">
+                                <Border Width="80" Height="8" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,2,0,0" />
+                                <Border Width="18" Height="13" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,7,0,1" />
+                            </StackPanel>
+                            <StackPanel Margin="8,7">
+                                <Border Width="76" Height="8" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,2,0,0" />
+                                <Border Width="60" Height="13" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,7,0,1" />
+                            </StackPanel>
+                            <StackPanel Margin="8,7">
+                                <Border Width="80" Height="8" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,2,0,0" />
+                                <Border Width="34" Height="13" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,7,0,1" />
+                            </StackPanel>
+                            <StackPanel Margin="8,7">
+                                <Border Width="96" Height="8" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,2,0,0" />
+                                <Border Width="34" Height="13" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,7,0,1" />
+                            </StackPanel>
+                            <StackPanel Margin="8,7">
+                                <Border Width="86" Height="8" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,2,0,0" />
+                                <Border Width="46" Height="13" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,7,0,1" />
+                            </StackPanel>
+                        </UniformGrid>
+                    </Border>
+                    <Border Width="326" Height="34" CornerRadius="8" Background="{DynamicResource SurfaceBrush}" HorizontalAlignment="Left" Margin="0,14,0,0" />
                     <Grid Margin="0,12,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="36" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <Border Width="120" Height="11" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,4,0,12" />
-                            <Border Height="126" CornerRadius="6" Background="{DynamicResource HoverBrush}" />
+                            <DockPanel Height="26" Margin="0,0,0,8">
+                                <Border Width="200" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                                <Border Width="44" Height="16" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <!-- The chart's place, lighter than the bars: a chart is mostly empty grid. -->
+                            <Border Height="126" CornerRadius="6" Background="{DynamicResource HoverBrush}" Opacity="0.45" />
                         </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <Border Width="140" Height="11" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,4,0,12" />
-                            <Border Height="126" CornerRadius="6" Background="{DynamicResource HoverBrush}" />
+                        <Grid Grid.Column="2">
+                        <StackPanel>
+                            <DockPanel Height="26" Margin="0,0,0,8">
+                                <Border Width="220" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                                <Border Width="84" Height="16" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <!-- The chart's place, lighter than the bars: a chart is mostly empty grid. -->
+                            <Border Height="126" CornerRadius="6" Background="{DynamicResource HoverBrush}" Opacity="0.45" />
                         </StackPanel>
+                        </Grid>
                     </Grid>
                     <StackPanel Margin="0,26,0,0">
-                        <Border Width="110" Height="11" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" Margin="0,8,0,18" />
-                        <Border Height="12" CornerRadius="3" Background="{DynamicResource HoverBrush}" Margin="0,0,120,14" />
-                        <Border Height="12" CornerRadius="3" Background="{DynamicResource HoverBrush}" Margin="0,0,200,14" />
-                        <Border Height="12" CornerRadius="3" Background="{DynamicResource HoverBrush}" Margin="0,0,160,0" />
+                        <DockPanel Height="30">
+                            <Border Width="92" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                            <Border Width="96" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Border Height="4" CornerRadius="2" Background="{DynamicResource HoverBrush}" />
+                        <UniformGrid Columns="3" Margin="0,9,0,0">
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="120" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="150" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="96" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="110" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="84" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="132" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="90" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="118" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="70" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="104" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="140" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="80" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="98" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="124" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="66" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="112" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="88" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Height="28" Margin="0,0,40,0">
+                                <Border Width="6" Height="6" CornerRadius="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center" Margin="1,0,10,0" />
+                                <Border Width="40" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,52,0" />
+                                <Border Width="76" Height="10" CornerRadius="3" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </UniformGrid>
                     </StackPanel>
                 </StackPanel>
             </Border>
