@@ -289,6 +289,8 @@ public sealed partial class GamesViewModel
     private void OpenPlayAt(GamePlay play)
     {
         _play = play;
+        // Before the rows are marked open: a play not yet read gets no panel, not one put in and taken out again.
+        PlayLoading = _playShown != play.Start;
         OpenedFromList = true;
         FramesView = true;
         OnPropertyChanged(nameof(CanSeeOnLatency));
@@ -312,13 +314,18 @@ public sealed partial class GamesViewModel
     private List<PlayRow> _plainRows = [];
 
     /// <summary>
-    /// The opened play's row is shaded, its panel right under it. Only the panel goes in or out: the other rows stay as they
-    /// are, so their chevrons turn and nothing else is built again (2026-12-18).
+    /// The opened play's row is shaded, its panel right under it once it's read. Only the panel goes in or out: the other
+    /// rows stay as they are, so their chevrons turn and nothing else is built again (2026-12-18).
     /// </summary>
     private void MarkOpenRow()
     {
-        long? open = FramesView ? _play?.Start : null;
-        foreach (var row in _plainRows) row.IsOpen = row.IsPlay && row.Start == open;
+        long? opened = FramesView ? _play?.Start : null;
+        long? open = PlayLoading ? null : opened;
+        foreach (var row in _plainRows)
+        {
+            row.IsOpen = row.IsPlay && row.Start == opened;
+            row.IsLoading = row.IsOpen && PlayLoading;
+        }
         if (!Rows.Where(r => !r.IsPanel).SequenceEqual(_plainRows, ReferenceEqualityComparer.Instance))
         {
             Rows.Clear();

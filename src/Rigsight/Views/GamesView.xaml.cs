@@ -16,8 +16,8 @@ public partial class GamesView : UserControl
         // A game opened is its own page: it starts at its top, and the library keeps its place for the way back.
         DataContextChanged += (_, e) =>
         {
-            if (e.OldValue is ViewModels.GamesViewModel old) { old.PropertyChanged -= OnChanged; old.RunsRangeEditRequested -= OpenRunsRangeEditor; old.PlayOpened -= ShowRuns; old.BackToList -= ShowList; }
-            if (e.NewValue is ViewModels.GamesViewModel vm) { vm.PropertyChanged += OnChanged; vm.RunsRangeEditRequested += OpenRunsRangeEditor; vm.PlayOpened += ShowRuns; vm.BackToList += ShowList; }
+            if (e.OldValue is ViewModels.GamesViewModel old) { old.PropertyChanged -= OnChanged; old.RunsRangeEditRequested -= OpenRunsRangeEditor; old.PlayOpened -= ShowRuns; old.BackToList -= ShowList; old.Rows.CollectionChanged -= OnRowsChanged; }
+            if (e.NewValue is ViewModels.GamesViewModel vm) { vm.PropertyChanged += OnChanged; vm.RunsRangeEditRequested += OpenRunsRangeEditor; vm.PlayOpened += ShowRuns; vm.BackToList += ShowList; vm.Rows.CollectionChanged += OnRowsChanged; }
         };
     }
 
@@ -66,12 +66,53 @@ public partial class GamesView : UserControl
     {
         if (PlaysScroll is null) return;
         Roomy.SetMaxHeight(PlaysScroll, double.PositiveInfinity);
+        // Opened from the chart, its row may be off the window: the page glides to it. A row pressed is in view already and
+        // the page stays (it jumped on every press, 2026-12-18).
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
         {
             if (PlaysScroll.Content is not ItemsControl list || list.Items.OfType<ViewModels.PlayRow>().FirstOrDefault(r => r.IsOpen) is not { } open) return;
             if (list.ItemContainerGenerator.ContainerFromItem(open) is not FrameworkElement row) return;
-            PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset + row.TranslatePoint(new Point(), PageScroll).Y - 90);
+            double at = row.TranslatePoint(new Point(), PageScroll).Y;
+            if (at < 0 || at + row.ActualHeight > PageScroll.ViewportHeight)
+                SmoothWheel.GlideTo(PageScroll, PageScroll.VerticalOffset + at - 90, Services.Motion.Reveal);
         });
+    }
+
+    /// <summary>A panel was just added to Every play (a play read after opening): it grows in, not one shown again.</summary>
+    private bool _panelComing;
+
+    private void OnRowsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (e.NewItems?.OfType<ViewModels.PlayRow>().Any(r => r.IsPanel) == true) _panelComing = true;
+    }
+
+    /// <summary>
+    /// The opened play's panel, all of it read, grows from its row to its full height while its parts fade in, so the rows
+    /// under it slide down once (2026-12-18: it came in at once, then grew again when its chart came). If it would end
+    /// below the window the page glides with it, never so far its row leaves the top.
+    /// </summary>
+    private void PlayPanel_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Border panel || !_panelComing) return;
+        _panelComing = false;
+        double full = panel.ActualHeight;
+        if (full <= 0) return;
+        double top = panel.TranslatePoint(new Point(), PageScroll).Y;
+        double over = top + full + 26 - PageScroll.ViewportHeight;
+        if (over > 0 && Math.Min(over, top - 150) is var by && by > 0)
+            SmoothWheel.GlideTo(PageScroll, PageScroll.VerticalOffset + by, Services.Motion.Reveal);
+        if (!Services.Motion.Enabled) return;
+        var grow = new System.Windows.Media.Animation.DoubleAnimation(0, full, Services.Motion.Reveal) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+        // Back to its own height when done (its stutter lines open and close in it), and its parts drawn sharp again.
+        grow.Completed += (_, _) => { panel.BeginAnimation(HeightProperty, null); panel.ClipToBounds = false; };
+        panel.ClipToBounds = true;
+        panel.BeginAnimation(HeightProperty, grow);
+        if (panel.Child is UIElement parts)
+        {
+            var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, Services.Motion.Reveal) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+            fade.Completed += (_, _) => parts.BeginAnimation(OpacityProperty, null);
+            parts.BeginAnimation(OpacityProperty, fade);
+        }
     }
 
     private System.Windows.Threading.DispatcherTimer? _scrollSettle;

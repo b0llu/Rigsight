@@ -150,9 +150,22 @@ public static class SmoothWheel
         double to = Math.Clamp(from + Step(delta, SystemParameters.WheelScrollLines, sv.ViewportHeight), 0, sv.ScrollableHeight);
         if (!going && Math.Abs(to - sv.VerticalOffset) < 0.5) return false;
         // Its clock starts at the next frame (see OnFrame).
-        Glides[sv] = new Going(sv.VerticalOffset, to, null, sv.VerticalOffset);
+        Glides[sv] = new Going(sv.VerticalOffset, to, null, sv.VerticalOffset, Duration);
         if (!going && Glides.Count == 1) CompositionTarget.Rendering += OnFrame;
         return true;
+    }
+
+    /// <summary>
+    /// <paramref name="sv"/> glided to <paramref name="to"/> over <paramref name="length"/>, on the wheel's curve (a play
+    /// opened on Games brought into view). At once with the app's animations off.
+    /// </summary>
+    internal static void GlideTo(ScrollViewer sv, double to, TimeSpan length)
+    {
+        if (Math.Abs(to - sv.VerticalOffset) < 0.5) return;
+        if (!Services.Motion.Enabled) { sv.ScrollToVerticalOffset(to); return; }
+        bool going = Glides.ContainsKey(sv);
+        Glides[sv] = new Going(sv.VerticalOffset, to, null, sv.VerticalOffset, length);
+        if (!going && Glides.Count == 1) CompositionTarget.Rendering += OnFrame;
     }
 
     /// <summary>
@@ -172,8 +185,8 @@ public static class SmoothWheel
         return Math.Abs(target - at) < LeastStep ? target : at;
     }
 
-    /// <summary>A glide: from where, to where, the frame time it began on (null until its first frame), where it was last put.</summary>
-    private sealed record Going(double From, double Target, TimeSpan? Start, double Set);
+    /// <summary>A glide: from where, to where, the frame time it began on (null until its first frame), where it was last put, how long it takes.</summary>
+    private sealed record Going(double From, double Target, TimeSpan? Start, double Set, TimeSpan Length);
     private static readonly Dictionary<ScrollViewer, Going> Glides = [];
     private static TimeSpan _lastFrame = TimeSpan.MinValue;
 
@@ -206,7 +219,7 @@ public static class SmoothWheel
                 continue;
             }
             var start = g.Start ?? now - FirstStep;
-            double t = (now - start).TotalMilliseconds / Duration.TotalMilliseconds;
+            double t = (now - start).TotalMilliseconds / g.Length.TotalMilliseconds;
             double at = Sharp(g.Set, g.From + (g.Target - g.From) * Ease(t), g.Target);
             sv.ScrollToVerticalOffset(at);
             if (t >= 1 || at == g.Target) Glides.Remove(sv);

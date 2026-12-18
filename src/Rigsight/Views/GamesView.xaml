@@ -802,7 +802,11 @@
                                                                     <Border Background="{DynamicResource TextBrush}" Opacity="0.06" CornerRadius="9,9,0,0" />
                                                                 </Grid>
                                                                 <!-- It opens: a chevron at its start, turned down while open (as Where it stuttered's lines, 2026-12-18). -->
+                                                                <!-- While it's read: the ring where the chevron is; its panel comes once all of it is in (2026-12-18). -->
+                                                                <ctl:Spinner Late="True" Width="12" Height="12" StrokeThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="13,15,0,0"
+                                                                             Visibility="{Binding IsLoading, Converter={StaticResource Vis}}" />
                                                                 <TextBlock Text="&#xE76C;" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource MutedBrush}"
+                                                                           Visibility="{Binding IsLoading, Converter={StaticResource Vis}, ConverterParameter=Invert}"
                                                                            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,16,0,0" RenderTransformOrigin="0.5,0.5">
                                                                     <TextBlock.RenderTransform><RotateTransform /></TextBlock.RenderTransform>
                                                                     <TextBlock.Style>
@@ -939,12 +943,8 @@
                                                                         Content="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                                             <ContentControl.ContentTemplate>
                                                                 <DataTemplate>
-                                                                    <Border Background="{DynamicResource Surface2Brush}" CornerRadius="0,0,9,9" Margin="0,-1,0,10" Padding="20,6,20,18">
-                                                                        <Grid>
-                                                                            <!-- A play just opened: a loader until all of it is read, then it fades up into place, as a page does (2026-12-18). -->
-                                                                            <ctl:Spinner Late="True" Width="28" Height="28" StrokeThickness="3" HorizontalAlignment="Center" Margin="0,40,0,40"
-                                                                                         Visibility="{Binding PlayLoading, Converter={StaticResource Vis}}" />
-                                                                            <StackPanel Visibility="{Binding PlayReady, Converter={StaticResource Vis}}" ctl:FadeUp.When="{Binding PlayReady}">
+                                                                    <Border Background="{DynamicResource Surface2Brush}" CornerRadius="0,0,9,9" Margin="0,-1,0,10" Padding="20,6,20,18" Loaded="PlayPanel_Loaded">
+                                                                        <StackPanel>
                                                                             <!-- What its columns don't say, and its hours on Latency. -->
                                                                             <DockPanel Margin="0,0,0,10">
                                                                                 <Button DockPanel.Dock="Right" Style="{StaticResource QuietLink}" Command="{Binding SeeOnLatencyCommand}" VerticalAlignment="Center"
@@ -1333,8 +1333,7 @@
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
                                             </StackPanel>
-                                                                            </StackPanel>
-                                                                        </Grid>
+                                                                        </StackPanel>
                                                                     </Border>
                                                                 </DataTemplate>
                                                             </ContentControl.ContentTemplate>

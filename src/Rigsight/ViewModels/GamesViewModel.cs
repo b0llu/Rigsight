@@ -110,6 +110,18 @@ public sealed record PlayRow : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsOpen)));
         }
     }
+    private bool _isLoading;
+    /// <summary>Just opened and still being read: the ring turns where its chevron is, and its panel isn't in yet.</summary>
+    public bool IsLoading
+    {
+        get => _isLoading;
+        set
+        {
+            if (_isLoading == value) return;
+            _isLoading = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLoading)));
+        }
+    }
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool IsChange { get; init; }
     /// <summary>The opened play's own panel, right under its row (2026-12-17, approved canvas: a play opens in its row).</summary>
@@ -859,8 +871,6 @@ public sealed partial class GamesViewModel : ObservableObject
     private async Task ShowPlayAsync(GamePlay play)
     {
         int ask = ++_playAsk;
-        // A play just opened shows a loader until all of it is read, then comes in at once (2026-12-18: its chart arrived
-        // after the rest and moved everything under it). A refresh of the play already open shows none.
         var began = DateTime.UtcNow;
         if (_playShown != play.Start) PlayLoading = true;
         PlayStart = play.StartTime;
@@ -953,9 +963,13 @@ public sealed partial class GamesViewModel : ObservableObject
         await PlayReadAsync(ask, play, began);
     }
 
-    /// <summary>An opened play is still being read: its panel shows a loader in place of its parts.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(PlayReady))] private bool _playLoading;
-    public bool PlayReady => !PlayLoading;
+    /// <summary>
+    /// A play just opened is still being read: its row shows the ring and its panel comes in only once all of it is read,
+    /// whole (2026-12-18: a short box that grew when its chart came pushed every row under it down twice). A refresh of
+    /// the play already open shows none.
+    /// </summary>
+    [ObservableProperty] private bool _playLoading;
+    partial void OnPlayLoadingChanged(bool value) => MarkOpenRow();
     private long? _playShown;
 
     /// <summary>
@@ -970,8 +984,8 @@ public sealed partial class GamesViewModel : ObservableObject
             await Task.Delay(hold);
             if (ask != _playAsk) return;
         }
-        PlayLoading = false;
         _playShown = play.Start;
+        PlayLoading = false;
     }
 
     /// <summary>A play as a mark of the chart.</summary>
