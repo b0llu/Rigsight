@@ -139,11 +139,12 @@
         <!-- What opens under an app's row (1.24): one card. Its facts of today in one row on the black bar, the period picker
              over the two charts it changes, and its processes in three columns under them, with no panel or lines of their
              own. Built only for an app that is open (see the row's template), so the other rows stay as light as they were. -->
-        <!-- An opened app whose processes are still on their way: grey shapes where its charts and processes will stand
-             (2026-12-18, the user: an app opened abruptly). It grows in only if the wait passes 150 ms (OpenedSkeleton_Loaded). -->
+        <!-- An app just opened: grey shapes where its charts and processes will stand, grown in at once and kept at least
+             250 ms, then the app's own box takes over (2026-12-18, the user: an app opened abruptly). -->
         <DataTemplate x:Key="OpenedSkeleton">
-            <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Margin="10,2,10,10" Padding="16,14,16,16"
-                    Loaded="OpenedSkeleton_Loaded" Unloaded="OpenedSkeleton_Unloaded" IsHitTestVisible="False">
+            <!-- Grown from nothing, its margin with it: a box of no height still showed its margin as a gap under the row. -->
+            <Grid Loaded="OpenedSkeleton_Loaded" Unloaded="OpenedSkeleton_Unloaded" IsHitTestVisible="False" ClipToBounds="True">
+            <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Margin="10,2,10,10" Padding="16,14,16,16">
                 <StackPanel>
                     <Grid Margin="0,12,0,0">
                         <Grid.ColumnDefinitions>
@@ -168,6 +169,7 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
+            </Grid>
         </DataTemplate>
 
         <DataTemplate x:Key="OpenedApp">

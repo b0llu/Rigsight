@@ -131,7 +131,15 @@ public sealed partial class ProcRow(string exe) : ObservableObject
     // The list opens once the agent has sent the processes (a spinner in the chevron's place until then), not as an
     // empty gap before.
     public bool ShowChildren => IsExpanded && Children.Count > 0;
-    public bool IsLoading => IsExpanded && Children.Count == 0;
+    public bool IsLoading => IsExpanded && (Children.Count == 0 || IsOpening);
+
+    /// <summary>
+    /// Just opened by a click or a key: its grey box shows at least this long, so an answer that comes at once doesn't
+    /// flash it (2026-12-18, the user: a gap showed under the row, then the box popped in). Set by the Processes page.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLoading))]
+    private bool _isOpening;
     /// <summary>The opened app's card lists its processes: with one, its own row says all there is to say.</summary>
     public bool ShowProcesses => IsExpanded && Children.Count > 1;
 

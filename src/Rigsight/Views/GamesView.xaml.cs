@@ -117,10 +117,13 @@ public partial class GamesView : UserControl
         double over = top + rowInBox + row.ActualHeight + full + 26 - PageScroll.ViewportHeight;
         if (over > 0 && Math.Min(over, top + rowInBox - 90) is var by && by > 0)
             SmoothWheel.GlideTo(PageScroll, PageScroll.VerticalOffset + by, Services.Motion.Reveal);
-        if (!Services.Motion.Enabled) return;
+        // The box follows the panel from now on: a stretch opened under Where it stuttered makes it taller, and the box grows
+        // with it rather than scrolling inside the page (2026-12-18, the user: the page lagged with a stretch open).
+        panel.SizeChanged -= FollowPanel;
+        if (!Services.Motion.Enabled) { panel.SizeChanged += FollowPanel; return; }
         var grow = new System.Windows.Media.Animation.DoubleAnimation(0, panel.ActualHeight, Services.Motion.Reveal) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
         // Back to its own height when done (its stutter lines open and close in it), and its parts drawn sharp again.
-        grow.Completed += (_, _) => { panel.BeginAnimation(HeightProperty, null); panel.ClipToBounds = false; };
+        grow.Completed += (_, _) => { panel.BeginAnimation(HeightProperty, null); panel.ClipToBounds = false; panel.SizeChanged += FollowPanel; };
         panel.ClipToBounds = true;
         panel.BeginAnimation(HeightProperty, grow);
         if (panel.Child is UIElement parts)
@@ -146,6 +149,17 @@ public partial class GamesView : UserControl
             (_, _) => { _scrollSettle!.Stop(); if (PlaysScroll?.Content is UIElement l) l.IsHitTestVisible = true; }, Dispatcher);
         _scrollSettle.Stop();
         _scrollSettle.Start();
+    }
+
+    /// <summary>The opened play's panel changed height (a stretch opened or closed in it): the box takes the new height.</summary>
+    private void FollowPanel(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.HeightChanged || sender is not Border panel || PlaysScroll is null || OpenRow() is not { } row) return;
+        double usual = Math.Round(400 * Roomy.Factor);
+        double rowInBox = Math.Max(0, row.TranslatePoint(new Point(), PlaysScroll).Y);
+        double tall = Math.Max(usual, rowInBox + row.ActualHeight + panel.ActualHeight + panel.Margin.Top + panel.Margin.Bottom);
+        var length = Services.Motion.Enabled ? Services.Motion.Standard : TimeSpan.Zero;
+        PlaysScroll.BeginAnimation(MaxHeightProperty, new System.Windows.Media.Animation.DoubleAnimation(PlaysScroll.ActualHeight, tall, length) { EasingFunction = Services.Motion.Ease });
     }
 
     /// <summary>The opened play closed: the box shrinks back to its usual height in the same time it grew.</summary>

@@ -113,13 +113,21 @@ public partial class ProcessesView : UserControl
         if (sender is FrameworkElement { DataContext: ProcRow row }) Open(row);
     }
 
-    /// <summary>Opens or closes an app's box; one being opened grows in (see <see cref="OpenedApp_Loaded"/>).</summary>
+    /// <summary>Opens or closes an app's box; one being opened shows its grey box first (see <see cref="OpenedSkeleton_Loaded"/>).</summary>
     private void Open(ProcRow row)
     {
         Vm?.ToggleCommand.Execute(row);
-        _opening = row.IsExpanded ? (row, Environment.TickCount64) : default;
+        if (!row.IsExpanded) { _opening = default; row.IsOpening = false; return; }
+        _opening = (row, Environment.TickCount64);
         _skeletonShown = 0;
+        row.IsOpening = true;
+        var hold = new System.Windows.Threading.DispatcherTimer { Interval = LeastGrey };
+        hold.Tick += (_, _) => { hold.Stop(); row.IsOpening = false; };
+        hold.Start();
     }
+
+    /// <summary>How long an app just opened shows its grey box at least, its answer in or not (the user: 200 to 300 ms).</summary>
+    internal static readonly TimeSpan LeastGrey = TimeSpan.FromMilliseconds(250);
 
     /// <summary>The app just opened by a click or a key, and when: only its box grows in, not one built again on scrolling back.</summary>
     private (ProcRow? Row, long At) _opening;
@@ -129,25 +137,20 @@ public partial class ProcessesView : UserControl
 
     private bool JustOpened(object? data) => data is ProcRow row && ReferenceEquals(row, _opening.Row) && Environment.TickCount64 - _opening.At < 15_000;
 
-    /// <summary>
-    /// The grey box of an app whose processes are on their way: it grows in only once the wait passes 150 ms, so a quick
-    /// answer shows no shapes at all (2026-12-18).
-    /// </summary>
+    /// <summary>The grey box of an app just opened: it grows in at once, margin and all, so no gap shows under the row first.</summary>
     private void OpenedSkeleton_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement box) return;
         double full = box.ActualHeight;
-        if (!JustOpened(box.DataContext) || full <= 0) { box.Visibility = Visibility.Collapsed; return; }
-        box.Height = 0;
-        box.ClipToBounds = true;
-        var grow = new System.Windows.Media.Animation.DoubleAnimation(0, full, Services.Motion.Enabled ? Services.Motion.Reveal : TimeSpan.Zero)
-            { BeginTime = TimeSpan.FromMilliseconds(150), EasingFunction = Services.Motion.Ease };
+        if (!JustOpened(box.DataContext) || full <= 0 || !Services.Motion.Enabled) return;
+        var grow = new System.Windows.Media.Animation.DoubleAnimation(0, full, Services.Motion.Reveal) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
         box.BeginAnimation(HeightProperty, grow);
     }
 
     private void OpenedSkeleton_Unloaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement box && JustOpened(box.DataContext)) _skeletonShown = box.ActualHeight;
+        // The grey box's own height, without the margin the app's box keeps too.
+        if (sender is FrameworkElement box && JustOpened(box.DataContext)) _skeletonShown = Math.Max(0, box.ActualHeight - 12);
     }
 
     /// <summary>
