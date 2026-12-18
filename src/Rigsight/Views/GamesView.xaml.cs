@@ -65,18 +65,26 @@ public partial class GamesView : UserControl
     private void ShowRuns()
     {
         if (PlaysScroll is null) return;
-        Roomy.SetMaxHeight(PlaysScroll, double.PositiveInfinity);
         // Opened from the chart, its row may be off the window: the page glides to it. A row pressed is in view already and
         // the page stays (it jumped on every press, 2026-12-18).
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
         {
-            if (PlaysScroll.Content is not ItemsControl list || list.Items.OfType<ViewModels.PlayRow>().FirstOrDefault(r => r.IsOpen) is not { } open) return;
-            if (list.ItemContainerGenerator.ContainerFromItem(open) is not FrameworkElement row) return;
+            if (OpenRow() is not { } row) return;
+            // Half hidden in the box (or opened from the chart): brought in by the least scroll, at once, so the panel's grow
+            // starts from where the row really is.
+            double inBox = row.TranslatePoint(new Point(), PlaysScroll).Y;
+            if (inBox < 0) PlaysScroll.ScrollToVerticalOffset(PlaysScroll.VerticalOffset + inBox);
+            else if (inBox + row.ActualHeight > PlaysScroll.ViewportHeight) PlaysScroll.ScrollToVerticalOffset(PlaysScroll.VerticalOffset + inBox + row.ActualHeight - PlaysScroll.ViewportHeight);
             double at = row.TranslatePoint(new Point(), PageScroll).Y;
             if (at < 0 || at + row.ActualHeight > PageScroll.ViewportHeight)
                 SmoothWheel.GlideTo(PageScroll, PageScroll.VerticalOffset + at - 90, Services.Motion.Reveal);
         });
     }
+
+    /// <summary>The opened play's row in Every play, if it's there.</summary>
+    private FrameworkElement? OpenRow() =>
+        PlaysScroll?.Content is ItemsControl list && list.Items.OfType<ViewModels.PlayRow>().FirstOrDefault(r => r.IsOpen) is { } open
+            ? list.ItemContainerGenerator.ContainerFromItem(open) as FrameworkElement : null;
 
     /// <summary>A panel was just added to Every play (a play read after opening): it grows in, not one shown again.</summary>
     private bool _panelComing;
@@ -87,22 +95,30 @@ public partial class GamesView : UserControl
     }
 
     /// <summary>
-    /// The opened play's panel, all of it read, grows from its row to its full height while its parts fade in, so the rows
-    /// under it slide down once (2026-12-18: it came in at once, then grew again when its chart came). If it would end
-    /// below the window the page glides with it, never so far its row leaves the top.
+    /// The opened play's panel, all of it read, grows from its row to its full height while its parts fade in. Every play
+    /// stays a box (2026-12-18, way A on the canvas: turning into the whole list pushed every card under it thousands of
+    /// pixels down): the box grows down by the panel in the same move, so only the cards under it move, once. If the panel
+    /// would then end below the window the page glides with it, never so far its row leaves the top.
     /// </summary>
     private void PlayPanel_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is not Border panel || !_panelComing) return;
         _panelComing = false;
-        double full = panel.ActualHeight;
-        if (full <= 0) return;
-        double top = panel.TranslatePoint(new Point(), PageScroll).Y;
-        double over = top + full + 26 - PageScroll.ViewportHeight;
-        if (over > 0 && Math.Min(over, top - 150) is var by && by > 0)
+        double full = panel.ActualHeight + panel.Margin.Top + panel.Margin.Bottom;
+        if (full <= 0 || PlaysScroll is null || OpenRow() is not { } row) return;
+        // The pressed row stays where it is: the box grows down by what the panel needs below it (2026-12-18: gliding the
+        // play to the box's top took it off the window when the box's top was above it).
+        double usual = Math.Round(400 * Roomy.Factor), was = PlaysScroll.ActualHeight;
+        double rowInBox = Math.Max(0, row.TranslatePoint(new Point(), PlaysScroll).Y);
+        double tall = Math.Max(usual, rowInBox + row.ActualHeight + full);
+        var length = Services.Motion.Enabled ? Services.Motion.Reveal : TimeSpan.Zero;
+        PlaysScroll.BeginAnimation(MaxHeightProperty, new System.Windows.Media.Animation.DoubleAnimation(was, tall, length) { EasingFunction = Services.Motion.Ease });
+        double top = PlaysScroll.TranslatePoint(new Point(), PageScroll).Y;
+        double over = top + rowInBox + row.ActualHeight + full + 26 - PageScroll.ViewportHeight;
+        if (over > 0 && Math.Min(over, top + rowInBox - 90) is var by && by > 0)
             SmoothWheel.GlideTo(PageScroll, PageScroll.VerticalOffset + by, Services.Motion.Reveal);
         if (!Services.Motion.Enabled) return;
-        var grow = new System.Windows.Media.Animation.DoubleAnimation(0, full, Services.Motion.Reveal) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+        var grow = new System.Windows.Media.Animation.DoubleAnimation(0, panel.ActualHeight, Services.Motion.Reveal) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
         // Back to its own height when done (its stutter lines open and close in it), and its parts drawn sharp again.
         grow.Completed += (_, _) => { panel.BeginAnimation(HeightProperty, null); panel.ClipToBounds = false; };
         panel.ClipToBounds = true;
@@ -132,10 +148,14 @@ public partial class GamesView : UserControl
         _scrollSettle.Start();
     }
 
-    /// <summary>The opened play closed: the list is a box of its usual height again.</summary>
+    /// <summary>The opened play closed: the box shrinks back to its usual height in the same time it grew.</summary>
     private void ShowList()
     {
-        if (PlaysScroll is not null) Roomy.SetMaxHeight(PlaysScroll, 400);
+        if (PlaysScroll is null) return;
+        double usual = Math.Round(400 * Roomy.Factor), was = PlaysScroll.ActualHeight;
+        if (!Services.Motion.Enabled || was <= usual) { PlaysScroll.BeginAnimation(MaxHeightProperty, null); return; }
+        var shrink = new System.Windows.Media.Animation.DoubleAnimation(was, usual, Services.Motion.Reveal) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+        PlaysScroll.BeginAnimation(MaxHeightProperty, shrink);
     }
 
     /// <summary>

@@ -110,7 +110,66 @@ public partial class ProcessesView : UserControl
     {
         // Ctrl or Shift with the click picks rows (the list does that itself); a plain click opens the app.
         if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0) return;
-        if (sender is FrameworkElement { DataContext: ProcRow row }) Vm?.ToggleCommand.Execute(row);
+        if (sender is FrameworkElement { DataContext: ProcRow row }) Open(row);
+    }
+
+    /// <summary>Opens or closes an app's box; one being opened grows in (see <see cref="OpenedApp_Loaded"/>).</summary>
+    private void Open(ProcRow row)
+    {
+        Vm?.ToggleCommand.Execute(row);
+        _opening = row.IsExpanded ? (row, Environment.TickCount64) : default;
+        _skeletonShown = 0;
+    }
+
+    /// <summary>The app just opened by a click or a key, and when: only its box grows in, not one built again on scrolling back.</summary>
+    private (ProcRow? Row, long At) _opening;
+
+    /// <summary>How tall the grey box had grown before the app's own box took its place.</summary>
+    private double _skeletonShown;
+
+    private bool JustOpened(object? data) => data is ProcRow row && ReferenceEquals(row, _opening.Row) && Environment.TickCount64 - _opening.At < 15_000;
+
+    /// <summary>
+    /// The grey box of an app whose processes are on their way: it grows in only once the wait passes 150 ms, so a quick
+    /// answer shows no shapes at all (2026-12-18).
+    /// </summary>
+    private void OpenedSkeleton_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement box) return;
+        double full = box.ActualHeight;
+        if (!JustOpened(box.DataContext) || full <= 0) { box.Visibility = Visibility.Collapsed; return; }
+        box.Height = 0;
+        box.ClipToBounds = true;
+        var grow = new System.Windows.Media.Animation.DoubleAnimation(0, full, Services.Motion.Enabled ? Services.Motion.Reveal : TimeSpan.Zero)
+            { BeginTime = TimeSpan.FromMilliseconds(150), EasingFunction = Services.Motion.Ease };
+        box.BeginAnimation(HeightProperty, grow);
+    }
+
+    private void OpenedSkeleton_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement box && JustOpened(box.DataContext)) _skeletonShown = box.ActualHeight;
+    }
+
+    /// <summary>
+    /// An app's box, all its processes in: it grows from its row (or from the grey box's height) to its full height while
+    /// its parts fade in, so what's under it moves once (2026-12-18: it appeared at once, then grew as its parts came).
+    /// </summary>
+    private void OpenedApp_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Border box || !JustOpened(box.DataContext)) return;
+        _opening = default;
+        double full = box.ActualHeight, from = Math.Min(_skeletonShown, full);
+        if (full <= 0 || !Services.Motion.Enabled) return;
+        var grow = new System.Windows.Media.Animation.DoubleAnimation(from, full, Services.Motion.Reveal) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+        grow.Completed += (_, _) => { box.BeginAnimation(HeightProperty, null); box.ClipToBounds = false; };
+        box.ClipToBounds = true;
+        box.BeginAnimation(HeightProperty, grow);
+        if (box.Child is UIElement parts)
+        {
+            var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, Services.Motion.Reveal) { EasingFunction = Services.Motion.Ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+            fade.Completed += (_, _) => parts.BeginAnimation(OpacityProperty, null);
+            parts.BeginAnimation(OpacityProperty, fade);
+        }
     }
 
     private void List_KeyDown(object sender, KeyEventArgs e)
@@ -118,7 +177,7 @@ public partial class ProcessesView : UserControl
         if (Vm is not { } vm || vm.Question.IsOpen || e.OriginalSource is not ListBoxItem { DataContext: ProcRow row } item) return;
         if (e.Key is Key.Enter or Key.Space && Keyboard.Modifiers == ModifierKeys.None)
         {
-            vm.ToggleCommand.Execute(row);
+            Open(row);
             e.Handled = true;
         }
         else if (e.Key == Key.Apps || (e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) || (e.SystemKey == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift))
