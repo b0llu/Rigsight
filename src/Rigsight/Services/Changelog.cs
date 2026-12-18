@@ -170,6 +170,10 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.33.1", 12, 18,
+            better: [Lang.T("Opening a play on Games grows its details under its row while the row stays where it is, and the cards below move down once."),
+                Lang.T("Opening an app on Processes shows its outline at once, then its figures, charts and processes fade in.")],
+            fixedBugs: [Lang.T("Opening a play on Games no longer turns Every play into one long list that pushes the rest of the page far down.")]),
         V("1.33.0", 12, 17,
             feature: new(Lang.T("A clearer game page"), Lang.T("A game's page says how it runs in four figures, and each play opens right in its row."),
                 [Lang.T("Open a play in Every play to see its minutes, its stutters by how long they took, and the other apps that were open."),
