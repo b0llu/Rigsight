@@ -57,7 +57,7 @@ public readonly record struct DriverBurst(double EndMs, int Us, int Cpu, string 
 /// <param name="Long">Bursts of <see cref="DriverRules.LongUs"/> or more.</param>
 /// <param name="Split">Its DPCs and interrupts apart, and how long its calls took (the Latency page, issue #15); null in
 /// what was kept before the split was (it then reads "not kept apart then").</param>
-public sealed record DriverTally(long Ts, string Driver, int Count, long TotalUs, int LongestUs, int Long, DriverSplit? Split = null);
+public sealed record DriverTally(long Ts, string Driver, long Count, long TotalUs, int LongestUs, int Long, DriverSplit? Split = null);
 
 /// <summary>
 /// A driver's work kept apart by kind (deferred procedure calls, timer DPCs counted with them, and interrupts) and its calls

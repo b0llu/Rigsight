@@ -60,7 +60,7 @@ public sealed partial class RigsightDb
             long L(int i) => r.IsDBNull(6 + i) ? 0 : r.GetInt64(6 + i);
             split = new DriverSplit((int)L(0), L(1), (int)L(2), (int)L(3), L(4), (int)L(5), [L(6), L(7), L(8), L(9), L(10), L(11)]);
         }
-        return new DriverTally(r.GetInt64(0), r.GetString(1), r.GetInt32(2), r.GetInt64(3), r.GetInt32(4), r.GetInt32(5), split);
+        return new DriverTally(r.GetInt64(0), r.GetString(1), r.GetInt64(2), r.GetInt64(3), r.GetInt32(4), r.GetInt32(5), split);
     }
 
     // The app reads a database the agent made, which may be from before driver activity (no tables or columns yet).
@@ -189,7 +189,7 @@ public sealed partial class RigsightDb
         using var cmd = Cmd("SELECT ts, driver, n, total_us, longest_us, long_n FROM driver_minute WHERE ts >= $f AND ts < $t AND longest_us >= $m ORDER BY ts",
             ("$f", from), ("$t", to), ("$m", minUs));
         using var r = cmd.ExecuteReader();
-        while (r.Read()) list.Add(new DriverTally(r.GetInt64(0), r.GetString(1), r.GetInt32(2), r.GetInt64(3), r.GetInt32(4), r.GetInt32(5)));
+        while (r.Read()) list.Add(new DriverTally(r.GetInt64(0), r.GetString(1), r.GetInt64(2), r.GetInt64(3), r.GetInt32(4), r.GetInt32(5)));
         return list;
     }
 
@@ -222,7 +222,7 @@ public sealed partial class RigsightDb
             WHERE d.ts >= $f AND d.ts < $t AND {GameWhere(games, inGames)} GROUP BY d.driver
             """, ("$f", from), ("$t", to));
         using var r = cmd.ExecuteReader();
-        while (r.Read()) list.Add(new DriverTally(0, r.GetString(1), r.GetInt32(2), r.GetInt64(3), r.GetInt32(4), r.GetInt32(5)));
+        while (r.Read()) list.Add(new DriverTally(0, r.GetString(1), r.GetInt64(2), r.GetInt64(3), r.GetInt32(4), r.GetInt32(5)));
         return list;
     }
 
