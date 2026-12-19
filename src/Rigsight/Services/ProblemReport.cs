@@ -4,6 +4,7 @@ using System.Text;
 using Rigsight.Core;
 using Rigsight.Core.Protocol;
 using Rigsight.Core.Settings;
+using Rigsight.Core.Stability;
 
 namespace Rigsight.Services;
 
@@ -67,6 +68,9 @@ public static class ProblemReport
         /// <summary>The main readings at this moment, a line per part ("CPU: temperature none, load 12.0 %…"): a sensor
         /// that is listed and still reads nothing shows here and nowhere else.</summary>
         public IReadOnlyList<string> Readings { get; init; } = [];
+
+        /// <summary>The agent's recent runs and how each ended, its heading first (see <see cref="RunLines"/>).</summary>
+        public IReadOnlyList<string> Runs { get; init; } = [];
     }
 
     public static string Build(Facts f)
@@ -77,6 +81,7 @@ public static class ProblemReport
         sb.AppendLine("Agent: " + (!f.AgentConnected ? "not running" : f.AgentIsAdmin ? "running with admin rights" : "running without admin rights")
             + (f.AgentConnected && f.AgentVersion is not null ? $", version {f.AgentVersion}" : ""));
         foreach (var line in f.Details) sb.AppendLine(line);
+        foreach (var line in f.Runs) sb.AppendLine(line);
         if (f.Hardware.Count > 0)
         {
             sb.AppendLine("Hardware:");
@@ -223,6 +228,50 @@ public static class ProblemReport
             AgentVersion = agentVersion,
             Details = details,
             Readings = readings ?? [],
+            Runs = RunLines(AgentRuns.Read(RigsightPaths.DataDir), DateTime.Now, connected),
         }));
     }
+
+    /// <summary>How far back <see cref="RunLines"/> looks, and the most runs it lists.</summary>
+    internal static readonly TimeSpan RunsBack = TimeSpan.FromDays(7);
+    internal const int RunsListed = 30;
+
+    /// <summary>
+    /// The agent's runs of the last <see cref="RunsBack"/>, newest first, a line each: when it started and ended, its version,
+    /// how it ended, and how long nothing ran before the next start. The log's tail can be hours long on a busy PC, so a
+    /// stop from yesterday is only ever here.
+    /// </summary>
+    /// <param name="agentRunning">The window is connected to an agent now: a last run with no end is that one.</param>
+    internal static List<string> RunLines(IReadOnlyList<AgentRunRecord> runs, DateTime now, bool agentRunning)
+    {
+        var recent = runs.Where(r => (r.End ?? now) >= now - RunsBack).TakeLast(RunsListed).ToList();
+        if (recent.Count == 0) return [runs.Count == 0 ? "Agent runs: none on record" : $"Agent runs: none in the last {RunsBack.Days} days"];
+        var lines = new List<string> { $"Agent runs, the last {RunsBack.Days} days, newest first ({recent.Count} of {runs.Count} on record):" };
+        for (int i = recent.Count - 1; i >= 0; i--)
+        {
+            var r = recent[i];
+            bool last = i == recent.Count - 1 && ReferenceEquals(r, runs[^1]);
+            string end = r.End is { } e ? (e.Date == r.Start.Date ? $"{e:HH:mm:ss}" : $"{e:yyyy-MM-dd HH:mm:ss}") : last && agentRunning ? "now" : "?";
+            string line = $"  {r.Start:yyyy-MM-dd HH:mm:ss} to {end}, {r.Version}, {HowItEnded(r.How, last, agentRunning)}";
+            if (r.End is { } ended && i + 1 < recent.Count && recent[i + 1].Start - ended is var off && off >= TimeSpan.FromMinutes(1))
+                line += $"; nothing ran for {Span(off)} after";
+            lines.Add(line);
+        }
+        return lines;
+    }
+
+    private static string Span(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours} h {t.Minutes} min" : $"{(int)t.TotalMinutes} min";
+
+    private static string HowItEnded(AgentEnd how, bool last, bool agentRunning) => how switch
+    {
+        AgentEnd.Running => !last ? "no end on record" : agentRunning ? "running" : "gone, not judged yet",
+        AgentEnd.Quit => "quit from the tray",
+        AgentEnd.Restart => "started itself again",
+        AgentEnd.Update => "closed by an update or the installer",
+        AgentEnd.WindowsClosing => "Windows shut down, restarted or signed out",
+        AgentEnd.Crashed => "crashed (Windows logged it)",
+        AgentEnd.PcWentDown => "the PC shut off suddenly",
+        AgentEnd.Unknown => "ended, nothing on record says why",
+        _ => throw new ArgumentOutOfRangeException(nameof(how), how, null),
+    };
 }
