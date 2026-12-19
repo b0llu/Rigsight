@@ -28,17 +28,6 @@ internal static class PartInk
 
     public static Brush Of(TimePart part) => part == TimePart.NotKnown ? Hatch : Res(BrushKey(part));
 
-    public static string Name(TimePart part) => part switch
-    {
-        TimePart.Cpu => Lang.T("Game working on the CPU"),
-        TimePart.Gpu => Lang.T("Waiting for the GPU"),
-        TimePart.Game => Lang.T("Waiting for other parts of the game"),
-        TimePart.Core => Lang.T("Waiting for a free core"),
-        TimePart.Drive => Lang.T("Reading from the drive"),
-        TimePart.Driver => Lang.T("A driver on its core"),
-        _ => Lang.T("Not known"),
-    };
-
     public static Brush Res(string key) => Application.Current?.TryFindResource(key) as Brush ?? Brushes.Gray;
 
     private static Brush? _hatch;
@@ -296,7 +285,7 @@ public sealed class SlowFramesChart : FrameworkElement
                 Big = PartInk.Ms(f.Ms),
                 BigWord = Lang.T($"against a usual {PartInk.Ms(f.Usual)}"),
                 Split = [.. f.Extra.Select((v, i) => (PartInk.Of((TimePart)i), v)).Where(s => s.v > 0)],
-                Rows = [.. parts.Select(p => new RichRow(PartInk.Of((TimePart)p.i), PartInk.Name((TimePart)p.i), PartInk.Ms(p.v)))],
+                Rows = [.. parts.Select(p => new RichRow(PartInk.Of((TimePart)p.i), Core.CloseUps.Parts.Name((TimePart)p.i), PartInk.Ms(p.v)))],
                 Foot = Lang.T("Click to open it"),
             };
             RichHover.Draw(dc, this, tip, new Rect(x - 8, plot.Top, 16, plot.Height), new Rect(0, 0, ActualWidth, ActualHeight + 200));
@@ -443,7 +432,7 @@ public sealed class LanesChart : FrameworkElement
         bool before = s.To <= fa, after = s.From >= fb, whole = s.From >= fa && s.To <= fb;
         string inside = before || after ? Lang.T("No") : whole ? Lang.T("Yes") : Lang.T("Partly");
         string where = before ? Lang.T($"{fa - s.To:0.0} ms before {what}") : after ? Lang.T($"{s.From - fb:0.0} ms after {what}") : Lang.T($"inside {what}");
-        string title = s.Name is { Length: > 0 } n ? n : lane.Kind == LaneKind.Game ? PartInk.Name(s.TimePart) : lane.Name;
+        string title = s.Name is { Length: > 0 } n ? n : lane.Kind == LaneKind.Game ? Core.CloseUps.Parts.Name(s.TimePart) : lane.Name;
         var facts = new List<RichFact>
         {
             new(Lang.T("STARTS"), Lang.T($"{s.From:0.0} ms in")),

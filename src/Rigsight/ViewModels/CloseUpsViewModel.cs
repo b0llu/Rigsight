@@ -534,7 +534,7 @@ public sealed partial class CloseUpOpened : ObservableObject
         Thumb = thumb;
         GameIcon = icon;
         Frames = [.. r.Slow.Select(f => new SlowFrameDot(f.AtMs, f.Ms, f.UsualMs, f.Extra, TimeText.At(DateTimeOffset.FromUnixTimeMilliseconds(f.AtMs).LocalDateTime, "h:mm:ss tt")))];
-        PartRows = [.. Core.CloseUps.Parts.All.Select(p => (int)p).Select(i => new CloseUpPartRow(i, PartInk.Name((TimePart)i), PartInk.Ms(r.Extra[i]),
+        PartRows = [.. Core.CloseUps.Parts.All.Select(p => (int)p).Select(i => new CloseUpPartRow(i, Core.CloseUps.Parts.Name((TimePart)i), PartInk.Ms(r.Extra[i]),
             (TimePart)i is TimePart.Game or TimePart.Driver ? "TextBrush" : (TimePart)i == TimePart.NotKnown ? "MutedBrush" : PartInk.BrushKey((TimePart)i),
             PartInk.Ms(r.Slow.Count > 0 ? r.Extra[i] / r.Slow.Count : 0), PartInk.Ms(r.Smooth[i])))];
         Drivers = [.. r.Drivers.Select(GroupOf)];
@@ -629,7 +629,7 @@ public sealed partial class CloseUpOpened : ObservableObject
         WhereHeader = Lang.T($"WHERE ITS EXTRA {Math.Round(extra):N0} MS WENT");
         FrameParts = [.. f.Extra.Select((v, i) => (v, i)).Where(t => t.v >= 0.05)
             .OrderBy(t => t.i == (int)TimePart.NotKnown).ThenByDescending(t => t.v)
-            .Select(t => new CloseUpPartLine(t.i, PartInk.Name((TimePart)t.i), extra > 0 ? t.v / extra : 0, PartInk.Ms(t.v)))];
+            .Select(t => new CloseUpPartLine(t.i, Core.CloseUps.Parts.Name((TimePart)t.i), extra > 0 ? t.v / extra : 0, PartInk.Ms(t.v)))];
         double cpu = f.CpuIn.Sum(c => c.Ms);
         CpuHeader = Lang.T($"ITS {Math.Round(cpu):N0} MS ON THE CPU WERE IN");
         CpuIn = [.. f.CpuIn.Take(5).Select(c => CpuRow(c, cpu))];

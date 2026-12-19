@@ -62,6 +62,18 @@ public static class Parts
 {
     public const int Count = 7;
     public static readonly TimePart[] All = [TimePart.Cpu, TimePart.Gpu, TimePart.Game, TimePart.Core, TimePart.Drive, TimePart.Driver, TimePart.NotKnown];
+
+    /// <summary>A part's name, as the page's key and the AI's look-up say it.</summary>
+    public static string Name(TimePart part) => part switch
+    {
+        TimePart.Cpu => Lang.T("Game working on the CPU"),
+        TimePart.Gpu => Lang.T("Waiting for the GPU"),
+        TimePart.Game => Lang.T("Waiting for other parts of the game"),
+        TimePart.Core => Lang.T("Waiting for a free core"),
+        TimePart.Drive => Lang.T("Reading from the drive"),
+        TimePart.Driver => Lang.T("A driver on its core"),
+        _ => Lang.T("Not known"),
+    };
 }
 
 /// <summary>One slow frame: when it ended, how long it took against the usual, its extra time by part, and what was around it.</summary>
