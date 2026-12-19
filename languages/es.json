@@ -8955,7 +8955,10 @@
     "Starts, {0}": "Arranques, {0}",
     "Energy, {0}": "Energía, {0}",
     "Driver delays, {0}": "Retrasos de controladores, {0}",
-    "Your close-ups": "Tus primeros planos"
+    "Your close-ups": "Tus primeros planos",
+    "RigSight AI can read Start-up, Latency, Close-ups and Power when your plan includes them, to answer about slow starts, driver delays and energy.": "RigSight AI puede leer Arranque, Latencia, Primeros planos y Potencia cuando tu plan los incluye, para responder sobre arranques lentos, retrasos de controladores y energía.",
+    "Copy logs in Settings now lists when RigSight's background agent ran in the last 7 days and how each run ended.": "Copiar registros en Ajustes ahora muestra cuándo se ejecutó el agente en segundo plano de RigSight en los últimos 7 días y cómo terminó cada vez.",
+    "Latency shows a whole month on a busy PC, where the month couldn't be read before.": "Latencia muestra un mes entero en un PC muy ocupado, donde antes el mes no se podía leer."
   },
   "stale": {
     "More {0} {1} {2}: {3}": "Más {0} {1} {2}: {3}",

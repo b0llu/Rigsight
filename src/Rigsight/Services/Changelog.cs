@@ -170,6 +170,10 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.34.0", 12, 19,
+            better: [Lang.T("RigSight AI can read Start-up, Latency, Close-ups and Power when your plan includes them, to answer about slow starts, driver delays and energy."),
+                Lang.T("Copy logs in Settings now lists when RigSight's background agent ran in the last 7 days and how each run ended.")],
+            fixedBugs: [Lang.T("Latency shows a whole month on a busy PC, where the month couldn't be read before.")]),
         V("1.33.1", 12, 18,
             better: [Lang.T("Opening a play on Games grows its details under its row while the row stays where it is, and the cards below move down once."),
                 Lang.T("Opening an app on Processes shows its outline at once, then its figures, charts and processes fade in.")],
