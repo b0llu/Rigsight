@@ -19,7 +19,8 @@ public static class AiPages
     public const string Home = "home", Parts = "parts", Temperatures = "temperatures", Crashes = "crashes", Memory = "memory",
         Storage = "storage", Processes = "processes", Reports = "reports", Games = "games", Timeline = "timeline", Apps = "apps",
         Network = "network", Fans = "fans", Sensors = "sensors", Rewind = "rewind", Dashboards = "dashboards",
-        Widgets = "widgets", Overlay = "overlay", Taskbar = "taskbar";
+        Widgets = "widgets", Overlay = "overlay", Taskbar = "taskbar", Startup = "startup", Power = "power", Latency = "latency",
+        CloseUps = "closeups";
 
     // The plan each page comes with (0 Free, 1 Essentials, 2 Complete), as the relay's plans table says since migration 0011
     // (the owner's choice, 2026-10-26): Processes with Free, Games with Essentials.
@@ -46,6 +47,12 @@ public static class AiPages
         new(Widgets, Lang.Key("Widgets"), Lang.Key("Your desktop widgets and the readings they can show"), 0, ["get_widgets"]),
         new(Overlay, Lang.Key("Overlay"), Lang.Key("Your in-game overlay and the readings it can show"), 0, ["get_overlay"]),
         new(Taskbar, Lang.Key("Taskbar"), Lang.Key("Your taskbar readings and the ones you could add"), 0, ["get_taskbar"]),
+        // The pages that came after the plans (2026-12-19, the owner's choice): a slow start is an everyday question, so
+        // Start-up is free; Latency and Close-ups explain stutters, beside Games; Power is the deep detail, beside Fans.
+        new(Startup, Lang.Key("Start-up"), Lang.Key("How long each start took, and the apps that start with Windows"), 0, ["get_startup"]),
+        new(Latency, Lang.Key("Latency"), Lang.Key("How long drivers kept a CPU core busy, and how long apps waited to run"), 1, ["get_latency"]),
+        new(CloseUps, Lang.Key("Close-ups"), Lang.Key("Your close-ups, and where each slow frame's time went"), 1, ["get_close_ups"]),
+        new(Power, Lang.Key("Power"), Lang.Key("The energy your CPU and GPU used, and the apps it went with"), 2, ["get_power"]),
     ];
 
     public static AiPage? Get(string id) => All.FirstOrDefault(p => p.Id == id);

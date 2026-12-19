@@ -148,7 +148,7 @@ Ask next: Was memory this full yesterday? | Which apps use the most memory?
     /// Where each paragraph's facts came from (AiSources reads the marker; the app draws a pill). The relay's prompt has the
     /// same rule, sent only to app versions that read it.
     /// </summary>
-    internal const string Sources = "- End each paragraph that rests on records or web results with what it used, in brackets: [src: w2 w4] for web results by their number, and for RigSight's records the look-up's word: crashes, temps, fans, apps, games, memory, storage, internet, changes, report, moment, running, parts, on-times, today, sensors, rewind, dashboards (\"[src: crashes changes]\"). Only what that paragraph really used, at most four. None for small talk or a sentence of your own reasoning.";
+    internal const string Sources = "- End each paragraph that rests on records or web results with what it used, in brackets: [src: w2 w4] for web results by their number, and for RigSight's records the look-up's word: crashes, temps, fans, apps, games, memory, storage, internet, changes, report, moment, running, parts, on-times, today, sensors, rewind, dashboards, startup, power, latency, close-ups (\"[src: crashes changes]\"). Only what that paragraph really used, at most four. None for small talk or a sentence of your own reasoning.";
 
     /// <summary>
     /// The buttons under an answer (AiActions reads the lines and checks each against the records; the 2026-10-22 audit).

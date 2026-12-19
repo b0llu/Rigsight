@@ -8947,7 +8947,15 @@
     "In grid cells": "En celdas de la cuadrícula",
     "Narrower": "Más estrecho",
     "Wider": "Más ancho",
-    "Taller": "Más alto"
+    "Taller": "Más alto",
+    "How long each start took, and the apps that start with Windows": "Cuánto tardó cada arranque y las apps que se inician con Windows",
+    "How long drivers kept a CPU core busy, and how long apps waited to run": "Cuánto tiempo ocuparon los controladores un núcleo de la CPU y cuánto esperaron las apps para ejecutarse",
+    "Your close-ups, and where each slow frame's time went": "Tus primeros planos y a dónde fue el tiempo de cada fotograma lento",
+    "The energy your CPU and GPU used, and the apps it went with": "La energía que usaron tu CPU y tu GPU, y las apps con las que fue",
+    "Starts, {0}": "Arranques, {0}",
+    "Energy, {0}": "Energía, {0}",
+    "Driver delays, {0}": "Retrasos de controladores, {0}",
+    "Your close-ups": "Tus primeros planos"
   },
   "stale": {
     "More {0} {1} {2}: {3}": "Más {0} {1} {2}: {3}",
@@ -10779,7 +10787,6 @@
     "Time recorded": "Tiempo grabado",
     "Nothing is worked out until it stops, so the game is slowed no more than it has to be. The recording stays in memory and is dropped once the report is made.": "No se analiza nada hasta que se para, para no frenar el juego más de lo necesario. La grabación se queda en memoria y se descarta al hacer el informe.",
     "Both work from anywhere, games included. Mark this moment does nothing unless a close-up is recording.": "Los dos funcionan desde cualquier sitio, también en juegos. Marcar este momento no hace nada si no se está grabando un primer plano.",
-    "Your close-ups": "Tus primeros planos",
     "AVERAGE OF ONE": "MEDIA DE UNO",
     "Click one to open it": "Haz clic en uno para abrirlo",
     "THE 300 MS AROUND IT, THE SLOW FRAME SHADED": "LOS 300 MS DE ALREDEDOR, CON EL FOTOGRAMA LENTO SOMBREADO",

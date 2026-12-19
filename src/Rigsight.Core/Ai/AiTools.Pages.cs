@@ -2,11 +2,15 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Rigsight.Core.CloseUps;
 using Rigsight.Core.Data;
+using Rigsight.Core.Drivers;
+using Rigsight.Core.Games;
 using Rigsight.Core.Reports;
 using Rigsight.Core.Rewind;
 using Rigsight.Core.Settings;
 using Rigsight.Core.Stability;
+using Rigsight.Core.Startup;
 
 namespace Rigsight.Core.Ai;
 
@@ -73,6 +77,18 @@ public sealed partial class AiTools
             ["type"] = "object",
             ["properties"] = new JsonObject { ["name"] = new JsonObject { ["type"] = "string", ["description"] = "The dashboard's name as the list gives it." } },
         }),
+        Def("get_startup", "The Start-up page for a period: each start of the PC (full start, Fast Startup or waking from hibernation) with how long it took against this PC's usual, split into before Windows (the firmware, BIOS or UEFI), Windows starting and getting ready after sign-in; whether it was a restart after an update; each app launched as it started with how long it took against its own usual; what Windows itself named as slower than usual; what changed since the start before; and the programs that start with Windows. Look it up for slow starts, a long BIOS time or slow start-up apps.", Dates()),
+        Def("get_power", "The Power page for a period: the energy the CPU and GPU used (kWh) against the period before, the share that went with games, how each part ran (average, in games, at low activity and highest watts, clock, time at heavy load), and the apps in front with the energy in their time. Only the CPU's and GPU's own power readings; the rest of the PC isn't measured.", Dates()),
+        Def("get_latency", "The Latency page for a period: how long drivers kept a CPU core busy at a time (DPCs and interrupts), the longest delay with whose and when, how often delays went over 1 ms, each driver with its longest delay against its usual, how long apps waited to run once woken, when Windows dropped readings, and the game plays where a driver stood out at the stutters. Look it up for stutters, crackling sound, a jumpy pointer or hitches.", Dates()),
+        Def("get_close_ups", "The Close-ups page: the close-ups the person recorded (a game's frames, or the whole PC), each with its slow frames and where their extra time went (the game's own work on the CPU, waiting for the GPU, a free core, the drive or a driver), the frame rate, Windows' drivers seen with long delays, and for the whole PC its sound dropouts, long driver delays and moments the person marked. Without from and to: the newest ones.", new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject
+            {
+                ["from"] = new JsonObject { ["type"] = "string", ["description"] = "First day, yyyy-MM-dd (leave out for the newest)." },
+                ["to"] = new JsonObject { ["type"] = "string", ["description"] = "Last day included, yyyy-MM-dd." },
+            },
+        }),
     ];
 
     private string? RunPages(string name, JsonObject args) => name switch
@@ -85,6 +101,11 @@ public sealed partial class AiTools
         "get_widgets" => WidgetsText(),
         "get_overlay" => OverlayText(),
         "get_taskbar" => TaskbarText(),
+        "get_startup" => WithDb(db => StartupText(db, Day(args, "from"), Day(args, "to"))),
+        "get_power" => WithDb(db => NotRecorded(db, Day(args, "from"), Day(args, "to")) + PowerText(db, Day(args, "from"), Day(args, "to"))),
+        "get_latency" => WithDb(db => NotRecorded(db, Day(args, "from"), Day(args, "to")) + LatencyText(db, Day(args, "from"), Day(args, "to"))),
+        "get_close_ups" => args["from"] is null && args["to"] is null ? CloseUpsText(null)
+            : CloseUpsText((Day(args, args["from"] is null ? "to" : "from"), Day(args, args["to"] is null ? "from" : "to"))),
         _ => null,
     };
 
@@ -430,6 +451,209 @@ public sealed partial class AiTools
         if (list.Count == 0) return "Crashes: none in the last 30 days.";
         var latest = list.MaxBy(e => e.Ts)!;
         return $"Crashes: {list.Count} in the last 30 days; the latest {TimeUtil.FromUnix(latest.Ts).ToString("ddd d MMM h:mm tt", CultureInfo.InvariantCulture)}, {CrashExplainer.Explain(latest).Title}.";
+    }
+
+    // ── Start-up, Power, Latency, Close-ups ──────────────────────────────
+    // Pages that came after the look-ups (2026-12-19): asked about a 13.1 s BIOS time and slow start-up apps, RigSight AI had
+    // none of the Start-up page's figures and gave general advice. Each says what its page says, from the same Core report.
+
+    /// <summary>The programs that start with Windows now, as the Start-up page lists them. Tests set their own: the real one reads this PC's registry.</summary>
+    public Func<IReadOnlyList<StartupApp>> StartupAppsNow { get; set; } = StartupApps.Now;
+
+    /// <summary>Where close-ups are kept; null for the history's own folder. Tests set their own.</summary>
+    public string? CloseUpFolder { get; set; }
+
+    private const int MostStartsInFull = 12;
+
+    private static string At(DateTime t) => t.ToString("ddd d MMM h:mm tt", CultureInfo.InvariantCulture);
+
+    private (Dictionary<long, AppRow> Apps, HashSet<long> Games) AppsAndGames(RigsightDb db)
+    {
+        var apps = db.LoadApps().ToDictionary(a => a.Id);
+        return (apps, [.. apps.Keys.Where(id => ReportBuilder.CategoryOf(apps, settings, id) == AppCategory.Game)]);
+    }
+
+    private string StartupText(RigsightDb db, DateTime from, DateTime to)
+    {
+        var (_, _, said) = Span(from, to);
+        if (to < from) (from, to) = (to, from);
+        var r = StartupReport.Build(db, from == to ? ReportRange.Day : ReportRange.Custom, from.Date, to.Date.AddDays(1), DateTime.Now);
+        var sb = new StringBuilder();
+        sb.AppendLine($"Starts on {said}, as RigSight's Start-up page shows them, from Windows' own record of each start. A start has three parts: before Windows "
+            + "(from pressing the power button until Windows begins to load: the firmware, its BIOS or UEFI), Windows starting (until the sign-in screen is ready) "
+            + "and getting ready after sign-in (until the apps that start with Windows have opened). Time spent at the sign-in screen is in none of them. "
+            + "A start is only set against the usual of its own kind (full start, Fast Startup, waking from hibernation); a restart after an update isn't counted in it.");
+        sb.AppendLine(r.Sentence(DateTime.Today));
+        if (r.Starts.Count > 0)
+        {
+            sb.AppendLine($"{StartupWords.Starts(r.Starts.Count)}, {StartupWords.AfterUpdates(r.AfterUpdateCount).ToLowerInvariant()}. "
+                + (r.AverageFull is double a ? $"Average full start {StartupWords.Length(a)}" : "No full start with its length on record")
+                + (r.SummaryUsual is { } u ? $", against the usual {StartupWords.Range(u)}." : ". Too soon to say what's usual.")
+                + (r.Longest is { Measure: double m } l ? $" Longest {StartupWords.Length(m)}, {At(l.Time)}." : "")
+                + (r.AnyUsual ? $" Longer than usual: {r.LongerCount}." : ""));
+            // A month of starts in full ran past 50,000 characters (this PC, 2026-12-19): the longest and the newest in full, the rest as lengths.
+            var full = r.Starts.Count <= MostStartsInFull ? r.Starts
+                : [.. r.Starts.Where(s => s.Measure is not null && !s.AfterUpdate).OrderByDescending(s => s.Measure).Take(MostStartsInFull / 2)
+                    .Union(r.Starts.TakeLast(MostStartsInFull / 2)).OrderBy(s => s.Time)];
+            sb.AppendLine(full.Count == r.Starts.Count ? "Each start, oldest first:" : $"The {full.Count} longest and newest starts, oldest first:");
+            foreach (var s in full)
+            {
+                string length = s.Length is double len ? StartupWords.Length(len) : s.NotRecorded ? "length not on record" : $"{StartupWords.Length(s.Known)} on record";
+                sb.Append($"- {StartupWords.Kind(s.Kind)}, {At(s.Time)}: {length}. {StartupWords.Verdict(s).TrimEnd('.')}.");
+                var parts = Enumerable.Range(0, 3).Where(p => s.PartOf(p) is not null)
+                    .Select(p => $"{StartupWords.Part(p)} {s.PartOf(p)!.Value:0.0}s" + (s.PartUsuals[p] is { } pu ? $" ({StartupWords.PartUsual(pu)})" : "")).ToList();
+                if (parts.Count > 0) sb.Append(" " + string.Join(", ", parts) + ".");
+                if (s.Apps.Count > 0)
+                    sb.Append(" Apps launched as it started, in Windows' order (how long each took to start): " + string.Join("; ", s.Apps.Select(app =>
+                        $"{app.Name} {app.Seconds:0.0}s" + (app.Usual is { } au ? $" (usual {StartupWords.AppRange(au)}{(app.Longer ? ", longer than usual" : "")})" : ""))) + ".");
+                if (s.Record.Slow.Count > 0) sb.Append(" Windows named as slower than usual: " + string.Join("; ", s.Record.Slow.Select(StartupWords.Reported)) + ".");
+                if (s.Changes.Count > 0) sb.Append(" Changed since the start before: " + string.Join("; ", s.Changes.Select(c => c.Title)) + ".");
+                sb.AppendLine();
+            }
+            var rest = r.Starts.Except(full).ToList();
+            if (rest.Count > 0)
+                sb.AppendLine($"The other {rest.Count} starts, lengths only: " + string.Join("; ", rest.Select(s =>
+                    $"{At(s.Time)} {(s.Length is double len ? StartupWords.Length(len) : "not on record")}{(s.AfterUpdate ? " (after an update)" : "")}")) + ".");
+        }
+        var programs = StartupAppsNow();
+        if (programs.Count > 0)
+        {
+            var on = programs.Where(p => p.On).Select(p => p.Name).ToList();
+            var off = programs.Where(p => !p.On).Select(p => p.Name).ToList();
+            sb.AppendLine($"Programs that start with Windows now ({on.Count} on): {(on.Count == 0 ? "none" : string.Join(", ", on))}."
+                + (off.Count > 0 ? $" Turned off: {string.Join(", ", off)}." : "")
+                + " Each is switched in Task Manager's Startup apps; RigSight switches none.");
+        }
+        return sb.ToString();
+    }
+
+    private string PowerText(RigsightDb db, DateTime from, DateTime to)
+    {
+        var (_, _, said) = Span(from, to);
+        if (to < from) (from, to) = (to, from);
+        var (apps, games) = AppsAndGames(db);
+        string Name(long id) => ReportBuilder.NameOf(apps, settings, id);
+        var r = PowerReport.Build(db, from == to ? PowerPeriod.Day : PowerPeriod.Custom, from.Date, to.Date.AddDays(1), Name, games, DateTime.Now);
+        if (!r.HasAny) return $"Energy on {said}: the CPU and GPU gave no power reading, so the Power page has nothing to show. Their load, clocks and temperatures are still in the other look-ups.";
+        var sb = new StringBuilder();
+        sb.AppendLine($"Energy on {said}, as RigSight's Power page shows it: the CPU's and GPU's own power readings added up, minute by minute. The rest of the PC and the power supply aren't measured.");
+        sb.Append($"{(r.HasCpu && r.HasGpu ? "CPU and GPU" : r.HasCpu ? "CPU" : "GPU")} energy {PowerReport.Kwh(r.Wh)}");
+        if (r.HasCpu && r.HasGpu) sb.Append($" (CPU {PowerReport.Kwh(r.CpuWh!.Value)}, GPU {PowerReport.Kwh(r.GpuWh!.Value)})");
+        if (r.Days > 1) sb.Append($", about {PowerReport.Kwh(r.Wh / r.Days)} a day");
+        sb.AppendLine(".");
+        if (!r.HasGpu) sb.AppendLine("The GPU gives no power reading here, so only the CPU is counted.");
+        else if (!r.HasCpu) sb.AppendLine("The CPU gives no power reading here (on a standard account it needs admin rights), so only the GPU is counted.");
+        foreach (var line in r.Period == PowerPeriod.Day ? new[] { r.Change, r.Reason } : [r.EnergyChange, r.GamesChange])
+            if (line.Length > 0) sb.AppendLine(line);
+        if (r.Parts.GameMinutes > 0 && r.Wh > 0) sb.AppendLine($"Games {r.GamesPercent}% of it, everything else {100 - r.GamesPercent}%.");
+        if (r.GameLine is { Length: > 0 } game) sb.AppendLine(game);
+        if (r.Parts.BatteryMinutes > 0) sb.AppendLine($"On battery for {Units.Duration(r.Parts.BatteryMinutes * 60.0)} of it.");
+        string Ran(string part, PowerPart p, string clock) =>
+            $"{part}: average {PowerReport.Watts(p.Average)}, in games {PowerReport.Watts(p.InGames)}, at low activity {PowerReport.Watts(p.AtRest)}, "
+            + $"highest minute {PowerReport.Watts(p.Highest)}, {clock} {PowerReport.Clock(p.Clock)}, time at heavy load {PowerReport.Heavy(p.HeavyMinutes)}.";
+        if (r.HasCpu) sb.AppendLine(Ran("CPU", r.Parts.Cpu, "average clock"));
+        if (r.HasGpu) sb.AppendLine(Ran("GPU", r.Parts.Gpu, "clock in games"));
+        var front = r.Apps.Where(a => a.Wh >= 5 && Name(a.App).Length > 0).Take(15).ToList();
+        if (front.Count > 0)
+            sb.AppendLine("Apps in front, the most energy first (the CPU and GPU's energy in the time each was in front, anything else running then included): "
+                + string.Join("; ", front.Select(a => $"{Name(a.App)} {PowerReport.Kwh(a.Wh)} in {Units.Duration(a.Minutes * 60.0)} {(a.IsGame ? "played" : "in front")}")) + ".");
+        return sb.ToString();
+    }
+
+    private string LatencyText(RigsightDb db, DateTime from, DateTime to)
+    {
+        var (f, t, said) = Span(from, to);
+        if (to < from) (from, to) = (to, from);
+        var (apps, games) = AppsAndGames(db);
+        var r = LatencyReport.Read(db, from.Date, to.Date.AddDays(1), LatencyFilter.All, games);
+        if (!r.HasDrivers) return $"Driver delays on {said}: none recorded. RigSight records them only while its agent runs with admin rights.";
+        var sb = new StringBuilder();
+        sb.AppendLine($"Driver delays on {said}, as RigSight's Latency page shows them: how long each driver kept a CPU core busy at a time (its DPCs and interrupts). {DriverWords.WhyItMatters}");
+        if (r.Longest is { } l)
+        {
+            var part = r.Drivers.FirstOrDefault(d => d.Driver.Equals(l.Driver, StringComparison.OrdinalIgnoreCase))?.Part;
+            string app = r.LongestApp is long id && apps.ContainsKey(id) ? $", with {ReportBuilder.NameOf(apps, settings, id)} in front" : "";
+            sb.AppendLine($"Longest delay {LatencyWords.Ms(l.Us)}, from {LatencyWords.Mid(LatencyWords.Who(l.Driver, part))} ({LatencyWords.File(l.Driver, part)})"
+                + (l.Minute == 0 ? "" : $", {At(TimeUtil.FromUnix(l.Minute))}") + app + ".");
+        }
+        sb.AppendLine(LatencyWords.OverLine(r.Long, r.Drivers.MaxBy(d => d.Long)));
+        if (r.Wake is { } w) sb.AppendLine(LatencyWords.WakeLine(w));
+        if (LatencyWords.LostLine(r.LostMinutes) is { } lost) sb.AppendLine(lost);
+        if (r.TooSoon) sb.AppendLine(LatencyWords.TooSoon(r.HistoryDays));
+        sb.AppendLine("Each driver, longest delay first: " + string.Join("; ", r.Drivers.OrderByDescending(d => d.LongestUs).Take(15).Select(d =>
+            $"{LatencyWords.Who(d.Driver, d.Part)} ({LatencyWords.File(d.Driver, d.Part)}) longest {LatencyWords.Ms(d.LongestUs)}"
+            + (d.UsualUs is int usual ? $", {DriverWords.Usually(usual)}" : "")
+            + (d.Long == 0 ? "" : d.Long == 1 ? ", over 1 ms once" : $", over 1 ms {d.Long:N0} times"))) + ".");
+        var plays = PlayCauses.Read(db, f, t, games, GameHistory.Stops(db, settings));
+        if (plays.Count > 0)
+            sb.AppendLine("Game plays where a driver stood out at the stutters, newest first: " + string.Join("; ", plays.Take(10).Select(p =>
+                $"{ReportBuilder.NameOf(apps, settings, p.App)}, {At(TimeUtil.FromUnix(p.Start))}: {p.Sentence.TrimEnd('.')} ({p.Share})")) + ".");
+        return sb.ToString();
+    }
+
+    private string CloseUpsText((DateTime From, DateTime To)? days)
+    {
+        var all = CloseUpStore.All(CloseUpFolder);
+        if (days is var (from, to))
+        {
+            if (to < from) (from, to) = (to, from);
+            long f = new DateTimeOffset(from.Date).ToUnixTimeMilliseconds(), t = new DateTimeOffset(to.Date.AddDays(1)).ToUnixTimeMilliseconds();
+            all = [.. all.Where(c => c.StartMs >= f && c.StartMs < t)];
+        }
+        if (all.Count == 0)
+            return days is null ? "No close-ups recorded. A close-up is recorded from the Close-ups page while a game runs (or for the whole PC), and shows where each slow frame's time went."
+                : "No close-ups recorded in these days.";
+        var sb = new StringBuilder();
+        sb.AppendLine($"Close-ups, as RigSight's Close-ups page shows them, newest first ({all.Count} in all{(all.Count > 10 ? ", the 10 newest here" : "")}). "
+            + "A game's close-up times each frame: a slow frame is one well past the usual frame, and its extra time is split by what the game's main thread was doing. "
+            + "Frames of 2 seconds or more are left out as loading.");
+        foreach (var c in all.Take(10))
+        {
+            var start = DateTimeOffset.FromUnixTimeMilliseconds(c.StartMs).LocalDateTime;
+            sb.Append($"- {c.Game ?? "The whole PC"}, {At(start)}, {Units.DurationExact(c.DurationSec)}: ");
+            sb.AppendLine(c.Outcome switch
+            {
+                CloseUpOutcome.Failed => "nothing could be read from what it recorded.",
+                CloseUpOutcome.Incomplete => c.Events + c.Lost > 0 ? $"part of it is missing: Windows dropped {100.0 * c.Lost / (c.Events + c.Lost):0.#}% of its events." : "part of it is missing: Windows dropped some of its events.",
+                CloseUpOutcome.NoSlowFrames => "no slow frames" + (c.Fps > 0 ? $", {c.Fps:0} FPS for most of it." : "."),
+                CloseUpOutcome.TooFew => $"{c.Slow.Count} slow frame{(c.Slow.Count == 1 ? "" : "s")}, too few to say where the time went (it needs {CloseUpAnalysis.FewestSlow}).",
+                CloseUpOutcome.Found or CloseUpOutcome.NotClear => SlowFramesText(c),
+                _ => MomentsText(c),
+            });
+        }
+        return sb.ToString();
+    }
+
+    private static string SlowFramesText(CloseUpReport c)
+    {
+        var split = CloseUps.Parts.All.Select(p => (Part: p, Ms: c.Extra[(int)p])).Where(x => x.Ms >= 0.5).OrderByDescending(x => x.Ms)
+            .Select(x => $"{CloseUps.Parts.Name(x.Part).ToLowerInvariant()} {Math.Round(x.Ms):N0} ms");
+        string text = $"{c.Slow.Count} slow frames, {Math.Round(c.ExtraTotal):N0} ms longer than the usual frame ({c.UsualMs:0.0} ms) in all. Where that extra time went: {string.Join(", ", split)}.";
+        if (c.Fps > 0) text += $" {c.Fps:0} FPS for most of it.";
+        if (c.Drivers.Count > 0)
+            text += " Windows' shared drivers with delays of 1 ms or more: " + string.Join("; ", c.Drivers.Select(d =>
+                $"{d.File} {d.Delays} times, longest {LatencyWords.Ms(d.LongestUs)}" + (d.Inside.Count > 0 ? $", with {string.Join(", ", d.Inside.Take(3).Select(i => i.Name ?? i.File))} running inside" : ""))) + ".";
+        return text;
+    }
+
+    private static string MomentsText(CloseUpReport c)
+    {
+        int sounds = c.Moments.Count(m => m.Kind == MomentKind.SoundLost), marks = c.Moments.Count(m => m.Kind == MomentKind.Marked),
+            delays = c.Moments.Count(m => m.Kind == MomentKind.DriverDelay);
+        if (sounds + marks + delays == 0) return "nothing stood out: no long driver delays, sound dropouts or marks.";
+        var said = new List<string>();
+        if (sounds > 0) said.Add(sounds == 1 ? "1 sound dropout" : $"{sounds} sound dropouts");
+        if (marks > 0) said.Add(marks == 1 ? "1 moment the person marked" : $"{marks} moments the person marked");
+        if (delays > 0) said.Add(delays == 1 ? "1 long driver delay" : $"{delays} long driver delays");
+        string text = string.Join(", ", said) + ".";
+        var busy = c.Moments.Where(m => m.Kind == MomentKind.SoundLost)
+            .SelectMany(m => m.Seen.Where(x => x.Kind == SeenKind.DriverCall && x.File is not null).Select(x => x.File!).Distinct(StringComparer.OrdinalIgnoreCase))
+            .GroupBy(file => file, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).FirstOrDefault();
+        if (busy is not null) text += $" {DriverWords.Who(busy.Key, null)} ({busy.Key}) was busy in {busy.Count()} of the {sounds} sound dropouts, seen at the same time.";
+        var delayed = c.Moments.Where(m => m.Kind == MomentKind.DriverDelay && m.File is not null).GroupBy(m => m.File!, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count()).Take(3).Select(g => $"{g.Key} {g.Count()} times, longest {g.Max(m => m.Ms):0.0} ms").ToList();
+        if (delayed.Count > 0) text += " Long driver delays from: " + string.Join("; ", delayed) + ".";
+        return text;
     }
 
     /// <summary>A name the person typed, on one line and not too long.</summary>

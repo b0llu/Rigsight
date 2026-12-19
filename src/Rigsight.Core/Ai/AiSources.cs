@@ -64,6 +64,10 @@ public static partial class AiSources
         "widgets" => ["get_widgets"],
         "overlay" => ["get_overlay"],
         "taskbar" => ["get_taskbar"],
+        "startup" or "start-up" => ["get_startup"],
+        "power" or "energy" => ["get_power"],
+        "latency" => ["get_latency"],
+        "close-ups" or "closeups" or "close-up" => ["get_close_ups"],
         _ => [],
     };
 
@@ -141,6 +145,10 @@ public static partial class AiSources
             "get_widgets" => ("widgets", Lang.T("Widgets"), Lang.T("Your widgets")),
             "get_overlay" => ("overlay", Lang.T("Overlay"), Lang.T("Your overlay")),
             "get_taskbar" => ("taskbar", Lang.T("Taskbar"), Lang.T("Your taskbar readings")),
+            "get_startup" => ("startup", Lang.T("Start-up"), Lang.T($"Starts, {range}")),
+            "get_power" => ("power", Lang.T("Power"), Lang.T($"Energy, {range}")),
+            "get_latency" => ("latency", Lang.T("Latency"), Lang.T($"Driver delays, {range}")),
+            "get_close_ups" => ("closeups", Lang.T("Close-ups"), Lang.T("Your close-ups")),
             _ => null,
         };
         // A look-up without dates ("Report, ") says just its name.
