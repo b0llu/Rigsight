@@ -67,7 +67,8 @@ internal sealed class DeviceBatteries : IDisposable
 
     private void Loop()
     {
-        bool first = true;
+        IReadOnlyList<DeviceBattery>? said = null;
+        long saidAt = 0;
         while (!_stop.IsSet)
         {
             var list = new List<DeviceBattery>();
@@ -82,11 +83,13 @@ internal sealed class DeviceBatteries : IDisposable
             OneReading.AddBluetooth(list, bluetooth, _blue);
             Take(list, "Xbox", WindowsDevices.Xbox);
             if (RigsightPaths.IsTestInstance) Take(list, "test", TestDevices);
-            if (first || Changed(_current, list))
+            if (WorthSaying(said, list, Environment.TickCount64 - saidAt))
+            {
                 Log.Write("devices", list.Count == 0 ? "No wireless device gave a battery level (looked at Logitech receivers and headsets, Logitech G HUB, Bluetooth, Xbox controllers)"
                     : "Batteries: " + string.Join(", ", list.Select(d => $"{d.Name} {(d.Percent is double p ? $"{p:0}%" : d.Level?.ToString())}"
                         + $"{(d.Charge == ChargeState.Full ? " full on power" : d.Charging == true ? " charging" : "")}{(d.Connected ? "" : " (not connected, last reading)")} via {d.Via}")));
-            first = false;
+                (said, saidAt) = (list, Environment.TickCount64);
+            }
             _current = list;
             Interlocked.Increment(ref _readings);
             if (WaitHandle.WaitAny([_stop.WaitHandle, _now], EveryMs) == 1) _stop.Wait(LeastMs);
@@ -150,10 +153,18 @@ internal sealed class DeviceBatteries : IDisposable
         catch (Exception ex) { Log.Write("devices", $"Reading {what} batteries failed: {ex.Message}"); }
     }
 
-    /// <summary>Whether what would be logged changed: devices, levels (by whole percent), charging or connection.</summary>
-    private static bool Changed(IReadOnlyList<DeviceBattery> before, List<DeviceBattery> now) =>
-        before.Count != now.Count || before.Zip(now).Any(p => p.First.Key != p.Second.Key || p.First.Percent != p.Second.Percent
-            || p.First.Level != p.Second.Level || p.First.Charging != p.Second.Charging || p.First.Charge != p.Second.Charge || p.First.Connected != p.Second.Connected);
+    /// <summary>A device only coming and going is logged at most this often.</summary>
+    internal const long ConnectionEveryMs = 60 * 60 * 1000;
+
+    /// <summary>
+    /// Whether the readings are worth a log line after the last ones logged (null: none yet): at once when the devices, a
+    /// level (by whole percent) or charging changed, once an hour when only a connection did. A wireless mouse sleeps
+    /// between uses: a line each time was three quarters of a copied log, and pushed out the day it was sent for (2026-12-24).
+    /// </summary>
+    internal static bool WorthSaying(IReadOnlyList<DeviceBattery>? said, IReadOnlyList<DeviceBattery> now, long sinceMs) =>
+        said is null || said.Count != now.Count || said.Zip(now).Any(p => p.First.Key != p.Second.Key || p.First.Percent != p.Second.Percent
+            || p.First.Level != p.Second.Level || p.First.Charging != p.Second.Charging || p.First.Charge != p.Second.Charge
+            || p.First.Connected != p.Second.Connected && sinceMs >= ConnectionEveryMs);
 
     /// <summary>
     /// A test copy's made-up devices, from test-devices.json in its data folder, to check how they look (never read by
