@@ -64,6 +64,9 @@ public static class AppCatalog
         ["reaper.exe"] = AppCategory.Media, ["paintdotnet.exe"] = AppCategory.Media, ["mspaint.exe"] = AppCategory.Media,
         ["photos.exe"] = AppCategory.Media, ["microsoft.photos.exe"] = AppCategory.Media, ["microsoft.media.player.exe"] = AppCategory.Media,
         ["wmplayer.exe"] = AppCategory.Media, ["video.ui.exe"] = AppCategory.Media, ["windowscamera.exe"] = AppCategory.Media,
+        // Titanfall 2 through Northstar runs inside this program: the game, whatever its name says (filed as a launcher from
+        // 1.23.0 to 1.34.0, so its plays left Games)
+        ["northstarlauncher.exe"] = AppCategory.Game,
         // Game launchers, and the programs they run beside them
         ["steam.exe"] = AppCategory.Launcher, ["steamwebhelper.exe"] = AppCategory.Launcher, ["epicgameslauncher.exe"] = AppCategory.Launcher,
         ["battle.net.exe"] = AppCategory.Launcher, ["eadesktop.exe"] = AppCategory.Launcher, ["upc.exe"] = AppCategory.Launcher,
@@ -414,9 +417,9 @@ public static class AppCatalog
         var now = Decide(exe, path, readFile: false).Category;
         if (now == saved) return null;
         if (saved == AppCategory.Other && now is AppCategory.Game or AppCategory.Launcher) return now;
-        // A known app first saved before the list named it (VBCSCompiler as Other until 1.23.0). The person's own pick is kept
-        // apart (the overrides) and never comes here.
-        if (saved == AppCategory.Other && Known.ContainsKey(exe)) return now;
+        // A known app first saved before the list named it (VBCSCompiler as Other until 1.23.0, NorthstarLauncher as a
+        // launcher until 1.34.0). The person's own pick is kept apart (the overrides) and never comes here.
+        if (saved is AppCategory.Other or AppCategory.Launcher && Known.ContainsKey(exe)) return now;
         if (saved == AppCategory.Game && (now == AppCategory.Launcher || Known.ContainsKey(exe) || IsHelper(exe) || path is not null && InLauncherFolder(path)
             || SoftwareOnSteam(path) is not null)) return now;
         return null;
@@ -554,10 +557,11 @@ public static class AppCatalog
     }
 
     /// <summary>
-    /// A program that is never the game whose folder it sits in: a helper, a launcher or anything on the known list. It
+    /// A program that is never the game whose folder it sits in: a helper, a launcher or a known app that isn't a game. It
     /// isn't named after the game either (Rockstar's RockstarService.exe was "Launcher", its folder's name).
     /// </summary>
-    private static bool NotTheGame(string exe, string? path) => IsHelper(exe) || Known.ContainsKey(exe) || LauncherEvidence(exe, path) is not null;
+    private static bool NotTheGame(string exe, string? path) =>
+        Known.TryGetValue(exe, out var known) ? known != AppCategory.Game : IsHelper(exe) || LauncherEvidence(exe, path) is not null;
 
     /// <summary>
     /// A name an older version gave a launcher or a helper from the folder it sits in, as if it were a game there
