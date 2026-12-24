@@ -97,10 +97,12 @@ public sealed record CrashInput(CrashEvent Crash, CrashExplanation Explanation, 
     public bool FrontIsGame { get; init; }
     /// <summary>This PC's temperatures at rest over the two weeks before.</summary>
     public LoadTemps? Rest { get; init; }
-    /// <summary>Installed memory in GB, where known.</summary>
+    /// <summary>The memory the PC had when it happened, in GB, where known.</summary>
     public double? RamTotal { get; init; }
     /// <summary>The same problem's earlier times, oldest first (see <see cref="CrashFindings.KeyOf"/>).</summary>
     public IReadOnlyList<CrashEvent> Earlier { get; init; } = [];
+    /// <summary>For a blue screen: every one of the 7 days up to it, whatever its code, itself included, oldest first.</summary>
+    public IReadOnlyList<CrashEvent> BlueScreens { get; init; } = [];
     /// <summary>What changed on the PC in the week before, oldest first; null when no record of changes reaches back that far.</summary>
     public IReadOnlyList<SystemChange>? Changes { get; init; }
     /// <summary>Trouble Windows logged from half an hour before to a day after.</summary>
@@ -376,6 +378,26 @@ public static class CrashFindings
 
     // â”€â”€ Windows crashed â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+    /// <summary>Blue screens this close together are one moment (Windows can write two codes for one).</summary>
+    private const long OneMoment = 120;
+
+    /// <summary>
+    /// Blue screens of the last 7 days that stopped with different codes, and at how many moments (one PC, 23 Dec 2026:
+    /// four codes in a day, each answered with its own driver to update). Null where every one names the same driver:
+    /// one bad driver can stop Windows with several codes.
+    /// </summary>
+    private static (Evidence Said, int Moments)? Differing(CrashInput x)
+    {
+        var all = x.BlueScreens;
+        int codes = all.Select(b => b.Code).Where(c => c is not null).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        if (codes < 2) return null;
+        var files = all.Select(b => b.Facts?.Driver?.ToLowerInvariant()).Distinct().ToList();
+        if (files is [{ } only] && !DriverFiles.IsWindowsCore(only)) return null;
+        int moments = 1 + all.Zip(all.Skip(1)).Count(p => p.Second.Ts - p.First.Ts > OneMoment);
+        return moments < 2 ? null : (new("warn", Lang.T("The blue screens differ"),
+            Lang.T($"{all.Count} blue screens in 7 days, with {codes} different codes. Memory or its settings can cause that.")), moments);
+    }
+
     private static CrashFinding BlueScreen(CrashInput x)
     {
         var (e, f, ex) = (x.Crash, x.Crash.Facts, x.Explanation);
@@ -386,6 +408,11 @@ public static class CrashFindings
         if (f?.HardwareErrors > 0) points.Add(new("warn", Lang.T("Windows logged a hardware error"), HandedOver(f.HardwareErrors ?? 0)));
         points.AddRange(Signs(x));
         if (Before(x) is { } before) points.Add(before);
+        var differing = Differing(x);
+        if (differing is { } d) points.Insert(0, d.Said);
+        // From three moments on, what is under them all is tested before the one driver named last.
+        string? memoryFirst = differing is { Moments: >= 3 }
+            ? Lang.T("Test the memory before changing drivers. If EXPO, XMP, an overclock or an undervolt is on in the BIOS, turn it off, then run Windows Memory Diagnostic or MemTest86.") : null;
         Sort(Memory(x), points, ruled);
         string code = ex.Cause is { } name && name != e.Code ? $"{name} ({e.Code})" : e.Code ?? Lang.T("unknown");
 
@@ -403,7 +430,7 @@ public static class CrashFindings
             string? the = known is { } kc ? The(kc.Culprit) : null;
             return new(Confidence.Named, what == file ? Lang.T($"Windows crashed inside {file}.") : the is not null ? Lang.T($"Windows crashed inside {file}, {the}.") : Lang.C("name", $"Windows crashed inside {file}, the {plain}."),
                 Lang.T("Windows' own record of the crash names the file it happened in."),
-                known?.Advice ?? (what == file
+                memoryFirst ?? known?.Advice ?? (what == file
                     ? Lang.T("Update or reinstall the driver that file belongs to. If the crashes began after new hardware or a new driver, that is the first thing to undo.")
                     : Lang.C("name", $"Update or reinstall the {plain}. If the crashes began after new hardware or a new driver, that is the first thing to undo.")),
                 what == file ? Lang.T($"Windows crashed inside {file}.") : the is not null ? Lang.T($"Windows crashed inside {the} ({file}).") : Lang.C("name", $"Windows crashed inside the {plain} ({file})."))
@@ -417,14 +444,14 @@ public static class CrashFindings
         Sort(Change(x, anyDriver: true), points, ruled);
         // A stop code RigSight has no words for: the event in words, the number under it (never the number as the headline).
         if (CrashExplainer.StopCode(e.Code) is null)
-            return new(Confidence.NotEnough, Lang.T("Windows crashed with a blue screen."), ex.Reason + " " + Lang.T("Windows named no driver for it."), ex.Advice, ex.Reason)
+            return new(Confidence.NotEnough, Lang.T("Windows crashed with a blue screen."), ex.Reason + " " + Lang.T("Windows named no driver for it."), memoryFirst ?? ex.Advice, ex.Reason)
             {
                 Plain = e.Code is null ? ex.Reason : ex.Reason + " " + Lang.T("Search online looks the code up."),
                 Points = [new("info", Lang.T("The blue screen's code"), code), .. points], RuledOut = ruled,
                 CantTell = Lang.T("Which driver or part was at fault. Windows didn't name one."),
             };
         bool hardware = e.Code is "0x124" or "0x101";
-        return new(hardware ? Confidence.Likely : Confidence.Possible, First(ex.Reason), Rest(ex.Reason) + Lang.T("Windows recorded the kind of crash but named no driver for it."), ex.Advice, First(ex.Reason))
+        return new(hardware ? Confidence.Likely : Confidence.Possible, First(ex.Reason), Rest(ex.Reason) + Lang.T("Windows recorded the kind of crash but named no driver for it."), memoryFirst ?? ex.Advice, First(ex.Reason))
         {
             Cause = hardware ? Lang.Key("A HARDWARE FAULT") : null,
             Points = [new("info", Lang.T("The blue screen's code"), code), .. points], RuledOut = ruled,

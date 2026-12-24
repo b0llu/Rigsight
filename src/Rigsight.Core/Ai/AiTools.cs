@@ -48,7 +48,7 @@ public sealed partial class AiTools(RigsightSettings settings, string? dbPath = 
         {
             Def("get_pc_info", "The PC's parts: CPU, graphics card with driver version, motherboard, RAM, Windows version, each screen with its resolution and the refresh rate it runs at now, and whether it's a laptop or a desktop.", new JsonObject()),
             Def("get_report", "RigSight's report for a period: time on, peaks for CPU and GPU temperature, what stood out, this period against the PC's own usual (temperatures, fans, problems), apps used with their peaks, crashes, and the electricity the CPU and graphics card used (kWh, average and highest watts). Dates are the user's local dates.", Dates()),
-            Def("get_crashes", "Every crash, hang, graphics driver reset, blue screen and sudden shut-off in a period, each with what was going on (app in front, loads, temperatures, power), RigSight's finding with how sure it is, and changes in the 7 days before.", Dates()),
+            Def("get_crashes", "Every crash, hang, graphics driver reset, blue screen and sudden shut-off in a period, each with what was going on (app in front, loads, temperatures, power), RigSight's finding with how sure it is, and changes in the 7 days before. For one to three days it also lists the other problems of the 7 days around them.", Dates()),
             Def("get_changes", "What changed on the PC in a period: drivers, Windows updates, hardware, BIOS/firmware, settings, fan settings, apps installed or updated; and RigSight's own before-and-after result for each big change whose days compared touch the period, with every figure it rests on.", Dates()),
             Def("list_games", "The games played on this PC with hours played, plays, launcher and how hard each works the graphics card. With from and to: only the games played in that period, with the time played in it. Without them: all of RigSight's history, not any one day.", new JsonObject
             {
@@ -255,8 +255,6 @@ public sealed partial class AiTools(RigsightSettings settings, string? dbPath = 
         return sb.ToString();
     }
 
-    private static readonly ChangeKind[] Telling = [ChangeKind.Driver, ChangeKind.WindowsUpdate, ChangeKind.Windows, ChangeKind.Hardware, ChangeKind.Firmware, ChangeKind.Setting, ChangeKind.Fans];
-
     /// <summary>Crashes told in full in one look-up; the rest are in its counts.</summary>
     internal const int MaxCrashDetails = 30;
 
@@ -276,8 +274,33 @@ public sealed partial class AiTools(RigsightSettings settings, string? dbPath = 
         int all = stories.Count;
         stories = [.. stories.OrderByDescending(x => x.Crash.Ts).Take(MaxCrashDetails).Select(Shared)];
         string text = WithoutMaker(ReadableExport.CrashesText(stories, $"{from:d MMM yyyy} to {to:d MMM yyyy}", DateTime.Now, "RigSight", tight: true));
-        return summary + (all > MaxCrashDetails ? $"Details of the newest {MaxCrashDetails} of {all} follow; ask for a shorter period for older ones. Use the counts above for totals.\n\n" : "\n") + text
+        return summary + Nearby(db, from, to) + (all > MaxCrashDetails ? $"Details of the newest {MaxCrashDetails} of {all} follow; ask for a shorter period for older ones. Use the counts above for totals.\n\n" : "\n") + text
             + LeftOut(Switch.Heat, Switch.Apps, Switch.Memory, Switch.Changes);
+    }
+
+    /// <summary>A period up to this many days also gets the problems around it.</summary>
+    private const int ShortPeriod = 3;
+    private const int MaxNearby = 25;
+
+    /// <summary>
+    /// For a day or two asked about: the other problems of the 7 days before and after, a line each, so a crash that is
+    /// one of many isn't explained as the only one (24 Dec 2026). Empty when there were none.
+    /// </summary>
+    private string Nearby(RigsightDb db, DateTime from, DateTime to)
+    {
+        if ((to.Date - from.Date).TotalDays >= ShortPeriod) return "";
+        long f = TimeUtil.ToUnix(from), t = TimeUtil.ToUnix(to.AddDays(1));
+        var near = db.GetCrashes(TimeUtil.ToUnix(from.AddDays(-7)), TimeUtil.ToUnix(to.AddDays(8))).Where(e => (e.Ts < f || e.Ts >= t) && !settings.IsCrashMuted(e.AppExe)).ToList();
+        if (near.Count == 0) return "";
+        var byExe = db.LoadApps().GroupBy(a => a.Exe, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var sb = new StringBuilder($"NEARBY, outside the days asked for (not in the totals; they matter when this problem is one of several): {near.Count} more problems in the 7 days before and after (")
+            .Append(string.Join(", ", near.GroupBy(e => e.Kind).OrderByDescending(g => g.Count()).Select(g => $"{g.Count()} {Kind(g.Key).ToLowerInvariant()}"))).AppendLine(")");
+        // The ones closest to the days asked for.
+        var closest = near.OrderBy(e => e.Ts < f ? f - e.Ts : e.Ts - t).Take(MaxNearby).OrderBy(e => e.Ts).ToList();
+        foreach (var e in closest)
+            sb.AppendLine($"  {e.Time:ddd d MMM h:mm tt}  {CrashExplainer.Explain(e, CrashExplainer.AppNameOf(e, byExe, settings)).Title}{(e.Code is null ? "" : $", {e.Code}")}{((e.Facts?.Driver ?? e.Module) is { Length: > 0 } file ? $" in {file}" : "")}");
+        if (near.Count > closest.Count) sb.AppendLine($"  ({near.Count - closest.Count} more not listed.)");
+        return sb.ToString();
     }
 
     /// <summary>
@@ -328,7 +351,7 @@ public sealed partial class AiTools(RigsightSettings settings, string? dbPath = 
         var byExe = apps.GroupBy(a => a.Exe, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         string Name(AppRow a) => settings.AppNames.TryGetValue(a.Exe, out var alias) ? alias : AppCatalog.KnownName(a.Exe) ?? a.Name;
         var context = db.GetCrashContext(f, t);
-        var changes = db.GetChanges(f - 7 * 86400, t).Where(c => Telling.Contains(c.Kind)).ToList();
+        var changes = db.GetChanges(f - 7 * 86400, t).Where(c => CrashStory.Tells(c.Kind)).ToList();
         var crashes = db.GetCrashes(f, t).Where(e => !settings.IsCrashMuted(e.AppExe)).ToList();
         var findings = CrashCases.Of(db, crashes, settings);
         Dictionary<DateTime, ChangeResult> results = changes.Any(ChangeEffects.IsMajor) ? ChangeEffects.Read(db, settings) : [];
@@ -336,12 +359,14 @@ public sealed partial class AiTools(RigsightSettings settings, string? dbPath = 
         {
             var at = TimeUtil.FromUnix(e.Ts);
             context.TryGetValue(e.Id, out var ctx);
+            var (before, leftOut) = CrashStory.ChangesFor(changes, at);
             return new CrashStory(e,
                 e.AppExe.Length == 0 ? null : byExe.TryGetValue(e.AppExe, out var row) ? Name(row) : null,
                 ctx,
                 ctx?.FrontApp is long front && byId.TryGetValue(front, out var app) ? Name(app) : null,
-                [.. changes.Where(c => c.Time <= at && c.Time >= at.AddDays(-7)).TakeLast(6)])
+                before)
             {
+                ChangesLeftOut = leftOut,
                 Finding = findings.GetValueOrDefault(e.Id),
                 Results = results,
                 InLastMinutes = e.Kind is CrashKind.AppCrash or CrashKind.AppHang or CrashKind.GpuDriverReset && db.GetCloseUp(e.Ts, e.AppExe) is { } close

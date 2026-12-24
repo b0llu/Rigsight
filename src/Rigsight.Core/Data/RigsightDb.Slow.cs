@@ -121,6 +121,7 @@ public sealed partial class RigsightDb
     /// <summary>The RAM the PC had at <paramref name="at"/> in GB: what the first change of it after then says it was, else what it has now.</summary>
     public double? GetRamTotalGbAt(long at)
     {
+        if (!HasChanges) return GetRamTotalGb();
         using var cmd = Cmd("SELECT was FROM changes WHERE ts > $t AND subject = $s AND was IS NOT NULL ORDER BY ts LIMIT 1",
             ("$t", at), ("$s", $"{Stability.Inventory.Ram}:{Stability.Inventory.Ram}"));
         return cmd.ExecuteScalar() is string was && double.TryParse(was.Split(' ')[0], System.Globalization.NumberStyles.Float,

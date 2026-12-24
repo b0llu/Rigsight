@@ -39,8 +39,7 @@ internal static class CaseMinutesBuilder
         var fanByMinute = fanRows.ToLookup(x => x.Ts);
         var net = db.GetNetMinutes(f, t).ToDictionary(x => x.Ts);
         var drops = db.GetNetDrops(f - 3600, t);
-        double? ramTotal = db.GetInventoryValue(Inventory.Ram) is { } installed
-            && double.TryParse(installed.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture, out var gb) ? gb : null;
+        double? ramTotal = db.GetRamTotalGbAt(at);
         static string Gb(double mb) => mb >= 1024 ? $"{mb / 1024:0.0} GB" : $"{mb:0} MB";
 
         var minutes = rows.Select((m, i) =>

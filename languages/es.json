@@ -8959,7 +8959,11 @@
     "RigSight AI can read Start-up, Latency, Close-ups and Power when your plan includes them, to answer about slow starts, driver delays and energy.": "RigSight AI puede leer Arranque, Latencia, Primeros planos y Potencia cuando tu plan los incluye, para responder sobre arranques lentos, retrasos de controladores y energía.",
     "Copy logs in Settings now lists when RigSight's background agent ran in the last 7 days and how each run ended.": "Copiar registros en Ajustes ahora muestra cuándo se ejecutó el agente en segundo plano de RigSight en los últimos 7 días y cómo terminó cada vez.",
     "Latency shows a whole month on a busy PC, where the month couldn't be read before.": "Latencia muestra un mes entero en un PC muy ocupado, donde antes el mes no se podía leer.",
-    "Titanfall 2 played through Northstar is back on Games with its earlier plays, and it counts in a VR headset again.": "Titanfall 2 jugado con Northstar vuelve a aparecer en Juegos con sus partidas anteriores, y vuelve a contar en unas gafas de realidad virtual."
+    "Titanfall 2 played through Northstar is back on Games with its earlier plays, and it counts in a VR headset again.": "Titanfall 2 jugado con Northstar vuelve a aparecer en Juegos con sus partidas anteriores, y vuelve a contar en unas gafas de realidad virtual.",
+    "The blue screens differ": "Las pantallas azules son distintas",
+    "{0} blue screens in 7 days, with {1} different codes. Memory or its settings can cause that.": "{0} pantallas azules en 7 días, con {1} códigos distintos. La memoria o sus ajustes pueden causarlo.",
+    "Test the memory before changing drivers. If EXPO, XMP, an overclock or an undervolt is on in the BIOS, turn it off, then run Windows Memory Diagnostic or MemTest86.": "Prueba la memoria antes de cambiar controladores. Si en la BIOS hay EXPO, XMP, un overclock o un undervolt activado, desactívalo y luego ejecuta el Diagnóstico de memoria de Windows o MemTest86.",
+    "The service RigSight AI runs on turned this question away. Asking again won't help, and your question wasn't counted. You can still ask with Ollama in Settings › Ask RigSight.": "El servicio que usa RigSight AI ha rechazado esta pregunta. Volver a preguntar no servirá, y tu pregunta no se ha contado. Puedes seguir preguntando con Ollama en Ajustes › Pregunta a RigSight."
   },
   "stale": {
     "More {0} {1} {2}: {3}": "Más {0} {1} {2}: {3}",

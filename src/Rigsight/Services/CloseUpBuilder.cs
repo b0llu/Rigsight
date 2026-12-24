@@ -26,8 +26,7 @@ internal static class CloseUpBuilder
         string? ColorOf(long id) => appRows.TryGetValue(id, out var a)
             ? ThemeManager.CategoryHex(s.AppCategories.TryGetValue(a.Exe, out var c) ? c : a.Category) : null;
         static string Gb(double mb) => mb >= 1024 ? $"{mb / 1024:0.0} GB" : $"{mb:0} MB";
-        double? ramTotal = db.GetInventoryValue(Inventory.Ram) is { } installed
-            && double.TryParse(installed.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture, out var gb) ? gb : null;
+        double? ramTotal = db.GetRamTotalGbAt(crash.Ts);
 
         // At Windows' own time for the crash.
         var at = crash.Time;

@@ -17,13 +17,35 @@ public sealed record CrashStory(CrashEvent Crash, string? App, CrashContext? Con
     /// <summary>What most likely happened and how sure that is, as every page says it (null: said from the crash's own entry alone).</summary>
     public CrashFinding? Finding { get; init; }
 
+    /// <summary>How many more changes there were in those 7 days than <see cref="ChangesBefore"/> lists.</summary>
+    public int ChangesLeftOut { get; init; }
+
+    /// <summary>The kinds of change that can bear on a crash: not which apps came and went.</summary>
+    public static bool Tells(ChangeKind kind) => kind is ChangeKind.Driver or ChangeKind.WindowsUpdate or ChangeKind.Windows or ChangeKind.Hardware
+        or ChangeKind.Firmware or ChangeKind.Setting or ChangeKind.Fans;
+
+    private const int MostChanges = 6;
+
+    /// <summary>
+    /// The changes of the 7 days before <paramref name="at"/> to list, oldest first, and how many were left out. The newest
+    /// graphics driver, then parts and the BIOS, are kept before the rest (23 Dec 2026: an NVIDIA install five days earlier
+    /// fell off the list, and RigSight AI said no driver update was on record).
+    /// </summary>
+    public static (IReadOnlyList<SystemChange> Listed, int LeftOut) ChangesFor(IEnumerable<SystemChange> changes, DateTime at)
+    {
+        var week = changes.Where(c => Tells(c.Kind) && c.Time <= at && c.Time >= at.AddDays(-7)).OrderByDescending(c => c.Time).ToList();
+        var driver = week.FirstOrDefault(c => c.IsGraphicsDriver);
+        var listed = week.OrderBy(c => c == driver ? 0 : c.Kind is ChangeKind.Hardware or ChangeKind.Firmware ? 1 : 2).Take(MostChanges).OrderBy(c => c.Time).ToList();
+        return (listed, week.Count - listed.Count);
+    }
+
     /// <summary>What the big changes before it made better or worse, by day (only where they did): said beside each change.</summary>
     public IReadOnlyDictionary<DateTime, Reports.ChangeResult> Results { get; init; } = new Dictionary<DateTime, Reports.ChangeResult>();
 
     /// <summary>"NVIDIA graphics driver 618.10 (10 Oct; Crimson Desert runs 10° hotter on the GPU since driver 618.10; likely the driver)".</summary>
     public string Changed => string.Join("; ", ChangesBefore.Select(ch => Results.TryGetValue(ch.Time.Date, out var r) && r.Main == ch
         ? Lang.T($"{ch.Shown} ({ch.Time:d MMM}; {r.Said}; {Wording.Running(r.Chip)})")
-        : $"{ch.Shown} ({ch.Time:d MMM})"));
+        : $"{ch.Shown} ({ch.Time:d MMM})")) + (ChangesLeftOut > 0 ? "; " + Lang.T($"and {ChangesLeftOut} more") : "");
 
     /// <summary>What stood out in its close-up, a reading every two seconds, where one was kept (see <see cref="CloseUp"/>).</summary>
     public IReadOnlyList<string> InLastMinutes { get; init; } = [];

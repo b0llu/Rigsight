@@ -39,7 +39,7 @@ public static class CrashCases
         long? firstChange = db.HasChanges ? db.FirstChangeTime() : null;
         var signs = db.GetSigns(from - 1800, to + 86400);
         var rest = db.GetHeatDays(from - (RestDays + 1) * 86400L, to).Where(d => d.App == 0).ToList();
-        double? ram = db.GetInventoryValue(Inventory.Ram) is { } installed && double.TryParse(installed.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture, out var gb) ? gb : null;
+        var blueScreens = history.Values.SelectMany(g => g).Where(c => c.Kind == CrashKind.SystemCrash).OrderBy(c => c.Ts).ThenBy(c => c.Id).ToList();
 
         foreach (var e in crashes)
         {
@@ -58,8 +58,9 @@ public static class CrashCases
                 FrontIsGame = ctx?.FrontApp is long fid && byId.TryGetValue(fid, out var fr) && (settings.AppCategories.TryGetValue(fr.Exe, out var fc) ? fc : fr.Category) == AppCategory.Game,
                 FrontApp = front is not null && !string.Equals(front, name, StringComparison.OrdinalIgnoreCase) ? front : e.Kind is CrashKind.AppCrash or CrashKind.AppHang ? null : front,
                 Rest = minutes == 0 ? null : new LoadTemps(Ratio(days.Sum(d => d.CpuSum), days.Sum(d => d.CpuN)), Ratio(days.Sum(d => d.GpuSum), days.Sum(d => d.GpuN)), minutes),
-                RamTotal = ram,
+                RamTotal = db.GetRamTotalGbAt(e.Ts),
                 Earlier = history.TryGetValue(CrashFindings.KeyOf(e), out var same) ? [.. same.Where(p => p.Ts < e.Ts || (p.Ts == e.Ts && p.Id < e.Id))] : [],
+                BlueScreens = e.Kind == CrashKind.SystemCrash ? [.. blueScreens.Where(b => b.Ts <= e.Ts && b.Ts > e.Ts - 7 * 86400)] : [],
                 // No record of changes from a week before it: nothing is said about changes either way.
                 Changes = firstChange is long first && first <= e.Ts - 7 * 86400 ? [.. changes.Where(c => c.Time <= before.AddMinutes(2) && c.Time >= before.AddDays(-7))] : null,
                 Signs = [.. signs.Where(s => s.Ts >= e.Ts - 1800 && s.Ts <= e.Ts + 86400)],

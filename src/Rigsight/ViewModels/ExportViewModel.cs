@@ -404,7 +404,6 @@ public sealed partial class ExportViewModel : ObservableObject, Views.IDayRange
     };
 
     /// <summary>The changes that could have to do with a crash: the PC's own, not an app updating itself.</summary>
-    private static readonly ChangeKind[] Telling = [ChangeKind.Driver, ChangeKind.WindowsUpdate, ChangeKind.Windows, ChangeKind.Hardware, ChangeKind.Firmware, ChangeKind.Setting, ChangeKind.Fans];
 
     internal static List<CrashStory> Stories(RigsightDb db, Core.Settings.RigsightSettings s, DateTime from, DateTime to, Func<CrashEvent, bool>? only = null)
     {
@@ -414,7 +413,7 @@ public sealed partial class ExportViewModel : ObservableObject, Views.IDayRange
         var byExe = apps.GroupBy(a => a.Exe, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         string Name(AppRow a) => s.AppNames.TryGetValue(a.Exe, out var alias) ? alias : Core.Apps.AppCatalog.KnownName(a.Exe) ?? a.Name;
         var context = db.GetCrashContext(f, t);
-        var changes = db.GetChanges(f - 7 * 86400, t).Where(c => Telling.Contains(c.Kind)).ToList();
+        var changes = db.GetChanges(f - 7 * 86400, t).Where(c => CrashStory.Tells(c.Kind)).ToList();
         // What the page shows decides (its own muting included); the full box leaves muted apps out.
         var crashes = db.GetCrashes(f, t).Where(e => only is null ? !s.IsCrashMuted(e.AppExe) : only(e)).ToList();
         var findings = CrashCases.Of(db, crashes, s);
@@ -423,12 +422,14 @@ public sealed partial class ExportViewModel : ObservableObject, Views.IDayRange
         {
             var at = TimeUtil.FromUnix(e.Ts);
             context.TryGetValue(e.Id, out var ctx);
+            var (before, leftOut) = CrashStory.ChangesFor(changes, at);
             return new CrashStory(e,
                 e.AppExe.Length == 0 ? null : byExe.TryGetValue(e.AppExe, out var row) ? Name(row) : null,
                 ctx,
                 ctx?.FrontApp is long front && byId.TryGetValue(front, out var app) ? Name(app) : null,
-                [.. changes.Where(c => c.Time <= at && c.Time >= at.AddDays(-7)).TakeLast(6)])
+                before)
             {
+                ChangesLeftOut = leftOut,
                 Finding = findings.GetValueOrDefault(e.Id),
                 Results = results,
                 InLastMinutes = e.Kind is CrashKind.AppCrash or CrashKind.AppHang or CrashKind.GpuDriverReset && db.GetCloseUp(e.Ts, e.AppExe) is { } close
