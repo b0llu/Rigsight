@@ -2209,7 +2209,7 @@ public sealed partial class AskViewModel : ObservableObject
             }
             if (TitleLine.Match(l) is { Success: true } named)
             {
-                string t = named.Groups["rest"].Value.Trim().Trim('"', '“', '”', '\'').TrimEnd('.').Trim();
+                string t = named.Groups["rest"].Value.Trim().Trim('*', ' ', '"', '“', '”', '\'').TrimEnd('.').Trim();
                 if (t.Length is > 1 and <= 60) title ??= t;
                 continue;
             }

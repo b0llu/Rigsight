@@ -424,6 +424,8 @@ public static partial class Relay
             ("unavailable", "stopped") => Lang.T("RigSight AI couldn't finish this answer. Ask again, or ask about one part of it."),
             // The relay's model isn't offered where this PC is: asking again won't help, Ollama runs on the PC itself.
             ("unavailable", "region") => Lang.T("RigSight AI isn't available in your region, so it can't answer here. Your question wasn't counted. You can still ask with Ollama in Settings › Ask RigSight."),
+            // The model's service turned this PC's questions away before reading them (2026-12-24: three PCs, never one answer). Why isn't known.
+            ("unavailable", "refused") => Lang.T("The service RigSight AI runs on turned this question away. Asking again won't help, and your question wasn't counted. You can still ask with Ollama in Settings › Ask RigSight."),
             ("unavailable", "busy") => Lang.T("RigSight AI is busy right now. Your question wasn't counted. Ask again in a moment."),
             _ when status >= 500 || kind == "unavailable" => Lang.T("RigSight AI couldn't answer this time. Your question wasn't counted. Ask again in a minute."),
             _ => Lang.T($"RigSight AI couldn't answer this time (error {status}). Ask again in a minute."),

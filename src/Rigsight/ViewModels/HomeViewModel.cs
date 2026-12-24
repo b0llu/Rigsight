@@ -34,7 +34,7 @@ public sealed record HomeLine(string Icon, string Brush, string Text, string? De
     public bool CanOpen => Opens != InsightOpens.None || ChangeDay is not null;
     /// <summary>A line in amber gets an AI button: what it means and what to do (a change's, from the Timeline's records).</summary>
     public bool IsWarm => TextBrush == "WarmBrush";
-    public AiQuestion? Ask => IsWarm ? new(Lang.T($"{Text}. What does this mean, and what should I do?"), ChangeDay is null ? Core.Ai.AiPages.Home : Core.Ai.AiPages.Timeline) : null;
+    public AiQuestion? Ask => IsWarm ? new(Lang.T($"{Text.TrimEnd('.')}. What does this mean, and what should I do?"), ChangeDay is null ? Core.Ai.AiPages.Home : Core.Ai.AiPages.Timeline) : null;
 }
 
 /// <summary>
