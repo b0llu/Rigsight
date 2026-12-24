@@ -170,6 +170,8 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.34.1", 12, 24,
+            fixedBugs: [Lang.T("Titanfall 2 played through Northstar is back on Games with its earlier plays, and it counts in a VR headset again.")]),
         V("1.34.0", 12, 19,
             better: [Lang.T("RigSight AI can read Start-up, Latency, Close-ups and Power when your plan includes them, to answer about slow starts, driver delays and energy."),
                 Lang.T("Copy logs in Settings now lists when RigSight's background agent ran in the last 7 days and how each run ended.")],
