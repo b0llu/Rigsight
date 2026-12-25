@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- DiskInfoToolkit 1.1.2 (https://github.com/Blacktempel/DiskInfoToolkit, MPL 2.0) with one fix: see CHANGES.md.
+       LibreHardwareMonitorLib asks for the package; a project of the same name is used in its place. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Version>1.1.2</Version>
+    <InformationalVersion>1.1.2+rigsight.1</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>DiskInfoToolkit</Product>
+    <Company>DiskInfoToolkit</Company>
+    <Copyright>Florian K.</Copyright>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);1701;1702;1591;9191;0649</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\pci.ids.gz" LogicalName="DiskInfoToolkit.Resources.pci.ids.gz" />
+    <EmbeddedResource Include="Resources\usb.ids.gz" LogicalName="DiskInfoToolkit.Resources.usb.ids.gz" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BlackSharp.Core" Version="1.0.7" />
+  </ItemGroup>
+
+</Project>
