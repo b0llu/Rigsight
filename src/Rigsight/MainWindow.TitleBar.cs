@@ -22,22 +22,30 @@ public partial class MainWindow
     private void SetUpTitleBar()
     {
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(TitleBarHook);
-        StateChanged += (_, _) => FitFrame();
+        StateChanged += (_, _) => { FitFrame(); ApplyZoom(); };
         Activated += (_, _) => TitleText.Opacity = 1;
         Deactivated += (_, _) => TitleText.Opacity = 0.55;
-        TitleBar.SizeChanged += (_, _) => FitWhatsNew();
-        AskBox.IsVisibleChanged += (_, _) => FitWhatsNew();
+        TitleBar.SizeChanged += (_, _) => FitBar();
+        AskBox.IsVisibleChanged += (_, _) => FitBar();
         FitFrame();
     }
 
     /// <summary>
-    /// The What's new button's words, while the bar has room for them between the ask box (and its chat button) and the
-    /// window's buttons; otherwise its dot and icon alone, so it never runs into the box.
+    /// The ask box gives way in a bar zoomed in narrower than the smallest window, so its chat button stays clear of the
+    /// bell and What's new. What's new has its words while there is room for them between the box and the window's buttons;
+    /// otherwise its dot and icon alone.
     /// </summary>
-    private void FitWhatsNew()
+    private void FitBar()
     {
-        // The chat button's right edge is 278 right of the middle; the window's buttons take 138 at the right; 16 to spare.
-        double room = AskBox.IsVisible ? TitleBar.ActualWidth / 2 - 278 - 138 - 16 : double.MaxValue;
+        if (TitleBar.ActualWidth <= 0) return;
+        double box = Math.Clamp(TitleBar.ActualWidth - 584, 300, 480);
+        if (AskBox.Width != box)
+        {
+            AskBox.Width = box;
+            AskChats.Margin = new Thickness(box + 46, 0, 0, 0); // centred like the box: 8 px after it, 30 wide
+        }
+        // The chat button ends 38 px after the box; the window's buttons take 138 at the right; 16 to spare.
+        double room = AskBox.IsVisible ? TitleBar.ActualWidth / 2 - (box / 2 + 38) - 138 - 16 : double.MaxValue;
         string? tag = room < 112 ? "compact" : null;
         if (!Equals(WhatsNewButton.Tag, tag)) WhatsNewButton.Tag = tag;
     }

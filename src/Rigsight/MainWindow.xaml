@@ -608,7 +608,7 @@
         <!-- The ask box (approved mock-up "The ask box grows into a place to type", 2026-10-27): in the middle of the bar, clear
              of the window's buttons so the bar either side still drags the window. A click or the Ask shortcut grows it into
              the panel under it (AskDrop); while Ask is open it shows the chat's name and goes to Ask's own box. RigSight's
-             window is never narrower than 1140 px, so it always fits with its words (Settings › Ask RigSight can move Ask to
+             window is never narrower than 1140 px, so it fits with its words; zoomed in, the box gets narrower, see FitBar (Settings › Ask RigSight can move Ask to
              the sidebar instead). -->
         <Button x:Name="AskBox" WindowChrome.IsHitTestVisibleInChrome="True" Click="AskBox_Click" Cursor="IBeam" Focusable="False" FocusVisualStyle="{x:Null}"
                 HorizontalAlignment="Center" VerticalAlignment="Center" Width="480" Height="30" AutomationProperties.Name="{ctl:T 'Ask about your PC'}"
@@ -874,7 +874,7 @@
                        Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" />
             <!-- What's new after an update, waiting here instead of opening up front (approved mock-up "What's new in the title
                  bar", 2026-10-27; Settings › Updates picks it, the card, or nothing). Gone once the card is read. Its words go
-                 when the bar has no room for them beside the ask box (FitWhatsNew), the dot and icon stay. -->
+                 when the bar has no room for them beside the ask box (FitBar), the dot and icon stay. -->
             <Button x:Name="WhatsNewButton" WindowChrome.IsHitTestVisibleInChrome="True" Command="{Binding WhatsNew.OpenWaitingCommand}" Cursor="Hand"
                     Focusable="False" FocusVisualStyle="{x:Null}" VerticalAlignment="Center" Height="28" Margin="0,0,8,0"
                     ToolTip="{ctl:T 'What\'s new in this update'}" AutomationProperties.Name="{ctl:T 'What\'s new'}"

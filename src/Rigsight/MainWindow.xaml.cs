@@ -306,7 +306,7 @@ public partial class MainWindow : Window
     /// <summary>One step in or out (0: back to 100%), kept in the settings, and shown for a moment in the title bar.</summary>
     private void Zoom(int steps)
     {
-        double chosen = steps == 0 ? 1 : Core.Settings.AppZoom.Stepped(_vm.Settings.Current.Zoom, steps);
+        double chosen = Core.Settings.AppZoom.Next(_vm.Settings.Current.Zoom, steps, ZoomRoom());
         if (chosen != _vm.Settings.Current.Zoom)
         {
             Core.Log.Write("app", $"Zoom: {_vm.Settings.Current.Zoom:P0} -> {chosen:P0}");
@@ -325,16 +325,19 @@ public partial class MainWindow : Window
         });
     }
 
+    /// <summary>The window's room for a zoom: all of it, the title bar zooming with the rest, so the zoom on screen doesn't change it.</summary>
+    private double ZoomRoom() => Core.Settings.AppZoom.Room(
+        Frame.ActualWidth - Frame.Padding.Left - Frame.Padding.Right,
+        Frame.ActualHeight - Frame.Padding.Top - Frame.Padding.Bottom);
+
     /// <summary>
     /// The chosen zoom on everything under the title bar, as far as the window has room for it (see AppZoom), and the
     /// pages that grow with the window told the room they really have. Returns the zoom used.
     /// </summary>
     private double ApplyZoom()
     {
-        // The room is worked out from the bar at 100%, so zooming the bar with the rest doesn't change it.
-        double width = Frame.ActualWidth, height = Frame.ActualHeight - CaptionHeight * _barZoom;
-        double room = width > 0 && height > 0 ? Math.Min(width / MinWidth, height / (MinHeight - CaptionHeight)) : double.NaN;
-        double used = Core.Settings.AppZoom.Used(_vm.Settings.Current.Zoom, room);
+        double height = Frame.ActualHeight - CaptionHeight * _barZoom;
+        double used = Core.Settings.AppZoom.Used(_vm.Settings.Current.Zoom, ZoomRoom());
         if (Body.LayoutTransform is not System.Windows.Media.ScaleTransform current ? used != 1 : current.ScaleX != used)
             Body.LayoutTransform = used == 1 ? System.Windows.Media.Transform.Identity : new System.Windows.Media.ScaleTransform(used, used);
         // The title bar and the ask box's drop too (2026-10-27: they stayed at 100% while everything else grew), and the
