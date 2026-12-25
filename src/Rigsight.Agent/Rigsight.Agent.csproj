@@ -41,6 +41,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Rigsight.Core\Rigsight.Core.csproj" />
+    <!-- In place of the package LibreHardwareMonitorLib brings: that one can crash the agent when a device changes (#10). -->
+    <ProjectReference Include="..\DiskInfoToolkit\DiskInfoToolkit.csproj" />
   </ItemGroup>
 
   <ItemGroup>

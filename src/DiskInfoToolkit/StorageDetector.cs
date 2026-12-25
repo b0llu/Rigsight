@@ -85,7 +85,7 @@ namespace DiskInfoToolkit
                 //Get required buffer size
                 SetupAPI.SetupDiGetDeviceInterfaceDetail(devInfo, ref interfaceData, IntPtr.Zero, 0, out var requiredSize, IntPtr.Zero);
 
-                IntPtr detailDataBuffer = Marshal.AllocHGlobal(requiredSize);
+                IntPtr detailDataBuffer = Marshal.AllocHGlobal(DetailBufferSize(requiredSize));
 
                 //Marshal.StructureToPtr(detailData, detailDataBuffer, false);
                 Marshal.WriteInt32(detailDataBuffer, IntPtr.Size == 8 ? 8 : 6); //Do not change that
@@ -244,7 +244,7 @@ namespace DiskInfoToolkit
                 //Get required buffer size
                 SetupAPI.SetupDiGetDeviceInterfaceDetail(devInfo, ref interfaceData, IntPtr.Zero, 0, out var requiredSize, IntPtr.Zero);
 
-                IntPtr detailDataBuffer = Marshal.AllocHGlobal(requiredSize);
+                IntPtr detailDataBuffer = Marshal.AllocHGlobal(DetailBufferSize(requiredSize));
 
                 //Marshal.StructureToPtr(detailData, detailDataBuffer, false);
                 Marshal.WriteInt32(detailDataBuffer, IntPtr.Size == 8 ? 8 : 6); //Do not change that
@@ -372,6 +372,12 @@ namespace DiskInfoToolkit
             }
 
             return null;
+        }
+
+        //Windows asks for as much as the path needs, but PtrToStructure always copies the whole structure (RigSight, see CHANGES.md)
+        static int DetailBufferSize(int requiredSize)
+        {
+            return Math.Max(requiredSize, Marshal.SizeOf<SP_DEVICE_INTERFACE_DETAIL_DATA>());
         }
 
         #endregion

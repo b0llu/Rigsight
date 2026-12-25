@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/DiskInfoToolkit/DiskInfoToolkit.csproj" />
     <Project Path="src/Rigsight.Agent/Rigsight.Agent.csproj" />
     <Project Path="src/Rigsight.Core/Rigsight.Core.csproj" />
     <Project Path="src/Rigsight/Rigsight.csproj" />

@@ -9,7 +9,15 @@ own licence. The licence texts they require to be passed along follow the list.
    LibreHardwareMonitorLib.dll and the files it brings with it
    https://github.com/LibreHardwareMonitor/LibreHardwareMonitor
    Licence: Mozilla Public License 2.0, https://www.mozilla.org/MPL/2.0/
-   Used unmodified; its source code is available at the address above.
+   Used unmodified, except for the DiskInfoToolkit it brings (below); its source code is available at the address above.
+
+   DiskInfoToolkit (finds and reads the drives)
+   https://github.com/Blacktempel/DiskInfoToolkit
+   Copyright (c) 2025 Florian K.
+   Licence: Mozilla Public License 2.0, https://www.mozilla.org/MPL/2.0/
+   Version 1.1.2 with one fix by RigSight. The changed source code, and what was changed:
+   https://github.com/b0llu/Rigsight/tree/main/src/DiskInfoToolkit
+   Parts of it come from CrystalDiskInfo, Copyright (c) 2008-2023 hiyohiyo, under the MIT licence (text below).
 
 2. Microsoft.Data.Sqlite, System.Diagnostics.EventLog and the .NET runtime and desktop libraries
    https://github.com/dotnet/efcore, https://github.com/dotnet/runtime, https://github.com/dotnet/wpf, https://github.com/dotnet/winforms
@@ -42,7 +50,7 @@ Not included, but installed for you by setup if you choose it:
 
 
 ------------------------------------------------------------------------------------------------------------------
-MIT License (items 2 and 3, each with the copyright line given above)
+MIT License (CrystalDiskInfo in item 1, and items 2 and 3, each with the copyright line given above)
 ------------------------------------------------------------------------------------------------------------------
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
