@@ -170,6 +170,8 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.35.1", 12, 25,
+            fixedBugs: [Lang.T("A crash of the background agent that could happen when a device was plugged in, removed or restarted is fixed.")]),
         V("1.35.0", 12, 25,
             added: [Lang.T("Hold Ctrl and scroll to zoom RigSight up to 200%, and past 120% in a window of its usual size.")],
             better: [Lang.T("Crashes suggests a memory test first when your PC had 3 or more blue screens with different codes in 7 days."),

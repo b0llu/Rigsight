@@ -8968,7 +8968,8 @@
     "Crashes suggests a memory test first when your PC had 3 or more blue screens with different codes in 7 days.": "Fallos sugiere primero una prueba de memoria cuando tu PC tuvo 3 o más pantallas azules con códigos distintos en 7 días.",
     "With your own AI key or Ollama, answers end on what was found or what to do next, not on a doubt.": "Con tu propia clave de IA u Ollama, las respuestas terminan con lo que se encontró o qué hacer después, no con una duda.",
     "An old crash shows the memory in use against the RAM your PC had then, not the RAM it has now.": "Un fallo antiguo muestra la memoria en uso frente a la RAM que tu PC tenía entonces, no la que tiene ahora.",
-    "Zooming out works from the first step, even when the window had no room for the zoom you chose.": "Reducir el zoom funciona desde el primer paso, aunque la ventana no tuviera espacio para el zoom que elegiste."
+    "Zooming out works from the first step, even when the window had no room for the zoom you chose.": "Reducir el zoom funciona desde el primer paso, aunque la ventana no tuviera espacio para el zoom que elegiste.",
+    "A crash of the background agent that could happen when a device was plugged in, removed or restarted is fixed.": "Se ha corregido un fallo del agente en segundo plano que podía ocurrir al conectar, quitar o reiniciar un dispositivo."
   },
   "stale": {
     "More {0} {1} {2}: {3}": "Más {0} {1} {2}: {3}",
