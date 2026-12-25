@@ -170,6 +170,12 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.35.0", 12, 25,
+            added: [Lang.T("Hold Ctrl and scroll to zoom RigSight up to 200%, and past 120% in a window of its usual size.")],
+            better: [Lang.T("Crashes suggests a memory test first when your PC had 3 or more blue screens with different codes in 7 days."),
+                Lang.T("With your own AI key or Ollama, answers end on what was found or what to do next, not on a doubt.")],
+            fixedBugs: [Lang.T("An old crash shows the memory in use against the RAM your PC had then, not the RAM it has now."),
+                Lang.T("Zooming out works from the first step, even when the window had no room for the zoom you chose.")]),
         V("1.34.1", 12, 24,
             fixedBugs: [Lang.T("Titanfall 2 played through Northstar is back on Games with its earlier plays, and it counts in a VR headset again.")]),
         V("1.34.0", 12, 19,

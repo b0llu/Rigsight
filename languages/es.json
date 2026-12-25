@@ -8963,7 +8963,12 @@
     "The blue screens differ": "Las pantallas azules son distintas",
     "{0} blue screens in 7 days, with {1} different codes. Memory or its settings can cause that.": "{0} pantallas azules en 7 días, con {1} códigos distintos. La memoria o sus ajustes pueden causarlo.",
     "Test the memory before changing drivers. If EXPO, XMP, an overclock or an undervolt is on in the BIOS, turn it off, then run Windows Memory Diagnostic or MemTest86.": "Prueba la memoria antes de cambiar controladores. Si en la BIOS hay EXPO, XMP, un overclock o un undervolt activado, desactívalo y luego ejecuta el Diagnóstico de memoria de Windows o MemTest86.",
-    "The service RigSight AI runs on turned this question away. Asking again won't help, and your question wasn't counted. You can still ask with Ollama in Settings › Ask RigSight.": "El servicio que usa RigSight AI ha rechazado esta pregunta. Volver a preguntar no servirá, y tu pregunta no se ha contado. Puedes seguir preguntando con Ollama en Ajustes › Pregunta a RigSight."
+    "The service RigSight AI runs on turned this question away. Asking again won't help, and your question wasn't counted. You can still ask with Ollama in Settings › Ask RigSight.": "El servicio que usa RigSight AI ha rechazado esta pregunta. Volver a preguntar no servirá, y tu pregunta no se ha contado. Puedes seguir preguntando con Ollama en Ajustes › Pregunta a RigSight.",
+    "Hold Ctrl and scroll to zoom RigSight up to 200%, and past 120% in a window of its usual size.": "Mantén Ctrl y usa la rueda para ampliar RigSight hasta el 200 %, y a más del 120 % en una ventana de su tamaño habitual.",
+    "Crashes suggests a memory test first when your PC had 3 or more blue screens with different codes in 7 days.": "Fallos sugiere primero una prueba de memoria cuando tu PC tuvo 3 o más pantallas azules con códigos distintos en 7 días.",
+    "With your own AI key or Ollama, answers end on what was found or what to do next, not on a doubt.": "Con tu propia clave de IA u Ollama, las respuestas terminan con lo que se encontró o qué hacer después, no con una duda.",
+    "An old crash shows the memory in use against the RAM your PC had then, not the RAM it has now.": "Un fallo antiguo muestra la memoria en uso frente a la RAM que tu PC tenía entonces, no la que tiene ahora.",
+    "Zooming out works from the first step, even when the window had no room for the zoom you chose.": "Reducir el zoom funciona desde el primer paso, aunque la ventana no tuviera espacio para el zoom que elegiste."
   },
   "stale": {
     "More {0} {1} {2}: {3}": "Más {0} {1} {2}: {3}",
