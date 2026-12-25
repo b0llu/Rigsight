@@ -213,10 +213,10 @@
                                     <TextBlock Text="{ctl:T 'Library'}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" />
                                     <TextBlock Text="{Binding CountText}" Style="{StaticResource Muted}" Margin="10,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
-                                <StackPanel x:Name="LibraryTools" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,0,0,0">
-                                    <TextBox Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search games…'}" Width="200" Margin="0,0,10,0" VerticalAlignment="Center"
+                                <WrapPanel x:Name="LibraryTools" Grid.Column="1" HorizontalAlignment="Right" Margin="20,-8,0,0">
+                                    <TextBox Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search games…'}" Width="200" Margin="0,8,10,0" VerticalAlignment="Center"
                                              AutomationProperties.Name="{ctl:T 'Search the games'}" ctl:Debounce.Text="{Binding Search}" />
-                                    <Border Style="{StaticResource SegmentHost}" Margin="0,0,10,0">
+                                    <Border Style="{StaticResource SegmentHost}" Margin="0,8,10,0">
                                         <StackPanel Orientation="Horizontal">
                                             <RadioButton Style="{StaticResource Segment}" GroupName="GameFilter" Content="{ctl:T 'All'}" IsChecked="{Binding Filter, Converter={StaticResource Equals}, ConverterParameter=all}" />
                                             <RadioButton Style="{StaticResource Segment}" GroupName="GameFilter" Content="{ctl:T 'Installed'}" IsChecked="{Binding Filter, Converter={StaticResource Equals}, ConverterParameter=installed}" />
@@ -224,7 +224,7 @@
                                                          IsChecked="{Binding Filter, Converter={StaticResource Equals}, ConverterParameter=before}" />
                                         </StackPanel>
                                     </Border>
-                                    <Border Style="{StaticResource SegmentHost}">
+                                    <Border Style="{StaticResource SegmentHost}" Margin="0,8,0,0">
                                         <StackPanel Orientation="Horizontal">
                                             <RadioButton Style="{StaticResource Segment}" GroupName="GameSort" Content="{ctl:T 'Recently played'}" IsChecked="{Binding Sort, Converter={StaticResource Equals}, ConverterParameter=recent}" />
                                             <RadioButton Style="{StaticResource Segment}" GroupName="GameSort" Content="{ctl:T 'Most played'}" IsChecked="{Binding Sort, Converter={StaticResource Equals}, ConverterParameter=most}" />
@@ -233,7 +233,7 @@
                                             <RadioButton Style="{StaticResource Segment}" GroupName="GameSort" Content="{ctl:T 'Size on disk'}" IsChecked="{Binding Sort, Converter={StaticResource Equals}, ConverterParameter=size}" />
                                         </StackPanel>
                                     </Border>
-                                </StackPanel>
+                                </WrapPanel>
                             </Grid>
 
                             <TextBlock Text="{ctl:T 'No games yet. A game shows here once a launcher lists it as installed or RigSight sees it played.'}"

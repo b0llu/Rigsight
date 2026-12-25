@@ -249,7 +249,7 @@ public partial class GamesView : UserControl
         Grid.SetColumn(LibraryTools, below ? 0 : 1);
         Grid.SetColumnSpan(LibraryTools, below ? 2 : 1);
         LibraryTools.HorizontalAlignment = below ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        LibraryTools.Margin = below ? new Thickness(0, 14, 0, 0) : new Thickness(20, 0, 0, 0);
+        LibraryTools.Margin = below ? new Thickness(0, 6, 0, 0) : new Thickness(20, -8, 0, 0); // each tool has 8 above it, for when they wrap
     }
 
     private double _libraryOffset;

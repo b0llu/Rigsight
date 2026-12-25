@@ -176,7 +176,7 @@
             <!-- The sections as tabs, so a setting is a click away, not a scroll: the tab's name is its section's title.
                  Privacy sits with Tracking and Updates with About, under their own bold headings. -->
             <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Margin="0,18,0,20">
-                <StackPanel Orientation="Horizontal">
+                <WrapPanel>
                     <RadioButton Style="{StaticResource SettingsTab}" Content="{ctl:T 'General'}" IsChecked="{Binding Tab, Converter={StaticResource Equals}, ConverterParameter=general}" />
                     <RadioButton Style="{StaticResource SettingsTab}" Content="{ctl:T 'Appearance'}" IsChecked="{Binding Tab, Converter={StaticResource Equals}, ConverterParameter=appearance}" />
                     <RadioButton Style="{StaticResource SettingsTab}" Content="{ctl:T 'Tracking'}" IsChecked="{Binding Tab, Converter={StaticResource Equals}, ConverterParameter=tracking}" />
@@ -196,7 +196,7 @@
                     <!-- Only on a standard account, where some readings can't be had. -->
                     <RadioButton Style="{StaticResource SettingsTab}" Content="{ctl:T 'Admin rights'}" IsChecked="{Binding Tab, Converter={StaticResource Equals}, ConverterParameter=admin}"
                                  Visibility="{Binding StandardAccount, Converter={StaticResource Vis}}" />
-                </StackPanel>
+                </WrapPanel>
             </Border>
 
             <!-- General -->

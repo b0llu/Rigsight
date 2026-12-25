@@ -228,7 +228,7 @@
 
                             <DockPanel Height="24">
 
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
 
                                     <TextBlock Text="{ctl:T 'Wake-up check'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
 
@@ -238,7 +238,7 @@
 
                                 <ctl:TintSquare DockPanel.Dock="Left" Width="22" Height="22" GlyphSize="10.5" Radius="6" Margin="0,0,9,0" Glyph="&#xE916;" Ink="{DynamicResource PurpleBrush}" />
 
-                                <TextBlock Text="{ctl:T 'APP WAKE-UP DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                <TextBlock Text="{ctl:T 'APP WAKE-UP DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
 
                             </DockPanel>
 

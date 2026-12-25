@@ -45,20 +45,32 @@
 
     <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ScrollChanged="PageScroll_ScrollChanged">
         <StackPanel Margin="32,26,32,32" MaxWidth="{StaticResource PageWidth}">
-            <!-- Header -->
-            <DockPanel>
-                <Button Style="{StaticResource PageExportButton}" VerticalAlignment="Center" />
-                <ctl:PeriodPicker DockPanel.Dock="Right" VerticalAlignment="Center" Unit="{Binding Range}" Anchor="{Binding Anchor}" MinDate="{Binding FirstDay}"
+            <!-- Header. Where the page is too narrow for all of it on one line, the period picker goes under the dates, as on
+                 the other pages. -->
+            <Grid x:Name="Head" SizeChanged="Head_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Button x:Name="HeadExport" Grid.Column="3" Style="{StaticResource PageExportButton}" VerticalAlignment="Center" />
+                <ctl:PeriodPicker x:Name="HeadPeriod" Grid.Column="2" VerticalAlignment="Center" SizeChanged="Head_SizeChanged" Unit="{Binding Range}" Anchor="{Binding Anchor}" MinDate="{Binding FirstDay}"
                                   CustomFrom="{Binding CustomFrom}" CustomTo="{Binding CustomTo}" />
                 <!-- How the period went, asked of the AI (hidden while it's off, or with nothing to show). -->
-                <Border DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding ShowData, Converter={StaticResource Vis}}">
+                <Border x:Name="HeadAsk" Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0" SizeChanged="Head_SizeChanged" Visibility="{Binding ShowData, Converter={StaticResource Vis}}">
                     <Button Style="{StaticResource AiButton}" Content="{Binding ReportAskText}" CommandParameter="{Binding ReportAsk}" AutomationProperties.Name="{Binding ReportAskText}" />
                 </Border>
-                <TextBlock Text="{Binding Title}" Style="{StaticResource H1}" VerticalAlignment="Center" />
-            </DockPanel>
-            <!-- The period's dates (a day's also when its use began): the page's whole width, so the buttons beside the title
-                 never cut it short (2026-11-09: "On from 8:31 AM…" under the AI button). -->
-            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="HeadTitle" Text="{Binding Title}" Style="{StaticResource H1}" HorizontalAlignment="Left" VerticalAlignment="Center" SizeChanged="Head_SizeChanged" />
+                <!-- The period's dates (a day's also when its use began): the page's whole width, so the buttons beside the title
+                     never cut it short (2026-11-09: "On from 8:31 AM…" under the AI button). -->
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Text="{Binding Subtitle}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+            </Grid>
             <TextBlock Text="{Binding CoverageNote}" Foreground="{DynamicResource FaintBrush}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,8,0,0"
                        Visibility="{Binding CoverageNote, Converter={StaticResource Vis}}" />
 

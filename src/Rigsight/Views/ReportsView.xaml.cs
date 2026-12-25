@@ -28,6 +28,24 @@ public partial class ReportsView : UserControl
         if (Controls.Spinner.ShowAll) Loaded += (_, _) => ShowCover(true);
     }
 
+    /// <summary>The period picker beside the title while the whole header fits on one line, else on a row of its own.</summary>
+    private void Head_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double whole = 0;
+        foreach (var part in new FrameworkElement[] { HeadTitle, HeadAsk, HeadPeriod, HeadExport })
+        {
+            part.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            whole += part.DesiredSize.Width;
+        }
+        // Measured with the margin it has now: none beside the title, 14 above it on its own row, so the width is the same.
+        bool below = whole + 12 > Head.ActualWidth;
+        Grid.SetRow(HeadPeriod, below ? 2 : 0);
+        Grid.SetColumn(HeadPeriod, below ? 0 : 2);
+        Grid.SetColumnSpan(HeadPeriod, below ? 4 : 1);
+        HeadPeriod.HorizontalAlignment = below ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        HeadPeriod.Margin = new Thickness(0, below ? 14 : 0, 0, 0);
+    }
+
     /// <summary>"What stands out" fits its lines to its card: "+2 more" goes under the last one shown, and says how many weren't.</summary>
     private void Insights_Loaded(object sender, RoutedEventArgs e)
     {
