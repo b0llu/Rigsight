@@ -167,7 +167,6 @@ public sealed partial class SettingsViewModel
     /// <summary>The status needs a look: an amber sign (a standard account can't give admin rights, so there it's grey).</summary>
     [ObservableProperty] private bool _sensorsWarm;
     /// <summary>...and it hasn't been put off with "Not now": an amber edge.</summary>
-    [ObservableProperty] private bool _sensorsPointed;
     [ObservableProperty] private string _sensorsTitle = "";
     [ObservableProperty] private string? _sensorsText;
     [ObservableProperty] private string _adminText = "";
@@ -225,7 +224,6 @@ public sealed partial class SettingsViewModel
         SensorsLoading = f.Connected ? f.All == 0 || f.Status is null : f.Pending;
         SensorsWell = SensorWordsNow.IsWell(f);
         SensorsWarm = !SensorsLoading && !SensorsWell && !(f.Connected && f.Standard) && (!f.Connected || !f.Admin || f.Status?.Driver is not null || f.Status is { SafeMode: true } or { StoppedForMemory: true });
-        SensorsPointed = SensorsWarm && (!f.Connected || !f.Admin || f.Status?.Driver is not null && (ShowDriverNotNow || IsSensorsBusy));
         SensorsTitle = SensorWordsNow.Title(f);
         SensorsText = SensorWordsNow.Text(f);
         AdminText = !f.Connected ? "—" : f.Admin ? Lang.T("Yes") : Lang.T("No");

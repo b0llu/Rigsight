@@ -17,7 +17,7 @@ namespace Rigsight.ViewModels;
 
 /// <summary>A theme in Settings, with the colours its small picture is drawn in (read from the theme's own palette).</summary>
 public sealed record ThemeOption(string Key, string Name, System.Windows.Media.Brush Bg, System.Windows.Media.Brush Text,
-    System.Windows.Media.Brush Muted, System.Windows.Media.Brush Card, System.Windows.Media.Brush Accent)
+    System.Windows.Media.Brush Muted, System.Windows.Media.Brush Card, System.Windows.Media.Brush Stroke, System.Windows.Media.Brush Accent)
 {
     /// <param name="palette">The palette file's name in Themes ("Dark", "Midnight"…).</param>
     public static ThemeOption From(string key, string name, string palette)
@@ -29,7 +29,7 @@ public sealed record ThemeOption(string Key, string Name, System.Windows.Media.B
             b.Freeze();
             return b;
         }
-        return new(key, name, Of("BgColor"), Of("TextColor"), Of("MutedColor"), Of("Surface2Color"), Of("AccentColor"));
+        return new(key, name, Of("BgColor"), Of("TextColor"), Of("MutedColor"), Of("SurfaceColor"), Of("StrokeColor"), Of("AccentColor"));
     }
 }
 

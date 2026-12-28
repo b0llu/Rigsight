@@ -20,8 +20,8 @@
                             <Setter Property="Foreground" Value="{DynamicResource GoodBrush}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsRead}" Value="False">
-                                    <Setter Property="Text" Value="&#xE711;" />
-                                    <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+                                    <Setter Property="Text" Value="&#xE738;" />
+                                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -29,7 +29,7 @@
                 </TextBlock>
                 <Grid DockPanel.Dock="Right">
                     <TextBlock ctl:LiveText.Text="{Binding Value}" Style="{StaticResource FactValue}" VerticalAlignment="Center" Visibility="{Binding IsRead, Converter={StaticResource Vis}}" />
-                    <TextBlock Text="{Binding Why}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" Margin="12,0,0,0"
+                    <TextBlock Text="{Binding Why}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Body}" VerticalAlignment="Center" Margin="12,0,0,0"
                                Visibility="{Binding Why, Converter={StaticResource Vis}}" />
                 </Grid>
                 <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None">
@@ -48,12 +48,6 @@
             <Setter Property="LastChildFill" Value="True" />
             <!-- A row that follows a switch that's off can't be changed: it says so by fading (2026-11-07: "Only for
                  sessions longer than" looked ready to click with Game session summaries off, and did nothing). -->
-            <Style.Triggers>
-                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
-            </Style.Triggers>
-        </Style>
-        <!-- The same for a group of rows under one switch (the temperature limits). -->
-        <Style x:Key="FollowsSwitch" TargetType="StackPanel">
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
             </Style.Triggers>
@@ -399,20 +393,23 @@
                                         <ControlTemplate TargetType="Button">
                                             <StackPanel Margin="6,0,6,10" Background="Transparent">
                                                 <Grid>
-                                                    <Border x:Name="Ring" CornerRadius="{x:Static ctl:Corner.Tile}" Margin="-3" BorderThickness="2" BorderBrush="{DynamicResource AccentBrush}" Opacity="0" />
-                                                    <Border Height="64" CornerRadius="{x:Static ctl:Corner.Control}" Background="{Binding Look.Bg}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1">
+                                                    <!-- Clear of the picture, so the ring is never taken for the theme's own edge. -->
+                                                    <Border x:Name="Ring" CornerRadius="{x:Static ctl:Corner.Panel}" Margin="-5" BorderThickness="2" BorderBrush="{DynamicResource AccentBrush}" Opacity="0" />
+                                                    <Border Height="66" CornerRadius="{x:Static ctl:Corner.Button}" Background="{Binding Look.Bg}" BorderBrush="{Binding Look.Stroke}" BorderThickness="1">
                                                         <Grid>
                                                         <!-- An illustrated theme's own art and its small friend; nothing on the others. -->
-                                                        <ctl:ThemeArt ThemeKey="{Binding Key}" Scale="0.36" Round="7" />
+                                                        <ctl:ThemeArt ThemeKey="{Binding Key}" Scale="0.36" Round="8" />
+                                                        <!-- A page as the theme draws it: its title, and a card with its edge and two lines of text. -->
+                                                        <StackPanel Margin="10,8,10,0">
+                                                            <TextBlock Text="{ctl:T 'Title'}" FontSize="{x:Static ctl:TextSize.Small}" FontWeight="SemiBold" Foreground="{Binding Look.Text}" />
+                                                            <Border Height="28" CornerRadius="{x:Static ctl:Corner.Small}" Background="{Binding Look.Card}" BorderBrush="{Binding Look.Stroke}" BorderThickness="1" Margin="0,4,0,0">
+                                                                <StackPanel Orientation="Horizontal" Margin="8,0" VerticalAlignment="Center">
+                                                                    <Border Height="5" Width="34" CornerRadius="{x:Static ctl:Corner.Mark}" Background="{Binding Look.Text}" />
+                                                                    <Border Height="5" Width="46" CornerRadius="{x:Static ctl:Corner.Mark}" Background="{Binding Look.Muted}" Margin="7,0,0,0" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </StackPanel>
                                                         <ctl:ThemeSticker ThemeKey="{Binding Key}" Width="26" Height="26" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,7,6" />
-                                                        <Grid Margin="16,10,10,10">
-                                                            <Border Width="3" Height="16" CornerRadius="{x:Static ctl:Corner.Bar}" Margin="-10,2,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Background="{Binding Look.Accent}" />
-                                                            <StackPanel>
-                                                                <Border Height="5" Width="50" CornerRadius="{x:Static ctl:Corner.Mark}" HorizontalAlignment="Left" Background="{Binding Look.Text}" />
-                                                                <Border Height="5" Width="34" CornerRadius="{x:Static ctl:Corner.Mark}" HorizontalAlignment="Left" Background="{Binding Look.Muted}" Margin="0,6,0,0" />
-                                                                <Border Height="14" Width="72" CornerRadius="{x:Static ctl:Corner.Chip}" HorizontalAlignment="Left" Background="{Binding Look.Card}" Margin="0,8,0,0" />
-                                                            </StackPanel>
-                                                        </Grid>
                                                         </Grid>
                                                     </Border>
                                                 </Grid>
@@ -575,16 +572,7 @@
             <StackPanel ctl:Attention.Section="sensors">
             <!-- What is being read (1.24): how many sensors, what keeps the rest from it and the way out, then the three facts asked
                  about most and the key readings with their figures. The driver's notice is part of it. -->
-            <ctl:SmoothBorder Padding="20,18" Margin="0,0,0,16">
-                <ctl:SmoothBorder.Style>
-                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding SensorsPointed}" Value="True">
-                                <Setter Property="BorderBrush" Value="{DynamicResource WarmBrush}" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </ctl:SmoothBorder.Style>
+            <ctl:SmoothBorder Style="{StaticResource Card}" Padding="20,18" Margin="0,0,0,16">
                 <Grid>
                 <ctl:Spinner Late="True" Width="24" Height="24" StrokeThickness="2.5" HorizontalAlignment="Center" Margin="0,26" Visibility="{Binding SensorsLoading, Converter={StaticResource Vis}}" />
                 <StackPanel Visibility="{Binding SensorsLoading, Converter={StaticResource Vis}, ConverterParameter=Invert}">
@@ -779,179 +767,12 @@
             </StackPanel>
             </DataTemplate></ctl:LazyTab.Body></ctl:LazyTab>
 
-            <!-- Notifications: grouped by when they show (the notifications round, approved mock-up LWycKU9ZC8jzeVH8bVjPWm,
-                 2026-11-07). Problems at once, even in games; worth knowing when no game is in front; recaps; then how they show. -->
+            <!-- Notifications: how they show first, then grouped by when (the notifications round, approved mock-up
+                 LWycKU9ZC8jzeVH8bVjPWm, 2026-11-07; reordered 2026-12-28). Problems at once, even in games; worth knowing when no
+                 game is in front; recaps. -->
             <ctl:LazyTab Shown="{Binding IsNotifications}"><ctl:LazyTab.Body><DataTemplate>
             <StackPanel>
-            <DockPanel Margin="0,0,0,0">
-                <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Shown at once, even while you play'}" Style="{StaticResource Hint}" VerticalAlignment="Bottom" Margin="0,0,2,10" />
-                <TextBlock Text="{ctl:T 'Problems'}" Style="{StaticResource SubHead}" />
-            </DockPanel>
-            <ctl:SmoothBorder Style="{StaticResource Card}" Padding="20,8">
-                <StackPanel>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AlertsEnabled}" Margin="0,10">
-                        <TextBlock Text="{ctl:T 'Temperature alerts'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <StackPanel IsEnabled="{Binding AlertsEnabled}" Margin="22,0,0,0" Style="{StaticResource FollowsSwitch}">
-                        <DockPanel Style="{StaticResource Row}">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding CpuLimitText}" Width="56" TextAlignment="Right" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                            <Slider DockPanel.Dock="Right" Width="280" Minimum="60" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding CpuLimit}" VerticalAlignment="Center" />
-                            <TextBlock Text="{ctl:T 'CPU limit'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <DockPanel Style="{StaticResource Row}">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding GpuLimitText}" Width="56" TextAlignment="Right" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                            <Slider DockPanel.Dock="Right" Width="280" Minimum="60" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding GpuLimit}" VerticalAlignment="Center" />
-                            <TextBlock Text="{ctl:T 'GPU limit'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <DockPanel Style="{StaticResource Row}">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding HotSpotLimitText}" Width="56" TextAlignment="Right" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                            <Slider DockPanel.Dock="Right" Width="280" Minimum="70" Maximum="110" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding HotSpotLimit}" VerticalAlignment="Center" />
-                            <TextBlock Text="{ctl:T 'GPU hot spot limit'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <DockPanel Style="{StaticResource Row}">
-                            <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="Sustain" Content="{ctl:T '5s'}" IsChecked="{Binding SustainSeconds, Converter={StaticResource Equals}, ConverterParameter=5}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="Sustain" Content="{ctl:T '10s'}" IsChecked="{Binding SustainSeconds, Converter={StaticResource Equals}, ConverterParameter=10}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="Sustain" Content="{ctl:T '30s'}" IsChecked="{Binding SustainSeconds, Converter={StaticResource Equals}, ConverterParameter=30}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="Sustain" Content="{ctl:T '60s'}" IsChecked="{Binding SustainSeconds, Converter={StaticResource Equals}, ConverterParameter=60}" />
-                                </StackPanel>
-                            </Border>
-                            <TextBlock Text="{ctl:T 'Only alert if it lasts'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <DockPanel Style="{StaticResource Row}">
-                            <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="Cool" Content="{ctl:T '5m'}" IsChecked="{Binding CooldownMinutes, Converter={StaticResource Equals}, ConverterParameter=5}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="Cool" Content="{ctl:T '10m'}" IsChecked="{Binding CooldownMinutes, Converter={StaticResource Equals}, ConverterParameter=10}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="Cool" Content="{ctl:T '30m'}" IsChecked="{Binding CooldownMinutes, Converter={StaticResource Equals}, ConverterParameter=30}" />
-                                    <RadioButton Style="{StaticResource Segment}" GroupName="Cool" Content="{ctl:T '1 hour'}" IsChecked="{Binding CooldownMinutes, Converter={StaticResource Equals}, ConverterParameter=60}" />
-                                </StackPanel>
-                            </Border>
-                            <TextBlock Text="{ctl:T 'At most one alert every'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                        </DockPanel>
-                    </StackPanel>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CrashNotifications}" Margin="0,10">
-                        <TextBlock Text="{ctl:T 'Crash alerts'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding InternetDrops}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Internet drop alerts'}">
-                        <TextBlock Text="{ctl:T 'Internet drop alerts'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding FanStops}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Fans that stop'}">
-                        <TextBlock Text="{ctl:T 'Fans that stop'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DriveHealth}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Drive health'}">
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'Drive health'}" Style="{StaticResource Title}" />
-                            <TextBlock Text="{ctl:T 'A failure at once; bad sectors and wear when you\'re not playing.'}" Style="{StaticResource Hint}" />
-                        </StackPanel>
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DriveTemperature}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Drive temperature'}">
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'Drive temperature'}" Style="{StaticResource Title}" />
-                            <TextBlock Text="{ctl:T 'A drive reaching its own warning point.'}" Style="{StaticResource Hint}" />
-                        </StackPanel>
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DeviceBatteries}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Device batteries running low'}">
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'Device batteries running low'}" Style="{StaticResource Title}" />
-                            <TextBlock Text="{ctl:T 'At 15% and again at 5%.'}" Style="{StaticResource Hint}" />
-                        </StackPanel>
-                    </CheckBox>
-                </StackPanel>
-            </ctl:SmoothBorder>
-
-            <DockPanel Margin="0,16,0,0">
-                <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Shown when you\'re not playing'}" Style="{StaticResource Hint}" VerticalAlignment="Bottom" Margin="0,0,2,10" />
-                <TextBlock Text="{ctl:T 'Worth knowing'}" Style="{StaticResource SubHead}" />
-            </DockPanel>
-            <ctl:SmoothBorder Style="{StaticResource Card}" Padding="20,8">
-                <StackPanel>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HotterThanUsual}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Hotter than usual'}">
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'Hotter than usual'}" Style="{StaticResource Title}" />
-                            <TextBlock Text="{ctl:T 'A game runs hotter than its usual at the same power.'}" Style="{StaticResource Hint}" />
-                        </StackPanel>
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding GpuSlowing}" Margin="0,10" AutomationProperties.Name="{ctl:T 'GPU slowing itself to stay cool'}">
-                        <TextBlock Text="{ctl:T 'GPU slowing itself to stay cool'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding FansSlower}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Fans slower than usual'}">
-                        <TextBlock Text="{ctl:T 'Fans slower than usual'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding MoreProblems}" Margin="0,10" AutomationProperties.Name="{ctl:T 'More PC problems than usual'}">
-                        <TextBlock Text="{ctl:T 'More PC problems than usual'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding PartsChanged}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Parts running differently than before'}">
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'Parts running differently than before'}" Style="{StaticResource Title}" />
-                            <TextBlock Text="{ctl:T 'A CPU or GPU hotter under the same load than in its first weeks, at most once a month.'}" Style="{StaticResource Hint}" />
-                        </StackPanel>
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DriveLifeMilestones}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Drive life milestones'}">
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'Drive life milestones'}" Style="{StaticResource Title}" />
-                            <TextBlock Text="{ctl:T 'An SSD reaching half and a quarter of its rated life.'}" Style="{StaticResource Hint}" />
-                        </StackPanel>
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WorseChanges}" Margin="0,10" AutomationProperties.Name="{ctl:T 'A change made a game worse'}">
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'A change made a game worse'}" Style="{StaticResource Title}" />
-                            <TextBlock Text="{ctl:T 'A driver or Windows update, as Timeline finds it.'}" Style="{StaticResource Hint}" />
-                        </StackPanel>
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DriveFull}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Drive almost full'}">
-                        <TextBlock Text="{ctl:T 'Drive almost full'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding FpsNotRecorded}" Margin="0,10" AutomationProperties.Name="{ctl:T 'RivaTuner not running'}">
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'RivaTuner not running'}" Style="{StaticResource Title}" />
-                            <TextBlock Text="{ctl:T 'No FPS is recorded while it\'s off. At most once a day.'}" Style="{StaticResource Hint}" />
-                        </StackPanel>
-                    </CheckBox>
-                </StackPanel>
-            </ctl:SmoothBorder>
-
-            <TextBlock Text="{ctl:T 'Recaps'}" Style="{StaticResource SubHead}" Margin="0,16,0,10" />
-            <ctl:SmoothBorder Style="{StaticResource Card}" Padding="20,8">
-                <StackPanel>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DailyRecap}" Margin="0,10">
-                        <TextBlock Text="{ctl:T 'Daily recap'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WeeklyRecap}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Weekly recap'}">
-                        <TextBlock Text="{ctl:T 'Weekly recap'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SessionSummaries}" Margin="0,10">
-                        <TextBlock Text="{ctl:T 'Game session summaries'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <DockPanel Style="{StaticResource Row}" IsEnabled="{Binding SessionSummaries}" Margin="22,0,0,0">
-                        <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}">
-                            <StackPanel Orientation="Horizontal">
-                                <RadioButton Style="{StaticResource Segment}" GroupName="SessMin" Content="{ctl:T '5m'}" IsChecked="{Binding SessionSummaryMinMinutes, Converter={StaticResource Equals}, ConverterParameter=5}" />
-                                <RadioButton Style="{StaticResource Segment}" GroupName="SessMin" Content="{ctl:T '15m'}" IsChecked="{Binding SessionSummaryMinMinutes, Converter={StaticResource Equals}, ConverterParameter=15}" />
-                                <RadioButton Style="{StaticResource Segment}" GroupName="SessMin" Content="{ctl:T '30m'}" IsChecked="{Binding SessionSummaryMinMinutes, Converter={StaticResource Equals}, ConverterParameter=30}" />
-                                <RadioButton Style="{StaticResource Segment}" GroupName="SessMin" Content="{ctl:T '1 hour'}" IsChecked="{Binding SessionSummaryMinMinutes, Converter={StaticResource Equals}, ConverterParameter=60}" />
-                            </StackPanel>
-                        </Border>
-                        <TextBlock Text="{ctl:T 'Only for sessions longer than'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <!-- Moved here from the Rewind tab, with the others (2026-11-07). -->
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding RewindNotify}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Rewind ready'}">
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'Rewind ready'}" Style="{StaticResource Title}" />
-                            <TextBlock Text="{ctl:T 'While RigSight is closed.'}" Style="{StaticResource Hint}" />
-                        </StackPanel>
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding MemoryGrowth}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Apps that keep growing in memory'}">
-                        <TextBlock Text="{ctl:T 'Apps that keep growing in memory'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding NewStartupApps}" Margin="0,10" AutomationProperties.Name="{ctl:T 'New apps that start with Windows'}">
-                        <TextBlock Text="{ctl:T 'New apps that start with Windows'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                    </CheckBox>
-                </StackPanel>
-            </ctl:SmoothBorder>
-
-            <TextBlock Text="{ctl:T 'How they show'}" Style="{StaticResource SubHead}" Margin="0,16,0,10" />
+            <TextBlock Text="{ctl:T 'How they show'}" Style="{StaticResource SubHead}" Margin="2,22,0,9" />
             <ctl:SmoothBorder Style="{StaticResource Card}" Padding="20,8">
                 <StackPanel>
                     <DockPanel Style="{StaticResource Row}">
@@ -1002,6 +823,224 @@
                                   DisplayMemberPath="Name" SelectedValuePath="Key" SelectedValue="{Binding PreviewKind}" AutomationProperties.Name="{ctl:T 'Notification to preview'}" />
                         <TextBlock Text="{ctl:T 'Preview'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
                     </DockPanel>
+                </StackPanel>
+            </ctl:SmoothBorder>
+
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Shown at once, even while you play'}" Style="{StaticResource Hint}" VerticalAlignment="Bottom" Margin="0,0,2,9" />
+                <TextBlock Text="{ctl:T 'Problems'}" Style="{StaticResource SubHead}" Margin="2,22,0,9" />
+            </DockPanel>
+            <ctl:SmoothBorder Style="{StaticResource Card}" Padding="20,12,12,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="52*" /><ColumnDefinition Width="24" /><ColumnDefinition Width="48*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AlertsEnabled}" Margin="0,10">
+                            <TextBlock Text="{ctl:T 'Temperature alerts'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CrashNotifications}" Margin="0,10">
+                            <TextBlock Text="{ctl:T 'Crash alerts'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding InternetDrops}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Internet drop alerts'}">
+                            <TextBlock Text="{ctl:T 'Internet drop alerts'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding FanStops}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Fans that stop'}">
+                            <TextBlock Text="{ctl:T 'Fans that stop'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DriveHealth}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Drive health'}">
+                            <StackPanel>
+                                <TextBlock Text="{ctl:T 'Drive health'}" Style="{StaticResource Title}" />
+                                <TextBlock Text="{ctl:T 'A failure at once. Bad sectors and wear when you\'re not playing.'}" Style="{StaticResource Hint}" />
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DriveTemperature}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Drive temperature'}">
+                            <StackPanel>
+                                <TextBlock Text="{ctl:T 'Drive temperature'}" Style="{StaticResource Title}" />
+                                <TextBlock Text="{ctl:T 'A drive reaching its own warning point.'}" Style="{StaticResource Hint}" />
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DeviceBatteries}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Device batteries running low'}">
+                            <StackPanel>
+                                <TextBlock Text="{ctl:T 'Device batteries running low'}" Style="{StaticResource Title}" />
+                                <TextBlock Text="{ctl:T 'At 15% and again at 5%.'}" Style="{StaticResource Hint}" />
+                            </StackPanel>
+                        </CheckBox>
+                    </StackPanel>
+                    <!-- What the first switch follows, beside it: read while it's off, changed only once it's on. -->
+                    <Grid Grid.Column="2" VerticalAlignment="Top">
+                        <ctl:SmoothBorder CornerRadius="{x:Static ctl:Corner.Tile}" Background="{DynamicResource Surface2Brush}" Opacity="0.67" />
+                        <StackPanel Margin="16,12,16,14">
+                            <TextBlock Text="{ctl:T 'When to alert about temperature'}" FontWeight="SemiBold" TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Title}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding AlertsEnabled}" Value="False"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Margin="0,2,0,6">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                                        <Setter Property="Text" Value="{ctl:T 'Each part has its own limit.'}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding AlertsEnabled}" Value="False"><Setter Property="Text" Value="{ctl:T 'Used once Temperature alerts is on.'}" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <StackPanel IsEnabled="{Binding AlertsEnabled}" Grid.IsSharedSizeScope="True">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Style.Triggers>
+                                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.75" /></Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <Grid Margin="0,9">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Limit" /><ColumnDefinition Width="*" /><ColumnDefinition Width="40" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{ctl:T 'CPU limit'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                                    <Slider Grid.Column="1" MaxWidth="150" Margin="12,0,0,0" Minimum="60" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding CpuLimit}" VerticalAlignment="Center"
+                                            AutomationProperties.Name="{ctl:T 'CPU limit'}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding CpuLimitText}" TextAlignment="Right" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid Margin="0,9">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Limit" /><ColumnDefinition Width="*" /><ColumnDefinition Width="40" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{ctl:T 'GPU limit'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                                    <Slider Grid.Column="1" MaxWidth="150" Margin="12,0,0,0" Minimum="60" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding GpuLimit}" VerticalAlignment="Center"
+                                            AutomationProperties.Name="{ctl:T 'GPU limit'}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding GpuLimitText}" TextAlignment="Right" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid Margin="0,9">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Limit" /><ColumnDefinition Width="*" /><ColumnDefinition Width="40" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{ctl:T 'GPU hot spot limit'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                                    <Slider Grid.Column="1" MaxWidth="150" Margin="12,0,0,0" Minimum="70" Maximum="110" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding HotSpotLimit}" VerticalAlignment="Center"
+                                            AutomationProperties.Name="{ctl:T 'GPU hot spot limit'}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding HotSpotLimitText}" TextAlignment="Right" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBlock Text="{ctl:T 'Only if it lasts'}" Style="{StaticResource Title}" Margin="0,8,0,6" />
+                                <Border Style="{StaticResource SegmentHost}" HorizontalAlignment="Left">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="Sustain" Content="{ctl:T '5s'}" IsChecked="{Binding SustainSeconds, Converter={StaticResource Equals}, ConverterParameter=5}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="Sustain" Content="{ctl:T '10s'}" IsChecked="{Binding SustainSeconds, Converter={StaticResource Equals}, ConverterParameter=10}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="Sustain" Content="{ctl:T '30s'}" IsChecked="{Binding SustainSeconds, Converter={StaticResource Equals}, ConverterParameter=30}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="Sustain" Content="{ctl:T '60s'}" IsChecked="{Binding SustainSeconds, Converter={StaticResource Equals}, ConverterParameter=60}" />
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="{ctl:T 'At most one every'}" Style="{StaticResource Title}" Margin="0,10,0,6" />
+                                <Border Style="{StaticResource SegmentHost}" HorizontalAlignment="Left">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="Cool" Content="{ctl:T '5m'}" IsChecked="{Binding CooldownMinutes, Converter={StaticResource Equals}, ConverterParameter=5}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="Cool" Content="{ctl:T '10m'}" IsChecked="{Binding CooldownMinutes, Converter={StaticResource Equals}, ConverterParameter=10}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="Cool" Content="{ctl:T '30m'}" IsChecked="{Binding CooldownMinutes, Converter={StaticResource Equals}, ConverterParameter=30}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="Cool" Content="{ctl:T '1 hour'}" IsChecked="{Binding CooldownMinutes, Converter={StaticResource Equals}, ConverterParameter=60}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </ctl:SmoothBorder>
+
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Shown when you\'re not playing'}" Style="{StaticResource Hint}" VerticalAlignment="Bottom" Margin="0,0,2,9" />
+                <TextBlock Text="{ctl:T 'Worth knowing'}" Style="{StaticResource SubHead}" Margin="2,22,0,9" />
+            </DockPanel>
+            <ctl:SmoothBorder Style="{StaticResource Card}" Padding="20,8">
+                <StackPanel>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HotterThanUsual}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Hotter than usual'}">
+                        <StackPanel>
+                            <TextBlock Text="{ctl:T 'Hotter than usual'}" Style="{StaticResource Title}" />
+                            <TextBlock Text="{ctl:T 'A game runs hotter than its usual at the same power.'}" Style="{StaticResource Hint}" />
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding GpuSlowing}" Margin="0,10" AutomationProperties.Name="{ctl:T 'GPU slowing itself to stay cool'}">
+                        <TextBlock Text="{ctl:T 'GPU slowing itself to stay cool'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding FansSlower}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Fans slower than usual'}">
+                        <TextBlock Text="{ctl:T 'Fans slower than usual'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding MoreProblems}" Margin="0,10" AutomationProperties.Name="{ctl:T 'More PC problems than usual'}">
+                        <TextBlock Text="{ctl:T 'More PC problems than usual'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding PartsChanged}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Parts running differently than before'}">
+                        <StackPanel>
+                            <TextBlock Text="{ctl:T 'Parts running differently than before'}" Style="{StaticResource Title}" />
+                            <TextBlock Text="{ctl:T 'A CPU or GPU hotter under the same load than in its first weeks, at most once a month.'}" Style="{StaticResource Hint}" />
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DriveLifeMilestones}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Drive life milestones'}">
+                        <StackPanel>
+                            <TextBlock Text="{ctl:T 'Drive life milestones'}" Style="{StaticResource Title}" />
+                            <TextBlock Text="{ctl:T 'An SSD reaching half and a quarter of its rated life.'}" Style="{StaticResource Hint}" />
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WorseChanges}" Margin="0,10" AutomationProperties.Name="{ctl:T 'A game ran worse after a change'}">
+                        <StackPanel>
+                            <TextBlock Text="{ctl:T 'A game ran worse after a change'}" Style="{StaticResource Title}" />
+                            <TextBlock Text="{ctl:T 'A driver or Windows update, as Timeline finds it.'}" Style="{StaticResource Hint}" />
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DriveFull}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Drive almost full'}">
+                        <TextBlock Text="{ctl:T 'Drive almost full'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding FpsNotRecorded}" Margin="0,10" AutomationProperties.Name="{ctl:T 'RivaTuner not running'}">
+                        <StackPanel>
+                            <TextBlock Text="{ctl:T 'RivaTuner not running'}" Style="{StaticResource Title}" />
+                            <TextBlock Text="{ctl:T 'No FPS is recorded while it\'s off. At most once a day.'}" Style="{StaticResource Hint}" />
+                        </StackPanel>
+                    </CheckBox>
+                </StackPanel>
+            </ctl:SmoothBorder>
+
+            <TextBlock Text="{ctl:T 'Recaps'}" Style="{StaticResource SubHead}" Margin="2,22,0,9" />
+            <ctl:SmoothBorder Style="{StaticResource Card}" Padding="20,8">
+                <StackPanel>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DailyRecap}" Margin="0,10">
+                        <TextBlock Text="{ctl:T 'Daily recap'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WeeklyRecap}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Weekly recap'}">
+                        <TextBlock Text="{ctl:T 'Weekly recap'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                    </CheckBox>
+                    <!-- One row: its switch, and beside it how long a session has to be. -->
+                    <Grid>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SessionSummaries}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Game session summaries'}">
+                            <StackPanel Margin="0,0,232,0">
+                                <TextBlock Text="{ctl:T 'Game session summaries'}" Style="{StaticResource Title}" />
+                                <TextBlock Text="{ctl:T 'Only for sessions longer than the time picked here.'}" Style="{StaticResource Hint}" />
+                            </StackPanel>
+                        </CheckBox>
+                        <DockPanel Style="{StaticResource Row}" IsEnabled="{Binding SessionSummaries}" Margin="0,0,74,0" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Border Style="{StaticResource SegmentHost}">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="SessMin" Content="{ctl:T '5m'}" IsChecked="{Binding SessionSummaryMinMinutes, Converter={StaticResource Equals}, ConverterParameter=5}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="SessMin" Content="{ctl:T '15m'}" IsChecked="{Binding SessionSummaryMinMinutes, Converter={StaticResource Equals}, ConverterParameter=15}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="SessMin" Content="{ctl:T '30m'}" IsChecked="{Binding SessionSummaryMinMinutes, Converter={StaticResource Equals}, ConverterParameter=30}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="SessMin" Content="{ctl:T '1 hour'}" IsChecked="{Binding SessionSummaryMinMinutes, Converter={StaticResource Equals}, ConverterParameter=60}" />
+                                </StackPanel>
+                            </Border>
+                        </DockPanel>
+                    </Grid>
+                    <!-- Moved here from the Rewind tab, with the others (2026-11-07). -->
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding RewindNotify}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Rewind ready'}">
+                        <StackPanel>
+                            <TextBlock Text="{ctl:T 'Rewind ready'}" Style="{StaticResource Title}" />
+                            <TextBlock Text="{ctl:T 'While RigSight is closed.'}" Style="{StaticResource Hint}" />
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding MemoryGrowth}" Margin="0,10" AutomationProperties.Name="{ctl:T 'Apps that keep growing in memory'}">
+                        <TextBlock Text="{ctl:T 'Apps that keep growing in memory'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding NewStartupApps}" Margin="0,10" AutomationProperties.Name="{ctl:T 'New apps that start with Windows'}">
+                        <TextBlock Text="{ctl:T 'New apps that start with Windows'}" Style="{StaticResource Title}" VerticalAlignment="Center" />
+                    </CheckBox>
                 </StackPanel>
             </ctl:SmoothBorder>
             </StackPanel>
