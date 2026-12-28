@@ -31,6 +31,18 @@ public sealed record DelayStretch(string Driver, DriverPart? Part, long From, lo
     }
 }
 
+/// <summary>
+/// Drivers that kept the CPU busy much longer than usual in the same minutes: one thing that happened, told once however
+/// many drivers were in it. The longest first.
+/// </summary>
+/// <param name="AfterStart">Whole minutes from the PC's last start to its first minute; null when no start before it is known.</param>
+public sealed record DelayMoment(long From, long To, IReadOnlyList<DelayStretch> Drivers, int? AfterStart)
+{
+    public DelayStretch Longest => Drivers[0];
+    /// <summary>It began while the PC was still settling after a start.</summary>
+    public bool NearStart => AfterStart <= DriverDelays.StartMinutes;
+}
+
 /// <summary>An hour of the opened mark's day: the driver's longest burst in it.</summary>
 public sealed record DelayHour(DateTime Start, int LongestUs);
 
@@ -52,6 +64,42 @@ public static class DriverDelays
 {
     /// <summary>A driver's minutes this close together are one stretch (seconds).</summary>
     public const int JoinSec = 3600;
+
+    /// <summary>Drivers whose stretches begin within this long of one another's end are one moment (seconds).</summary>
+    public const int TogetherSec = 300;
+
+    /// <summary>A moment this long after a start or sooner is told apart: drivers load and settle then (minutes).</summary>
+    public const int StartMinutes = 10;
+
+    /// <summary>The stretches as moments, oldest first. <paramref name="starts"/>: when the PC started (Unix seconds).</summary>
+    public static List<DelayMoment> Moments(IEnumerable<DelayStretch> stretches, IReadOnlyCollection<long> starts)
+    {
+        var list = new List<DelayMoment>();
+        var together = new List<DelayStretch>();
+        long to = 0;
+        foreach (var s in stretches.OrderBy(s => s.From))
+        {
+            if (together.Count > 0 && s.From > to + TogetherSec) Close();
+            together.Add(s);
+            to = Math.Max(to, s.To);
+        }
+        if (together.Count > 0) Close();
+        return list;
+
+        void Close()
+        {
+            list.Add(new DelayMoment(together[0].From, to, [.. together.OrderByDescending(s => s.LongestUs)], MinutesAfterStart(together[0].From, starts)));
+            together.Clear();
+            to = 0;
+        }
+    }
+
+    /// <summary>Whole minutes since the PC's last start; a minute recorded as it started counts as 0. Null with no start before it.</summary>
+    public static int? MinutesAfterStart(long minute, IReadOnlyCollection<long> starts)
+    {
+        var before = starts.Where(s => s <= minute + 60).ToList();
+        return before.Count == 0 ? null : (int)Math.Max(0, (minute - before.Max()) / 60);
+    }
 
     /// <param name="games">The apps that are games (by the person's own categories): their minutes in front are left out.</param>
     public static List<DelayStretch> Marks(RigsightDb db, IReadOnlyCollection<long> games)

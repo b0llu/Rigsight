@@ -70,6 +70,24 @@ public static class LatencyWords
         return most.Long == total ? Lang.T($"Driver delays went over 1 ms {total:N0} times, all of them from {who}.") : Lang.T($"Driver delays went over 1 ms {total:N0} times, {most.Long:N0} of them from {who}.");
     }
 
+    /// <summary>How much of all the times over 1 ms were the driver's with the most: "75% of the 5,883 times a driver went over 1 ms".</summary>
+    public static string ShareLine(int over, int total) => over >= total ? total == 1 ? Lang.T("The only time a driver went over 1 ms") : Lang.T($"All of the {total:N0} times a driver went over 1 ms")
+        : Lang.T($"{Math.Clamp(Math.Round(100.0 * over / total), 1, 99):0}% of the {total:N0} times a driver went over 1 ms");
+
+    /// <summary>Beside a time: "2 minutes after the PC started", or null when it wasn't soon after a start.</summary>
+    public static string? AfterStart(int? minutes) => minutes switch
+    {
+        null or > DriverDelays.StartMinutes => null,
+        0 => Lang.T("as the PC started"),
+        1 => Lang.T("1 minute after the PC started"),
+        int m => Lang.T($"{m} minutes after the PC started"),
+    };
+
+    /// <summary>Over the chart: how many of the hours (or days) recorded reached 1 ms.</summary>
+    public static string LongCount(int reached, int recorded, bool hourly) => recorded < 2 ? ""
+        : reached == 0 ? hourly ? Lang.T($"Under 1 ms in all {recorded:N0} recorded hours") : Lang.T($"Under 1 ms on all {recorded:N0} recorded days")
+        : hourly ? Lang.T($"1 ms or longer in {reached:N0} of {recorded:N0} recorded hours") : Lang.T($"1 ms or longer on {reached:N0} of {recorded:N0} recorded days");
+
     /// <summary>Who, in the middle of a sentence: "your GPU", "Windows' graphics system" (a name that starts with Windows keeps its capital).</summary>
     public static string Mid(string who) => who.StartsWith("Windows", StringComparison.Ordinal) || who.Length == 0 ? who : char.ToLower(who[0], System.Globalization.CultureInfo.CurrentCulture) + who[1..];
 

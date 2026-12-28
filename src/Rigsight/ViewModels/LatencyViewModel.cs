@@ -20,6 +20,9 @@ public sealed record LatencyPage(LatencyReport Report, List<DelayStretch> Marks,
 {
     /// <summary>Since 1.24: the plays in which a driver stood out at stutters, newest first (none for Outside games).</summary>
     public IReadOnlyList<LatencyPlay> Plays { get; init; } = [];
+
+    /// <summary>When the PC started, Unix seconds (none on a PC whose starts aren't recorded).</summary>
+    public IReadOnlyList<long> Starts { get; init; } = [];
 }
 
 /// <summary>A play in which a driver stood out at stutters (see <see cref="PlayCauses"/>): its game, when it began, and what to say.</summary>
@@ -77,9 +80,20 @@ public sealed partial class LiveDriverRow(string driver) : ObservableObject
     internal double Rate;
 }
 
-/// <summary>A line of What stood out: a driver mark (opens the driver here) or an update's before and after (opens it on Timeline).</summary>
+/// <summary>
+/// A line of What stood out: the driver behind a moment's longest delay (opens it here), with how many others were in the
+/// same minutes (its hover names them), or an update's before and after (opens it on Timeline).
+/// </summary>
 public sealed record LatencyMarkRow(string Icon, string Title, string Detail, string When, DelayStretch? Mark, DateTime? ResultDay,
-    string IconBrush = "TextBrush", string IconBack = "Surface2Brush");
+    string IconBrush = "TextBrush", string IconBack = "Surface2Brush")
+{
+    /// <summary>" and 2 others", in grey after the driver.</summary>
+    public string Others { get; init; } = "";
+    public RichTip? Tip { get; init; }
+}
+
+/// <summary>What stood out, in two lists: later in the session, and within 10 minutes of a start.</summary>
+public sealed record LatencyMomentGroup(string Title, IReadOnlyList<LatencyMarkRow> Rows);
 
 /// <summary>A row of what's installed around a driver (or seen inside it): its name, its file and maker, its kind's glyph, whether it's Windows' own.</summary>
 public sealed record AroundRow(string Name, string Sub, string Glyph, bool Windows, bool Off = false)
@@ -572,6 +586,15 @@ public sealed partial class LatencyViewModel : ObservableObject
     [ObservableProperty] private string _longestIcon = "\uE950";
     [ObservableProperty] private string _longestTint = "CpuBrush";
     [ObservableProperty] private string _longestWhen = "";
+
+    // Beside it, the driver that went over 1 ms the most.
+    [ObservableProperty] private string _mostNumber = "";
+    [ObservableProperty] private string _mostWord = "";
+    [ObservableProperty] private string _mostWho = "";
+    [ObservableProperty] private string _mostFile = "";
+    [ObservableProperty] private string _mostIcon = "\uE950";
+    [ObservableProperty] private string _mostTint = "CpuBrush";
+    [ObservableProperty] private string _mostShare = "";
     [ObservableProperty] private IReadOnlyList<LatencyLine> _lines = [];
 
     // ── The chart ──
@@ -586,30 +609,32 @@ public sealed partial class LatencyViewModel : ObservableObject
     [ObservableProperty] private bool _chartShowsGuidance = true;
     /// <summary>The bars' colour: the wake-up check's violet for its own chart (as its live line), else the text colour.</summary>
     [ObservableProperty] private string _chartBrush = "TextBrush";
-    /// <summary>The colour of delays of 1 ms or longer (the amber, driver delays only); null: the bars' own, in full.</summary>
-    [ObservableProperty] private string? _chartLongBrush = "WarmBrush";
     [ObservableProperty] private string _chartNote = "";
 
     // ── The drivers ──
 
-    public enum DriverSort { Longest, Over, Busy }
+    public enum DriverSort { Over, Longest, Busy }
 
-    [ObservableProperty] private DriverSort _sort = DriverSort.Longest;
+    [ObservableProperty] private DriverSort _sort = DriverSort.Over;
     partial void OnSortChanged(DriverSort value) { if (_page is { } p) FillDrivers(p.Report); }
     [ObservableProperty] private IReadOnlyList<LatencyDriverRow> _driverRows = [];
     [ObservableProperty] private string _driversNote = "";
 
     // ── What stood out ──
 
-    [ObservableProperty] private IReadOnlyList<LatencyMarkRow> _marks = [];
+    /// <summary>Updates that changed driver delays.</summary>
+    [ObservableProperty] private IReadOnlyList<LatencyMarkRow> _updates = [];
+    /// <summary>The moments drivers kept the CPU busy much longer than usual, those near a start apart; a list with none isn't there.</summary>
+    [ObservableProperty] private IReadOnlyList<LatencyMomentGroup> _moments = [];
     [ObservableProperty] private string _marksEmptyTitle = "";
     [ObservableProperty] private string _marksEmptyText = "";
-    public bool HasMarks => Marks.Count > 0;
-    partial void OnMarksChanged(IReadOnlyList<LatencyMarkRow> value) { OnPropertyChanged(nameof(HasMarks)); OnPropertyChanged(nameof(NothingStoodOut)); }
+    public bool HasMoments => Moments.Count > 0;
+    partial void OnMomentsChanged(IReadOnlyList<LatencyMomentGroup> value) { OnPropertyChanged(nameof(HasMoments)); OnPropertyChanged(nameof(NothingStoodOut)); }
+    partial void OnUpdatesChanged(IReadOnlyList<LatencyMarkRow> value) => OnPropertyChanged(nameof(NothingStoodOut));
     /// <summary>The plays in which a driver stood out at stutters (1.24): all of In games' list, after the marks on All.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasPlays), nameof(NothingStoodOut))] private IReadOnlyList<LatencyPlayRow> _plays = [];
     public bool HasPlays => Plays.Count > 0;
-    public bool NothingStoodOut => !HasMarks && !HasPlays;
+    public bool NothingStoodOut => !HasMoments && Updates.Count == 0 && !HasPlays;
 
     [RelayCommand]
     private void OpenPlayRow(LatencyPlayRow row) => OpenPlay?.Invoke(row.Play.Exe, row.Play.Start);
@@ -631,14 +656,22 @@ public sealed partial class LatencyViewModel : ObservableObject
             LongestWho = LatencyWords.Who(l.Driver, part);
             LongestFile = LatencyWords.File(l.Driver, part);
             var at = TimeUtil.FromUnix(l.Minute);
-            LongestWhen = l.Minute == 0 ? "" : page.LongestApp is { } app
-                ? Lang.T($"{at:dddd d MMMM}, {TimeText.Time(at)}, with {app} in front")
-                : Lang.T($"{at:dddd d MMMM}, {TimeText.Time(at)}");
+            string when = Lang.T($"{at:dddd d MMMM}, {TimeText.Time(at)}");
+            LongestWhen = l.Minute == 0 ? "" : LatencyWords.AfterStart(DriverDelays.MinutesAfterStart(l.Minute, page.Starts)) is { } start ? $"{when}, {start}"
+                : page.LongestApp is { } app ? Lang.T($"{at:dddd d MMMM}, {TimeText.Time(at)}, with {app} in front") : when;
         }
 
-        var lines = new List<LatencyLine>();
         var most = r.Drivers.MaxBy(d => d.Long);
-        lines.Add(new("", LatencyWords.OverLine(r.Long, most), IconBrush: "CpuBrush", IconBack: "CpuSoftBrush"));
+        bool over = most is { Long: > 0 };
+        MostNumber = over ? most!.Long.ToString("N0", CultureInfo.CurrentCulture) : Lang.T("None");
+        MostWord = !over ? "" : most!.Long == 1 ? Lang.T("time") : Lang.T("times");
+        MostWho = over ? LatencyWords.Who(most!.Driver, most.Part) : "";
+        MostFile = over ? LatencyWords.File(most!.Driver, most.Part) : "";
+        MostIcon = over ? LatencyWords.Icon(most!.Driver, most.Part) : "\uE950";
+        MostTint = over ? KindTint(most!.Driver, most.Part).Ink : "CpuBrush";
+        MostShare = over ? LatencyWords.ShareLine(most!.Long, r.Long) : LatencyWords.OverLine(0, null);
+
+        var lines = new List<LatencyLine>();
         if (r.TooSoon) lines.Add(new("", LatencyWords.TooSoon(r.HistoryDays)));
         if (r.Wake is { } w && WakeOn) lines.Add(new("", LatencyWords.WakeLine(w), IconBrush: "PurpleBrush", IconBack: "PurpleSoftBrush"));
         if (LatencyWords.LostLine(r.LostMinutes) is { } lost) lines.Add(new("", lost, Warm: true, IconBrush: "WarmBrush", IconBack: "WarmSoftBrush"));
@@ -665,10 +698,9 @@ public sealed partial class LatencyViewModel : ObservableObject
         bool hourly = (r.To - r.From).TotalDays <= LatencyReport.HourlyDays;
         ChartIsMs = Metric != ChartMetric.Over;
         ChartShowsGuidance = Metric == ChartMetric.Driver;
-        // Driver delays blue under 1 ms and amber from 1 ms (1.23.0, the owner's "Blue and amber"); the wake-up check's
-        // violet for its own (1.22.0), brighter from 1 ms; calls over 1 ms are counts, in one blue.
+        // One colour each, brighter from 1 ms: driver delays blue with the 1 ms line alone amber (nearly every hour of a
+        // normal PC reaches it, and a week of amber bars read as a week of trouble), the wake-up check's violet.
         ChartBrush = Metric == ChartMetric.Wake ? "PurpleBrush" : "CpuBrush";
-        ChartLongBrush = Metric == ChartMetric.Driver ? "WarmBrush" : null;
         ChartTitle = (Metric, hourly) switch
         {
             (ChartMetric.Driver, true) => Lang.T("Longest driver delay each hour"),
@@ -712,17 +744,11 @@ public sealed partial class LatencyViewModel : ObservableObject
             slots.Add(new LatencyChartSlot(axis, title, value, lost, value is double v && Metric != ChartMetric.Over && v >= DriverRules.LongUs, tip, s.Start, s.End, rich));
         }
         Slots = slots;
-        // The bars' two colours, named (driver delays only), with how many of the hours or days are each.
-        string Count(int n) => hourly ? n == 1 ? Lang.T("1 hour") : Lang.T($"{n} hours") : n == 1 ? Lang.T("1 day") : Lang.T($"{n} days");
-        Legend = Metric != ChartMetric.Driver ? [] :
-        [
-            new(Lang.T("Under 1 ms"), Count(slots.Count(s => s.Value is not null && !s.Long)), "CpuBrush", LegendMark.Square),
-            new(Lang.T("1 ms or longer"), Count(slots.Count(s => s.Long)), "WarmBrush", LegendMark.Square),
-        ];
+        ChartCount = Metric != ChartMetric.Driver ? "" : LatencyWords.LongCount(slots.Count(s => s.Long), slots.Count(s => s.Value is not null), hourly);
     }
 
-    /// <summary>The chart's legend; empty where it has one colour.</summary>
-    [ObservableProperty] private IReadOnlyList<LegendItem> _legend = [];
+    /// <summary>Over the driver delay's chart: how many of its hours or days reached 1 ms.</summary>
+    [ObservableProperty] private string _chartCount = "";
 
     /// <summary>
     /// An hour's hover (1.22.0, the approved mock-up): the hour, the game in front with its own icon, the chart's figure
@@ -823,11 +849,13 @@ public sealed partial class LatencyViewModel : ObservableObject
     {
         IEnumerable<LatencyDriver> list = Sort switch
         {
-            DriverSort.Over => r.Drivers.OrderByDescending(d => d.Long).ThenByDescending(d => d.LongestUs),
+            DriverSort.Longest => r.Drivers.OrderByDescending(d => d.LongestUs),
             DriverSort.Busy => r.Drivers.OrderByDescending(d => d.TotalUs),
-            _ => r.Drivers.OrderByDescending(d => d.LongestUs),
+            _ => r.Drivers.OrderByDescending(d => d.Long).ThenByDescending(d => d.LongestUs),
         };
-        double top = Math.Max(1, r.Drivers.Count == 0 ? 1 : r.Drivers.Max(d => d.LongestUs));
+        // The bars are of what the list is sorted by.
+        double Sorted(LatencyDriver d) => Sort switch { DriverSort.Longest => d.LongestUs, DriverSort.Busy => d.TotalUs, _ => d.Long };
+        double top = Math.Max(1, r.Drivers.Select(Sorted).DefaultIfEmpty(0).Max());
         DriverRows = [.. list.Select(d =>
         {
             var (ink, back) = KindTint(d.Driver, d.Part);
@@ -836,7 +864,7 @@ public sealed partial class LatencyViewModel : ObservableObject
             string busy = d.TotalUs < 1_000_000 ? Lang.T("under 1s") : Units.Duration(d.TotalUs / 1_000_000.0);
             string over = d.Long == 0 ? Lang.T("None") : d.Long.ToString("N0", CultureInfo.CurrentCulture);
             return new LatencyDriverRow(d.Driver, LatencyWords.Icon(d.Driver, d.Part), who, LatencyWords.File(d.Driver, d.Part), LatencyWords.Ms(d.LongestUs), over, d.Long > 0, busy, usual,
-                Lang.T($"{d.Calls:N0} calls in these days, {busy} on the CPU in all."), ink, back, Math.Clamp(d.LongestUs / top, 0.02, 1));
+                Lang.T($"{d.Calls:N0} calls in these days, {busy} on the CPU in all."), ink, back, Sorted(d) == 0 ? 0 : Math.Clamp(Sorted(d) / top, 0.01, 1));
         })];
         DriversNote = r.Drivers.Count == 1 ? Lang.T("1 driver kept a CPU core busy in these days. Click it for its details.")
             : Lang.T($"{r.Drivers.Count} drivers kept a CPU core busy in these days. Click one for its details.");
@@ -848,22 +876,21 @@ public sealed partial class LatencyViewModel : ObservableObject
         // In games: only the plays (the marks are of the time outside games, the user check G09).
         bool inGames = r.Filter == LatencyFilter.InGames;
         Plays = [.. page.Plays.Select(p => new LatencyPlayRow(p, Lang.T($"{p.Name}, {p.Start:ddd d MMM}, {TimeText.Time(p.Start)}")))];
-        var rows = inGames ? [] : page.Marks.Select(m =>
-        {
-            var (ink, back) = KindTint(m.Driver, m.Part);
-            return new LatencyMarkRow(LatencyWords.Icon(m.Driver, m.Part), m.Title, m.Detail, TimeText.At(TimeUtil.FromUnix(m.From), "ddd d, h:mm tt"), m, null, ink, back);
-        }).ToList();
+        var updates = new List<LatencyMarkRow>();
         try
         {
             _results = await _reports.ChangeResultsAsync();
-            foreach (var res in _results.Values.Where(x => !inGames && x.DriverDelays && x.Day >= r.From.Date && x.Day < r.To))
-                rows.Add(new LatencyMarkRow("", res.Said, res.Context, TimeText.At(res.Day, "ddd d"), null, res.Day));
+            foreach (var res in _results.Values.Where(x => !inGames && x.DriverDelays && x.Day >= r.From.Date && x.Day < r.To).OrderByDescending(x => x.Day))
+                updates.Add(new LatencyMarkRow("", res.Said, res.Context, TimeText.At(res.Day, "ddd d"), null, res.Day));
         }
         catch (Exception ex) { Log.Error("latency", ex); }
-        Marks = [.. rows.OrderByDescending(x => x.Mark is { } m ? TimeUtil.FromUnix(m.From) : x.ResultDay)];
-        if (Marks.Count == 0)
+        if (page != _page) return;
+        Updates = updates;
+        var moments = inGames ? [] : DriverDelays.Moments(page.Marks, page.Starts).OrderByDescending(m => m.From).ToList();
+        Moments = [.. new[] { false, true }.Select(near => (near, Rows: moments.Where(m => m.NearStart == near).Select(MomentRow).ToList())).Where(g => g.Rows.Count > 0)
+            .Select(g => new LatencyMomentGroup($"{(g.near ? Lang.T("WITHIN 10 MINUTES OF A START") : Lang.T("LATER IN THE SESSION"))} · {g.Rows.Count}", g.Rows))];
+        if (Moments.Count == 0 && updates.Count == 0)
         {
-            if (page != _page) return;
             MarksEmptyTitle = r.TooSoon ? Lang.T("Nothing to compare with yet") : Lang.T("Nothing stood out");
             MarksEmptyText = inGames ? r.TooSoon
                     ? Lang.T($"A play is listed here when a driver was using the CPU much longer than its own usual at its stutters. That needs {DriverRules.UsualDays} days of history.")
@@ -872,6 +899,39 @@ public sealed partial class LatencyViewModel : ObservableObject
                 ? Lang.T($"A driver is marked here when it keeps a CPU core busy much longer than its own usual. That needs {DriverRules.UsualDays} days of history.")
                 : Lang.T("No driver kept a CPU core busy much longer than its own usual outside games, and no update changed driver delays.");
         }
+    }
+
+    /// <summary>
+    /// A moment as one line: the driver with its longest delay and how many others were in the same minutes, its figure
+    /// against its usual, and how soon after a start it was. The hover has every driver in it.
+    /// </summary>
+    private static LatencyMarkRow MomentRow(DelayMoment m)
+    {
+        var top = m.Longest;
+        var (ink, back) = KindTint(top.Driver, top.Part);
+        int others = m.Drivers.Count - 1;
+        string figure = Lang.T($"{LatencyWords.Ms(top.LongestUs)}, usually {LatencyWords.Ms(top.UsualUs)}");
+        string? start = !m.NearStart ? null : m.AfterStart switch
+        {
+            0 => Lang.T("as the PC started"),
+            1 => Lang.T("1 minute after the start"),
+            int n => Lang.T($"{n} minutes after the start"),
+            _ => null,
+        };
+        string when = TimeText.At(TimeUtil.FromUnix(m.From), "ddd d, h:mm tt");
+        return new LatencyMarkRow(LatencyWords.Icon(top.Driver, top.Part), top.Who, start is null ? figure : $"{figure} · {start}", when, top, null, ink, back)
+        {
+            Others = others == 0 ? "" : " " + (others == 1 ? Lang.T("and 1 other") : Lang.T($"and {others} others")),
+            Tip = new RichTip(when)
+            {
+                Big = others == 0 ? LatencyWords.Ms(top.LongestUs) : Lang.T($"{m.Drivers.Count} drivers"),
+                BigWord = others == 0 ? "" : Lang.T("in the same minutes"),
+                Rows = others == 0 ? [] : [.. m.Drivers.Take(6).Select(d => new RichRow(Converters.ResourceBrushConverter.Of(KindTint(d.Driver, d.Part).Ink), d.Who, LatencyWords.Ms(d.LongestUs),
+                    Lang.T($"usually {LatencyWords.Ms(d.UsualUs)}")))],
+                Facts = others > 0 ? [] : [new(Lang.T("By"), top.Who, Wide: true, Icon: KindIcon(new(top.Driver, top.Who, top.Part, "")), Detail: top.Driver), new(Lang.T("Usually"), LatencyWords.Ms(top.UsualUs))],
+                Aside = m.Drivers.Count > 6 ? Lang.T($"And {m.Drivers.Count - 6} more") : null,
+            },
+        };
     }
 
     // ── An opened driver (from the list, a Timeline line, the taskbar or a play) ──
