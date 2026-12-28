@@ -55,7 +55,7 @@ public sealed class SlowPage
 
     /// <summary>Something slow is on this page: its square is in the Timeline's colour, else grey.</summary>
     public bool IsSlow => _c.Moment is not null;
-    public string IconBrush => IsSlow ? "LimeBrush" : "MutedBrush";
+    public string IconBrush => IsSlow ? "WarmBrush" : "MutedBrush";
     public bool CanOpenMoment => IsLook && IsSlow;
 
     public string Title => _c.Moment is { } m ? SlowWords.Title(m, _name, _drive)
@@ -172,6 +172,9 @@ public sealed class SlowPage
     public bool HasRows => Rows.Count > 0;
     public string RowsBrush => _c.By switch { SlowBy.Drives => "DriveBrush", SlowBy.Memory => "PurpleBrush", _ => "CpuBrush" };
 
+    /// <summary>The list counts every drive, not only the slow one, and its title says so.</summary>
+    public string RowsTitle => _c.By == SlowBy.Drives ? Lang.T("Disk activity across all drives") : Lang.T("Other activity at the time");
+
     public string RowsNote
     {
         get
@@ -179,7 +182,7 @@ public sealed class SlowPage
             string from = TimeText.Time(TimeUtil.FromUnix(_c.From)), to = TimeText.Time(TimeUtil.FromUnix(_c.To));
             return _c.By switch
             {
-                SlowBy.Drives => _c.To > _c.From ? Lang.T($"Read and written together on every drive, {from} to {to}") : Lang.T($"Read and written together on every drive at {from}"),
+                SlowBy.Drives => _c.To > _c.From ? Lang.T($"Read and written from {from} to {to}, every drive together") : Lang.T($"Read and written at {from}, every drive together"),
                 SlowBy.Memory => Lang.T("The most memory each app held"),
                 _ => Lang.T("Share of the whole CPU"),
             };

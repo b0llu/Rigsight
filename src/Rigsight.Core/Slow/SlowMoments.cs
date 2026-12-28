@@ -15,8 +15,13 @@ public sealed record DriveAnswer(long Ts, int Drive, int Count, int AvgUs);
 /// <summary>A physical drive as a person knows it: by its letters, else its model.</summary>
 public sealed record SlowDrive(int Id, string Letters, string Model)
 {
-    /// <summary>"C drive", "C and D drive" (one drive with two letters), or its model where it has no letter.</summary>
-    public string Name => Letters.Length == 0 ? Model : Lang.C("in a sentence", $"{Wording.JoinAnd(Letters.Select(c => c.ToString()))} drive");
+    /// <summary>"C drive", "drive with C and D" (one drive with two letters), or its model where it has no letter.</summary>
+    public string Name => Letters.Length switch
+    {
+        0 => Model,
+        1 => Lang.C("in a sentence", $"{Letters} drive"),
+        _ => Lang.C("in a sentence", $"drive with {Wording.JoinAnd(Letters.Select(c => c.ToString()))}"),
+    };
 }
 
 /// <summary>What was short while something waited; more than one can be.</summary>

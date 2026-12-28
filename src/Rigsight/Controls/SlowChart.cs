@@ -39,11 +39,11 @@ public sealed class SlowChart : FrameworkElement
         double laneH = (bottom - Head - 2 * LaneGap) / 3;
         double X(double i) => Left + step * i;
         double At(long ts) => X((ts - list[0].Ts) / 60.0);
-        var lime = ChartPaint.Res("LimeColor", 0xA0);
+        var slow = ChartPaint.Res("WarmColor", 0xFB);
 
         // The stretch: half a minute's room on each side, so one minute is a band too.
         var band = new Rect(new Point(Math.Max(Left, At(page.From) - step / 2), 0), new Point(Math.Min(X(n - 1), At(page.To) + step / 2), bottom));
-        dc.DrawRoundedRectangle(page.IsLook ? ChartPaint.Brush(ChartPaint.Res("TextColor", 0xFF), 0.06) : ChartPaint.Brush(lime, 0.10), null, band, 5, 5);
+        dc.DrawRoundedRectangle(page.IsLook ? ChartPaint.Brush(ChartPaint.Res("TextColor", 0xFF), 0.06) : ChartPaint.Brush(slow, 0.10), null, band, 5, 5);
 
         double most = list.Max(m => page.HasAnswers ? m.DriveUs ?? 0 : m.DiskRate ?? 0);
         // At least 10 ms (50 MB/s) tall, so a drive that only ever answered quickly stays a flat line.
@@ -64,7 +64,7 @@ public sealed class SlowChart : FrameworkElement
 
         if (page.Freezes.Count > 0)
         {
-            var solid = ChartPaint.Brush(lime);
+            var solid = ChartPaint.Brush(slow);
             double first = 0;
             foreach (var f in page.Freezes)
             {

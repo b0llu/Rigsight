@@ -56,7 +56,7 @@
                                 <Setter Property="Background" Value="{DynamicResource Surface2Brush}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsSlow}" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource LimeSoftBrush}" />
+                                        <Setter Property="Background" Value="{DynamicResource WarmSoftBrush}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -88,9 +88,9 @@
                                 </Border>
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding IsShort}" Value="True">
-                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource LimeSoftBrush}" />
-                                        <Setter TargetName="Cell" Property="BorderBrush" Value="{DynamicResource LimeSoftBrush}" />
-                                        <Setter TargetName="Word" Property="Foreground" Value="{DynamicResource LimeBrush}" />
+                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource WarmSoftBrush}" />
+                                        <Setter TargetName="Cell" Property="BorderBrush" Value="{DynamicResource WarmSoftBrush}" />
+                                        <Setter TargetName="Word" Property="Foreground" Value="{DynamicResource WarmBrush}" />
                                     </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>
@@ -107,7 +107,7 @@
                     <ctl:CardPair Margin="0,14,0,0" Threshold="820" Gap="14" FirstShare="0.555">
                         <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding HasRows, Converter={StaticResource Vis}}">
                             <StackPanel>
-                                <TextBlock Text="{ctl:T 'Other activity at the time'}" Style="{StaticResource CardHead}" />
+                                <TextBlock Text="{Binding RowsTitle}" Style="{StaticResource CardHead}" />
                                 <TextBlock Text="{Binding RowsNote}" Style="{StaticResource Quiet}" Margin="0,2,0,0" />
                                 <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Tag="{Binding RowsBrush}" x:Name="RowList">
                                     <ItemsControl.ItemTemplate>

@@ -993,8 +993,8 @@
                                            Fill="{Binding ToneBrush, Converter={StaticResource ResourceBrush}}" />
                             </Border>
                             <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" Padding="10,4" VerticalAlignment="Center" Margin="16,0,0,0"
-                                    Background="{Binding Sure, Converter={StaticResource SureBrush}, ConverterParameter=soft}" ToolTip="{Binding SureHint}">
-                                <TextBlock Text="{Binding Chip}" FontSize="{x:Static ctl:TextSize.Caption}" FontWeight="Bold" Foreground="{Binding Sure, Converter={StaticResource SureBrush}}" />
+                                    Background="{DynamicResource HoverBrush}" ToolTip="{Binding SureHint}">
+                                <TextBlock Text="{Binding Chip}" FontSize="{x:Static ctl:TextSize.Label}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Headline}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
