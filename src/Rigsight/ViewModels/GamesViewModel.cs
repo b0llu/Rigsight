@@ -249,15 +249,21 @@ public sealed partial class GamesViewModel : ObservableObject
     [ObservableProperty] private ImageSource? _heroBanner;
     [ObservableProperty] private ImageSource? _heroLogo;
     [ObservableProperty] private ImageSource? _heroIcon;
-    [ObservableProperty] private string _heroEyebrow = "";
+    /// <summary>When it was last played, or that it's being played: over the banner in capitals.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HeroEyebrow))] private string _heroState = "";
+    public string HeroEyebrow => HeroState.ToUpperInvariant();
+    /// <summary>The figures after it on one line, under the name of a game with no banner: " · 1s last time · 46m in all".</summary>
+    [ObservableProperty] private string _heroFigures = "";
     [ObservableProperty] private IReadOnlyList<GamePill> _heroPills = [];
     [ObservableProperty] private bool _heroLive;
     public bool HasHero => HeroGame is not null;
-    public bool HeroHasBanner => HeroBanner is not null;
+    /// <summary>A game with wide art gets the banner; one without gets a small header with its icon and name.</summary>
+    public bool HeroHasBanner => HasHero && HeroBanner is not null;
+    public bool HeroIsPlain => HasHero && HeroBanner is null;
     public bool HeroHasLogo => HeroLogo is not null;
     public string HeroName => HeroGame?.Name ?? "";
-    partial void OnHeroGameChanged(GameEntry? value) => OnPropertyChanged(nameof(HasHero), nameof(HeroName), nameof(HeroInstalled));
-    partial void OnHeroBannerChanged(ImageSource? value) => OnPropertyChanged(nameof(HeroHasBanner));
+    partial void OnHeroGameChanged(GameEntry? value) => OnPropertyChanged(nameof(HasHero), nameof(HeroHasBanner), nameof(HeroIsPlain), nameof(HeroName), nameof(HeroInstalled));
+    partial void OnHeroBannerChanged(ImageSource? value) => OnPropertyChanged(nameof(HeroHasBanner), nameof(HeroIsPlain));
     partial void OnHeroLogoChanged(ImageSource? value) => OnPropertyChanged(nameof(HeroHasLogo));
     /// <summary>Play shows for an installed game; while the game runs it reads "Running" and can't be pressed.</summary>
     public bool HeroInstalled => HeroGame is { IsInstalled: true };
@@ -463,11 +469,11 @@ public sealed partial class GamesViewModel : ObservableObject
         var play = _heroStory?.Plays.LastOrDefault();
         // When it was last played, not "Continue" (Play starts the game again; it resumes nothing; 2026-12-17, approved canvas).
         var lastAt = play?.StartTime ?? hero.Installed?.LastPlayed;
-        HeroEyebrow = HeroLive ? Lang.T("PLAYING NOW")
-            : !hero.IsInstalled ? (lastAt is not { } gone ? Lang.T("NOT INSTALLED") : Lang.T($"LAST PLAYED {gone:ddd d MMM} · NOT INSTALLED").ToUpperInvariant())
-            : lastAt is { } at ? Lang.T($"LAST PLAYED {at:ddd d MMM}").ToUpperInvariant()
+        HeroState = HeroLive ? Lang.T("Playing now")
+            : !hero.IsInstalled ? (lastAt is not { } gone ? Lang.T("Not installed") : Lang.T($"Last played {gone:ddd d MMM} · Not installed"))
+            : lastAt is { } at ? Lang.T($"Last played {at:ddd d MMM}")
             : hero.HasHistory ? ""
-            : NotPlayedYet.ToUpperInvariant();
+            : NotPlayedYet;
         var pills = new List<GamePill>();
         if (play is not null)
         {
@@ -475,6 +481,7 @@ public sealed partial class GamesViewModel : ObservableObject
             if (play.Stats.Fps is double fps) pills.Add(new("", $"{fps:0} fps", play.Stats.FpsLow is double low ? Lang.T($" · 1% low {low:0}") : ""));
         }
         HeroPills = pills;
+        HeroFigures = string.Concat(pills.Select((p, i) => (i > 0 || HeroState.Length > 0 ? " · " : "") + p.Lead + p.Bold + p.Trail));
     }
 
     // ── Running ──────────────────────────────────────────────────────────

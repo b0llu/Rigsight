@@ -367,7 +367,7 @@ public sealed partial class FansViewModel : ObservableObject
     {
         var facts = new List<FactRow>
         {
-            new(IsYear ? Lang.T("Average speed") : Lang.T("Silent time"), QuietText, QuietNote),
+            new(IsYear ? Lang.T("Average speed") : Lang.T("GPU fans stopped"), QuietText, QuietNote),
             new(Lang.T("Made them work hardest"), HardestApp, HardestNote),
             new(Lang.T("Fastest"), FastestText, FastestNote),
         };
@@ -608,7 +608,7 @@ public sealed partial class FansViewModel : ObservableObject
     [ObservableProperty] private string _statusNote = "";
 
     /// <summary>How long a graphics card's fans stood still (a year: their average speed, as days are kept).</summary>
-    [ObservableProperty] private string _quietLabel = Lang.T("SILENT TIME");
+    [ObservableProperty] private string _quietLabel = Lang.T("GPU FANS STOPPED");
     /// <summary>Its icon: sound off, or (a year's average speed) the gauge the fastest has.</summary>
     [ObservableProperty] private string _quietGlyph = "\uE74F";
     [ObservableProperty] private string _quietText = "—";
@@ -925,7 +925,7 @@ public sealed partial class FansViewModel : ObservableObject
         // The agent stopped, or none of them read: nothing says they're OK now.
         StatusUnread = IncludesToday && Fans.Count > 0 && Fans.All(f => f.State == FanState.NoReading);
         StatusOk = needs == 0;
-        StatusText = needs == 0 && StatusUnread ? Lang.T("No reading") : needs == 0 ? Lang.T("All OK") : needs == 1 ? Lang.T("1 needs a look") : Lang.T($"{needs} need a look");
+        StatusText = needs == 0 && StatusUnread ? Lang.T("No reading") : needs == 0 ? (HasBoardNote && Fans.Count > 0 && Fans.All(f => f.IsGpu)) ? (total == 1 ? Lang.T("GPU fan OK") : Lang.T("GPU fans OK")) : Lang.T("All OK") : needs == 1 ? Lang.T("1 needs a look") : Lang.T($"{needs} need a look");
         StatusNote = HasBoardNote && Fans.All(f => f.IsGpu) ? total == 1 ? Lang.T("1 GPU fan · motherboard fans not read") : Lang.T($"{total} GPU fans · motherboard fans not read")
             : (total == 1 ? Lang.T("1 fan") : Lang.T($"{total} fans")) + (EmptyHeaders > 0 ? $" · {EmptyHeadersShort}" : "");
 
@@ -940,9 +940,9 @@ public sealed partial class FansViewModel : ObservableObject
         }
         else
         {
-            QuietLabel = Lang.T("SILENT TIME");
-            QuietText = card?.Facts is { StoppedMinutes: > 0 } q ? Units.Duration(q.StoppedMinutes * 60) : card is null ? "—" : Lang.T("None");
-            QuietNote = card is null ? Lang.T("No GPU fans reported") : card.Facts is { StoppedMinutes: > 0 } ? Lang.T("GPU fans stood still while the GPU was cool") : Lang.T("GPU fans turned the whole time");
+            QuietLabel = Lang.T("GPU FANS STOPPED");
+            QuietText = card?.Facts is { StoppedMinutes: > 0 } q ? Units.Duration(q.StoppedMinutes * 60) : card is null ? "—" : Lang.T("Never");
+            QuietNote = card is null ? Lang.T("No GPU fans reported") : card.Facts is { StoppedMinutes: > 0 } ? Lang.T("While the GPU was cool") : Lang.T("They turned the whole time");
         }
 
         // The app that made a fan on a curve work hardest: the card's first, else any that follows a chip.

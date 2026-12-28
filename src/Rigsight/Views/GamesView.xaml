@@ -119,20 +119,12 @@
                 <!-- ═════════════ The library ═════════════ -->
                 <StackPanel x:Name="LibraryPanel" Visibility="{Binding IsLibrary, Converter={StaticResource Vis}}">
                     <StackPanel Visibility="{Binding Ready, Converter={StaticResource Vis}}">
-                        <!-- The last game played, or the one being played: its banner, logo and figures. -->
-                        <Grid Height="250" ClipToBounds="True" Visibility="{Binding HasHero, Converter={StaticResource Vis}}" AutomationProperties.Name="{ctl:T 'Last played'}">
+                        <!-- The last game played, or the one being played: its banner, logo and figures, where it has wide art. -->
+                        <Grid Height="250" ClipToBounds="True" Visibility="{Binding HeroHasBanner, Converter={StaticResource Vis}}" AutomationProperties.Name="{ctl:T 'Last played'}">
                             <!-- The banner and the fades over it kept as one picture: scaling the art and three masks over it were
                                  worked out again on every frame of a scroll (2026-12-15). The words and buttons over it stay live. -->
                             <Grid ctl:KeptPicture.On="True">
                                 <Image Source="{Binding HeroBanner}" Stretch="UniformToFill" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
-                                <Border Style="{StaticResource IconTile}" Width="150" Height="150" CornerRadius="34" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,40,28,0"
-                                        Visibility="{Binding HeroHasBanner, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                                    <Grid>
-                                        <Image Source="{Binding HeroIcon}" Width="108" Height="108" RenderOptions.BitmapScalingMode="HighQuality" />
-                                        <TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S64}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                   Visibility="{Binding HeroIcon, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
-                                    </Grid>
-                                </Border>
                                 <Rectangle Fill="{DynamicResource BgBrush}">
                                     <Rectangle.OpacityMask>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
@@ -195,6 +187,43 @@
                                     <Button Style="{StaticResource HeroButton}" Content="{ctl:T 'Game details'}" Command="{Binding OpenHeroCommand}" />
                                 </StackPanel>
                             </Grid>
+                        </Grid>
+
+                        <!-- A game with no wide art: its icon and name in a small header, so the library starts higher. -->
+                        <Grid Margin="28,0,0,0" MinHeight="124" Visibility="{Binding HeroIsPlain, Converter={StaticResource Vis}}" AutomationProperties.Name="{ctl:T 'Last played'}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <DockPanel VerticalAlignment="Bottom" Margin="0,0,16,24">
+                                <Border DockPanel.Dock="Left" Style="{StaticResource IconTile}" Width="68" Height="68" CornerRadius="14" Margin="0,0,18,0">
+                                    <Grid>
+                                        <Image Source="{Binding HeroIcon}" Width="50" Height="50" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S30}" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Visibility="{Binding HeroIcon, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding HeroName}" ctl:TrimmedText.ToolTip="True" FontSize="{x:Static ctl:TextSize.Hero}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"><Run Text="{Binding HeroState, Mode=OneWay}"><Run.Style><Style TargetType="Run"><Style.Triggers><DataTrigger Binding="{Binding HeroLive}" Value="True"><Setter Property="Foreground" Value="{DynamicResource GoodBrush}" /></DataTrigger></Style.Triggers></Style></Run.Style></Run><Run Text="{Binding HeroFigures, Mode=OneWay}" /></TextBlock>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel Grid.Column="1" LastChildFill="False">
+                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,22,0">
+                                    <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Which game needs tuning?'}" CommandParameter="{x:Static svc:PageAsks.Games}" AutomationProperties.Name="{ctl:T 'Which game needs tuning?'}" Height="30" Padding="12,0" Margin="0" Background="{DynamicResource Surface2Brush}" />
+                                    <Button Style="{StaticResource PageExportButton}" Height="30" Padding="12,0" />
+                                </StackPanel>
+                                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,28,0">
+                                    <Button Style="{StaticResource PlayButton}" Command="{Binding PlayHeroCommand}" Margin="0,0,10,0"
+                                            Visibility="{Binding HeroInstalled, Converter={StaticResource Vis}}" IsEnabled="{Binding HeroNotRunning}" AutomationProperties.Name="{ctl:T 'Play'}">
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" Visibility="{Binding HeroNotRunning, Converter={StaticResource Vis}}"><TextBlock Text="&#xE768;" Style="{StaticResource Icon}" Margin="0,0,9,0" Foreground="{DynamicResource OnFpsBrush}" /><TextBlock Text="{ctl:T 'Play'}" /></StackPanel>
+                                            <TextBlock Text="{ctl:T 'Running'}" Visibility="{Binding HeroLive, Converter={StaticResource Vis}}" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Style="{StaticResource HeroButton}" Content="{ctl:T 'Game details'}" Command="{Binding OpenHeroCommand}" />
+                                </StackPanel>
+                            </DockPanel>
                         </Grid>
 
                         <StackPanel Margin="28,22,28,30">
@@ -417,7 +446,7 @@
                                     <ItemsControl ItemsSource="{Binding Shelf}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border Style="{StaticResource KvLine}" Padding="0,8">
+                                                <Border Padding="0,8">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto" />
