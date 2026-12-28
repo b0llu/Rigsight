@@ -28,6 +28,9 @@ public sealed partial class GameCard : ObservableObject
     public bool HasCover => Cover is not null;
     public bool HasIcon => Icon is not null;
     public string Sub { get; init; } = "";
+    /// <summary>While it runs, in place of when it was last played: "59h 04m · " before "playing now" (empty without history).</summary>
+    public string PlayedBefore => Entry.HasHistory ? $"{Units.Duration(Entry.ActiveSec)} · " : "";
+    public string PlayingWord => Entry.HasHistory ? Lang.T("playing now") : Lang.T("Playing now");
     /// <summary>Not installed any more: drawn faded, its history kept.</summary>
     public bool Faded => !Entry.IsInstalled;
     [ObservableProperty] private bool _isPlaying;

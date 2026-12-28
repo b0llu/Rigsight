@@ -298,7 +298,7 @@ public partial class GamesView : UserControl
     private void FitLibrary()
     {
         if (FindGrid(Covers) is not { RowHeight: > 0 } grid) return;
-        double max = grid.RowHeight * 2.5 + grid.RowGap * 2 + 8;
+        double max = grid.RowHeight * 2.5 + grid.RowGap * 2 + 12;
         if (Math.Abs(LibraryBox.MaxHeight - max) > 0.5) LibraryBox.MaxHeight = max;
     }
 
