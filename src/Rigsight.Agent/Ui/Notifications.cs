@@ -70,7 +70,7 @@ internal static class CrashNotices
 
     /// <summary>
     /// The example Settings shows: a made-up crash put through the real rules and the real wording, so the preview is
-    /// always what a notification of that crash would say ("Inside the NVIDIA driver, 48 minutes into the game.", under
+    /// always what a notification of that crash would say ("Windows named the NVIDIA driver in the crash record. You were 48 minutes into the game.", under
     /// the title "Dota 2 crashed").
     /// </summary>
     public static string Sample
@@ -107,6 +107,8 @@ internal sealed record Notice(NoticeKind Kind, string Title, string Body, string
 
     /// <summary>How full the battery or drive it's about is, 0 to 1, for its picture; null: not said.</summary>
     public double? Fill { get; init; }
+    /// <summary>A device's battery at 5% or less: red, where one at 15% is amber.</summary>
+    public bool AlmostEmpty { get; init; }
     /// <summary>Its picture where the kind alone doesn't say it (a PC that shut off, a driver that was reset).</summary>
     public CardIcon? Picture { get; init; }
 
@@ -852,8 +854,10 @@ internal static class ToastRenderer
     internal static readonly Widgets.RecentIcons Icons = new();
 
     /// <summary>Each kind's colour as the old card drew it (its bar and label), still used inside a game by RivaTuner.</summary>
-    public static Color Accent(NoticeKind kind, bool light = false) => (kind, light) switch
+    public static Color Accent(NoticeKind kind, bool light = false, bool almostEmpty = false) => (kind, light) switch
     {
+        (NoticeKind.DeviceBattery, false) when !almostEmpty => Color.FromArgb(251, 191, 36),
+        (NoticeKind.DeviceBattery, true) when !almostEmpty => Color.FromArgb(180, 83, 9),
         (NoticeKind.Alert or NoticeKind.FanStopped or NoticeKind.DriveFailing or NoticeKind.DeviceBattery, false) => Color.FromArgb(248, 113, 113),
         (NoticeKind.Recap or NoticeKind.Rewind or NoticeKind.Memory or NoticeKind.Startup or NoticeKind.Weekly, false) => Color.FromArgb(91, 140, 255),
         (NoticeKind.Fans or NoticeKind.Drive or NoticeKind.Usual or NoticeKind.Slowed or NoticeKind.Change or NoticeKind.Space or NoticeKind.Fps, false) => Color.FromArgb(251, 191, 36),
@@ -904,9 +908,10 @@ internal static class ToastRenderer
     /// The colour of RigSight's own icon: red for a problem, amber for what needs a look, green for the internet back, blue
     /// for recaps and notes, violet for RigSight's own. White on it reads in every theme.
     /// </summary>
-    public static Color TileColor(NoticeKind kind) => kind switch
+    public static Color TileColor(NoticeKind kind, bool almostEmpty = false) => kind switch
     {
-        NoticeKind.Alert or NoticeKind.Crash or NoticeKind.Internet or NoticeKind.FanStopped or NoticeKind.DriveFailing or NoticeKind.DeviceBattery => Color.FromArgb(200, 64, 63),
+        NoticeKind.DeviceBattery => almostEmpty ? Color.FromArgb(200, 64, 63) : Color.FromArgb(183, 115, 13),
+        NoticeKind.Alert or NoticeKind.Crash or NoticeKind.Internet or NoticeKind.FanStopped or NoticeKind.DriveFailing => Color.FromArgb(200, 64, 63),
         NoticeKind.Fans or NoticeKind.Drive or NoticeKind.Usual or NoticeKind.Slowed or NoticeKind.Change or NoticeKind.Space or NoticeKind.Fps => Color.FromArgb(183, 115, 13),
         NoticeKind.InternetBack => Color.FromArgb(20, 134, 95),
         NoticeKind.Recap or NoticeKind.Session or NoticeKind.Rewind or NoticeKind.Memory or NoticeKind.Startup or NoticeKind.Weekly => Color.FromArgb(53, 104, 216),
@@ -966,7 +971,7 @@ internal static class ToastRenderer
 
         // The title wraps onto a second line rather than cut off its end: "You played Phantom Blade Zero for 2 hours…" must
         // still say how long. Past two lines it ends in "…" at a word. A number stays on the line of its unit ("2 hours").
-        string title;
+        string title, body = NoticeWords.KeepUnits(n.Body);
         float titleLine, titleH, bodyH;
         using (var tmp = new Bitmap(1, 1))
         using (var mg = Graphics.FromImage(tmp))
@@ -979,10 +984,10 @@ internal static class ToastRenderer
             titleLine = titleFont.GetHeight(mg);
             float measured = mg.MeasureString(title, titleFont, (int)titleW, StringFormat.GenericTypographic).Height;
             titleH = Math.Min(measured, titleLine * 2.2f) > titleLine * 1.5f ? titleLine * 2 : titleLine;
-            bodyH = n.Body.Length == 0 ? 0 : mg.MeasureString(n.Body, bodyFont, (int)textW, StringFormat.GenericTypographic).Height;
+            bodyH = n.Body.Length == 0 ? 0 : mg.MeasureString(body, bodyFont, (int)textW, StringFormat.GenericTypographic).Height;
         }
         using var titleText = CardText.Lay(title, "Segoe UI Semibold", 16, scale, titleW * scale, 2);
-        using var bodyText = n.Body.Length == 0 ? null : CardText.Lay(n.Body, "Segoe UI", 14, scale, textW * scale);
+        using var bodyText = n.Body.Length == 0 ? null : CardText.Lay(body, "Segoe UI", 14, scale, textW * scale);
         if (titleText is not null) titleH = titleText.Height / scale;
         if (bodyText is not null) bodyH = bodyText.Height / scale;
         // A title alone, with nothing under it, sits beside the middle of its picture.
@@ -1053,7 +1058,7 @@ internal static class ToastRenderer
         if (bodyH > 0 && bodyText?.Draw(g, look.Body, At(textX), At(bodyY)) != true)
         {
             using var bb = new SolidBrush(look.Body);
-            g.DrawString(n.Body, bodyFont, bb, new RectangleF(Px(textX, scale), Px(bodyY, scale), textW, bodyH + 4), StringFormat.GenericTypographic);
+            g.DrawString(body, bodyFont, bb, new RectangleF(Px(textX, scale), Px(bodyY, scale), textW, bodyH + 4), StringFormat.GenericTypographic);
         }
 
         if (n.Figure is { } f) Figure(g, f, new RectangleF(Px(textX, scale), Px(figureY, scale), Px(textW, scale), Px(figureH, scale)), look, scale);
@@ -1189,7 +1194,7 @@ internal static class ToastRenderer
             }
             return;
         }
-        using (var tile = new SolidBrush(TileColor(n.Kind))) g.FillPath(tile, shape);
+        using (var tile = new SolidBrush(TileColor(n.Kind, n.AlmostEmpty))) g.FillPath(tile, shape);
         CardIcons.Draw(g, own, RectangleF.Inflate(r, -5.5f, -5.5f), n.Fill);
     }
 

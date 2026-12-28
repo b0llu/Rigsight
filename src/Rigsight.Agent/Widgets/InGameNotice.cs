@@ -36,7 +36,7 @@ internal sealed class InGameNotice : IDisposable
         // Bottom right, out of the overlay's way: at the top when the overlay is at the bottom right.
         int anchor = OverlayPlacement.AnchorOf(overlay);
         bool top = overlayVisible && OverlayPlacement.Column(anchor) == 2 && OverlayPlacement.Row(anchor) == 2;
-        string text = WidgetRenderer.RtssNoticeText(ToastRenderer.KindLabel(notice.Kind), ToastRenderer.Accent(notice.Kind),
+        string text = WidgetRenderer.RtssNoticeText(ToastRenderer.KindLabel(notice.Kind), ToastRenderer.Accent(notice.Kind, almostEmpty: notice.AlmostEmpty),
             notice.Title, notice.Body, top, overlay.Scale, pixelScale);
         if (!Rtss.Show(text, Rtss.NoticeOwner)) return false;
         _timer.Stop();

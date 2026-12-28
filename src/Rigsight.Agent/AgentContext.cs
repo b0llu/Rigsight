@@ -2478,7 +2478,7 @@ internal sealed partial class AgentContext : ApplicationContext
                 ? new(NoticeKind.Session, sTitle, sBody, gamePath, "games") : null!,
             "crash" => new(NoticeKind.Crash, Wording.Title(CrashKind.AppCrash, game), CrashNotices.Sample, gamePath, "crashes"),
             // The notifications round's kinds, each through its real words with made-up figures.
-            _ when NoticePreviews.Of(kind, apps) is { } p => new(p.Kind, p.Text.Title, p.Text.Body, p.IconPath, p.Page, Urgent: p.Kind is NoticeKind.FanStopped or NoticeKind.DriveFailing) { Figure = p.Text.Figure, Fill = p.Text.Fill },
+            _ when NoticePreviews.Of(kind, apps) is { } p => new(p.Kind, p.Text.Title, p.Text.Body, p.IconPath, p.Page, Urgent: p.Kind is NoticeKind.FanStopped or NoticeKind.DriveFailing) { Figure = p.Text.Figure, Fill = p.Text.Fill, AlmostEmpty = p.Text.AlmostEmpty },
             _ => NoticeWords.Recap(DateTime.Today.AddDays(-1), DateTime.Today, 6 * 3600 + 12 * 60, "Dota 2", 3 * 3600 + 5 * 60, 78, 72) is var (rTitle, rBody)
                 ? new(NoticeKind.Recap, rTitle, rBody, Page: "reports", Arg: "yesterday") : null!,
         };

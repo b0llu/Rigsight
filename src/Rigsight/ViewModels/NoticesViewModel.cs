@@ -50,10 +50,12 @@ public sealed partial class NoticeRow : ObservableObject
     /// <summary>Held back (past the day's limit, or while Windows said not to disturb): only ever here. Not said under a row
     /// that says whether it's still so (one line under a row at the most), nor for repeats, whose hover says it of each.</summary>
     public bool HeldBack => !n.Shown && StatusText is null && _group.All.Count == 1;
+    /// <summary>The whole PC went down or its graphics driver was reset, not one app: a crash notice with no app's icon.</summary>
+    public bool IsPcDown => n.Kind == "Crash" && n.Icon is null;
     public string? Page => n.Page;
     public string? Arg => n.Arg;
     public string Glyph => NoticeLook.Glyph(n.Kind);
-    public string BrushKey => NoticeLook.BrushKey(n.Kind, n.Level);
+    public string BrushKey => NoticeLook.BrushKey(n.Kind, n.Level, n.Key);
 }
 
 /// <summary>A day of the recent list: "Today", "Yesterday", "Wednesday", "3 November".</summary>
@@ -83,9 +85,11 @@ public static class NoticeLook
         _ => "\uE896",
     };
 
-    public static string BrushKey(string kind, NoticeLevel level) => kind switch
+    public static string BrushKey(string kind, NoticeLevel level, string? key = null) => kind switch
     {
-        "Alert" or "FanStopped" or "DriveFailing" or "DeviceBattery" => "HotBrush",
+        // Red at 5%, amber at 15%, as its card: which one it was is the step in its key (see NoticeChecks.DeviceBattery).
+        "DeviceBattery" => key?.Split('|') is [_, _, "0", ..] ? "HotBrush" : "WarmBrush",
+        "Alert" or "FanStopped" or "DriveFailing" => "HotBrush",
         "Session" or "InternetBack" => "GoodBrush",
         "Crash" or "Internet" or "Agent" => "WarmBrush",
         _ => level switch { NoticeLevel.Worth => "WarmBrush", NoticeLevel.Recap => "CoolBrush", NoticeLevel.Problem => "HotBrush", _ => "PurpleBrush" },

@@ -188,7 +188,7 @@ public static class NoticeChecks
                 var before = Said("sectors");
                 long? was = before?.Value is { } v && long.TryParse(v, out long n) ? n : null;
                 if (before is null || sectors > (was ?? 0))
-                    list.Add(new("drive", NoticeLevel.Worth, NoticeWords.DriveSectors(name, SectorWords(d), before is null ? null : was ?? 0), "storage", arg,
+                    list.Add(new("drive", NoticeLevel.Worth, NoticeWords.DriveSectors(name, Sectors(d), before is null ? null : was ?? 0), "storage", arg,
                         Key("sectors"), sectors.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }
             else if (d.Status == "Caution" && Said("caution") is null)
@@ -229,18 +229,12 @@ public static class NoticeChecks
     /// <summary>An SSD's life left at or under which it's said (the Storage card's "worn out" line).</summary>
     public const double WornOut = 10;
 
-    /// <summary>"3 reallocated", "3 reallocated, 1 pending": a drive's bad sectors, as its Storage card lists them.</summary>
-    public static string SectorWords(DriveHealthInfo h)
-    {
-        var parts = new List<string>();
-        if (h.ReallocatedSectors > 0) parts.Add(Lang.T($"{h.ReallocatedSectors:N0} reallocated"));
-        if (h.PendingSectors > 0) parts.Add(Lang.T($"{h.PendingSectors:N0} pending"));
-        if (h.UncorrectableSectors > 0) parts.Add(Lang.T($"{h.UncorrectableSectors:N0} unreadable"));
-        return string.Join(", ", parts);
-    }
+    /// <summary>A drive's bad sectors, each kind it has with its count.</summary>
+    public static List<(SectorKind Kind, long Count)> Sectors(DriveHealthInfo h) =>
+        [.. new (SectorKind Kind, long Count)[] { (SectorKind.Reallocated, h.ReallocatedSectors ?? 0), (SectorKind.Pending, h.PendingSectors ?? 0), (SectorKind.Unreadable, h.UncorrectableSectors ?? 0) }.Where(s => s.Count > 0)];
 
     /// <summary>A fixed drive almost full (<see cref="AlmostFull"/>), once a day each.</summary>
-    public static List<NoticeCandidate> Space(IEnumerable<(char Letter, long Free, long Total)> drives, char windowsDrive, AlertSettings s,
+    public static List<NoticeCandidate> Space(IEnumerable<(char Letter, long Free, long Total)> drives, AlertSettings s,
         Func<string, (DateTime At, string? Value)?> said, DateTime now)
     {
         var list = new List<NoticeCandidate>();
@@ -250,7 +244,7 @@ public static class NoticeChecks
             if (!AlmostFull(free, total)) continue;
             string key = $"drive-full|{letter}|{Day(now)}";
             if (said(key) is null)
-                list.Add(new("storage", NoticeLevel.Worth, NoticeWords.DriveFull(letter, free, total, char.ToUpperInvariant(letter) == char.ToUpperInvariant(windowsDrive)),
+                list.Add(new("storage", NoticeLevel.Worth, NoticeWords.DriveFull(letter, free, total),
                     "storage", letter.ToString(), key));
         }
         return list;

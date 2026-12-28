@@ -120,7 +120,7 @@ internal sealed partial class AgentContext
 
     /// <summary>A check's candidate, sent as a notice.</summary>
     private void Notify(NoticeCandidate c, string? iconPath = null) =>
-        Notify(new Notice(NoticeLevels.KindOf(c), c.Text.Title, c.Text.Body, iconPath, c.Page, c.Arg, Urgent: c.Level == NoticeLevel.Problem) { Key = c.Key, Value = c.Value, Figure = c.Text.Figure, Fill = c.Text.Fill });
+        Notify(new Notice(NoticeLevels.KindOf(c), c.Text.Title, c.Text.Body, iconPath, c.Page, c.Arg, Urgent: c.Level == NoticeLevel.Problem) { Key = c.Key, Value = c.Value, Figure = c.Text.Figure, Fill = c.Text.Fill, AlmostEmpty = c.Text.AlmostEmpty });
 
     private (DateTime At, string? Value)? SaidOf(string key)
     {
@@ -176,8 +176,7 @@ internal sealed partial class AgentContext
             }
             var space = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady)
                 .Select(d => (Letter: d.Name[0], Free: d.AvailableFreeSpace, Total: d.TotalSize)).ToList();
-            char windows = (Environment.GetFolderPath(Environment.SpecialFolder.Windows) is { Length: > 0 } w ? w[0] : 'C');
-            var full = NoticeChecks.Space(space, windows, a, SaidOf, now);
+            var full = NoticeChecks.Space(space, a, SaidOf, now);
             Log.Write("notice", $"Checked space: {string.Join(", ", space.Select(d => $"{d.Letter} {Units.Bytes(d.Free)} free of {Units.Bytes(d.Total)}"))}; {full.Count} to say");
             foreach (var c in full) Notify(c);
 

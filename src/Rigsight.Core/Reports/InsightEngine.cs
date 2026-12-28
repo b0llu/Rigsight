@@ -205,12 +205,12 @@ public static class InsightEngine
                         ? Lang.T($"Your GPU fan stopped for {mins} from {from:h:mm tt} with the GPU at {temp}, when it always turns at that heat. Check it isn't blocked or unplugged.")
                         : Lang.T($"Your GPU fan stopped for {mins} from {from:ddd d MMM, h:mm tt} with the GPU at {temp}, when it always turns at that heat. Check it isn't blocked or unplugged."),
                         InsightTone.Hot, "fan-stopped", 88, Lang.T($"{fan.Name} stopped for {fan.StoppedMinutes} of the {fan.SpinMinutes} minutes the GPU was at {Units.TempShort(70)} or more")) { FanName = fan.Name, FanGpu = fan.Gpu, Short = Lang.T($"Your GPU fan stopped for {Wording.Minutes(fan.LongestStop)}"), Ask = Lang.T($"Why did my GPU fan stop for {mins}?"), AskPage = Ai.AiPages.Fans,
-                          Notice = NoticeWords.FanStopped(fan.Name, true, fan.LongestStop, from, fan.StopTemp) }
+                          Notice = NoticeWords.FanStopped(fan.Name, true, fan.LongestStop, fan.StopTemp) }
                     : new Insight(IconWarn, oneDay
                         ? Lang.T($"{fan.Name} on your motherboard stopped for {mins} from {from:h:mm tt}, when it always turns. Check it isn't blocked or unplugged.")
                         : Lang.T($"{fan.Name} on your motherboard stopped for {mins} from {from:ddd d MMM, h:mm tt}, when it always turns. Check it isn't blocked or unplugged."),
                         InsightTone.Warn, "fan-stopped", 86, (was.StoppedMinutes == 0 ? Lang.T($"Stopped for {fan.StoppedMinutes} of the {fan.SpinMinutes} minutes the PC was on, and never {usualLabel}") : Lang.T($"Stopped for {fan.StoppedMinutes} of the {fan.SpinMinutes} minutes the PC was on, and for {was.StoppedMinutes} of {was.SpinMinutes} {usualLabel}"))) { FanName = fan.Name, FanGpu = fan.Gpu, Short = Lang.T($"{fan.Name} on your motherboard stopped for {Wording.Minutes(fan.LongestStop)}"), Ask = Lang.T($"Why did {fan.Name} stop for {mins}?"), AskPage = Ai.AiPages.Fans,
-                          Notice = NoticeWords.FanStopped(fan.Name, false, fan.LongestStop, from, fan.StopTemp) });
+                          Notice = NoticeWords.FanStopped(fan.Name, false, fan.LongestStop, fan.StopTemp) });
                 gpuSaid |= fan.Gpu;
                 fanSaid.Add((fan.Name, fan.Hardware));
             }
@@ -253,7 +253,7 @@ public static class InsightEngine
                         Lang.T($"{slow.NowMinutes} minutes of steady load at the same {part} temperatures now, {slow.WasMinutes} {usualLabel}"))
                         { FanName = fan.Name, FanGpu = fan.Gpu, Short = fan.Gpu ? Lang.T($"Your GPU fans spun {slow.Percent:0}% slower than usual") : Lang.T($"{name} on your motherboard spun {slow.Percent:0}% slower than usual"),
                           Ask = fan.Gpu ? Lang.T("Why are my GPU fans spinning slower than usual?") : Lang.T($"Why is {name} spinning slower than usual?"), AskPage = Ai.AiPages.Fans,
-                          Notice = NoticeWords.FanSlower(name, fan.Gpu, slow.Percent, slow.Now, slow.Was, part, slow.Temp, usualLabel, Check(true, fan.Gpu)) });
+                          Notice = NoticeWords.FanSlower(name, fan.Gpu, slow.Percent, slow.Now, slow.Was, part, slow.Temp, usualLabel) });
                     fanSaid.Add((fan.Name, fan.Hardware));
                     gpuSaid |= fan.Gpu;
                 }
@@ -266,7 +266,7 @@ public static class InsightEngine
                     list.Add(new Insight(IconWarn,
                         Lang.T($"{fan.Name} on your motherboard slowed from {drop.From:N0} to {drop.To:N0} rpm while your PC was on.") + " " + Check(false, false),
                         InsightTone.Warn, "fan-slower", 83, Lang.T($"At a set {usualRpm:N0} rpm {usualLabel}")) { FanName = fan.Name, FanGpu = fan.Gpu, Short = Lang.T($"{fan.Name} slowed to {drop.To:N0} rpm while the PC was on"), Ask = Lang.T($"Why did {fan.Name} slow down while my PC was on?"), AskPage = Ai.AiPages.Fans,
-                        Notice = NoticeWords.FanSlowed(fan.Name, (int)drop.From, (int)drop.To, Check(false, false)) });
+                        Notice = NoticeWords.FanSlowed(fan.Name, (int)drop.From, (int)drop.To) });
                     fanSaid.Add((fan.Name, fan.Hardware));
                 }
             }
@@ -301,9 +301,7 @@ public static class InsightEngine
                         Lang.T($"{slow.NowMinutes} minutes of steady load at the same {part} temperatures now, {slow.WasMinutes} {when}"))
                         { FanName = fan.Name, FanGpu = fan.Gpu, Short = fan.Gpu ? Lang.T($"Your GPU fans now spin {slow.Percent:0}% slower than {when}") : Lang.T($"{name} on your motherboard now spins {slow.Percent:0}% slower than {when}"),
                           Ask = fan.Gpu ? Lang.T($"Why do my GPU fans spin slower than {when}?") : Lang.T($"Why does {name} spin slower than {when}?"), AskPage = Ai.AiPages.Fans,
-                          Notice = NoticeWords.FanOlder(name, fan.Gpu, slow.Percent, slow.Now, slow.Was, part, slow.Temp, when,
-                              fan.Gpu ? Lang.T($"If you changed the fan curve {where}, that's why; if not, check they're clean and turning freely.")
-                                  : Lang.T($"If you changed the fan curve {where}, that's why; if not, check it's clean and turning freely.")) });
+                          Notice = NoticeWords.FanOlder(name, fan.Gpu, slow.Percent, slow.Now, slow.Was, part, slow.Temp, when) });
                     fanSaid.Add((fan.Name, fan.Hardware));
                     gpuSaid |= fan.Gpu;
                 }

@@ -70,7 +70,13 @@ public sealed record NoticeText(string Title, string Body)
 
     /// <summary>How full the battery or drive it's about is, 0 to 1, for the card's picture (1.24); null for the rest.</summary>
     public double? Fill { get; init; }
+
+    /// <summary>A device's battery at 5% or less (or Empty): red on the card, where one at 15% (or Low) is amber.</summary>
+    public bool AlmostEmpty { get; init; }
 }
+
+/// <summary>The three kinds of bad sector a drive counts.</summary>
+public enum SectorKind { Reallocated, Pending, Unreadable }
 
 /// <summary>A page a line opens: the proof of something that moved, or an event to look at.</summary>
 public enum InsightOpens { None, Usual, Crashes, Temperatures, Fans, Network, Storage, Game, Startup, YourUsual, Sensors, Slow }
