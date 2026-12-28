@@ -208,7 +208,7 @@
                                                        Foreground="{Binding PartBrush, Converter={StaticResource ResourceBrush}}" />
                                         </Grid>
                                         <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding ShownName}" Style="{StaticResource H2}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                            <TextBlock Text="{Binding ShownName}" Style="{StaticResource H2}" TextWrapping="Wrap" />
                                             <!-- How many readings it has, how many give none, and how many can't be read and why (the reasons in their hovers). -->
                                             <WrapPanel Margin="0,1,0,0">
                                                 <TextBlock Text="{Binding Summary}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Visibility="{Binding Summary, Converter={StaticResource Vis}}" />

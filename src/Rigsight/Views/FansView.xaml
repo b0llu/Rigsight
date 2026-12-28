@@ -60,7 +60,7 @@
                 <Button Style="{StaticResource PageAiButton}" Content="{ctl:T 'Are my fans set well?'}" CommandParameter="{x:Static svc:PageAsks.Fans}" AutomationProperties.Name="{ctl:T 'Are my fans set well?'}" />
                 <StackPanel>
                     <TextBlock Text="{ctl:T Fans}" Style="{StaticResource H1}" />
-                    <TextBlock Text="{ctl:T 'How your fans are doing, what makes them spin, and how quiet your PC stays.'}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                    <TextBlock Text="{ctl:T 'How your fans are doing, what makes them spin, and how quiet your PC stays.'}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </DockPanel>
             <!-- The period the whole page shows (the live readings and "Fans: All OK" are always now). -->
@@ -104,7 +104,7 @@
                 <UniformGrid Rows="1" Margin="-9,0,-9,18">
                     <Border Style="{StaticResource TileBox}">
                         <StackPanel>
-                            <DockPanel Height="20">
+                            <DockPanel Height="24">
                                 <Grid DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,8,0">
                                     <ctl:TintSquare Ink="{Binding Foreground, ElementName=FansStatus}" />
                                     <Viewbox Width="12" Height="12">
@@ -133,9 +133,9 @@
                     </Border>
                     <Border Style="{StaticResource TileBox}">
                         <StackPanel>
-                            <DockPanel Height="20">
+                            <DockPanel Height="24">
                                 <ctl:TintSquare DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,8,0" Glyph="{Binding QuietGlyph}" Ink="{DynamicResource PurpleBrush}" />
-                                <TextBlock Text="{Binding QuietLabel}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                <TextBlock Text="{Binding QuietLabel}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="12" LineStackingStrategy="BlockLineHeight" />
                             </DockPanel>
                             <TextBlock Text="{Binding QuietText}" Style="{StaticResource TileBig}" />
                             <TextBlock Text="{Binding QuietNote}" Style="{StaticResource TileNote}" />
@@ -143,9 +143,9 @@
                     </Border>
                     <Border Style="{StaticResource TileBox}">
                         <StackPanel>
-                            <DockPanel Height="20">
+                            <DockPanel Height="24">
                                 <ctl:TintSquare DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,8,0" Glyph="&#xE7FC;" Ink="{DynamicResource GpuBrush}" />
-                                <TextBlock Text="{ctl:T 'MADE THEM WORK HARDEST'}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                <TextBlock Text="{ctl:T 'MADE THEM WORK HARDEST'}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="12" LineStackingStrategy="BlockLineHeight" />
                             </DockPanel>
                             <TextBlock Text="{Binding HardestApp}" Style="{StaticResource TileBig}" ctl:TrimmedText.ToolTip="True" />
                             <TextBlock Text="{Binding HardestNote}" Style="{StaticResource TileNote}" />
@@ -153,7 +153,7 @@
                     </Border>
                     <Border Style="{StaticResource TileBox}">
                         <StackPanel>
-                            <DockPanel Height="20">
+                            <DockPanel Height="24">
                                 <ctl:TintSquare DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,8,0" Glyph="&#xEC4A;" Ink="{DynamicResource CpuBrush}" />
                                 <TextBlock Text="{ctl:T FASTEST}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
                             </DockPanel>
@@ -215,7 +215,7 @@
                                             <Ellipse Width="8" Height="8" Fill="{Binding Series[0].Brush}" VerticalAlignment="Center" Margin="0,0,10,0" />
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Title}" Style="{StaticResource Body}" />
-                                                <TextBlock x:Name="Note" Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" Margin="0,2,0,0" />
+                                                <TextBlock x:Name="Note" Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                             </StackPanel>
                                             <TextBlock Grid.Column="2" ctl:LiveText.Text="{Binding ValueText}" Style="{StaticResource Body}" FontWeight="SemiBold"
                                                        VerticalAlignment="Center" Margin="10,0,0,0" />

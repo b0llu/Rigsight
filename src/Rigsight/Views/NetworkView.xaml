@@ -390,7 +390,7 @@
                                     <ctl:BarPair DownShare="{Binding BackgroundShare}" Opacity="0.55" />
                                 </Grid>
                                 <TextBlock Text="{Binding AwayText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0"
-                                           TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                           TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
                         <!-- The connection: drops (the warning colour only when worth a look), how long it was down, the usual ping. -->

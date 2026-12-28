@@ -15,16 +15,20 @@ public sealed class FullRows : Panel
     public static readonly DependencyProperty GapProperty = Of(nameof(Gap), 10.0);
     public static readonly DependencyProperty RowGapProperty = Of(nameof(RowGap), 10.0);
     public static readonly DependencyProperty MostProperty = Of(nameof(Most), 4);
+    public static readonly DependencyProperty EvenProperty = Of(nameof(Even), false);
 
     public double MinCellWidth { get => (double)GetValue(MinCellWidthProperty); set => SetValue(MinCellWidthProperty, value); }
     public double Gap { get => (double)GetValue(GapProperty); set => SetValue(GapProperty, value); }
     public double RowGap { get => (double)GetValue(RowGapProperty); set => SetValue(RowGapProperty, value); }
     public int Most { get => (int)GetValue(MostProperty); set => SetValue(MostProperty, value); }
+    /// <summary>A list in columns: as many as fit, and a short last row keeps their width.</summary>
+    public bool Even { get => (bool)GetValue(EvenProperty); set => SetValue(EvenProperty, value); }
 
     internal int Columns(double width, int count)
     {
         if (count <= 1) return 1;
         int fit = double.IsInfinity(width) ? Most : Math.Clamp((int)((width + Gap) / (MinCellWidth + Gap)), 1, Most);
+        if (Even) return fit;
         for (int c = Math.Min(fit, count); c > 1; c--)
             if (count % c == 0) return c;
         return Math.Min(fit, count);
@@ -48,7 +52,7 @@ public sealed class FullRows : Panel
             double row = 0;
             for (int i = start; i < start + n; i++)
             {
-                shown[i].Measure(new Size(Cell(width, n, Gap), double.PositiveInfinity));
+                shown[i].Measure(new Size(Cell(width, Even ? columns : n, Gap), double.PositiveInfinity));
                 row = Math.Max(row, shown[i].DesiredSize.Height);
             }
             height += row + (start > 0 ? RowGap : 0);
@@ -66,7 +70,7 @@ public sealed class FullRows : Panel
         for (int start = 0; start < shown.Count; start += columns)
         {
             int n = Math.Min(columns, shown.Count - start);
-            double cell = Cell(final.Width, n, Gap), row = 0;
+            double cell = Cell(final.Width, Even ? columns : n, Gap), row = 0;
             for (int i = start; i < start + n; i++) row = Math.Max(row, shown[i].DesiredSize.Height);
             row += more;
             for (int i = start; i < start + n; i++) shown[i].Arrange(new Rect((i - start) * (cell + Gap), y, cell, row));

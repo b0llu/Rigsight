@@ -39,10 +39,10 @@
         </DataTemplate>
         <!-- A program that starts with Windows (or is turned off at startup): its icon in full colour, its name, its usual launch. -->
         <DataTemplate x:Key="AppChip">
-            <DockPanel Margin="0,3,14,3" Height="40" ToolTip="{Binding Name}">
+            <DockPanel Margin="0,3,14,3" MinHeight="40" ToolTip="{Binding Name}">
                 <ContentPresenter DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource AppSquare}" VerticalAlignment="Center" Margin="0,0,10,0" />
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" />
                     <TextBlock Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
                                Visibility="{Binding HasSub, Converter={StaticResource Vis}}" />
                 </StackPanel>
@@ -577,7 +577,7 @@
                                     <ItemsControl ItemsSource="{Binding Apps}" ItemTemplate="{StaticResource AppChip}" Focusable="False" Margin="0,0,6,0">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
-                                                <UniformGrid Columns="3" VerticalAlignment="Top" />
+                                                <ctl:FullRows Most="3" MinCellWidth="170" Gap="0" RowGap="0" Even="True" VerticalAlignment="Top" />
                                             </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                     </ItemsControl>
@@ -588,7 +588,7 @@
                                         <ItemsControl ItemsSource="{Binding OffApps}" ItemTemplate="{StaticResource AppChip}" Focusable="False" Margin="0,0,6,0">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
-                                                    <UniformGrid Columns="3" VerticalAlignment="Top" />
+                                                    <ctl:FullRows Most="3" MinCellWidth="170" Gap="0" RowGap="0" Even="True" VerticalAlignment="Top" />
                                                 </ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
                                         </ItemsControl>

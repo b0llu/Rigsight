@@ -189,10 +189,10 @@
                 </ctl:PageHeader>
                 <!-- The line beside the dates goes under them where it has no room. -->
                 <WrapPanel MinHeight="36" Margin="0,14,0,0">
-                    <ctl:PeriodPicker Height="36" IsBusy="{Binding IsLoading}" Unit="{Binding Unit}" Anchor="{Binding Anchor}" MinDate="{Binding Since}" CustomFrom="{Binding CustomFrom}" CustomTo="{Binding CustomTo}" />
-                    <TextBlock Text="{Binding RangeNote}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="30,0,0,0" VerticalAlignment="Center" />
+                    <ctl:PeriodPicker Height="36" Margin="0,0,30,0" IsBusy="{Binding IsLoading}" Unit="{Binding Unit}" Anchor="{Binding Anchor}" MinDate="{Binding Since}" CustomFrom="{Binding CustomFrom}" CustomTo="{Binding CustomTo}" />
+                    <TextBlock Text="{Binding RangeNote}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="0,4,20,4" VerticalAlignment="Center" />
                     <!-- Against the period before (P11); on a fresh install how far back Windows' records were read (P02). -->
-                    <TextBlock ctl:Bolds.Text="{Binding PeriodLine}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="20,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock ctl:Bolds.Text="{Binding PeriodLine}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="0,4,0,4" VerticalAlignment="Center" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding ReadingRecords, Converter={StaticResource Vis}}">
                         <ctl:Spinner Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <TextBlock Text="{ctl:T 'Reading Windows\' records'}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" />
@@ -351,8 +351,6 @@
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <TextBox Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search crashes…'}" Width="220" Margin="0,0,14,0" VerticalAlignment="Center"
-                                         AutomationProperties.Name="{ctl:T 'Search the crashes'}" ctl:Debounce.Text="{Binding SearchText}" />
                                 <Border Style="{StaticResource SegmentHost}" Margin="0,0,10,0" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton Style="{StaticResource Segment}" GroupName="CrashView" Content="{ctl:T 'List'}"
@@ -379,7 +377,16 @@
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
-                            <TextBlock Text="{ctl:T 'What went wrong'}" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                            <TextBlock Text="{ctl:T 'What went wrong'}" DockPanel.Dock="Left" Margin="0,0,14,0" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                            <!-- The search box gives up width before the title does. -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="1000*" MaxWidth="234" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search crashes…'}" Grid.Column="1" Margin="0,0,14,0" VerticalAlignment="Center"
+                                         AutomationProperties.Name="{ctl:T 'Search the crashes'}" ctl:Debounce.Text="{Binding SearchText}" />
+                            </Grid>
                         </DockPanel>
                         <Grid>
                             <ScrollViewer x:Name="ListScroller" Style="{StaticResource CardScroll}" VerticalScrollBarVisibility="Auto"
@@ -697,8 +704,8 @@
                                     </DataTemplate>
                                 </Border.Resources>
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Height="20" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding When}" Style="{StaticResource ReadLabel}" FontSize="{x:Static ctl:TextSize.Small}" Height="20" />
+                                    <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" MinHeight="20" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding When}" Style="{StaticResource ReadLabel}" FontSize="{x:Static ctl:TextSize.Small}" MinHeight="20" TextWrapping="Wrap" />
                                     <!-- Two lines kept for what stands out in the minute, used or not. -->
                                     <StackPanel Height="42" Margin="0,6,0,0">
                                         <TextBlock Text="{Binding Flag1}" FontSize="{x:Static ctl:TextSize.Small}" Height="20" TextTrimming="CharacterEllipsis">

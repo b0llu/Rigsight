@@ -585,8 +585,8 @@
                                 <ColumnDefinition Width="0.92*" MinWidth="92" />
                                 <ColumnDefinition Width="0.7*" MinWidth="70" />
                                 <ColumnDefinition Width="0.7*" MinWidth="70" />
-                                <ColumnDefinition Width="*" MinWidth="100" />
-                                <ColumnDefinition Width="*" MinWidth="100" />
+                                <ColumnDefinition Width="*" MinWidth="92" />
+                                <ColumnDefinition Width="*" MinWidth="92" />
                                 <ColumnDefinition Width="1.12*" MinWidth="112" />
                                 <ColumnDefinition Width="36" />
                             </Grid.ColumnDefinitions>
@@ -628,8 +628,8 @@
                                                         <ColumnDefinition Width="0.92*" MinWidth="92" />
                                                         <ColumnDefinition Width="0.7*" MinWidth="70" />
                                                         <ColumnDefinition Width="0.7*" MinWidth="70" />
-                                                        <ColumnDefinition Width="*" MinWidth="100" />
-                                                        <ColumnDefinition Width="*" MinWidth="100" />
+                                                        <ColumnDefinition Width="*" MinWidth="92" />
+                                                        <ColumnDefinition Width="*" MinWidth="92" />
                                                         <ColumnDefinition Width="1.12*" MinWidth="112" />
                                                         <ColumnDefinition Width="36" />
                                                     </Grid.ColumnDefinitions>
@@ -643,7 +643,7 @@
                                                         </Grid>
                                                         <Image Source="{Binding Icon}" Style="{StaticResource AppIcon}" Width="22" Height="22" />
                                                         <StackPanel Margin="12,0,8,0" VerticalAlignment="Center">
-                                                            <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Name}" Style="{StaticResource Body}" />
+                                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Body}" TextWrapping="Wrap" />
                                                             <TextBlock Text="{Binding CountText}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" />
                                                         </StackPanel>
                                                     </DockPanel>

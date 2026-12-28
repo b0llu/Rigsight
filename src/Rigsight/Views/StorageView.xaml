@@ -103,7 +103,7 @@
                     <TextBlock Text="{Binding DiskSub}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
                                Visibility="{Binding DiskSub, Converter={StaticResource Vis}}" />
                 </StackPanel>
-                <Border Grid.Column="2" Height="8" Margin="0,0,14,0" VerticalAlignment="Center" CornerRadius="{x:Static ctl:Corner.Tag}" Background="{DynamicResource HoverBrush}" />
+                <Border Grid.Column="2" Height="8" Margin="0,0,14,0" VerticalAlignment="Center" CornerRadius="{x:Static ctl:Corner.Tag}" Background="{DynamicResource TrackBrush}" />
                 <ProgressBar x:Name="Fill" Grid.Column="2" Style="{StaticResource DriveFill}" Height="8" Margin="0,0,14,0" VerticalAlignment="Center" Value="{Binding UsedPercent, Mode=OneWay}" />
                 <TextBlock x:Name="Full" Grid.Column="3" Text="{Binding FullText}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                 <TextBlock x:Name="Left" Grid.Column="4" Text="{Binding FreeText}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
@@ -148,7 +148,7 @@
                 <TextBlock Text="{Binding Letter}" FontSize="{x:Static ctl:TextSize.Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{Binding DiskName}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="14,0"
                            TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
-                <Border Grid.Column="2" Height="8" VerticalAlignment="Center" CornerRadius="{x:Static ctl:Corner.Tag}" Background="{DynamicResource HoverBrush}" />
+                <Border Grid.Column="2" Height="8" VerticalAlignment="Center" CornerRadius="{x:Static ctl:Corner.Tag}" Background="{DynamicResource TrackBrush}" />
                 <ProgressBar x:Name="Fill" Grid.Column="2" Style="{StaticResource DriveFill}" Height="8" VerticalAlignment="Center" Value="{Binding UsedPercent, Mode=OneWay}" />
                 <TextBlock x:Name="Full" Grid.Column="3" Text="{Binding FullText}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 <TextBlock x:Name="Left" Grid.Column="4" Text="{Binding FreeText}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -206,8 +206,8 @@
                             <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{DynamicResource PinkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
-                            <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding HoldsText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding HoldsText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
                         </StackPanel>
                         <!-- Right now: reads over writes, two bars that glide each second; the hover says the apps behind them. -->
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,14,0" Background="Transparent" DataContext="{Binding Now}"
@@ -246,7 +246,7 @@
                                 <TextBlock Text="{Binding HealthGlyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{Binding HealthBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding HealthWord}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{Binding HealthTextBrush}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding HealthWord}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{Binding HealthTextBrush}" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding HealthLine}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,1,0,0"
                                            Visibility="{Binding HealthLine, Converter={StaticResource Vis}}" />
                             </StackPanel>
@@ -319,7 +319,7 @@
                     <TextBlock Text="{ctl:T Written}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" />
                 </StackPanel>
                 <TextBlock Grid.Column="3" Text="{ctl:T 'HEALTH'}" Style="{StaticResource Caps}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="4" Text="{ctl:T 'LIFE LEFT'}" Style="{StaticResource Caps}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="4" Text="{ctl:T 'LIFE LEFT'}" Style="{StaticResource Caps}" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <TextBlock Grid.Column="5" Text="{ctl:T 'TEMPERATURE'}" Style="{StaticResource Caps}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <Border Grid.Column="6" Grid.ColumnSpan="2" Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTipService.InitialShowDelay="150"
                         ToolTip="{ctl:T 'What the drive itself reports writing in the last 7 days. Hard drives don\'t report it.'}">
@@ -419,7 +419,7 @@
                         Command="{Binding DataContext.ToggleDiskUseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                     <!-- Room at both sides, so the hover's shade isn't tight round the figures (the user, 2026-11-30); the list reaches
                          past the card's text by as much, so the text stays in line with the title. -->
-                    <Grid Height="44" Margin="12,0">
+                    <Grid MinHeight="44" Margin="12,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="{Binding Lead}" />
                             <ColumnDefinition Width="24" />
@@ -436,8 +436,8 @@
                             <TextBlock Text="&#xE770;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource MutedBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="10,0,8,0">
-                            <TextBlock x:Name="AppName" Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="10,4,8,4">
+                            <TextBlock x:Name="AppName" Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding Caption}" FontSize="{x:Static ctl:TextSize.Caption}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"
                                        Visibility="{Binding HasCaption, Converter={StaticResource Vis}}" />
                         </StackPanel>
@@ -628,7 +628,7 @@
                             </Border>
                         </HeaderedContentControl.Header>
                         <StackPanel>
-                            <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding What}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,1,0,0" />
                         </StackPanel>
                     </HeaderedContentControl>

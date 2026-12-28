@@ -30,7 +30,7 @@
             <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Padding="0,8">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                    <TextBlock Text="{Binding Label}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                    <TextBlock Text="{Binding Label}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" TextWrapping="Wrap" />
                 </DockPanel>
             </Border>
         </DataTemplate>
@@ -340,14 +340,14 @@
                                             <Grid Margin="0,6" ToolTip="{Binding Tip}" Background="Transparent">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="30" />
-                                                    <ColumnDefinition Width="*" MaxWidth="190" />
+                                                    <ColumnDefinition Width="2.4*" MaxWidth="190" />
                                                     <ColumnDefinition Width="110" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="80" />
                                                 </Grid.ColumnDefinitions>
                                                 <Image Source="{Binding Path, Converter={StaticResource ExeIcon}}" Style="{StaticResource AppIcon}" Width="20" Height="20" HorizontalAlignment="Left" />
-                                                <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource Body}" VerticalAlignment="Center" ctl:TrimmedText.ToolTip="True" />
-                                                <TextBlock Grid.Column="2" Text="{Binding Time}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource Body}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Time}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" HorizontalAlignment="Right" TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
                                                 <ProgressBar Grid.Column="3" Style="{StaticResource Bar}" Maximum="1" Value="{Binding Share, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="4" Text="{Binding Energy}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                             </Grid>

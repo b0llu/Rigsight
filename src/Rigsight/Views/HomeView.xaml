@@ -73,8 +73,7 @@
         <Style x:Key="TileNote" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
             <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Small}" />
             <Setter Property="Margin" Value="0,2,0,0" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            <Setter Property="ctl:TrimmedText.ToolTip" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
         <!-- A line of "What changed lately" or "PC health". -->
@@ -553,7 +552,7 @@
                                                 <!-- The time in a fixed column: sized to its text, a short "49m" widened the name and moved
                                                      that bar (issue #7). -->
                                                 <ColumnDefinition Width="30" />
-                                                <ColumnDefinition Width="*" MaxWidth="170" />
+                                                <ColumnDefinition Width="2*" MaxWidth="170" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="66" />
                                             </Grid.ColumnDefinitions>

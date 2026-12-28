@@ -238,7 +238,7 @@
 
                                 <ctl:TintSquare DockPanel.Dock="Left" Width="22" Height="22" GlyphSize="10.5" Radius="6" Margin="0,0,9,0" Glyph="&#xE916;" Ink="{DynamicResource PurpleBrush}" />
 
-                                <TextBlock Text="{ctl:T 'APP WAKE-UP DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{ctl:T 'APP WAKE-UP DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="12" LineStackingStrategy="BlockLineHeight" />
 
                             </DockPanel>
 
@@ -414,9 +414,9 @@
 
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
 
-                                                        <TextBlock Text="{Binding Who}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                                        <TextBlock Text="{Binding Who}" Style="{StaticResource Body}" TextWrapping="Wrap" />
 
-                                                        <TextBlock Text="{Binding File}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                                        <TextBlock Text="{Binding File}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" />
 
                                                     </StackPanel>
 
@@ -550,7 +550,7 @@
 
             <DockPanel Margin="0,26,0,18">
 
-                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Center">
+                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" VerticalAlignment="Top">
 
                     <StackPanel Orientation="Horizontal">
 
@@ -570,17 +570,17 @@
 
                 </Border>
 
-                <DockPanel>
+                <!-- The dates go under the picker where they have no room beside it. -->
 
-                    <ctl:PeriodPicker DockPanel.Dock="Left" IsBusy="{Binding IsLoading}" Unit="{Binding Unit}" Anchor="{Binding Anchor}" MinDate="{Binding FirstDay}"
+                    <WrapPanel>
+
+                    <ctl:PeriodPicker Margin="0,0,30,0" IsBusy="{Binding IsLoading}" Unit="{Binding Unit}" Anchor="{Binding Anchor}" MinDate="{Binding FirstDay}"
 
                                       CustomFrom="{Binding CustomFrom}" CustomTo="{Binding CustomTo}" />
 
-                    <TextBlock Text="{Binding RangeNote}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="30,0,12,0" VerticalAlignment="Center"
+                    <TextBlock Text="{Binding RangeNote}" Foreground="{DynamicResource MutedBrush}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="0,4,12,4" VerticalAlignment="Center" />
 
-                               TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
-
-                </DockPanel>
+                </WrapPanel>
 
             </DockPanel>
 
@@ -658,7 +658,7 @@
 
                                 <ctl:TintSquare DockPanel.Dock="Left" Width="22" Height="22" GlyphSize="10.5" Radius="6" Margin="0,0,9,0" Glyph="{Binding LongestIcon}" Ink="{Binding LongestTint, Converter={StaticResource ResourceBrush}}" />
 
-                                <TextBlock Text="{ctl:T 'LONGEST DRIVER DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                <TextBlock Text="{ctl:T 'LONGEST DRIVER DELAY'}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="12" LineStackingStrategy="BlockLineHeight" />
 
                             </DockPanel>
 
@@ -682,7 +682,7 @@
 
                                 <ctl:TintSquare DockPanel.Dock="Left" Width="22" Height="22" GlyphSize="10.5" Radius="6" Margin="0,0,9,0" Glyph="{Binding MostIcon}" Ink="{Binding MostTint, Converter={StaticResource ResourceBrush}}" />
 
-                                <TextBlock Text="{ctl:T 'OVER 1 MS THE MOST'}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                <TextBlock Text="{ctl:T 'OVER 1 MS THE MOST'}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="12" LineStackingStrategy="BlockLineHeight" />
 
                             </DockPanel>
 
@@ -1012,7 +1012,7 @@
 
                                 <TextBlock Text="{ctl:T Drivers}" Style="{StaticResource H2}" />
 
-                                <TextBlock Text="{Binding DriversNote}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,4,0,0" />
+                                <TextBlock Text="{Binding DriversNote}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" Margin="0,4,0,0" TextWrapping="Wrap" />
 
                             </StackPanel>
 
@@ -1028,7 +1028,7 @@
 
                                 <ColumnDefinition Width="*" MinWidth="82" MaxWidth="110" />
 
-                                <ColumnDefinition Width="*" MinWidth="78" MaxWidth="110" />
+                                <ColumnDefinition Width="*" MinWidth="98" MaxWidth="120" />
 
                                 <ColumnDefinition Width="*" MinWidth="108" MaxWidth="130" />
 
@@ -1044,7 +1044,7 @@
 
                             <TextBlock Grid.Column="4" Text="{ctl:T 'BUSY IN TOTAL'}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
 
-                            <TextBlock Grid.Column="5" Text="{ctl:T 'USUAL LONGEST'}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Column="5" Text="{ctl:T 'USUAL LONGEST'}" Style="{StaticResource Caption}" HorizontalAlignment="Right" TextAlignment="Right" TextWrapping="Wrap" />
 
                         </Grid>
 
@@ -1070,7 +1070,7 @@
 
                                                     <ColumnDefinition Width="*" MinWidth="82" MaxWidth="110" />
 
-                                                    <ColumnDefinition Width="*" MinWidth="78" MaxWidth="110" />
+                                                    <ColumnDefinition Width="*" MinWidth="98" MaxWidth="120" />
 
                                                     <ColumnDefinition Width="*" MinWidth="108" MaxWidth="130" />
 
@@ -1098,9 +1098,9 @@
 
                                                     <StackPanel Margin="0,0,14,0">
 
-                                                        <TextBlock Text="{Binding Who}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                                        <TextBlock Text="{Binding Who}" Style="{StaticResource Body}" TextWrapping="Wrap" />
 
-                                                        <TextBlock Text="{Binding File}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                                                        <TextBlock Text="{Binding File}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" />
 
                                                     </StackPanel>
 
@@ -1112,7 +1112,7 @@
 
                                                 </Grid>
 
-                                                <TextBlock Grid.Column="3" Text="{Binding Longest}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Longest}" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Right" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
 
                                                 <TextBlock Grid.Column="2" Text="{Binding Over}" HorizontalAlignment="Right" VerticalAlignment="Center">
 

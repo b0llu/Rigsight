@@ -15,7 +15,7 @@
             <Setter Property="FontSize" Value="{x:Static ctl:TextSize.Small}" />
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
             <Setter Property="Margin" Value="0,2,0,0" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <!-- A high of the period: what, when and with which app, and the figure. -->
         <DataTemplate x:Key="PeakLine">
@@ -98,21 +98,21 @@
                         <StackPanel>
                             <TextBlock Text="{ctl:T 'ACTIVE'}" Style="{StaticResource Caption}" />
                             <TextBlock ctl:CountUp.Text="{Binding Report.ActiveSec, Converter={StaticResource Duration}}" Style="{StaticResource StatValue}" />
-                            <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding ActiveLine}" Style="{StaticResource TileLine}" />
+                            <TextBlock Text="{Binding ActiveLine}" Style="{StaticResource TileLine}" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Tile}">
                         <StackPanel>
                             <TextBlock Text="{ctl:T 'IN GAMES'}" Style="{StaticResource Caption}" />
                             <TextBlock ctl:CountUp.Text="{Binding GamesText}" Style="{StaticResource StatValue}" />
-                            <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding GamesLine}" Style="{StaticResource TileLine}" />
+                            <TextBlock Text="{Binding GamesLine}" Style="{StaticResource TileLine}" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Tile}">
                         <StackPanel>
                             <TextBlock Text="{ctl:T 'INTERNET'}" Style="{StaticResource Caption}" />
                             <TextBlock ctl:CountUp.Text="{Binding InternetText}" Style="{StaticResource StatValue}" />
-                            <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding InternetLine}" Style="{StaticResource TileLine}" />
+                            <TextBlock Text="{Binding InternetLine}" Style="{StaticResource TileLine}" />
                         </StackPanel>
                     </Border>
                     <!-- A click opens the Power page on this period (1.18.0); the arrow says it opens something. -->
@@ -205,7 +205,7 @@
                                                            HorizontalAlignment="Right" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="3" Text="{Binding Part.ShareText}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="4" Text="{Binding Part.Apps}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="18,0,0,0"
-                                                           TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" VerticalAlignment="Center" />
+                                                           TextWrapping="Wrap" VerticalAlignment="Center" />
                                             </Grid>
                                         </Button>
                                     </DataTemplate>
@@ -500,7 +500,7 @@
                                                        Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}" />
                                         </Border>
                                         <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock ctl:TrimmedText.ToolTip="True" Text="{Binding Text}" Style="{StaticResource Body}" FontSize="{x:Static ctl:TextSize.BodyPlus}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Text}" Style="{StaticResource Body}" FontSize="{x:Static ctl:TextSize.BodyPlus}" TextWrapping="Wrap" />
                                             <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
                                                 <TextBlock Text="{Binding Detail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" />
                                                 <TextBlock FontSize="{x:Static ctl:TextSize.Small}" Visibility="{Binding Result, Converter={StaticResource Vis}}">

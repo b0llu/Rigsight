@@ -303,7 +303,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <Button Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                                        AutomationProperties.Name="{Binding Name}" Cursor="Hand" Focusable="True">
+                                                        AutomationProperties.Name="{Binding Name}" VerticalAlignment="Top" Cursor="Hand" Focusable="True">
                                                     <Button.FocusVisualStyle>
                                                         <!-- The keyboard's ring, where the pointer's is: round the cover, not the name under it. -->
                                                         <Style>
@@ -368,7 +368,7 @@
                                                                     </Border>
                                                                     </Grid>
                                                                 </ctl:AspectBox>
-                                                                <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Margin="0,10,0,0" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Margin="0,10,0,0" TextWrapping="Wrap" />
                                                                 <Grid Margin="0,2,0,0">
                                                                     <TextBlock x:Name="Sub" Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis" />
                                                                     <!-- The game running now says so in place of its day; the page's header has the rest. -->
