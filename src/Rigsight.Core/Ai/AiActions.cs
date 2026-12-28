@@ -66,7 +66,7 @@ public static class AiActions
     {
         ["crashes"] = Lang.Key("Crashes"), ["timeline"] = Lang.Key("Timeline"), ["games"] = Lang.Key("Games"), ["reports"] = Lang.Key("Reports"), ["temperatures"] = Lang.Key("Temperatures"),
         ["fans"] = Lang.Key("Fans"), ["memory"] = Lang.Key("Memory"), ["storage"] = Lang.Key("Storage"), ["network"] = Lang.Key("Network"), ["processes"] = Lang.Key("Processes"),
-        ["overlay"] = Lang.Key("Overlay"),
+        ["overlay"] = Lang.Key("Overlay"), ["closeups"] = Lang.Key("Close-ups"), ["latency"] = Lang.Key("Latency"), ["startup"] = Lang.Key("Start-up"), ["power"] = Lang.Key("Power"),
     };
 
     /// <summary>The Windows screens a button can open: only screens, never a change.</summary>
@@ -133,7 +133,7 @@ public static class AiActions
             case "open":
             {
                 var parts = rest.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                string page = parts.Length > 0 ? parts[0].ToLowerInvariant() : "", focus = parts.Length > 1 ? parts[1] : "";
+                string page = parts.Length > 0 ? parts[0].ToLowerInvariant().Replace("-", "") : "", focus = parts.Length > 1 ? parts[1] : "";
                 if (!Pages.TryGetValue(page, out var shown)) return (null, $"no page called '{page}'");
                 string name = Lang.T(shown);
                 if (page == "storage" && Regex.Match(focus, @"^([A-Za-z])(:|\b)") is { Success: true } drive)

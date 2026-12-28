@@ -591,6 +591,15 @@ public sealed partial class AiTools
         return sb.ToString();
     }
 
+    /// <summary>
+    /// How a close-up is recorded, for an answer that suggests one. "From the Close-ups page while a game runs" sent someone
+    /// to the page's Record button, which records the whole PC: RigSight is in front when it's pressed (2026-12-28).
+    /// </summary>
+    private string HowToRecord() => (settings.CloseUps.Shortcut is { Length: > 0 } key
+            ? $"To record a game's, press {key} while playing, with the game in front."
+            : "To record a game's, set a shortcut on the Close-ups page first and press it while playing, with the game in front.")
+        + " The page's Record button records the whole PC, since RigSight is in front when it's pressed. It stops by itself after 5 minutes and needs RigSight running with admin rights.";
+
     private string CloseUpsText((DateTime From, DateTime To)? days)
     {
         var all = CloseUpStore.All(CloseUpFolder);
@@ -601,8 +610,8 @@ public sealed partial class AiTools
             all = [.. all.Where(c => c.StartMs >= f && c.StartMs < t)];
         }
         if (all.Count == 0)
-            return days is null ? "No close-ups recorded. A close-up is recorded from the Close-ups page while a game runs (or for the whole PC), and shows where each slow frame's time went."
-                : "No close-ups recorded in these days.";
+            return days is null ? $"No close-ups recorded. A close-up shows where each slow frame's time went. {HowToRecord()}"
+                : $"No close-ups recorded in these days. {HowToRecord()}";
         var sb = new StringBuilder();
         sb.AppendLine($"Close-ups, as RigSight's Close-ups page shows them, newest first ({all.Count} in all{(all.Count > 10 ? ", the 10 newest here" : "")}). "
             + "A game's close-up times each frame: a slow frame is one well past the usual frame, and its extra time is split by what the game's main thread was doing. "

@@ -503,7 +503,8 @@ public sealed partial class AiTools
         {
             sb.AppendLine($"The line check (a ping every 5 seconds to {(line.Provider ? "the internet provider's first router" : "this PC's router; the provider's didn't answer")}): usually {line.Usual} ms, highest {line.Highest} ms, "
                 + $"{line.LostPercent:0.#}% of pings unanswered" + (line.Provider && line.HomeUsual is int home ? $"; the home side (this PC to its router) usually {home} ms" : "")
-                + ". It measures the line up to the provider, not all the way to a game's or website's server.");
+                + ". It measures the line up to the provider, not all the way to a game's or website's server."
+                + (line.Provider && line.LostPercent > 0 ? " Many provider routers answer only some pings and pass everything else on, so unanswered pings alone don't make the connection unstable: go by the drops." : ""));
             int high = Reports.NetLinePing.HighFor(line.Usual);
             // The hours it went high, each with the app uploading the most then (one filling the upload slows everything else).
             var hours = pings.GroupBy(p => TimeUtil.ToUnix(TimeUtil.FromUnix(p.Ts) is var t ? t.Date.AddHours(t.Hour) : default)).Select(g => (Hour: g.Key, Line: Reports.NetLine.Of(g))).Where(h => h.Line is { } l && l.Highest >= high).ToList();
