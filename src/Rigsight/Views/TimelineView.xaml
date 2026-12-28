@@ -624,7 +624,7 @@
                     <!-- Lit while its day in the calendar is under the pointer, and for a moment when a click there brought it up. -->
                     <Border x:Name="Lit" Grid.ColumnSpan="2" Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Choice}" Margin="22,-3,0,10" Opacity="0" IsHitTestVisible="False" />
                     <Border Width="1" HorizontalAlignment="Left" Margin="8,18,0,-2" Background="{DynamicResource StrokeBrush}" />
-                    <Ellipse x:Name="Node" Width="13" Height="13" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,4,0,0"
+                    <Ellipse Width="13" Height="13" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,4,0,0"
                              Fill="{Binding NodeBrush, Converter={StaticResource ResourceBrush}}" />
                     <StackPanel Grid.Column="1" Margin="0,0,0,20">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -636,12 +636,6 @@
                 </Grid>
             </StackPanel>
             <DataTemplate.Triggers>
-                <!-- A problem or a big change: a larger dot, on the same line. -->
-                <DataTrigger Binding="{Binding NodeBig}" Value="True">
-                    <Setter TargetName="Node" Property="Width" Value="17" />
-                    <Setter TargetName="Node" Property="Height" Value="17" />
-                    <Setter TargetName="Node" Property="Margin" Value="0,2,0,0" />
-                </DataTrigger>
                 <DataTrigger Binding="{Binding IsLit}" Value="True">
                     <Setter TargetName="Lit" Property="Opacity" Value="1" />
                 </DataTrigger>

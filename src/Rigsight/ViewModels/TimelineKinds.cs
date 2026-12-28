@@ -85,15 +85,15 @@ internal static class TimelineKinds
             .GroupBy(b => b).OrderBy(g => g.Key == Agent).ThenByDescending(g => g.Count()).ThenBy(g => Array.IndexOf(Order, g.Key)).Select(g => g.Key)];
 
     /// <summary>
-    /// A day's dot: red and larger for a problem; else the newest big change's colour, larger; else the colour of what
+    /// A day's dot: red for a problem; else the newest big change's colour; else the colour of what
     /// happened most that day. A day with only a likely power cut is grey; one with only lines about RigSight's agent faint.
     /// </summary>
-    public static (string Brush, bool Big) NodeOf(IReadOnlyCollection<SystemChange> changes, IReadOnlyCollection<Services.TimelineProblem> problems, IReadOnlyCollection<Services.TimelineMark> marks)
+    public static string NodeOf(IReadOnlyCollection<SystemChange> changes, IReadOnlyCollection<Services.TimelineProblem> problems, IReadOnlyCollection<Services.TimelineMark> marks)
     {
-        if (problems.Any(p => !p.Outside)) return (Problem, true);
-        if (changes.Where(IsBig).MaxBy(c => c.Time) is { } big) return (BrushOf(big), true);
-        if (ByHowOften(changes, marks) is [var most, ..] && (most != Agent || problems.Count == 0)) return (most, false);
-        return (problems.Count > 0 ? Other : Agent, false);
+        if (problems.Any(p => !p.Outside)) return Problem;
+        if (changes.Where(IsBig).MaxBy(c => c.Time) is { } big) return BrushOf(big);
+        if (ByHowOften(changes, marks) is [var most, ..] && (most != Agent || problems.Count == 0)) return most;
+        return problems.Count > 0 ? Other : Agent;
     }
 
     /// <summary>The calendar's dots for a day, up to three: problems first, then what happened by how often.</summary>
@@ -103,7 +103,7 @@ internal static class TimelineKinds
         void Add(string brush) { if (dots.Count < 3 && !dots.Contains(brush)) dots.Add(brush); }
         foreach (var p in problems.OrderBy(p => p.Outside)) Add(p.Outside ? Other : Problem);
         foreach (var b in ByHowOften(changes, marks).Where(b => b != Agent)) Add(b);
-        if (dots.Count == 0) Add(NodeOf(changes, problems, marks).Brush);
+        if (dots.Count == 0) Add(NodeOf(changes, problems, marks));
         return dots;
     }
 

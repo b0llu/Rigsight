@@ -179,9 +179,8 @@ public sealed partial class TimelineDay : ObservableObject
     public string? Month { get; init; }
     public List<TimelineEntry> Entries { get; init; } = [];
 
-    /// <summary>The dot on the line, in the colour of what matters most that day (see <see cref="TimelineKinds.NodeOf"/>), larger for a problem or a big change.</summary>
+    /// <summary>The dot on the line, in the colour of what matters most that day (see <see cref="TimelineKinds.NodeOf"/>).</summary>
     public string NodeBrush { get; init; } = "CpuBrush";
-    public bool NodeBig { get; init; }
 
     /// <summary>Its day in the calendar is under the pointer.</summary>
     [ObservableProperty] private bool _isLit;
@@ -784,14 +783,13 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
                 [.. games.Select(c => (c.Time, EntryOf(c)))]));
 
         int ago = (int)(DateTime.Today - day).TotalDays;
-        var node = TimelineKinds.NodeOf(changes, problems, marks);
         return new TimelineDay
         {
             Day = day,
             Title = ago switch { 0 => Lang.T("Today"), 1 => Lang.T("Yesterday"), _ => day.ToString("dddd d") },
             SubTitle = ago <= 1 ? day.ToString("dddd, d MMMM") : "",
             Month = newMonth ? TimeText.At(day, "MMMM yyyy").ToUpper(CultureInfo.CurrentCulture) : null,
-            NodeBrush = node.Brush, NodeBig = node.Big,
+            NodeBrush = TimelineKinds.NodeOf(changes, problems, marks),
             // Newest first; a drive's space is the whole day's (dated at its midnight) and comes last.
             Entries = [.. entries.OrderByDescending(e => e.At).Select(e => e.Entry)],
         };
@@ -966,11 +964,10 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
                 ShowText = Lang.T("Show all"), HideText = Lang.T("Hide"), IsExpanded = _expanded.Contains((month, key)),
             });
         }
-        var node = TimelineKinds.NodeOf(changes, problems, marks);
         return new TimelineDay
         {
             Day = month, IsSummary = true, Title = month.ToString("MMMM"), Month = newYear ? month.ToString("yyyy") : null,
-            NodeBrush = node.Brush, NodeBig = node.Big, Entries = entries,
+            NodeBrush = TimelineKinds.NodeOf(changes, problems, marks), Entries = entries,
         };
 
         // The days they fell on: "9 Sep", or "3–20 Sep".
@@ -1326,10 +1323,10 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// <summary>Opens the result of a day's big changes (from this page, Home, Reports or Crashes); false when there is none.</summary>
     public bool OpenChange(DateTime day)
     {
-        Services.TryActions.OpenResult(result);
         if (!_results.TryGetValue(day.Date, out var result)) return false;
         Opened = CaseOf(result);
         ChangeOpened?.Invoke();
+        Services.TryActions.OpenResult(result);
         return true;
     }
 
