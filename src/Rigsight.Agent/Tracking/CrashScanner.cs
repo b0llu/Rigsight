@@ -26,6 +26,7 @@ internal sealed class CrashScanner
     internal const string ShutdownTimesKey = "shutdown_times_placed";
     internal const string CrashFactsKey = "crash_facts_filled";
     internal const string ResetsReadKey = "gpu_resets_read";
+    internal const string RepeatsDroppedKey = "crash_repeats_dropped";
     internal const string CrashScannedKey = RigsightDb.CrashScannedKey;
 
     private readonly RigsightDb _db;
@@ -101,6 +102,14 @@ internal sealed class CrashScanner
             try { _onStored(added); }
             catch (Exception ex) { Log.Error("closeup", ex); }
             if (fill) _db.SetMeta(CrashFactsKey, "1");
+            // Once: the second record of a crash Windows wrote down twice, stored as another crash by versions before
+            // 1.37. After the catch-up above, which gives old ones the facts they are told by.
+            if (_db.GetMeta(RepeatsDroppedKey) is null && _db.GetMeta(CrashFactsKey) is not null)
+            {
+                int dropped = _db.DropRepeatedCrashes();
+                _db.SetMeta(RepeatsDroppedKey, "1");
+                if (dropped > 0) Log.Write("crash", $"Crashes Windows had written down twice, now counted once: {dropped}");
+            }
             // Once, from 0.25.0 on: the graphics driver resets Windows recorded as hang reports, which earlier versions
             // didn't read, as far back as a first scan reads; and the moment each hang really happened, for a shut-off
             // that came with one. On the scan after the first, as the catch-up above, to keep starting light.

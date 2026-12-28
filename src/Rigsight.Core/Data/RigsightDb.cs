@@ -942,7 +942,7 @@ public sealed partial class RigsightDb : IDisposable
                     if (find.ExecuteScalar() is long id) stored = id;
                 if (stored is long known) KeepFacts(known, e.Facts);
             }
-            if (knownOnly) continue;
+            if (knownOnly || e.Kind == CrashKind.AppCrash && e.Facts?.RanSec is double ran && HasCrashOfRun(e, ran)) continue;
             using var cmd = Cmd("""
                 INSERT OR IGNORE INTO crashes(ts, kind, app_exe, app_path, module, code, detail, during_sleep, ts_windows, facts)
                 VALUES($ts, $kind, $exe, $path, $module, $code, $detail, $sleep, $windows, $facts)
@@ -959,6 +959,49 @@ public sealed partial class RigsightDb : IDisposable
             }
         }
         return added;
+    }
+
+    /// <summary>
+    /// Windows can write one crash of an app down twice, seconds apart (the second with another code, or with none). Both
+    /// name the moment the program was started, and a program that was started once crashes once: the second is the same one.
+    /// </summary>
+    private bool HasCrashOfRun(CrashEvent e, double ranSec)
+    {
+        using var cmd = Cmd("SELECT ts, facts FROM crashes WHERE kind = $kind AND app_exe = $exe AND ts >= $from AND ts < $ts",
+            ("$kind", e.Kind.ToString()), ("$exe", e.AppExe), ("$from", e.Ts - SameRunSec), ("$ts", e.Ts));
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+            if (CrashFacts.FromJson(r.IsDBNull(1) ? null : r.GetString(1))?.RanSec is double before && SameRun(r.GetInt64(0), before, e.Ts, ranSec)) return true;
+        return false;
+    }
+
+    private const int SameRunSec = 60;
+
+    // Each time is a whole second, so the two starts can be told a second apart.
+    private static bool SameRun(long firstTs, double firstRan, long laterTs, double laterRan) => Math.Abs((laterTs - laterRan) - (firstTs - firstRan)) <= 1;
+
+    /// <summary>Takes out the second record of a crash stored twice by a version before <see cref="HasCrashOfRun"/>; how many there were.</summary>
+    public int DropRepeatedCrashes()
+    {
+        var repeated = new List<long>();
+        using (var cmd = Cmd("SELECT id, app_exe, ts, facts FROM crashes WHERE kind = $kind AND facts IS NOT NULL ORDER BY app_exe, ts", ("$kind", CrashKind.AppCrash.ToString())))
+        using (var r = cmd.ExecuteReader())
+        {
+            (string Exe, long Ts, double Ran)? kept = null;
+            while (r.Read())
+            {
+                if (CrashFacts.FromJson(r.GetString(3))?.RanSec is not double ran) continue;
+                var row = (Exe: r.GetString(1), Ts: r.GetInt64(2), Ran: ran);
+                if (kept is { } k && k.Exe == row.Exe && row.Ts - k.Ts <= SameRunSec && SameRun(k.Ts, k.Ran, row.Ts, row.Ran)) repeated.Add(r.GetInt64(0));
+                else kept = row;
+            }
+        }
+        foreach (long id in repeated)
+        {
+            using var cmd = Cmd("DELETE FROM crashes WHERE id = $id", ("$id", id));
+            cmd.ExecuteNonQuery();
+        }
+        return repeated.Count;
     }
 
     /// <summary>
