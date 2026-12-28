@@ -43,6 +43,15 @@ public sealed record CrashFinding(Confidence Confidence, string Head, string Tex
     /// </summary>
     public string? Why { get => _why ?? (Cause is null ? null : Wording.Running(Lang.T(Cause))); init => _why = value; }
 
+    /// <summary>
+    /// What the crash's own record names, as a sentence for its notification ("Windows named the NVIDIA driver in the crash
+    /// record."); null where it names nothing.
+    /// </summary>
+    public string? Recorded { get; init; }
+
+    /// <summary>It crashed as it was starting, and nothing more is known: its notification says only how short that was.</summary>
+    public bool AtStart { get; init; }
+
     public List<Evidence> Points { get; init; } = [];
     /// <summary>What was looked at and found not to be the cause (each with the reading that says so).</summary>
     public List<Evidence> RuledOut { get; init; } = [];
@@ -249,7 +258,7 @@ public static class CrashFindings
             : null;
 
         if (f?.PowerButton == true) points.Add(new("power", Lang.T("Someone held the power button"), Lang.T("Windows noted it when the PC next started.")));
-        else if (noPress) points.Add(new("power", Lang.T("Nobody held the power button"), Lang.T("If someone holds the power button, Windows notes it when the PC next starts. It noted nothing this time.")));
+        else if (noPress) points.Add(new("power", Lang.T("No held power button was recorded"), Lang.T("Windows notes a held button at the next start. It noted nothing this time.")));
         if (has)
         {
             string loads = Loads(c!);
@@ -262,7 +271,10 @@ public static class CrashFindings
         if (Before(x) is { } before) points.Add(before);
         points.AddRange(signs);
         if (heat.Hot) points.Add(new("warn", HotTitle, heat.Evidence.Detail)); else ruled.Add(heat.Evidence);
-        if (f is { HardwareErrors: 0 } && !hardware) ruled.Add(new("ok", Lang.T("It wasn't a blue screen or a hardware fault"), Lang.T("Windows saved no crash report and logged no hardware error it couldn't fix.")));
+        // A corrected hardware error is among the points: only the blue screen is said to be missing then.
+        if (f is { HardwareErrors: 0 } && !hardware)
+            ruled.Add(new("ok", x.Signs.Any(s => s.Kind == SignKind.Hardware && Near(s, e, f)) ? Lang.T("No blue screen was recorded") : Lang.T("No blue screen or hardware error was recorded"),
+                Lang.T("Losing power suddenly can stop one from being saved.")));
         Sort(change, points, ruled);
         Sort(memory, points, ruled);
 
@@ -345,7 +357,7 @@ public static class CrashFindings
                 };
             // Nothing on record tells a power cut from a power supply or a board that let go: possible, never more.
             return new(Confidence.Possible, Lang.T("Possibly a power cut."), text,
-                Lang.T("If other things in the room lost power too, it was the mains, and a battery backup (UPS) stops these. If nothing else did, look at the PC's power cable and power supply."),
+                Lang.T("If other things in the room lost power too, it points to the mains, and a battery backup (UPS) stops these. If nothing else did, look at the PC's power cable and power supply."),
                 line + back)
             { Cause = Lang.Key("A POWER CUT"), Outside = true, Points = points, RuledOut = ruled, CantTell = cant };
         }
@@ -565,11 +577,11 @@ public static class CrashFindings
         if (f?.Error is { } error)
             return new(Confidence.Named, Lang.T($"{app} crashed on a .NET error ({error})."), f.ErrorAt is null ? Lang.T("The .NET runtime recorded the error as it ended the program.") : Lang.T($"The .NET runtime recorded it as it ended the program. It was thrown in {f.ErrorAt}."),
                 Lang.T("This is a fault in the program. Update it; if it keeps happening, the error's name above is what its makers need."), Lang.T($"{app} crashed on a .NET error ({error})."))
-            { Why = Lang.T($"with a .NET error ({ErrorName(error)})"), Points = [new("info", Lang.T("The app recorded its error"), f.ErrorAt is null ? error : Lang.T($"{error}, in {f.ErrorAt}.")), .. points], RuledOut = ruled, CantTell = Lang.T("What caused the error inside the app.") };
+            { Why = Lang.T($"with a .NET error ({ErrorName(error)})"), Recorded = Lang.T($"It recorded a .NET error ({ErrorName(error)})."), Points = [new("info", Lang.T("The app recorded its error"), f.ErrorAt is null ? error : Lang.T($"{error}, in {f.ErrorAt}.")), .. points], RuledOut = ruled, CantTell = Lang.T("What caused the error inside the app.") };
         if (known is { } m && !string.IsNullOrEmpty(module))
             return new(Confidence.Named, First(ex.Reason), Rest(ex.Reason) + Lang.T($"Windows names {module} as the file it crashed in."), ex.Advice,
                 m.Culprit == "Game code" ? Lang.T($"{app} crashed in its own code.") : Lang.T($"{app} crashed inside {The(m.Culprit)}."))
-            { Why = m.Culprit == "Game code" ? Lang.T("in its own code") : Lang.T($"inside {The(m.Culprit)}"), Points = points, RuledOut = ruled, CantTell = what };
+            { Why = m.Culprit == "Game code" ? Lang.T("in its own code") : Lang.T($"inside {The(m.Culprit)}"), Recorded = Lang.T($"Windows named {(m.Culprit == "Game code" ? Lang.T("the game's own code") : The(m.Culprit))} in the crash record."), Points = points, RuledOut = ruled, CantTell = what };
         if (same.Count >= 2)
             return new(Confidence.Likely, Lang.T($"{app} crashes at the same spot every time."), Lang.T($"{same.Count + 1} crashes on record, all at the same place in {module}. A fault that repeats exactly is a fault in the program, not hardware that is unstable."),
                 Lang.T("Update the app. If it has add-ons or mods, try without them."), Lang.T($"{app} crashed at the same spot as {same.Count} times before."))
@@ -582,7 +594,7 @@ public static class CrashFindings
                 Lang.T("A crash within seconds of starting points at the program's own start-up (its files, an add-on, or anti-cheat for a game), not at heat or load."),
                 x.IsGame ? Lang.T("Verify the game's files in its launcher, and repair its anti-cheat if it has one.") : Lang.T("Repair or reinstall it. For a game, verify its files in its launcher and repair its anti-cheat if it has one."),
                 started)
-            { Cause = Lang.Key("AT START-UP"), Why = Lang.T("as it was starting"), Points = points, RuledOut = ruled, CantTell = Lang.T("Which part of its start-up failed.") };
+            { Cause = Lang.Key("AT START-UP"), AtStart = true, Why = Lang.T("as it was starting"), Points = points, RuledOut = ruled, CantTell = Lang.T("Which part of its start-up failed.") };
         }
         if (ex.Culprit == "The app itself")
             return new(Confidence.Possible, First(ex.Reason), Rest(ex.Reason) + (ownCode ? Lang.T("Windows names the program's own file as where it crashed.") : Lang.T("It crashed in a part of Windows every program uses, so the fault is most often the program's own.")),
@@ -741,15 +753,15 @@ public static class CrashFindings
         string said = (cpuT, gpuT, close) switch
         {
             ({ }, { }, true) => Lang.T($"The CPU was at {cpuT} and the GPU at {gpuT}, close to the {restCpu} and {restGpu} this PC sits at when idle."),
-            ({ }, { }, false) => Lang.T($"The CPU was at {cpuT} and the GPU at {gpuT}, under your alert limits."),
+            ({ }, { }, false) => Lang.T($"The CPU was at {cpuT} and the GPU at {gpuT}."),
             ({ }, null, true) => Lang.T($"The CPU was at {cpuT}, close to the {restCpu} this PC sits at when idle."),
-            ({ }, null, false) => Lang.T($"The CPU was at {cpuT}, under your alert limit."),
+            ({ }, null, false) => Lang.T($"The CPU was at {cpuT}."),
             (null, _, true) => Lang.T($"The GPU was at {gpuT}, close to the {restGpu} this PC sits at when idle."),
-            _ => Lang.T($"The GPU was at {gpuT}, under your alert limit."),
+            _ => Lang.T($"The GPU was at {gpuT}."),
         };
         // One of the two wasn't read (a standard account has no CPU temperature): the other can't clear it.
         string missing = both ? "" : " " + (cpuT is null ? Lang.T("The CPU's temperature wasn't recorded, so this only covers the GPU.") : Lang.T("The GPU's temperature wasn't recorded, so this only covers the CPU."));
-        return (new("ok", both ? Lang.T("It wasn't overheating") : cpuT is null ? Lang.T("The GPU wasn't overheating") : Lang.T("The CPU wasn't overheating"),
+        return (new("ok", both ? Lang.T("Temperatures were under your alert limits") : cpuT is null ? Lang.T("The GPU was under your alert limit") : Lang.T("The CPU was under your alert limit"),
             said + missing), false, true, both && !warmCpu && !warmGpu, now);
     }
 
@@ -839,7 +851,7 @@ public static class CrashFindings
         var at = x.Crash.Time;
         var change = x.Changes.Where(c => c.Earliest < at && c.Time >= at.AddDays(-7) && (c.IsGraphicsDriver || c.Kind is ChangeKind.WindowsUpdate or ChangeKind.Windows or ChangeKind.Firmware || (anyDriver && c.IsSystemLevel)))
             .OrderByDescending(c => c.IsGraphicsDriver).ThenByDescending(c => c.Time).FirstOrDefault();
-        if (change is null) return new("ok", Lang.T("Nothing new was installed"), Lang.T("No new driver or Windows update in the 7 days before."));
+        if (change is null) return new("ok", Lang.T("No driver or Windows update was recorded"), Lang.T("In the 7 days before."));
         // The change's title is kept as Windows' record gave it (see ChangeLogReader).
         string name = SavedText.ChangeName(change);
         int days = (int)(at.Date - change.Time.Date).TotalDays;

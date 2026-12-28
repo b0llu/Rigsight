@@ -47,17 +47,13 @@
                     <StackPanel Grid.Column="2" Margin="14,11,12,11" VerticalAlignment="Center">
                         <WrapPanel>
                             <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <Border Style="{StaticResource Chip}" Margin="0,1,6,1"
-                                    Background="{Binding Severity, Converter={StaticResource SeverityBrush}, ConverterParameter=soft}">
-                                <TextBlock Text="{Binding KindLabel}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="Bold" Foreground="{Binding Severity, Converter={StaticResource SeverityBrush}}" />
-                            </Border>
                             <Border Style="{StaticResource Chip}" Margin="0,1,6,1" Background="{DynamicResource HoverBrush}"
                                     Visibility="{Binding IsRepeated, Converter={StaticResource Vis}}" ToolTip="{ctl:T 'How many times this happened in the period shown'}">
-                                <TextBlock Text="{Binding CountText}" FontSize="{x:Static ctl:TextSize.MiniPlus}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock Text="{Binding CountText}" FontSize="{x:Static ctl:TextSize.Label}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                             </Border>
-                            <Border Style="{StaticResource Chip}" Margin="0,1,6,1" Background="{Binding Sure, Converter={StaticResource SureBrush}, ConverterParameter=soft}"
+                            <Border Style="{StaticResource Chip}" Margin="0,1,6,1" Background="{DynamicResource HoverBrush}"
                                     Visibility="{Binding HasFinding, Converter={StaticResource Vis}}" ToolTip="{ctl:T 'How sure the cause is, and what that rests on'}">
-                                <TextBlock Text="{Binding Chip}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="Bold" Foreground="{Binding Sure, Converter={StaticResource SureBrush}}" />
+                                <TextBlock Text="{Binding Chip}" FontSize="{x:Static ctl:TextSize.Label}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                             </Border>
                             <Border Style="{StaticResource Chip}" Margin="0,1,6,1" Background="{DynamicResource HoverBrush}"
                                     Visibility="{Binding IsMuted, Converter={StaticResource Vis}}">
@@ -507,9 +503,9 @@
                                 </Grid>
                             </Border>
                             <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" Padding="10,4" VerticalAlignment="Center" Margin="16,0,0,0"
-                                    Background="{Binding Sure, Converter={StaticResource SureBrush}, ConverterParameter=soft}"
+                                    Background="{DynamicResource HoverBrush}"
                                     ToolTip="{Binding SureHint}">
-                                <TextBlock Text="{Binding Chip}" FontSize="{x:Static ctl:TextSize.Caption}" FontWeight="Bold" Foreground="{Binding Sure, Converter={StaticResource SureBrush}}" />
+                                <TextBlock Text="{Binding Chip}" FontSize="{x:Static ctl:TextSize.Label}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Headline}" FontSize="{x:Static ctl:TextSize.Figure}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
@@ -532,7 +528,7 @@
                     </StackPanel>
                 </ctl:SmoothBorder>
 
-                <!-- What it rests on, and what was looked at and found not to be it -->
+                <!-- What it rests on, and what was checked -->
                 <Grid Margin="0,13,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -566,9 +562,9 @@
                     </ctl:SmoothBorder>
                     <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T 'What it wasn\'t'}" Style="{StaticResource H2}" />
+                            <TextBlock Text="{ctl:T 'What was checked'}" Style="{StaticResource H2}" />
                             <ItemsControl ItemsSource="{Binding RuledOut}" ItemTemplate="{StaticResource EvidenceTemplate}" />
-                            <TextBlock Text="{ctl:T 'Nothing could be ruled out from what was recorded.'}" Style="{StaticResource Empty}"
+                            <TextBlock Text="{ctl:T 'Nothing was recorded that could be checked.'}" Style="{StaticResource Empty}"
                                        Visibility="{Binding HasRuledOut, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                             <!-- What wasn't recorded is not ruled out: it stands apart, under its own name. -->
                             <TextBlock Text="{ctl:T 'STILL UNKNOWN'}" Style="{StaticResource Caption}" Margin="0,18,0,-4" Visibility="{Binding HasNotKnown, Converter={StaticResource Vis}}" />
@@ -802,7 +798,7 @@
                     </ctl:SmoothBorder>
                     <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T 'What changed in the 7 days before'}" Style="{StaticResource H2}" Margin="0,0,0,5" />
+                            <TextBlock Text="{ctl:T 'What changed in the 7 days before'}" Style="{StaticResource H2}" TextWrapping="Wrap" Margin="0,0,0,5" />
                             <ItemsControl ItemsSource="{Binding Changes}" ItemTemplate="{StaticResource LineTemplate}" />
                             <TextBlock Text="{Binding NoChanges}" Style="{StaticResource Empty}" Margin="0,7,0,0"
                                        Visibility="{Binding HasChanges, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
@@ -810,7 +806,7 @@
                     </ctl:SmoothBorder>
                     <ctl:SmoothBorder Grid.Column="4" Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="{Binding HistoryTitle}" Style="{StaticResource H2}" Margin="0,0,0,5" />
+                            <TextBlock Text="{Binding HistoryTitle}" Style="{StaticResource H2}" TextWrapping="Wrap" Margin="0,0,0,5" />
                             <ItemsControl ItemsSource="{Binding Bars}" Height="92" Margin="0,8,0,0" Visibility="{Binding HasBars, Converter={StaticResource Vis}}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>

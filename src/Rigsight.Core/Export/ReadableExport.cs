@@ -63,7 +63,7 @@ public sealed record CrashStory(CrashEvent Crash, string? App, CrashContext? Con
         yield return (Lang.T("What happened"), $"{f.Head} {f.Text}");
         yield return (Lang.T("How sure"), f.HowSure);
         yield return (Lang.T("What points to this"), f.Points.Count == 0 ? null : string.Join("; ", f.Points.Select(p => p.Detail.Length > 0 ? $"{p.Title} ({p.Detail.TrimEnd('.')})" : p.Title)));
-        yield return (Lang.T("What it wasn't"), f.RuledOut.Count == 0 ? null : string.Join("; ", f.RuledOut.Select(p => $"{p.Title} ({p.Detail.TrimEnd('.')})")));
+        yield return (Lang.T("What was checked"), f.RuledOut.Count == 0 ? null : string.Join("; ", f.RuledOut.Select(p => $"{p.Title} ({p.Detail.TrimEnd('.')})")));
         yield return (Lang.T("Could not be checked"), f.NotChecked.Count == 0 ? null : string.Join("; ", f.NotChecked.Select(p => $"{p.Title} ({p.Detail.TrimEnd('.')})")));
         yield return (Lang.T("Still unknown"), f.CantTell);
         yield return (Lang.T("In the last minutes"), InLastMinutes.Count == 0 ? null : string.Join(" ", InLastMinutes));

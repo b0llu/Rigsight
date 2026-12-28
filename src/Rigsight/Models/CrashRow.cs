@@ -17,6 +17,7 @@ public sealed class CrashRow
 
     /// <summary>App in front just before (when Rigsight was recording).</summary>
     public string? FrontApp { get; init; }
+    public bool FrontIsGame { get; init; }
 
     /// <summary>How long the crashed app had been in use in its session, in seconds (when Rigsight was recording).</summary>
     public double? SessionSec { get; init; }
@@ -30,9 +31,7 @@ public sealed class CrashRow
     public CrashInput? Input { get; init; }
 
     public bool HasFinding => Finding is not null;
-    public string? Chip => Finding?.Chip;
-    /// <summary>The colour that goes with how sure the finding is: "Named", "Likely", "Possible" or "NotEnough".</summary>
-    public string Sure => (Finding?.Confidence ?? Confidence.NotEnough).ToString();
+    public string? Chip => Finding?.HowSure;
     /// <summary>The row's second line: what happened, in a sentence.</summary>
     public string Line => Finding?.Line ?? Reason;
     public Models.CrashSeverity Severity => Models.CrashGroup.SeverityOf(this);

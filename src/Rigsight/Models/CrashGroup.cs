@@ -60,9 +60,7 @@ public sealed partial class CrashGroup : ObservableObject
     }
 
     public bool HasFinding => Finding is not null;
-    public string? Chip => Finding?.Chip;
-    /// <summary>The colour that goes with how sure the finding is: "Named", "Likely", "Possible" or "NotEnough".</summary>
-    public string Sure => (Finding?.Confidence ?? Confidence.NotEnough).ToString();
+    public string? Chip => Finding?.HowSure;
     /// <summary>The row's second line: what happened, in a sentence.</summary>
     public string Line => Finding?.Line ?? Reason;
 

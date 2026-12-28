@@ -123,6 +123,7 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
         System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(() =>
         {
             _customPending = false;
+            GroupByPeriod();
             _limit = PageSize;
             _ = LoadAsync();
         });
@@ -138,11 +139,25 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
     /// <summary>The period shown, as it reads after "No problems": "today", "this month", "on Fri, 9 Oct" (see <see cref="PeriodPicker.Words"/>).</summary>
     private string When => PeriodPicker.Words(Unit, Anchor);
 
-    /// <summary>List every crash newest first (default), or group repeats of the same crash into one row.</summary>
-    [ObservableProperty] private bool _grouped;
+    /// <summary>Repeats of the same crash as one row, or every crash on its own: by the period (see <see cref="GroupByPeriod"/>) until one is picked.</summary>
+    [ObservableProperty] private bool _grouped = true;
+
+    private bool _groupedPicked, _groupingByPeriod;
+
+    /// <summary>A month or longer opens grouped, a shorter period as a list; List or Grouped once picked stays.</summary>
+    private void GroupByPeriod()
+    {
+        if (_groupedPicked) return;
+        _groupingByPeriod = true;
+        try { Grouped = Unit is Core.Reports.ReportRange.Month or Core.Reports.ReportRange.Year || (Bounds.To - Bounds.From).TotalDays >= 28; }
+        finally { _groupingByPeriod = false; }
+    }
 
     partial void OnGroupedChanged(bool value)
     {
+        // The new period's records are on their way, and are grouped as they arrive.
+        if (_groupingByPeriod) return;
+        _groupedPicked = true;
         _limit = PageSize;
         Regroup();
         ApplyView();
@@ -596,6 +611,7 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
     partial void OnUnitChanged(Core.Reports.ReportRange value)
     {
         Picked();
+        GroupByPeriod();
         _limit = PageSize;
         if (!_setting) _ = LoadAsync();
     }
@@ -983,7 +999,7 @@ public sealed partial class CrashesViewModel(ReportService reports, SettingsMode
             sb.AppendLine(Lang.T($"How sure · {f.HowSure}"));
             if (f.Points.Count > 0) sb.AppendLine(Lang.T("What points to this"));
             foreach (var p in f.Points) sb.AppendLine($"  - {p.Title}{(p.Detail.Length > 0 ? ". " + p.Detail : "")}");
-            if (f.RuledOut.Count > 0) sb.AppendLine(Lang.T("What it wasn't"));
+            if (f.RuledOut.Count > 0) sb.AppendLine(Lang.T("What was checked"));
             foreach (var p in f.RuledOut) sb.AppendLine($"  - {p.Title}. {p.Detail}");
             if (f.NotChecked.Count > 0) sb.AppendLine(Lang.T("Could not be checked"));
             foreach (var p in f.NotChecked) sb.AppendLine($"  - {p.Title}. {p.Detail}");

@@ -35,9 +35,7 @@ public sealed class ChangeCase(ChangeResult result, IReadOnlyList<DriverLine> dr
         + $"  ·  {Result.Main.Time:ddd d MMM}, {TimeText.At(Result.Main.Time, "h:mm tt")}";
 
     public string Context => Result.Context;
-    public string Chip => Result.Chip;
-    /// <summary>For the chip's colours (see SureBrushConverter).</summary>
-    public string Sure => Result.Sure.ToString();
+    public string Chip => Result.HowSure;
     public string SureHint => Result.Sure == Confidence.Likely
         ? Lang.T("Like for like on both sides, with enough to go on")
         : Lang.T("Not enough for likely. How sure says why.");

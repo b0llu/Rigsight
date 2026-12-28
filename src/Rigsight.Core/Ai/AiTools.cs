@@ -378,8 +378,8 @@ public sealed partial class AiTools(RigsightSettings settings, string? dbPath = 
     }
 
     // A finding's lines by the reading each rests on (titles as CrashCases words them, in the language shown).
-    private static readonly string[] HeatLines = ["It wasn't overheating", "It was running hot", "Temperatures weren't recorded", "The CPU wasn't overheating",
-        "The GPU wasn't overheating", "It was working hard", "It wasn't doing much"];
+    private static readonly string[] HeatLines = ["Temperatures were under your alert limits", "It was running hot", "Temperatures weren't recorded", "The CPU was under your alert limit",
+        "The GPU was under your alert limit", "It was working hard", "It wasn't doing much"];
     private static readonly string[] MemoryLines = ["Memory wasn't full", "Memory was nearly full", "Windows was running out of memory"];
 
     private List<Evidence> Keep(List<Evidence> lines)

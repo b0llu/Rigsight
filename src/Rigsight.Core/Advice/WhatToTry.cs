@@ -117,7 +117,7 @@ public static class WhatToTry
                     default:
                         // A power cut, a dip, the mains or the power supply, or not enough to say: the power first.
                         return Block("shutoff-power",
-                            new TryStep("p1", Lang.T("If other things in the room lost power too, it was the mains, and a battery backup (UPS) stops these."))
+                            new TryStep("p1", Lang.T("If other things in the room lost power too, it points to the mains, and a battery backup (UPS) stops these."))
                             { Why = Lang.T("Plug the PC straight into the wall, not through a power strip, and see whether it happens again."), CantSee = true },
                             new("p2", Lang.T("If nothing else lost power, check your power supply's wattage against what the PC draws.")) { Why = Lang.T("The wattage is on the power supply's label."), Tag = TryTag.PcOff, CantSee = true },
                             UndoTuning("p3"));

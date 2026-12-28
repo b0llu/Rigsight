@@ -45,7 +45,7 @@ public sealed record CaseEvidence(string Icon, string Brush, string Title, strin
     {
         "power" => "", "pc" => "", "clock" => "", "pattern" => "", "change" => "",
         "warn" => "", "ok" => "", "unknown" => "", _ => "",
-    }, e.Kind switch { "ok" => "GoodBrush", "unknown" => "MutedBrush", "warn" => "WarmBrush", _ => "CpuBrush" }, e.Title, e.Detail);
+    }, e.Kind switch { "ok" or "unknown" => "MutedBrush", "warn" => "WarmBrush", _ => "CpuBrush" }, e.Title, e.Detail);
 }
 
 /// <summary>
@@ -66,11 +66,9 @@ public sealed partial class CrashCase : ObservableObject
     public required CrashRow Row { get; init; }
 
     public string Title => Group.Title;
-    public string KindLabel => Group.KindLabel;
     public CrashSeverity Severity => Group.Severity;
-    /// <summary>The chip, cause included: the same as the list's for this crash.</summary>
-    public string Chip => Finding.Chip;
-    public string Sure => Finding.Confidence.ToString();
+    /// <summary>How sure, cause included: the same as the list's for this crash.</summary>
+    public string Chip => Finding.HowSure;
     /// <summary>The chip's hover: where "Confirmed" comes from, or what the word means.</summary>
     public string SureHint => Finding.Confidence == Confidence.Named ? Lang.T("Windows' own record says this.")
         : Lang.T("How sure the cause is, and what that rests on");
