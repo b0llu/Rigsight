@@ -44,7 +44,7 @@ public static class AppDrives
     }
 
     /// <summary>Every app's use over a span from the database, split by drive (see <see cref="ByApp"/>).</summary>
-    public static List<AppDriveUse> Read(RigsightDb db, (long From, long To, bool ByHour) span, string? disk = null) => ByApp(Rows(db, span), disk);
+    public static List<AppDriveUse> Read(RigsightDb db, (long From, long To, bool ByHour) span, IReadOnlyCollection<string>? disks = null) => ByApp(Rows(db, span), disks);
 
     /// <summary>The rows a span is made of: per hour for the last 24 hours, per day for days.</summary>
     public static List<DiskAppUse> Rows(RigsightDb db, (long From, long To, bool ByHour) span) =>
@@ -53,14 +53,14 @@ public static class AppDrives
     /// <summary>
     /// The rows (any number per app, drive and hour or day) added up per app, each app's drives busiest first (reads
     /// and writes together; a tie by key, so the order never shifts between reads), the apps most first. With
-    /// <paramref name="disk"/> only that drive's rows count. An app or a drive with nothing read or written is left out.
+    /// <paramref name="disks"/> only the rows under those keys count (one drive's, see <see cref="SeenDrives"/>; none of them, no rows). An app or a drive with nothing read or written is left out.
     /// </summary>
-    public static List<AppDriveUse> ByApp(IEnumerable<DiskAppUse> rows, string? disk = null)
+    public static List<AppDriveUse> ByApp(IEnumerable<DiskAppUse> rows, IReadOnlyCollection<string>? disks = null)
     {
         var apps = new Dictionary<long, Dictionary<string, (long Read, long Write)>>();
         foreach (var u in rows)
         {
-            if (u.Disk is null || (disk is not null && u.Disk != disk)) continue;
+            if (u.Disk is null || (disks is not null && !disks.Contains(u.Disk))) continue;
             if (!apps.TryGetValue(u.App, out var drives)) apps[u.App] = drives = new(StringComparer.Ordinal);
             var (r, w) = drives.GetValueOrDefault(u.Disk);
             drives[u.Disk] = (r + u.Read, w + u.Write);

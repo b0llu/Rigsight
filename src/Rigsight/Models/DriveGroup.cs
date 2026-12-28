@@ -50,7 +50,7 @@ public sealed partial class DriveGroup : ObservableObject
         Summary = again.Summary;
         // The letters are the page's own rows, kept while their figures are the same: the list is only given again when one changed.
         if (!Letters.SequenceEqual(again.Letters)) Letters = again.Letters;
-        (_wear, _writtenWeek) = (again._wear ?? _wear, again._writtenWeek ?? _writtenWeek);
+        (_wear, _writtenWeek, _last) = (again._wear ?? _wear, again._writtenWeek ?? _writtenWeek, again._last ?? _last);
         OnPropertyChanged(string.Empty);
     }
 
@@ -133,11 +133,25 @@ public sealed partial class DriveGroup : ObservableObject
     public bool NoLetter => Letters.Count == 0;
 
     /// <summary>"SATA SSD · 480 GB · Windows", "Hard drive · 2 TB", "USB stick · 64 GB", "Network drive".</summary>
-    public string KindText
+    public string KindText => string.Join(" · ", IsWindows ? [.. Sort, Lang.T("Windows")] : Sort);
+
+    /// <summary>Under its name in the table: "SATA SSD · 480 GB · holds C: and D:, with Windows".</summary>
+    public string HoldsText
     {
         get
         {
-            if (IsNetwork) return Lang.T("Network drive");
+            if (IsNetwork || NoLetter) return KindText;
+            string letters = Wording.JoinAnd(Letters.OrderBy(l => l.Root, StringComparer.OrdinalIgnoreCase).Select(l => l.Letter));
+            return string.Join(" · ", [.. Sort, IsWindows ? Lang.T($"holds {letters}, with Windows") : Lang.T($"holds {letters}")]);
+        }
+    }
+
+    /// <summary>What sort of drive and how big.</summary>
+    private List<string> Sort
+    {
+        get
+        {
+            if (IsNetwork) return [Lang.T("Network drive")];
             var bits = new List<string>();
             if (Health is { } h)
             {
@@ -151,8 +165,7 @@ public sealed partial class DriveGroup : ObservableObject
                 else if (IsUsb) bits.Add(Lang.T("USB drive"));
                 if (DriveFacts.SizeText(Facts.Bytes) is { } size) bits.Add(size);
             }
-            if (IsWindows) bits.Add(Lang.T("Windows"));
-            return string.Join(" · ", bits);
+            return bits;
         }
     }
 
@@ -168,7 +181,6 @@ public sealed partial class DriveGroup : ObservableObject
     public Brush HealthBrush => Brush(Level switch { 2 => "HotBrush", 1 => "WarmBrush", _ => HasHealth ? "GoodBrush" : "FaintBrush" });
     /// <summary>The word itself is only coloured when it needs a look (a healthy drive's word is plain, its dot green).</summary>
     public Brush HealthTextBrush => NeedsLook ? HealthBrush : !HasHealth ? Brush("MutedBrush") : Brush("TextBrush");
-    public FontWeight HealthWeight => NeedsLook ? FontWeights.SemiBold : FontWeights.Normal;
 
     private long? Sectors => Health is { } h && (h.ReallocatedSectors, h.PendingSectors, h.UncorrectableSectors) is not (null, null, null)
         ? (h.ReallocatedSectors ?? 0) + (h.PendingSectors ?? 0) + (h.UncorrectableSectors ?? 0) : null;
@@ -257,15 +269,54 @@ public sealed partial class DriveGroup : ObservableObject
         }
     }
 
-    public string TileLifeLabel => LifeLeft.HasValue || (IsSsd && Sectors is null) ? Lang.T("LIFE LEFT") : Lang.T("BAD SECTORS");
-    public string TileLifeValue => LifeLeft is double l ? $"{l:0}%" : Sectors is long s ? s == 0 ? Lang.T("None") : $"{s:N0}" : Lang.T("No reading");
-    public string TileLifeSub => LifeSub;
-    public string TileWritten => Health?.WrittenGb is double w ? Core.Storage.DriveGb.Text(w) : Lang.T("No reading");
+    // What it said on the last day it was read, for a drive that gives no reading now (RigSight without admin rights).
+
+    private DriveHealthDay? _last;
+    public DriveHealthDay? Last
+    {
+        get => _last;
+        set { _last = value; OnPropertyChanged(string.Empty); }
+    }
+    public bool HasLast => !HasReading && Last is not null;
+    public bool HasTiles => HasReading || HasLast;
+    /// <summary>Neither read now nor before: why, in place of the tiles.</summary>
+    public bool HasNoTiles => !HasTiles;
+    /// <summary>Under the last day's figures: why they aren't read now.</summary>
+    public string LastNote => HasLast && !AgentReads ? Lang.T("Reading these again needs admin rights on this PC.") : "";
+
+    /// <summary>0 for no warning, 1 for early warning, 2 for failing: now, or on the last day it was read.</summary>
+    private int OpenedLevel => HasLast ? DriveSummary.HealthLevel(Last!.Status, Last.Life) : Level;
+    /// <summary>Beside its name: "Healthy", or without a reading now "Last read today" and "Early warning, last read on 3 Nov".</summary>
+    public string OpenedWord
+    {
+        get
+        {
+            if (!HasLast) return HealthWord;
+            var day = TimeUtil.FromUnix(Last!.Day).Date;
+            string read = day == DateTime.Today ? Lang.T("last read today") : day == DateTime.Today.AddDays(-1) ? Lang.T("last read yesterday") : Lang.T($"last read on {day:d MMM}");
+            return OpenedLevel switch { 2 => $"{Lang.T("Failing")}, {read}", 1 => $"{Lang.T("Early warning")}, {read}", _ => Wording.Capital(read) };
+        }
+    }
+    /// <summary>The dot before it: not where the word only says when it was read.</summary>
+    public bool HasOpenedDot => !HasLast || OpenedLevel > 0;
+    public Brush OpenedBrush => HasLast ? Brush(OpenedLevel switch { 2 => "HotBrush", 1 => "WarmBrush", _ => "MutedBrush" }) : HealthBrush;
+    public Brush OpenedTextBrush => HasLast ? OpenedBrush : HealthTextBrush;
+    public FontWeight OpenedWeight => OpenedLevel > 0 && HasTiles ? FontWeights.SemiBold : FontWeights.Normal;
+
+    private double? TileLife => HasLast ? Last!.Life : LifeLeft;
+    private long? TileSectors => !HasLast ? Sectors : (Last!.Reallocated, Last.Pending, Last.Uncorrectable) is (null, null, null) ? null
+        : (Last.Reallocated ?? 0) + (Last.Pending ?? 0) + (Last.Uncorrectable ?? 0);
+    public string TileLifeLabel => TileLife.HasValue || (IsSsd && TileSectors is null) ? Lang.T("LIFE LEFT") : Lang.T("BAD SECTORS");
+    public string TileLifeValue => TileLife is double l ? $"{l:0}%" : TileSectors is long s ? s == 0 ? Lang.T("None") : $"{s:N0}" : Lang.T("No reading");
+    public string TileLifeSub => HasLast ? "" : LifeSub;
+    public string TileWritten => (HasLast ? Last!.WrittenGb : Health?.WrittenGb) is double w ? Core.Storage.DriveGb.Text(w) : Lang.T("No reading");
     public string TileWrittenSub => WrittenWeek is double gb ? Lang.T($"{Core.Storage.DriveGb.Text(gb)} in the last 7 days") : "";
-    public string TileHours => Health?.PowerOnHours is long h ? $"{h:N0}" : Lang.T("No reading");
-    public string TileHoursSub => Health?.PowerOnCount is long n ? n == 1 ? Lang.T("Switched on once") : Lang.T($"Switched on {n:N0} times") : "";
-    public string TileTemp => TempText.Length > 0 ? TempText : Lang.T("No reading");
-    public string TileTempSub => Health?.TemperatureWarning is double warn && warn > 0 ? Lang.T($"Warns at {Units.TempShort(warn)}") : "";
+    public string TileHours => (HasLast ? Last!.Hours : Health?.PowerOnHours) is long h ? h == 1 ? Lang.T("1 hour") : Lang.T($"{h:N0} hours") : Lang.T("No reading");
+    public string TileHoursSub => !HasLast && Health?.PowerOnCount is long n ? n == 1 ? Lang.T("Switched on once") : Lang.T($"Switched on {n:N0} times") : "";
+    /// <summary>The temperature now; without a reading, the highest on the last day it was read.</summary>
+    public string TileTempLabel => HasLast ? Lang.T("HIGHEST TEMPERATURE") : Lang.T("TEMPERATURE");
+    public string TileTemp => HasLast ? Last!.TempMax is double max ? Units.TempShort(max) : Lang.T("No reading") : TempText.Length > 0 ? TempText : Lang.T("No reading");
+    public string TileTempSub => !HasLast && Health?.TemperatureWarning is double warn && warn > 0 ? Lang.T($"Warns at {Units.TempShort(warn)}") : "";
 
     /// <summary>The page's own question for the AI about this drive.</summary>
     public Services.AiQuestion Ask => new(Lang.T($"Is my drive {Name} okay?"), Core.Ai.AiPages.Storage);
@@ -348,6 +399,24 @@ public sealed partial class DiskUseRow(string name, bool isWindows, string? path
     public bool HasGame => Game is not null;
     /// <summary>It used more than one drive, or is a game with something to say: it has the chevron, and a click opens or closes it.</summary>
     public bool CanOpen => HasSplit || HasGame;
+    /// <summary>On an opened drive's list: when, and everything read and written on it, which the line's hover sets it against.</summary>
+    public (string When, long Reads, long Writes)? OnDrive { get; init; }
+    /// <summary>The room for the chevron.</summary>
+    public GridLength Lead { get; init; } = new(18);
+
+    /// <summary>The hover of a line on an opened drive's list: what it read and wrote, and how much of all reads and writes on the drive that is.</summary>
+    public Controls.RichTip? Tip() => OnDrive is not { } on ? null : new(Name)
+    {
+        Sub = on.When,
+        Facts =
+        [
+            new(Lang.T("READ"), Read), new(Lang.T("WRITTEN"), Written),
+            new(Lang.T("OF ALL READS"), Share(ReadBytes, on.Reads)), new(Lang.T("OF ALL WRITES"), Share(WriteBytes, on.Writes)),
+        ],
+    };
+
+    private static string Share(long part, long all) => part == 0 || all <= 0 ? "0%" : 100.0 * part / all < 1 ? Lang.T("Under 1%") : $"{100.0 * part / all:0}%";
+
     /// <summary>Opened to its split by drive (kept through a sort, a search, another period or the drives named again).</summary>
     [ObservableProperty] private bool _isOpen;
 }

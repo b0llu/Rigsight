@@ -82,7 +82,7 @@ public sealed partial class StorageViewModel : Views.IDayRange
         if (Opened is { } open && Looks.Concat(Inside).Concat(Others).FirstOrDefault(g => g.Id == open.Id) is { } again)
         {
             if (!ReferenceEquals(again, open)) Opened = again;
-            else foreach (var n in new[] { nameof(OpenedLetters), nameof(OpenedTile), nameof(OpenedAgainst), nameof(HasOpenedTile), nameof(OpenedTabs), nameof(UseFullWidth), nameof(UseBesideMonths) }) OnPropertyChanged(n);
+            else foreach (var n in new[] { nameof(OpenedLetters), nameof(OpenedTile), nameof(OpenedAgainst), nameof(HasOpenedTile), nameof(OpenedTabs) }) OnPropertyChanged(n);
             ShowReadings();
         }
         else if (Opened is { } gone)
@@ -106,11 +106,11 @@ public sealed partial class StorageViewModel : Views.IDayRange
     }
 
     // Each drive's figures read from its daily rows, kept across rebuilds (the drives are sent again every 10 seconds).
-    private readonly Dictionary<string, (Core.Reports.WearRow? Wear, double? Week)> _figures = [];
+    private readonly Dictionary<string, (Core.Reports.WearRow? Wear, double? Week, DriveHealthDay? Last)> _figures = [];
 
     private DriveGroup Keep(DriveGroup g)
     {
-        if (_figures.TryGetValue(g.Id, out var f)) { g.Wear = f.Wear; g.WrittenWeek = f.Week; }
+        if (_figures.TryGetValue(g.Id, out var f)) { g.Wear = f.Wear; g.WrittenWeek = f.Week; g.Last = f.Last is { } last && KeysOf(g, _seen ?? []).Contains(last.Drive) ? last : null; }
         return g;
     }
 
@@ -127,11 +127,36 @@ public sealed partial class StorageViewModel : Views.IDayRange
             var wear = await reports.DriveWearAsync(g.Health!.Key!, g.Name);
             var mine = days.Where(d => d.Drive == g.Health.Key && d.WrittenGb is not null).OrderBy(d => d.Day).ToList();
             double? week = mine.Count >= 2 && (TimeUtil.FromUnix(mine[^1].Day).Date - TimeUtil.FromUnix(mine[0].Day).Date).Days >= 6 ? Math.Max(0, mine[^1].WrittenGb!.Value - mine[0].WrittenGb!.Value) : null;
-            _figures[g.Id] = (wear, week);
+            _figures[g.Id] = (wear, week, null);
             foreach (var shown in Looks.Concat(Inside).Concat(Others).Where(x => x.Id == g.Id)) { shown.Wear = wear; shown.WrittenWeek = week; }
-            if (Opened?.Id == g.Id) { Opened.Wear = wear; Opened.WrittenWeek = week; foreach (var n in new[] { nameof(OpenedWear), nameof(OpenedTile), nameof(OpenedAgainst), nameof(HasOpenedTile), nameof(UseFullWidth), nameof(UseBesideMonths) }) OnPropertyChanged(n); }
+            if (Opened?.Id == g.Id) { Opened.Wear = wear; Opened.WrittenWeek = week; foreach (var n in new[] { nameof(OpenedWear), nameof(OpenedTile), nameof(OpenedAgainst), nameof(HasOpenedTile) }) OnPropertyChanged(n); }
         }
+        await LoadLastReadingsAsync([.. groups.Where(g => !g.HasReading)]);
     }
+
+    /// <summary>A drive that gives no reading now (no admin rights) keeps what it said on the last day it was read.</summary>
+    private async Task LoadLastReadingsAsync(List<DriveGroup> groups)
+    {
+        if (groups.Count == 0) return;
+        var seen = await SeenAsync();
+        var days = groups.Any(g => KeysOf(g, seen).Count > 0) ? await reports.DriveHealthDaysAsync(365) ?? [] : [];
+        foreach (var g in groups)
+        {
+            var keys = KeysOf(g, seen);
+            var last = days.Where(d => keys.Contains(d.Drive) && (d.Life ?? d.WrittenGb ?? d.TempMax ?? d.Hours) is not null).MaxBy(d => d.Day);
+            _figures[g.Id] = (null, null, last);
+            foreach (var shown in Looks.Concat(Inside).Concat(Others).Append(Opened!).OfType<DriveGroup>().Where(x => x.Id == g.Id)) shown.Last = last;
+        }
+        NameDiskDrivesAgain();
+        if (_openKey is { } key) OpenKey(key);
+    }
+
+    /// <summary>The drives on record, read once while the page is open: which one a drive without a reading is.</summary>
+    private List<Core.Storage.DriveSeen>? _seen;
+    private async Task<IReadOnlyList<Core.Storage.DriveSeen>> SeenAsync() => _seen ??= await reports.SeenDrivesAsync() ?? [];
+
+    private static IReadOnlyList<string> KeysOf(DriveGroup g, IReadOnlyList<Core.Storage.DriveSeen> seen) =>
+        Core.Storage.SeenDrives.KeysOf(g.Health?.Key, g.Facts.Model ?? g.Health?.Name, g.Letters.Select(l => l.Letter[0]), seen);
 
     // The same drives in the same order keep their rows and are given the new readings (1.24); otherwise the list is made anew.
     private static void Sync(ObservableCollection<DriveGroup> list, List<DriveGroup> rows)
@@ -149,7 +174,7 @@ public sealed partial class StorageViewModel : Views.IDayRange
     // ── A drive opened ──────────────────────────────────────────────────
 
     /// <summary>The drive opened in full (null: the page's overview). Back returns to the overview.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsDriveOpen), nameof(OpenedWear), nameof(OpenedLetters), nameof(OpenedTile), nameof(OpenedAgainst), nameof(HasOpenedTile), nameof(OpenedTabs), nameof(UseFullWidth), nameof(UseBesideMonths))] private DriveGroup? _opened;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsDriveOpen), nameof(OpenedWear), nameof(OpenedLetters), nameof(OpenedTile), nameof(OpenedAgainst), nameof(HasOpenedTile), nameof(OpenedTabs), nameof(DiskSaysAdmin))] private DriveGroup? _opened;
     public bool IsDriveOpen => Opened is not null;
     public Core.Reports.WearRow? OpenedWear => Opened?.Wear;
     /// <summary>The opened drive's "Over the months" lines, and the tile's corner ("Against late September").</summary>
@@ -158,13 +183,6 @@ public sealed partial class StorageViewModel : Views.IDayRange
     public string OpenedAgainst => Opened?.Wear is { State: not (Core.Reports.WearState.TooSoon or Core.Reports.WearState.NoReading) } w ? WearTiles.Against(w.ThenDate) : "";
     public bool HasOpenedTile => OpenedTile.Count > 0;
     public IReadOnlyList<VolumeRow> OpenedLetters => Opened?.Letters ?? [];
-
-    /// <summary>
-    /// What reads and writes it takes the card's whole width when Over the months isn't shown: a drive with no reading
-    /// (a USB adapter, a network drive), or one whose months were read and have nothing to show.
-    /// </summary>
-    public bool UseFullWidth => Opened is { } o && (o.Health?.Key is null || o.Wear is not null && !HasOpenedTile);
-    public bool UseBesideMonths => !UseFullWidth;
 
     // ── Every reading (approved mock-up "Every reading, made clearer", 2026-11-14) ──
 
@@ -227,7 +245,7 @@ public sealed partial class StorageViewModel : Views.IDayRange
     /// <summary>A drive's notification: that drive opened, now or once the drives are in (the page may not have read them yet).</summary>
     public void OpenKey(string key)
     {
-        if (Looks.Concat(Inside).Concat(Others).FirstOrDefault(g => g.Health?.Key == key) is { } group)
+        if (Looks.Concat(Inside).Concat(Others).FirstOrDefault(g => KeysOf(g, _seen ?? []).Contains(key)) is { } group)
         {
             _openKey = null;
             _ = OpenDrive(group);
@@ -317,7 +335,7 @@ public sealed partial class StorageViewModel : Views.IDayRange
     /// page switch when the history came in late (seen at the 1.23.0 gate, Storage to Home 167 ms).
     /// </summary>
     [ObservableProperty] private IReadOnlyList<DiskUseRow> _diskUse = [];
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(DiskUseLoading), nameof(DiskUseEmpty), nameof(DiskUseNoneMatch), nameof(DiskNeedsAdmin), nameof(DiskNotRecorded))] private bool _diskUseRead;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(DiskUseLoading), nameof(DiskUseEmpty), nameof(DiskUseNoneMatch), nameof(DiskNeedsAdmin), nameof(DiskSaysAdmin), nameof(DiskNotRecorded))] private bool _diskUseRead;
     public bool DiskUseEmpty => DiskUseRead && _diskRows.Count == 0;
     /// <summary>Something is searched for and no app in the period matches.</summary>
     public bool DiskUseNoneMatch => DiskUseRead && _diskRows.Count > 0 && DiskUse.Count == 0;
@@ -325,8 +343,10 @@ public sealed partial class StorageViewModel : Views.IDayRange
     public bool DiskUseLoading => !DiskUseRead;
     /// <summary>How many apps read or wrote in the period, at the list's top right ("328 apps", whatever is searched); none while it's empty.</summary>
     public string DiskUseCount => _diskRows.Count switch { 0 => "", 1 => Lang.T("1 app"), int n => Lang.T($"{n} apps") };
-    /// <summary>Under the opened drive's list: its writes this week against its usual week, when known.</summary>
-    [ObservableProperty] private string _diskUseNote = "";
+    /// <summary>Under an opened drive's title: "518 GB read and 246 GB written on this drive in the last 7 days, by 355 apps".</summary>
+    [ObservableProperty] private string _diskUseSummary = "";
+    /// <summary>A line's room for its chevron: none on an opened drive's list, where nothing opens.</summary>
+    [ObservableProperty] private GridLength _diskLead = new(18);
     /// <summary>What's typed in the card's search box: the list keeps the apps whose name has every word.</summary>
     [ObservableProperty] private string _diskUseSearch = "";
     private string[] _diskWords = [];
@@ -377,16 +397,21 @@ public sealed partial class StorageViewModel : Views.IDayRange
         int days = UsePeriod switch { "Day" => 1, "Month" => 30, _ => 7 };
         var span = UseCustom ? Core.Storage.AppDrives.Span(CustomFrom, CustomTo) : Core.Storage.AppDrives.Span(days, DateTime.Now);
         var opened = Opened;
-        string? disk = opened?.Health?.Key;
-        string key = $"{(UseCustom ? $"{CustomFrom:yyyy-MM-dd}~{CustomTo:yyyy-MM-dd}" : days.ToString())}|{disk}";
+        IReadOnlyList<string>? disks = null;
+        if (opened is not null)
+        {
+            disks = KeysOf(opened, opened.Health?.Key is null ? await SeenAsync() : []);
+            if (Opened?.Id != opened.Id) return; // another drive was opened meanwhile, and reads its own
+        }
+        string key = $"{(UseCustom ? $"{CustomFrom:yyyy-MM-dd}~{CustomTo:yyyy-MM-dd}" : days.ToString())}|{opened?.Id}|{string.Join('|', disks ?? [])}";
         if (!again && DiskUseRead && key == _diskKey && DateTime.UtcNow - _diskReadAt < TimeSpan.FromMinutes(2)) return;
         int read = ++_diskReads;
-        var result = await reports.DiskUseAsync(span, disk);
+        var result = await reports.DiskUseAsync(span, disks);
         var gaps = await reports.TraceGapsAsync(TraceGap.Disk, span.From, span.To);
         if (read != _diskReads) return; // a newer period or drive was asked for meanwhile
         DiskGap = GapWords.Line(gaps, DateTime.Now);
         _diskPeriod = UseCustom ? $"{CustomFrom:yyyy-MM-dd} to {CustomTo:yyyy-MM-dd}" : $"{days} days";
-        if (result is null) Log.Write("Storage", $"what reads and writes ({_diskPeriod}, drive {disk ?? "all"}) couldn't be read; the list shows nothing");
+        if (result is null) Log.Write("Storage", $"what reads and writes ({_diskPeriod}, drive {(disks is null ? "all" : disks.Count == 0 ? "not on record" : string.Join(", ", disks))}) couldn't be read; the list shows nothing");
         if (result?.FirstDay is { } first) FirstDay = first;
         _diskLines = result?.Lines ?? [];
         _diskKey = key;
@@ -395,8 +420,11 @@ public sealed partial class StorageViewModel : Views.IDayRange
         _diskByHour = span.ByHour;
         BuildDiskRows();
         DiskUseRead = true;
-        DiskUseNote = Opened?.WrittenWeek is double gb ? Lang.T($"Written in the last 7 days {Core.Storage.DriveGb.Text(gb)}.") : "";
     }
+
+    /// <summary>The period as the opened drive's list says it in a sentence: "in the last 7 days", "from 3 Nov to 9 Nov".</summary>
+    private string PeriodText => !UseCustom ? UsePeriod switch { "Day" => Lang.T("in the last 24 hours"), "Month" => Lang.T("in the last 30 days"), _ => Lang.T("in the last 7 days") }
+        : CustomFrom == CustomTo ? Lang.T($"on {CustomFrom:d MMM}") : Lang.T($"from {CustomFrom:d MMM} to {CustomTo:d MMM}");
 
     // The lines as read, for the page-wide list or an opened drive's, and the drives on record none of the page's drives
     // answered to when they were named (gone, or the drives not sent by the agent yet).
@@ -418,6 +446,12 @@ public sealed partial class StorageViewModel : Views.IDayRange
         double top = _diskLines.Count == 0 ? 1 : Math.Max(1, _diskLines.Max(l => l.Total));
         var open = _diskRows.Where(r => r.IsOpen).Select(r => r.Name).ToHashSet();
         var names = new Dictionary<string, DriveName>();
+        long reads = _diskLines.Sum(l => l.Read), writes = _diskLines.Sum(l => l.Write);
+        string period = PeriodText;
+        DiskLead = new(_diskPageWide ? 18 : 0);
+        DiskUseSummary = _diskPageWide || _diskLines.Count == 0 ? "" : _diskLines.Count == 1
+            ? Lang.T($"{Units.DiskBytes(reads)} read and {Units.DiskBytes(writes)} written on this drive {period}, by 1 app")
+            : Lang.T($"{Units.DiskBytes(reads)} read and {Units.DiskBytes(writes)} written on this drive {period}, by {_diskLines.Count} apps");
         DriveName Of(string key) => names.TryGetValue(key, out var n) ? n : names[key] = DriveLabel(key);
         _diskRows = [.. _diskLines.Select(l =>
         {
@@ -427,7 +461,10 @@ public sealed partial class StorageViewModel : Views.IDayRange
             List<DiskDriveRow> split = page && l.Drives.Count > 1
                 ? [.. l.Drives.Select(d => { var n = Of(d.Disk); return new DiskDriveRow(n.Chip, n.HasLetter, n.Name, d.Read / own, d.Write / own, d.Read, d.Write); })]
                 : [];
-            var row = new DiskUseRow(l.Name, l.IsWindows, l.Path, l.Read / top, l.Write / top, l.Read, l.Write, caption, split, page && l.Game is { } g ? new GameReadLines(g, _diskByHour) : null);
+            var row = new DiskUseRow(l.Name, l.IsWindows, l.Path, l.Read / top, l.Write / top, l.Read, l.Write, caption, split, page && l.Game is { } g ? new GameReadLines(g, _diskByHour) : null)
+            {
+                OnDrive = _diskPageWide ? null : new(Wording.Capital(Lang.T($"on this drive {period}")), reads, writes), Lead = DiskLead,
+            };
             row.IsOpen = row.CanOpen && open.Contains(l.Name);
             return row;
         })];
@@ -451,6 +488,7 @@ public sealed partial class StorageViewModel : Views.IDayRange
         OnPropertyChanged(nameof(DiskUseCount));
         OnPropertyChanged(nameof(DiskUseEmpty));
         OnPropertyChanged(nameof(DiskNeedsAdmin));
+        OnPropertyChanged(nameof(DiskSaysAdmin));
         OnPropertyChanged(nameof(DiskNotRecorded));
         OnPropertyChanged(nameof(DiskUseNoneMatch));
     }
@@ -463,7 +501,7 @@ public sealed partial class StorageViewModel : Views.IDayRange
     /// </summary>
     private sealed record DriveName(string Chip, bool HasLetter, string Name, string? Said, bool Known);
 
-    private DriveGroup? DriveOf(string key) => Looks.Concat(Inside).Concat(Others).FirstOrDefault(g => g.Health?.Key == key);
+    private DriveGroup? DriveOf(string key) => Looks.Concat(Inside).Concat(Others).FirstOrDefault(g => KeysOf(g, _seen ?? []).Contains(key));
 
     /// <summary>
     /// A drive by its key: its first letter in the chip and that letter's name ("Local Disk", "Local disk" with none); a

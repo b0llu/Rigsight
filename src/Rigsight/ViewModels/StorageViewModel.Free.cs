@@ -48,8 +48,8 @@ public sealed partial class StorageViewModel
         var parts = new List<FreePart>();
         // Every drive's Recycle Bin is one line (it's emptied as one); pink is its own.
         var bin = Bin;
-        foreach (var i in ItemsFor(SystemRoot).Where(i => !i.IsRecycleBin))
-            parts.Add(new(i.Title, i.Description, i.Size, FreeBrushes[Math.Min(parts.Count, FreeBrushes.Length - 1)], GlyphOf(i), false));
+        foreach (var i in Colour(ItemsFor(SystemRoot)).Where(i => !i.IsRecycleBin))
+            parts.Add(new(i.Title, i.Description, i.Size, i.Brush, i.Glyph, false));
         if (bin is not null && BinDoneText.Length == 0) parts.Insert(0, new(Lang.T("Recycle Bin"), BinCountText, bin.Size, "PinkBrush", "", true));
         if (!FreeParts.SequenceEqual(parts))
         {
@@ -80,12 +80,13 @@ public sealed partial class StorageViewModel
         if (!FreeUnknown.SequenceEqual(unknown)) FreeUnknown = unknown;
     }
 
-    private static string GlyphOf(CleanupItem i) => i.ReviewRoot is not null ? ""
-        : i.Path is not { } p ? ""
-        : p.Contains("SoftwareDistribution", StringComparison.OrdinalIgnoreCase) || p.EndsWith("Windows.old", StringComparison.OrdinalIgnoreCase) ? ""
-        : p.EndsWith("Downloads", StringComparison.OrdinalIgnoreCase) ? ""
-        : p.Contains("Cache", StringComparison.OrdinalIgnoreCase) ? ""
-        : p.EndsWith("CrashDumps", StringComparison.OrdinalIgnoreCase) ? "" : "";
+    /// <summary>Each place's own colour, in the list's order (biggest first): the same in the bar and on an opened drive. The Recycle Bin's is always pink.</summary>
+    internal static List<CleanupItem> Colour(List<CleanupItem> items)
+    {
+        int n = 0;
+        foreach (var i in items) i.Brush = i.IsRecycleBin ? "PinkBrush" : FreeBrushes[Math.Min(n++, FreeBrushes.Length - 1)];
+        return items;
+    }
 
     /// <summary>A not-scanned drive's Scan: done here, in its line (the drives' own rows open the drive instead).</summary>
     [RelayCommand]

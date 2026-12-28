@@ -279,12 +279,12 @@ public sealed partial class ReportService(SettingsModel settings)
 
     /// <summary>
     /// Every app that read or wrote on the drives over <paramref name="span"/> (see <see cref="Core.Storage.AppDrives.Span(int, DateTime)"/>;
-    /// one drive by its key, or all), most first, by name, each with its drives busiest first (1.23.0: the list and its
+    /// one drive by the keys its records are under, or all), most first, by name, each with its drives busiest first (1.23.0: the list and its
     /// split by drive come from this one read). What Windows' file cache wrote for them is said as "Windows, for apps".
     /// The icons of the first lines are read here, off the window's thread; the rest as their lines come into view (a month's
     /// 468 apps held the list up while every icon was read, 2026-11-30). With the list, the first day on record (Custom's calendar).
     /// </summary>
-    public Task<(List<Models.DiskUseLine> Lines, DateTime? FirstDay)?> DiskUseAsync((long From, long To, bool ByHour) span, string? disk, int? top = null)
+    public Task<(List<Models.DiskUseLine> Lines, DateTime? FirstDay)?> DiskUseAsync((long From, long To, bool ByHour) span, IReadOnlyCollection<string>? disks, int? top = null)
     {
         var s = Snapshot();
         return Run<(List<Models.DiskUseLine>, DateTime?)?>(db =>
@@ -292,9 +292,9 @@ public sealed partial class ReportService(SettingsModel settings)
             var apps = db.LoadApps().ToDictionary(a => a.Id);
             var rows = Core.Storage.AppDrives.Rows(db, span);
             // What a game read for each hour it was open and again in the same play (1.31): on the list of every drive only.
-            var games = disk is not null ? [] : Core.Storage.GameReads.Of(rows, db.GetSessions(span.From, span.To),
+            var games = disks is not null ? [] : Core.Storage.GameReads.Of(rows, db.GetSessions(span.From, span.To),
                 GapWords.Within(GapWords.Known(db.GetTraceGaps(TraceGap.Disk, span.From, span.To), TimeUtil.NowUnix()), span.From, Math.Min(span.To, TimeUtil.NowUnix())), span);
-            var lines = Core.Storage.AppDrives.ByApp(rows, disk).Take(top ?? int.MaxValue)
+            var lines = Core.Storage.AppDrives.ByApp(rows, disks).Take(top ?? int.MaxValue)
                 .Select(u =>
                 {
                     var app = apps.GetValueOrDefault(u.App);
@@ -315,6 +315,9 @@ public sealed partial class ReportService(SettingsModel settings)
         long now = TimeUtil.NowUnix(), end = Math.Min(to, now);
         return GapWords.Within(GapWords.Known(await Run(db => db.GetTraceGaps(kind, from, end)) ?? [], now), from, end);
     }
+
+    /// <summary>Every drive the agent has recorded, with its letters and model.</summary>
+    public Task<List<Core.Storage.DriveSeen>?> SeenDrivesAsync() => Run(db => db.GetSeenDrives());
 
     /// <summary>Every drive's daily health rows for the last <paramref name="days"/> days (all drives together).</summary>
     public Task<List<DriveHealthDay>?> DriveHealthDaysAsync(int days) =>
@@ -442,7 +445,12 @@ public sealed partial class ReportService(SettingsModel settings)
                         sessionSec = ctx?.SessionSec;
                     }
                 }
-                if (ctx?.FrontApp is long front && byId.TryGetValue(front, out var frontRow)) frontApp = NameOf(frontRow);
+                bool frontIsGame = false;
+                if (ctx?.FrontApp is long front && byId.TryGetValue(front, out var frontRow))
+                {
+                    frontApp = NameOf(frontRow);
+                    frontIsGame = (s.AppCategories.TryGetValue(frontRow.Exe, out var kind) ? kind : frontRow.Category) == AppCategory.Game;
+                }
 
                 string? dump = null;
                 if (e.Kind == Core.Stability.CrashKind.SystemCrash && ParseCode(e.Code) is uint code)
@@ -459,6 +467,7 @@ public sealed partial class ReportService(SettingsModel settings)
                     GpuBefore = gpu,
                     NoReadingsBefore = ctx?.NoReadings == true,
                     FrontApp = frontApp,
+                    FrontIsGame = frontIsGame,
                     SessionSec = sessionSec,
                     IsGame = isGame,
                     DumpPath = dump,
@@ -644,7 +653,7 @@ public sealed partial class ReportService(SettingsModel settings)
                 WhenNote = null,
                 Points = [.. finding.Points.Select(Models.CaseEvidence.Of)],
                 RuledOut = [.. finding.RuledOut.Select(Models.CaseEvidence.Of)],
-                NotKnown = [.. finding.NotChecked.Select(Models.CaseEvidence.Of), .. finding.CantTell is { } cant ? new[] { new Models.CaseEvidence("\uE897", "MutedBrush", cant.TrimEnd('.'), "") } : []],
+                NotKnown = [.. finding.NotChecked.Select(Models.CaseEvidence.Of), .. finding.CantTell is { } cant ? new[] { new Models.CaseEvidence("\uE897", "MutedBrush", cant, "") } : []],
                 Wide = new Models.CaseView
                 {
                     Minutes = points, Lanes = built.Lanes, Strips = built.Strips, Marks = built.Marks, StoodOut = stood, Readout = built.Readout,
@@ -869,6 +878,7 @@ public sealed partial class ReportService(SettingsModel settings)
             IconCache.Warm(plays.Select(p => apps[p.App].Path));
             return new ViewModels.LatencyPage(report, marks, app, front)
             {
+                Starts = [.. db.GetStarts(to).Select(x => TimeUtil.ToUnix(x.Time))],
                 Plays = [.. plays.Select(p => new ViewModels.LatencyPlay(apps[p.App].Exe, ReportBuilder.NameOf(apps, s, p.App), apps[p.App].Path, TimeUtil.FromUnix(p.Start), p.Sentence, p.Share))],
             };
         });

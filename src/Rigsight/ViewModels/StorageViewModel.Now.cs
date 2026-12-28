@@ -32,7 +32,7 @@ public sealed partial class StorageViewModel
         var drives = _live && Opened is null ? Looks.Concat(Inside).Concat(Others).Where(g => g.HasNow).Select(g => g.DiskNumber!.Value).Distinct().Order().ToList() : [];
         string ask = drives.Count == 0 ? "closed" : string.Join(',', drives);
         // A hello just came: whether the agent can read each app's reads and writes is known again.
-        if (!onlyIfChanged) foreach (var n in new[] { nameof(DiskNeedsAdmin), nameof(DiskNotRecorded) }) OnPropertyChanged(n);
+        if (!onlyIfChanged) foreach (var n in new[] { nameof(DiskNeedsAdmin), nameof(DiskSaysAdmin), nameof(DiskNotRecorded) }) OnPropertyChanged(n);
         if (onlyIfChanged && ask == _liveAsked) return;
         _liveAsked = ask;
         TellAgent?.Invoke(ask);
@@ -72,6 +72,8 @@ public sealed partial class StorageViewModel
 
     /// <summary>The agent has no admin rights: no app's reads and writes are read, whatever the list still holds from before.</summary>
     public bool DiskNeedsAdmin => DiskUseRead && (Live.AgentWithoutAdmin || Live.StandardAccount);
+    /// <summary>Said in a box over the overview's list; an opened drive's says it beside its search.</summary>
+    public bool DiskSaysAdmin => DiskNeedsAdmin && !IsDriveOpen;
     /// <summary>Nothing in the period, and no line says why.</summary>
     public bool DiskNotRecorded => DiskUseEmpty && !DiskNeedsAdmin && !HasDiskGap;
 }

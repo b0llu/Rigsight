@@ -26,6 +26,10 @@ public sealed record VolumeRow(string Root, string Label, long Total, long Free,
     public bool HasSub => Sub.Length > 0;
     /// <summary>"E:", the drive tabs' word.</summary>
     public string Letter => Root.TrimEnd('\\');
+    /// <summary>Its name beside the letter: "System Reserved", or what it is with no name of its own.</summary>
+    public string DiskName => !string.IsNullOrWhiteSpace(Label) ? Label : Kind switch { "usb" => Lang.T("USB drive"), "network" => Lang.T("Network drive"), _ => Lang.T("Local disk") };
+    /// <summary>Under the name, unless it only says the same again.</summary>
+    public string DiskSub => Sub == DiskName ? "" : Sub;
     /// <summary>"91% full", beside its bar.</summary>
     public string FullText => Lang.T($"{UsedPercent:0}% full");
     /// <summary>Nearly full: its bar in the warning colour.</summary>
@@ -101,6 +105,15 @@ public sealed record CleanupItem(string Title, string Description, long Size, st
     public string? ReviewRoot { get; init; }
 
     /// <summary>What its button says: the Recycle Bin is emptied, a scan's finding reviewed, anything else opened to look at.</summary>
+    /// <summary>Its icon: the bin, a file, a download, a cache, a crash or a folder.</summary>
+    public string Glyph => IsRecycleBin ? "\uE74D" : ReviewRoot is not null ? "\uE8A5"
+        : Path is not { } p ? "\uE8B7"
+        : p.Contains("SoftwareDistribution", StringComparison.OrdinalIgnoreCase) || p.EndsWith("Windows.old", StringComparison.OrdinalIgnoreCase) ? "\uE895"
+        : p.EndsWith("Downloads", StringComparison.OrdinalIgnoreCase) ? "\uE896"
+        : p.Contains("Cache", StringComparison.OrdinalIgnoreCase) ? "\uE7F4"
+        : p.EndsWith("CrashDumps", StringComparison.OrdinalIgnoreCase) ? "\uE7BA" : "\uE8B7";
+    /// <summary>Its icon's colour, the one its part of the bar on the overview has (set with the list, see <see cref="StorageViewModel.Colour"/>).</summary>
+    public string Brush { get; set; } = "MutedBrush";
     public string ActionText => IsRecycleBin ? Lang.T("Empty") : ReviewRoot is not null ? Lang.T("Review") : Lang.T("Open");
 
     /// <summary>Its button was pressed and Windows is still at it (the Recycle Bin being emptied).</summary>
@@ -147,7 +160,7 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
     public string ScanPickedText => Lang.T($"Scan {PickedLetter}");
     /// <summary>The drive picked hasn't been scanned yet this run: a line and its Scan button where the result goes.</summary>
     public bool ShowNotScanned => PickedRoot is not null && Result is null && !IsScanning;
-    public string NotScannedText => Lang.T($"{PickedLetter} hasn't been scanned yet. A scan reads only file sizes; on a big hard drive it can take a few minutes.");
+    public string NotScannedText => Lang.T($"{PickedLetter} hasn't been scanned yet. A scan reads only file sizes, and can take a few minutes on a big hard drive.");
 
     /// <summary>While scanning: how far along (by the space in use), how much was read, and the folder it's in now.</summary>
     [ObservableProperty] private double _scanPercent;
@@ -420,13 +433,13 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
             if (size >= 50L << 20) list.Add(new CleanupItem(title, description, size, path, false));
         }
 
-        Add(Lang.T("Temporary files"), Lang.T("Leftovers from installers and apps. Safe to delete anything not currently in use."), Path.GetTempPath());
+        Add(Lang.T("Temporary files"), Lang.T("Leftovers from installers and apps. Safe to delete anything not in use."), Path.GetTempPath());
         Add(Lang.T("Windows temporary files"), Lang.T("Leftover files in Windows' own temp folder."), Path.Combine(windows, "Temp"));
-        Add(Lang.T("Old downloads"), Lang.T("Files in Downloads you haven't touched in 90+ days."), downloads,
+        Add(Lang.T("Old downloads"), Lang.T("Files in Downloads you haven't touched in 90 days or more."), downloads,
             f => f.LastWrite < DateTime.Now.AddDays(-90) && f.LastAccess < DateTime.Now.AddDays(-90));
         Add(Lang.T("Windows Update cache"), Lang.T("Already-installed update files. Disk Cleanup can remove these."), Path.Combine(windows, "SoftwareDistribution", "Download"));
-        Add(Lang.T("NVIDIA shader cache"), Lang.T("Rebuilt automatically by games; can be cleared if it gets large."), Path.Combine(local, "NVIDIA", "DXCache"));
-        Add(Lang.T("DirectX shader cache"), Lang.T("Rebuilt automatically; Disk Cleanup can clear it."), Path.Combine(local, "D3DSCache"));
+        Add(Lang.T("NVIDIA shader cache"), Lang.T("Rebuilt automatically by games, and can be cleared if it gets large."), Path.Combine(local, "NVIDIA", "DXCache"));
+        Add(Lang.T("DirectX shader cache"), Lang.T("Rebuilt automatically, and Disk Cleanup can clear it."), Path.Combine(local, "D3DSCache"));
         Add(Lang.T("AMD shader cache"), Lang.T("Rebuilt automatically by games."), Path.Combine(local, "AMD", "DxCache"));
         Add(Lang.T("Crash dumps"), Lang.T("Memory dumps from crashed apps."), Path.Combine(local, "CrashDumps"));
         // Windows.old doesn't change once an upgrade has left it, it only goes, and counting it is the whole scan's cost: on
@@ -646,7 +659,7 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
     private static string SystemRoot => Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? @"C:\";
 
     /// <summary>The drive whose cleanup is shown; the system drive until another is picked.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CleanupShown), nameof(CleanupTitle), nameof(CleanupHint), nameof(HasCleanupHint), nameof(CleanupEmpty))]
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CleanupShown), nameof(CleanupTitle), nameof(CleanupTotal), nameof(CleanupFoot), nameof(CleanupEmpty))]
     private string _cleanupRoot = SystemRoot;
     partial void OnCleanupRootChanged(string value) => CleanupChanged();
 
@@ -654,24 +667,25 @@ public sealed partial class StorageViewModel(ReportService reports, LiveData liv
     [RelayCommand] private void PickCleanup(string? root) { if (root is not null) CleanupRoot = root; }
 
     public string CleanupTitle => Lang.T($"Space you could free on {CleanupRoot.TrimEnd('\\')}");
+    /// <summary>All of it added up, beside the title; empty with nothing found.</summary>
+    public string CleanupTotal => CleanupShown.Sum(i => i.Size) is > 0 and long all ? Units.Bytes(all) : "";
 
     /// <summary>What the drive picked has to free: the system drive's places, the drive's Recycle Bin, and what its scan found.</summary>
     public IReadOnlyList<CleanupItem> CleanupShown { get; private set; } = [];
     /// <summary>The letters a drive opened has (its tabs above What fills it and Space you could free on it).</summary>
     public IReadOnlyList<VolumeRow> OpenedTabs => Opened?.Letters.OrderBy(l => l.Root, StringComparer.OrdinalIgnoreCase).ToList() ?? [];
-    public bool CleanupEmpty => CleanupRead && CleanupShown.Count == 0 && !HasCleanupHint;
+    public bool CleanupEmpty => CleanupRead && CleanupShown.Count == 0;
 
-    /// <summary>A drive not scanned yet: its big old files show once it is.</summary>
-    public string CleanupHint => DriveScans.Letter(CleanupRoot) is { } l && !DriveScans.Has(l)
-        ? Lang.T($"Scan {CleanupRoot.TrimEnd('\\')} to also see the big files on it you haven't changed in a year.") : "";
-    public bool HasCleanupHint => CleanupHint.Length > 0;
-    [RelayCommand] private Task ScanCleanupDrive() => Scan(CleanupRoot);
+    /// <summary>Under the list: nothing is deleted by itself, and on a drive not scanned yet, that its big old files show once it is.</summary>
+    public string CleanupFoot => DriveScans.Letter(CleanupRoot) is { } l && !DriveScans.Has(l)
+        ? Lang.T($"Nothing here is deleted automatically. Scan {CleanupRoot.TrimEnd('\\')} to also see the big files on it you haven't changed in a year.")
+        : Lang.T("Nothing here is deleted automatically. It shows where the space is, and you decide.");
 
     private void CleanupChanged()
     {
-        CleanupShown = ItemsFor(CleanupRoot);
+        CleanupShown = Colour(ItemsFor(CleanupRoot));
         foreach (var v in Volumes) v.IsCleanupPicked = string.Equals(v.Root, CleanupRoot, StringComparison.OrdinalIgnoreCase);
-        foreach (var name in new[] { nameof(CleanupShown), nameof(CleanupHint), nameof(HasCleanupHint), nameof(CleanupEmpty), nameof(CleanupTitle) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(CleanupShown), nameof(CleanupTotal), nameof(CleanupFoot), nameof(CleanupEmpty), nameof(CleanupTitle) }) OnPropertyChanged(name);
         BuildFree();
         BinChanged();
     }

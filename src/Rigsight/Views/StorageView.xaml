@@ -83,53 +83,42 @@
         <!-- The columns every drive table shares, its header, its drives and their letters (1.24 mock-up): the name takes what's left,
              the others keep their share and stop growing at the width they read well at, so a letter's bar starts exactly
              under the read and write dots on every drive. -->
-        <!-- A drive's letter: its name, its bar under the read and write dots and as wide as the two columns there, how full and
-             how much is free beside it, its growth, and Scan. -->
+        <!-- A drive's letter in the panel under its drive: the letter, its name, how full it is and how much is free, how that
+             changed, and Scan. -->
         <DataTemplate x:Key="DriveRow">
             <StackPanel>
-            <Grid Margin="12,0" MinHeight="50" Background="Transparent">
+            <Grid MinHeight="42">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="48" />
-                    <ColumnDefinition Width="2.3*" MinWidth="130" MaxWidth="300" />
-                    <ColumnDefinition Width="1.92*" />
-                    <ColumnDefinition Width="2.04*" MaxWidth="240" />
-                    <ColumnDefinition Width="1.24*" MaxWidth="190" />
-                    <ColumnDefinition Width="1.14*" MinWidth="96" MaxWidth="160" />
-                    <ColumnDefinition Width="1.38*" MinWidth="112" MaxWidth="170" />
-                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="40" />
+                    <ColumnDefinition Width="1.7*" MaxWidth="184" />
+                    <ColumnDefinition Width="2.1*" />
+                    <ColumnDefinition Width="76" />
+                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="1.3*" MinWidth="132" MaxWidth="230" />
+                    <ColumnDefinition Width="72" />
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="1" Width="26" Height="26" CornerRadius="{x:Static ctl:Corner.Choice}" Background="{DynamicResource Surface2Brush}" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Letter}" FontSize="{x:Static ctl:TextSize.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="40,0,14,0">
-                    <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding Sub}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextTrimming="CharacterEllipsis"
-                               Visibility="{Binding HasSub, Converter={StaticResource Vis}}" />
+                <TextBlock Text="{Binding Letter}" FontSize="{x:Static ctl:TextSize.Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0">
+                    <TextBlock Text="{Binding DiskName}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                    <TextBlock Text="{Binding DiskSub}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
+                               Visibility="{Binding DiskSub, Converter={StaticResource Vis}}" />
                 </StackPanel>
-                <!-- A track that can be seen (with a thin edge), every one the same width. -->
-                <Border Grid.Column="2" Grid.ColumnSpan="2" Height="8" Margin="0,0,14,0" VerticalAlignment="Center" CornerRadius="4"
-                        Background="{DynamicResource HoverBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" />
-                <ProgressBar x:Name="Fill" Grid.Column="2" Grid.ColumnSpan="2" Style="{StaticResource DriveFill}" Height="8" Margin="0,0,14,0" VerticalAlignment="Center" Value="{Binding UsedPercent, Mode=OneWay}" />
-                <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="0,0,10,0">
-                    <TextBlock x:Name="Full" Text="{Binding FullText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="Left" Text="{Binding FreeText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                <Border Grid.Column="2" Height="8" Margin="0,0,14,0" VerticalAlignment="Center" CornerRadius="{x:Static ctl:Corner.Tag}" Background="{DynamicResource HoverBrush}" />
+                <ProgressBar x:Name="Fill" Grid.Column="2" Style="{StaticResource DriveFill}" Height="8" Margin="0,0,14,0" VerticalAlignment="Center" Value="{Binding UsedPercent, Mode=OneWay}" />
+                <TextBlock x:Name="Full" Grid.Column="3" Text="{Binding FullText}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="Left" Grid.Column="4" Text="{Binding FreeText}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="5" Text="{Binding Growth}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Button x:Name="ScanBtn" Grid.Column="6" Style="{StaticResource GhostButton}" Padding="12,5" FontSize="{x:Static ctl:TextSize.Small}" Content="{ctl:T Scan}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Command="{Binding DataContext.ScanLetterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding Root}" AutomationProperties.Name="{Binding ScanName}" />
+                <!-- While this drive is being scanned: how far along, and the shared spinner. -->
+                <StackPanel x:Name="Scanning" Grid.Column="6" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed">
+                    <TextBlock Text="{Binding ScanText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <ctl:Spinner Width="16" Height="16" VerticalAlignment="Center" />
                 </StackPanel>
-                <DockPanel Grid.Column="5" Grid.ColumnSpan="3" VerticalAlignment="Center">
-                    <Grid DockPanel.Dock="Right" VerticalAlignment="Center" MinWidth="56">
-                        <Button x:Name="ScanBtn" Style="{StaticResource GhostButton}" Padding="12,5" FontSize="{x:Static ctl:TextSize.Small}" Content="{ctl:T Scan}" HorizontalAlignment="Right"
-                                Command="{Binding DataContext.ScanLetterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                CommandParameter="{Binding Root}" AutomationProperties.Name="{Binding ScanName}" />
-                        <!-- While this drive is being scanned: how far along, and the shared spinner. -->
-                        <StackPanel x:Name="Scanning" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed">
-                            <TextBlock Text="{Binding ScanText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <ctl:Spinner Width="16" Height="16" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Grid>
-                    <TextBlock Text="{Binding Growth}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
-                </DockPanel>
             </Grid>
             <!-- A drive 90% full or more: What to try under it (1.21.0), the bin, Storage Sense, apps not used. -->
-            <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="60,6,12,10" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
+            <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="0,6,0,10" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
             </StackPanel>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding NearlyFull}" Value="True">
@@ -140,6 +129,38 @@
                 <DataTrigger Binding="{Binding IsScanning}" Value="True">
                     <Setter TargetName="Scanning" Property="Visibility" Value="Visible" />
                     <Setter TargetName="ScanBtn" Property="Visibility" Value="Hidden" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- A letter of an opened drive, under "How full it is". -->
+        <DataTemplate x:Key="OpenedLetterRow">
+            <StackPanel>
+            <Grid MinHeight="46">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="46" />
+                    <ColumnDefinition Width="2.2*" MaxWidth="238" />
+                    <ColumnDefinition Width="2.4*" />
+                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="134" />
+                    <ColumnDefinition Width="144" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Letter}" FontSize="{x:Static ctl:TextSize.Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding DiskName}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="14,0"
+                           TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" />
+                <Border Grid.Column="2" Height="8" VerticalAlignment="Center" CornerRadius="{x:Static ctl:Corner.Tag}" Background="{DynamicResource HoverBrush}" />
+                <ProgressBar x:Name="Fill" Grid.Column="2" Style="{StaticResource DriveFill}" Height="8" VerticalAlignment="Center" Value="{Binding UsedPercent, Mode=OneWay}" />
+                <TextBlock x:Name="Full" Grid.Column="3" Text="{Binding FullText}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <TextBlock x:Name="Left" Grid.Column="4" Text="{Binding FreeText}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="5" Text="{Binding Growth}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </Grid>
+            <ContentControl Content="{Binding Try}" Focusable="False" IsTabStop="False" Margin="0,6,0,10" Visibility="{Binding Try, Converter={StaticResource Vis}}" />
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding NearlyFull}" Value="True">
+                    <Setter TargetName="Fill" Property="Foreground" Value="{DynamicResource WarmBrush}" />
+                    <Setter TargetName="Full" Property="Foreground" Value="{DynamicResource WarmBrush}" />
+                    <Setter TargetName="Left" Property="Foreground" Value="{DynamicResource WarmBrush}" />
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -168,11 +189,9 @@
              a word, its life left, and its letters under it with their bars and Scan. -->
         <DataTemplate x:Key="DriveTableRow">
             <StackPanel>
-                <!-- A line between drives: above each but the first, so none is left under the last (the user, 2026-11-14). -->
-                <Border x:Name="Between" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" Margin="0,6" />
                 <Button Style="{StaticResource FlatRowButton}" Command="{Binding DataContext.OpenDriveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                        AutomationProperties.Name="{Binding Name}">
-                    <Grid Style="{StaticResource DriveColumns}" MinHeight="64">
+                        Margin="0,0,0,4" AutomationProperties.Name="{Binding Name}">
+                    <Grid Style="{StaticResource DriveColumns}" MinHeight="60">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="48" />
                             <ColumnDefinition Width="2.3*" MinWidth="130" MaxWidth="300" />
@@ -188,7 +207,7 @@
                         </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
                             <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding KindText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding HoldsText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" Margin="0,2,0,0" />
                         </StackPanel>
                         <!-- Right now: reads over writes, two bars that glide each second; the hover says the apps behind them. -->
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,14,0" Background="Transparent" DataContext="{Binding Now}"
@@ -268,19 +287,14 @@
                 <!-- A drive that needs a look: the drive health card's own sentence, under it. -->
                 <TextBlock Text="{Binding Reason}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="60,0,24,8"
                            Visibility="{Binding HasReason, Converter={StaticResource Vis}}" />
-                <ItemsControl ItemsSource="{Binding Letters}" ItemTemplate="{StaticResource DriveRow}" Focusable="False" />
-                <StackPanel Orientation="Horizontal" Margin="60,8,12,12" Visibility="{Binding NoLetter, Converter={StaticResource Vis}}">
-                    <Border Width="26" Height="26" CornerRadius="{x:Static ctl:Corner.Choice}" Background="{DynamicResource Surface2Brush}" Margin="0,0,14,0">
-                        <TextBlock Text="&#xEDA2;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Text="{ctl:T 'No drive letter'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                </StackPanel>
+                <!-- Its letters in a panel of their own under it, a shade lighter than the card. -->
+                <Grid Margin="12,0,12,12">
+                    <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Opacity="0.67" />
+                    <ItemsControl ItemsSource="{Binding Letters}" ItemTemplate="{StaticResource DriveRow}" Focusable="False" Margin="14,2" />
+                    <TextBlock Text="{ctl:T 'No drive letter'}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="14,12"
+                               Visibility="{Binding NoLetter, Converter={StaticResource Vis}}" />
+                </Grid>
             </StackPanel>
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
-                    <Setter TargetName="Between" Property="Visibility" Value="Collapsed" />
-                </DataTrigger>
-            </DataTemplate.Triggers>
         </DataTemplate>
 
         <!-- The header over a drive table, its columns the rows'. Every column grows with a wider window up to its own most and the
@@ -390,6 +404,8 @@
             </Border>
         </DataTemplate>
 
+        <ctl:RichToolTip x:Key="DiskRowTip" />
+
         <!-- A line of "What reads and writes" (1.23.0 mock-up, Storage): the app's icon and name with its drives under it,
              busiest first ("E:, C: and F:"), its read (blue) and written (pink) as one bar sized against the line with the
              most, then its total, read and written. A line on more than one drive, and a game's, has the chevron and opens in place to a
@@ -397,13 +413,15 @@
              shade and no hand (a disabled row button: the page's rule, a shade only where a click does something). -->
         <DataTemplate x:Key="DiskUseLineTemplate">
             <StackPanel>
+                <!-- On an opened drive's list the line's hover says its share of the drive's reads and writes (none on the overview's). -->
                 <Button Style="{StaticResource FlatRowButton}" IsEnabled="{Binding CanOpen}" AutomationProperties.Name="{Binding Name}"
+                        ToolTip="{StaticResource DiskRowTip}" ToolTipOpening="DiskRow_TipOpening" ToolTipService.ShowOnDisabled="True" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="60000"
                         Command="{Binding DataContext.ToggleDiskUseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                     <!-- Room at both sides, so the hover's shade isn't tight round the figures (the user, 2026-11-30); the list reaches
                          past the card's text by as much, so the text stays in line with the title. -->
                     <Grid Height="44" Margin="12,0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="18" />
+                            <ColumnDefinition Width="{Binding Lead}" />
                             <ColumnDefinition Width="24" />
                             <ColumnDefinition Width="1.3*" MinWidth="90" />
                             <ColumnDefinition Width="*" />
@@ -519,7 +537,7 @@
                     </DockPanel>
                 </Border>
                 <Border DockPanel.Dock="Top" Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Button}" Padding="12,9" Margin="0,0,0,10"
-                        Visibility="{Binding DiskNeedsAdmin, Converter={StaticResource Vis}}">
+                        Visibility="{Binding DiskSaysAdmin, Converter={StaticResource Vis}}">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Left" Text="&#xE946;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S13}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Top" Margin="0,2,10,0" />
                         <TextBlock Text="{ctl:T 'Each app\'s reads and writes are read while RigSight runs with admin rights.'}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
@@ -527,7 +545,7 @@
                 </Border>
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="18" />
+                        <ColumnDefinition Width="{Binding DiskLead}" />
                         <ColumnDefinition Width="24" />
                         <ColumnDefinition Width="1.3*" MinWidth="90" />
                         <ColumnDefinition Width="*" />
@@ -950,110 +968,80 @@
                     <StackPanel VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding Name}" Style="{StaticResource H1}" />
-                            <Ellipse Width="8" Height="8" Fill="{Binding HealthBrush}" VerticalAlignment="Center" Margin="16,4,7,0" />
-                            <TextBlock Text="{Binding HealthWord}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{Binding HealthTextBrush}" FontWeight="{Binding HealthWeight}" VerticalAlignment="Center" Margin="0,4,0,0" />
+                            <Ellipse Width="8" Height="8" Fill="{Binding OpenedBrush}" VerticalAlignment="Center" Margin="16,4,-9,0" Visibility="{Binding HasOpenedDot, Converter={StaticResource Vis}}" />
+                            <TextBlock Text="{Binding OpenedWord}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{Binding OpenedTextBrush}" FontWeight="{Binding OpenedWeight}" VerticalAlignment="Center" Margin="16,4,0,0" />
                         </StackPanel>
                         <TextBlock Text="{Binding OpenedSub}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
                         <TextBlock Text="{Binding Reason}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{Binding HealthBrush}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding Reason, Converter={StaticResource Vis}}" />
-                        <!-- No reading: what can be shown and why, as the drive list says it. -->
+                        <!-- Never read: what can be shown and why, as the drive list says it. -->
                         <TextBlock Text="{Binding Note}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
-                                   Visibility="{Binding HasReading, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
+                                   Visibility="{Binding HasNoTiles, Converter={StaticResource Vis}}" />
                     </StackPanel>
                 </DockPanel>
 
-                <!-- Its four figures. -->
-                <UniformGrid Columns="4" Margin="0,22,-16,0" DataContext="{Binding Opened}" Visibility="{Binding HasReading, Converter={StaticResource Vis}}">
-                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,0,16,0" Padding="18,16">
+                <!-- Its four figures, now or from the last day it was read. -->
+                <UniformGrid Columns="4" Margin="0,18,-10,0" DataContext="{Binding Opened}" Visibility="{Binding HasTiles, Converter={StaticResource Vis}}">
+                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,9">
                         <StackPanel>
-                            <TextBlock Text="{Binding TileLifeLabel}" Style="{StaticResource Caps}" />
-                            <TextBlock Text="{Binding TileLifeValue}" FontSize="{x:Static ctl:TextSize.DisplayLarge}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,6,0,0" />
-                            <TextBlock Text="{Binding TileLifeSub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding TileLifeLabel}" Style="{StaticResource Caps}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding TileLifeValue}" FontSize="{x:Static ctl:TextSize.Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding TileLifeSub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                                       Visibility="{Binding TileLifeSub, Converter={StaticResource Vis}}" />
                         </StackPanel>
                     </ctl:SmoothBorder>
-                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,0,16,0" Padding="18,16">
+                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,9">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T WRITTEN}" Style="{StaticResource Caps}" />
-                            <TextBlock Text="{Binding TileWritten}" FontSize="{x:Static ctl:TextSize.DisplayLarge}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,6,0,0" />
-                            <TextBlock Text="{Binding TileWrittenSub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" />
+                            <TextBlock Text="{ctl:T 'WRITTEN IN ITS LIFE'}" Style="{StaticResource Caps}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding TileWritten}" FontSize="{x:Static ctl:TextSize.Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding TileWrittenSub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                                       Visibility="{Binding TileWrittenSub, Converter={StaticResource Vis}}" />
                         </StackPanel>
                     </ctl:SmoothBorder>
-                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,0,16,0" Padding="18,16">
+                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,9">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T 'HOURS ON'}" Style="{StaticResource Caps}" />
-                            <TextBlock Text="{Binding TileHours}" FontSize="{x:Static ctl:TextSize.DisplayLarge}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,6,0,0" />
-                            <TextBlock Text="{Binding TileHoursSub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" />
+                            <TextBlock Text="{ctl:T 'TIME ON'}" Style="{StaticResource Caps}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding TileHours}" FontSize="{x:Static ctl:TextSize.Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding TileHoursSub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                                       Visibility="{Binding TileHoursSub, Converter={StaticResource Vis}}" />
                         </StackPanel>
                     </ctl:SmoothBorder>
-                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,0,16,0" Padding="18,16">
+                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,9">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T TEMPERATURE}" Style="{StaticResource Caps}" />
-                            <TextBlock Text="{Binding TileTemp}" FontSize="{x:Static ctl:TextSize.DisplayLarge}" FontWeight="SemiBold" Foreground="{Binding TempBrush}" Margin="0,6,0,0" />
-                            <TextBlock Text="{Binding TileTempSub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding TileTempLabel}" Style="{StaticResource Caps}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding TileTemp}" FontSize="{x:Static ctl:TextSize.Title}" FontWeight="SemiBold" Foreground="{Binding TempBrush}" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding TileTempSub}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                                       Visibility="{Binding TileTempSub, Converter={StaticResource Vis}}" />
                         </StackPanel>
                     </ctl:SmoothBorder>
                 </UniformGrid>
+                <TextBlock Text="{Binding Opened.LastNote}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" Visibility="{Binding Opened.LastNote, Converter={StaticResource Vis}}" />
 
-                <!-- How it holds up over the months, and what reads and writes it. -->
-                <Grid Margin="0,18,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="18" />
-                        <ColumnDefinition Width="1.25*" />
-                    </Grid.ColumnDefinitions>
-                    <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding HasOpenedTile, Converter={StaticResource Vis}}">
-                        <StackPanel>
-                            <DockPanel Margin="0,0,0,4">
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding OpenedAgainst}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="{ctl:T 'Over the months'}" Style="{StaticResource H2}" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <ItemsControl ItemsSource="{Binding OpenedTile}" ItemTemplate="{StaticResource WearTileRowTemplate}" Focusable="False" />
-                        </StackPanel>
-                    </ctl:SmoothBorder>
-                    <!-- Beside Over the months, or across the whole width when that isn't shown (a drive with no reading). -->
-                    <ctl:SmoothBorder>
-                        <ctl:SmoothBorder.Style>
-                            <Style TargetType="ctl:SmoothBorder" BasedOn="{StaticResource Card}">
-                                <Setter Property="Grid.Column" Value="2" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding UseFullWidth}" Value="True">
-                                        <Setter Property="Grid.Column" Value="0" />
-                                        <Setter Property="Grid.ColumnSpan" Value="3" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ctl:SmoothBorder.Style>
-                        <StackPanel>
-                            <!-- The title, then a search box as Processes' (it gives room first, down to nothing more than it needs), the
-                                 count of apps in the period whatever is searched, and the period. -->
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <TextBlock Text="{ctl:T 'What reads and writes it'}" Style="{StaticResource H2}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <TextBox Grid.Row="1" Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search apps…'}" Width="280" HorizontalAlignment="Left" Margin="0,12,0,0" VerticalAlignment="Center"
-                                         AutomationProperties.Name="{ctl:T 'Search the apps that read and write'}" ctl:Debounce.Text="{Binding DiskUseSearch}" />
-                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DiskUseCount}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}"
-                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,12,0,0" />
-                                <ContentPresenter Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource UsePeriodSwitch}" VerticalAlignment="Center" />
-                            </Grid>
-                            <!-- Built once a drive is opened: hidden, it made its rows again at every period of the page's own list. -->
-                            <ctl:LazyTab Shown="{Binding IsDriveOpen}" Body="{StaticResource DiskUseList}" />
-                            <TextBlock Text="{Binding DiskUseNote}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" Visibility="{Binding DiskUseNote, Converter={StaticResource Vis}}" />
-                        </StackPanel>
-                    </ctl:SmoothBorder>
-                </Grid>
+                <!-- How it holds up over the months, once there is something to compare. -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="{Binding HasOpenedTile, Converter={StaticResource Vis}}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding OpenedAgainst}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{ctl:T 'Over the months'}" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding OpenedTile}" ItemTemplate="{StaticResource WearTileRowTemplate}" Focusable="False" />
+                    </StackPanel>
+                </ctl:SmoothBorder>
+
+                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,16,0,0" Padding="20,14,20,12" Visibility="{Binding Opened.HasLetters, Converter={StaticResource Vis}}">
+                    <StackPanel>
+                        <TextBlock Text="{ctl:T 'How full it is'}" Style="{StaticResource H2}" Margin="0,0,0,4" />
+                        <ItemsControl ItemsSource="{Binding OpenedTabs}" ItemTemplate="{StaticResource OpenedLetterRow}" Focusable="False" />
+                    </StackPanel>
+                </ctl:SmoothBorder>
 
                 <!-- What fills it: a tab per letter of the drive opened, each letter's scan kept for the session. -->
-                <ctl:SmoothBorder x:Name="Scanner" Style="{StaticResource Card}" Margin="0,18,0,0">
+                <ctl:SmoothBorder x:Name="Scanner" Style="{StaticResource Card}" Margin="0,16,0,0">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,12">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="{Binding ScanPickedText}" Command="{Binding ScanCommand}" CommandParameter="{Binding PickedRoot}"
+                                    VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{Binding ShowNotScanned, Converter={StaticResource Vis}}" />
                             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="16,0,0,0">
-                                <Border Style="{StaticResource SegmentHost}" Margin="0,0,0,4">
+                                <Border Style="{StaticResource SegmentHost}">
                                     <StackPanel Orientation="Horizontal">
                                         <ItemsControl ItemsSource="{Binding OpenedTabs}" Focusable="False">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1075,6 +1063,7 @@
                             </WrapPanel>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{ctl:T 'What fills it'}" Style="{StaticResource H2}" />
+                                <TextBlock Text="{Binding NotScannedText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding ShowNotScanned, Converter={StaticResource Vis}}" />
                                 <StackPanel Orientation="Horizontal" Margin="0,2,0,0" Visibility="{Binding ShowResult, Converter={StaticResource Vis}}">
                                     <TextBlock Text="{Binding ScanStatus}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" VerticalAlignment="Center" />
                                     <Button Style="{StaticResource GhostButton}" Padding="8,2" FontSize="{x:Static ctl:TextSize.Small}" Margin="8,0,0,0" Content="{ctl:T 'Scan again'}" Command="{Binding ScanAgainCommand}"
@@ -1086,7 +1075,7 @@
                         </DockPanel>
 
                         <!-- Where the list and map are, and what can be done there. -->
-                        <DockPanel Margin="0,0,0,10" Visibility="{Binding ShowResult, Converter={StaticResource Vis}}">
+                        <DockPanel Margin="0,12,0,10" Visibility="{Binding ShowResult, Converter={StaticResource Vis}}">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Style="{StaticResource GhostButton}" Padding="10,5" FontSize="{x:Static ctl:TextSize.Small}" Command="{Binding UpCommand}" IsEnabled="{Binding CanGoUp}" Margin="0,0,6,0">
                                     <StackPanel Orientation="Horizontal">
@@ -1138,17 +1127,6 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </DockPanel>
-
-                            <!-- The drive picked isn't scanned yet. -->
-                            <StackPanel HorizontalAlignment="Center" MaxWidth="460" Margin="0,18,0,22" Visibility="{Binding ShowNotScanned, Converter={StaticResource Vis}}">
-                                <TextBlock Text="{Binding NotScannedText}" Style="{StaticResource Muted}" TextWrapping="Wrap" TextAlignment="Center" />
-                                <Button Style="{StaticResource AccentButton}" HorizontalAlignment="Center" Margin="0,14,0,0" Command="{Binding ScanCommand}" CommandParameter="{Binding PickedRoot}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding ScanPickedText}" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
 
                         <!-- The box keeps one height whatever it holds, so nothing below moves. -->
                         <Grid ctl:Roomy.Height="420" Visibility="{Binding ShowNotScanned, Converter={StaticResource Vis}, ConverterParameter=Invert}">
@@ -1252,7 +1230,7 @@
                         </Grid>
                     </StackPanel>
                 </ctl:SmoothBorder>
-                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
+                    <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,16,0,0">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
                                 <Border DockPanel.Dock="Right" Style="{StaticResource SegmentHost}" Margin="12,0,0,0">
@@ -1266,7 +1244,11 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </Border>
-                                <TextBlock Text="{Binding CleanupTitle}" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding CleanupTitle}" Style="{StaticResource H2}" />
+                                    <TextBlock Text="{Binding CleanupTotal}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="12,0,0,1"
+                                               Visibility="{Binding CleanupRead, Converter={StaticResource Vis}}" />
+                                </StackPanel>
                             </DockPanel>
                             <!-- The shared loader until the list has been read the first time. -->
                             <ctl:Spinner Late="True" Width="20" Height="20" StrokeThickness="2" HorizontalAlignment="Center" Margin="0,40,0,40"
@@ -1274,9 +1256,11 @@
                             <ItemsControl ItemsSource="{Binding CleanupShown}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Padding="0,8">
-                                            <DockPanel>
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Padding="12,5" FontSize="{x:Static ctl:TextSize.Small}" Margin="12,0,0,0" VerticalAlignment="Center" MinWidth="64"
+                                            <DockPanel MinHeight="44">
+                                                <Border DockPanel.Dock="Left" Style="{StaticResource IconBox}" Width="30" Height="30" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Foreground="{Binding Brush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <Button x:Name="Act" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Padding="12,5" FontSize="{x:Static ctl:TextSize.Small}" Margin="12,0,0,0" VerticalAlignment="Center" MinWidth="64"
                                                         Command="{Binding DataContext.CleanupActionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}">
                                                     <!-- The word keeps its room while the spinner takes its place: the button doesn't change size. -->
@@ -1289,13 +1273,15 @@
                                                 <Button DockPanel.Dock="Right" Style="{StaticResource AiButtonSmall}" Content="{ctl:T 'Is it safe?'}" CommandParameter="{Binding Ask}"
                                                         VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{ctl:T 'Is it safe to delete?'}" />
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
-                                                <StackPanel Margin="0,0,12,0">
+                                                <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" />
                                                     <TextBlock Text="{Binding Description}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </DockPanel>
-                                        </Border>
                                         <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsRecycleBin}" Value="True">
+                                                <Setter TargetName="Act" Property="Style" Value="{StaticResource DangerButton}" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding Busy}" Value="True">
                                                 <Setter TargetName="Word" Property="Visibility" Value="Hidden" />
                                                 <Setter TargetName="Busy" Property="Visibility" Value="Visible" />
@@ -1306,12 +1292,7 @@
                             </ItemsControl>
                             <TextBlock Text="{ctl:T 'Nothing found here to free.'}" Style="{StaticResource Muted}" Margin="0,10,0,0"
                                        Visibility="{Binding CleanupEmpty, Converter={StaticResource Vis}}" />
-                            <DockPanel Margin="0,10,0,0" Visibility="{Binding HasCleanupHint, Converter={StaticResource Vis}}">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Padding="12,5" FontSize="{x:Static ctl:TextSize.Small}" Content="{ctl:T Scan}" Command="{Binding ScanCleanupDriveCommand}"
-                                        VerticalAlignment="Center" Margin="12,0,0,0" />
-                                <TextBlock Text="{Binding CleanupHint}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <TextBlock Text="{ctl:T 'Nothing here is deleted automatically. It shows where the space is, and you decide.'}"
+                            <TextBlock Text="{Binding CleanupFoot}"
                                        FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,10,0,0"
                                        Visibility="{Binding CleanupRead, Converter={StaticResource Vis}}" />
                         </StackPanel>
@@ -1466,6 +1447,27 @@
                             </ScrollViewer>
                             <TextBlock Text="{Binding OwnFoot}" FontSize="{x:Static ctl:TextSize.Label}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
+                    </StackPanel>
+                </ctl:SmoothBorder>
+
+                <!-- What reads and writes it, last: this drive's apps only. -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,16,0,0">
+                    <StackPanel>
+                        <DockPanel>
+                            <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource UsePeriodSwitch}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{ctl:T 'What reads and writes it'}" Style="{StaticResource H2}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding DiskUseSummary}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0" Visibility="{Binding DiskUseSummary, Converter={StaticResource Vis}}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <DockPanel Margin="0,14,0,12">
+                            <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'Counted while RigSight runs with admin rights'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}"
+                                       VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{Binding DiskNeedsAdmin, Converter={StaticResource Vis}}" />
+                            <TextBox Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search apps…'}" Width="280" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                     AutomationProperties.Name="{ctl:T 'Search the apps that read and write'}" ctl:Debounce.Text="{Binding DiskUseSearch}" />
+                        </DockPanel>
+                        <!-- Built once a drive is opened: hidden, it made its rows again at every period of the page's own list. -->
+                        <ctl:LazyTab Shown="{Binding IsDriveOpen}" Body="{StaticResource DiskUseList}" />
                     </StackPanel>
                 </ctl:SmoothBorder>
             </StackPanel>

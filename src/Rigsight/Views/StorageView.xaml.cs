@@ -48,6 +48,14 @@ public partial class StorageView : UserControl
         _useCalendar.Open();
     }
 
+    // A line of an opened drive's list: one shared hover, given the line's figures as it opens; the overview's lines have none.
+    private void DiskRow_TipOpening(object sender, ToolTipEventArgs e)
+    {
+        var tip = ((sender as FrameworkElement)?.DataContext as Models.DiskUseRow)?.Tip();
+        if (tip is null) e.Handled = true;
+        else ((Controls.RichToolTip)Resources["DiskRowTip"]).Tip = tip;
+    }
+
     // A drive's reads and writes: the hover's box is made while it's open, and not shown with nothing read.
     private void Now_Opening(object sender, ToolTipEventArgs e)
     {

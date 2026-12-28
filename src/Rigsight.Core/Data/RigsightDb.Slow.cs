@@ -77,6 +77,17 @@ public sealed partial class RigsightDb
         return map;
     }
 
+    /// <summary>Every drive the agent has recorded, by its key.</summary>
+    public List<Storage.DriveSeen> GetSeenDrives()
+    {
+        var list = new List<Storage.DriveSeen>();
+        if (!HasSlow) return list;
+        using var cmd = Cmd("SELECT key, letters, model FROM drive_seen");
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add(new Storage.DriveSeen(r.GetString(0), r.GetString(1), r.GetString(2)));
+        return list;
+    }
+
     /// <summary>A minute's answer times, one row a drive, added into each drive's hour (a minute is written once).</summary>
     public void WriteDriveAnswers(IReadOnlyList<DriveAnswer> minutes)
     {
