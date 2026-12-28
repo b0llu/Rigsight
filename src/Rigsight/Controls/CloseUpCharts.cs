@@ -128,7 +128,7 @@ public sealed class ShareTrack : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth, h = ActualHeight, r = h / 2;
-        dc.DrawRoundedRectangle(PartInk.Res("HoverBrush"), null, new Rect(0, 0, w, h), r, r);
+        dc.DrawRoundedRectangle(PartInk.Res("TrackBrush"), null, new Rect(0, 0, w, h), r, r);
         var fill = Fill ?? (Part >= 0 ? ((TimePart)Part == TimePart.NotKnown ? PartInk.Res("FaintBrush") : PartInk.Of((TimePart)Part)) : PartInk.Res("CpuBrush"));
         double v = Math.Clamp(Value, 0, 1);
         if (v > 0) dc.DrawRoundedRectangle(fill, null, new Rect(0, 0, Math.Max(h, w * v), h), r, r);
@@ -373,7 +373,7 @@ public sealed class LanesChart : FrameworkElement
         if (Lanes is not { Count: > 0 } lanes) return;
         double left = LabelW, width = Math.Max(10, ActualWidth - LabelW - 4), span = Math.Max(1, SpanMs);
         double X(double ms) => left + width * Math.Clamp(ms / span, 0, 1);
-        var track = PartInk.Res("HoverBrush");
+        var track = PartInk.Res("TrackBrush");
         double bottom = lanes.Count * LaneH;
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 

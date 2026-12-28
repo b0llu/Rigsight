@@ -1271,7 +1271,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
                     <Grid>
-                        <Border x:Name="PART_Track" Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Mark}" />
+                        <Border x:Name="PART_Track" Background="{DynamicResource TrackBrush}" CornerRadius="{x:Static ctl:Corner.Mark}" />
                         <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="{x:Static ctl:Corner.Mark}"
                                 HorizontalAlignment="Left" />
                     </Grid>

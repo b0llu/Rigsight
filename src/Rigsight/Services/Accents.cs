@@ -128,6 +128,19 @@ public static class Accents
     }
 
     /// <summary>
+    /// The empty part of a bar: the hover's shade on a card, see-through, so it still shows on a row lit under the pointer
+    /// (where the hover's own shade was the row's).
+    /// </summary>
+    public static void Track(ResourceDictionary palette)
+    {
+        const double Cover = 0.2;
+        var card = (Color)palette["SurfaceColor"];
+        var shade = (Color)palette["HoverColor"];
+        static byte Full(byte under, byte wanted) => (byte)Math.Clamp(Math.Round(under + (wanted - under) / Cover), 0, 255);
+        palette["TrackBrush"] = Brush(Color.FromRgb(Full(card.R, shade.R), Full(card.G, shade.G), Full(card.B, shade.B)), Cover);
+    }
+
+    /// <summary>
     /// The tints of a driver's kind on Latency (1.22.0, the approved mock-up): network indigo, made from the palette's own
     /// CPU blue and violet halfway (so it turns with them), and soft washes for the icon squares of sound (pink) and network.
     /// Graphics and storage use the GPU's and the CPU's own colours and soft brushes.

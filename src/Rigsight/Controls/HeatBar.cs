@@ -59,7 +59,7 @@ public sealed class HeatBar : FrameworkElement
     public HeatBar()
     {
         Height = 20;
-        SetResourceReference(TrackProperty, "HoverBrush");
+        SetResourceReference(TrackProperty, "TrackBrush");
         SetResourceReference(RangeProperty, "FaintBrush");
         SetResourceReference(TickProperty, "MutedBrush");
         _tip = new RichPopup(this);
