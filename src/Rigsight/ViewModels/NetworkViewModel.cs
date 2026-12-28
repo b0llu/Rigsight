@@ -515,9 +515,6 @@ public sealed partial class NetworkViewModel : ObservableObject
     /// <summary>Downloaded and the period before it, for the bar under "Downloaded" (0 before: nothing to compare with).</summary>
     [ObservableProperty] private double _downThis;
     [ObservableProperty] private double _downBefore;
-    /// <summary>The time the internet was up and dropped, as shares (0–100) of the time the PC was on and recorded, for the bar under "Connection".</summary>
-    [ObservableProperty] private double _connectedShare;
-    [ObservableProperty] private double _droppedShare;
 
     /// <summary>
     /// Downloaded against the period before, as the What happened line words it (the same comparison, so the page never
@@ -889,6 +886,8 @@ public sealed partial class NetworkViewModel : ObservableObject
     public ObservableCollection<NetHappeningRow> Happenings { get; } = [];
     /// <summary>What's said of the whole period (its insights): a summary set apart on top of the card, with no time.</summary>
     public ObservableCollection<NetHappeningRow> Summary { get; } = [];
+    /// <summary>What stood out most in the period, in one line over the chart (2026-12-28); null when nothing did, and the line is gone.</summary>
+    [ObservableProperty] private Insight? _finding;
     [ObservableProperty] private bool _hasSummary;
     /// <summary>Anything at all in the card: the summary or a line (else it says nothing stood out).</summary>
     [ObservableProperty] private bool _hasHappenings;
@@ -1009,6 +1008,8 @@ public sealed partial class NetworkViewModel : ObservableObject
         // What to try under drops worth a look (1.21.0), with the insight's own sentence over it.
         var drops = r.Insights.FirstOrDefault(i => i.Key == "net-drops");
         if (drops?.Text != DropsLine) (DropsLine, DropsTry) = (drops?.Text, drops is null ? null : new TryBlockView(Core.Advice.WhatToTry.NetDrops(drops.Text)));
+        // Drops worth a look have their own card in its place; what the figures already say is no finding.
+        Finding = DropsWarn ? null : r.Insights.Where(i => i.Key is not ("net-recap" or "net-drops")).MaxBy(i => i.Priority);
         (DropsTitle, DropsTip) = DropsText(r, PeriodWord);
         (DropsCount, DropsWord) = r.Drops.Count switch { 0 => (Lang.C("drops", "No"), Lang.T("drops")), 1 => ("1", Lang.T("drop")), var n => ($"{n}", Lang.T("drops")) };
         // The four figures' bars and lines.
@@ -1019,8 +1020,6 @@ public sealed partial class NetworkViewModel : ObservableObject
             : away >= 1 << 20 ? Lang.T($"{Units.Data(away)} while you were away") : Lang.T("Nothing while you were away");
         (CompareChip, CompareText) = Compare(r, r.To > DateTime.Now);
         (DownThis, DownBefore) = (r.Down, r.PreviousDown ?? 0);
-        DroppedShare = DroppedOf(r);
-        ConnectedShare = 100 - DroppedShare;
         (ConnectionTitle, ConnectionText) = Connection(r, stopped);
         Drops = Models.Kept.Or(Drops, [.. r.Drops.Select(d => new NetDropSpan(TimeUtil.FromUnix(d.Start), TimeUtil.FromUnix(d.End)))]);
 
@@ -1208,6 +1207,8 @@ public sealed partial class NetworkViewModel : ObservableObject
             {
                 if (h.Day is null)
                 {
+                    // Said above already: the period's use against the one before (the figures), and the finding over the chart.
+                    if (h.Key is "net-recap" or "net-drops" || h.Text == Finding?.Text) continue;
                     summary.Add(new NetHappeningRow(false, h.Text) { Detail = h.Detail, Icon = h.Icon, Tone = h.Tone });
                     continue;
                 }

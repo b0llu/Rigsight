@@ -24,6 +24,8 @@ public sealed record NetHappening(NetHappeningKind Kind, DateTime? Day, DateTime
     /// <summary>An insight's icon (a Segoe Fluent glyph) and tone, where the line has no app.</summary>
     public string? Icon { get; init; }
     public InsightTone Tone { get; init; }
+    /// <summary>The insight a line of the whole period is (<see cref="Insight.Key"/>).</summary>
+    public string? Key { get; init; }
     /// <summary>The app is on the internet for the first time.</summary>
     public bool IsNew { get; init; }
     /// <summary>Where a line covers several hours ("10 AM – 1 PM"), when its stretch ends: the chart picks all of them.</summary>
@@ -62,7 +64,7 @@ public static class NetHappenings
         var list = new List<NetHappening>();
         if (!r.HasData) return list;
         list.AddRange(r.Insights.OrderByDescending(i => i.Priority).Select(i =>
-            new NetHappening(NetHappeningKind.Insight, null, null, "", i.Text) { Detail = i.DetailOrNull, Icon = i.Icon, Tone = i.Tone }));
+            new NetHappening(NetHappeningKind.Insight, null, null, "", i.Text) { Detail = i.DetailOrNull, Icon = i.Icon, Tone = i.Tone, Key = i.Key }));
 
         long f = TimeUtil.ToUnix(r.From), t = TimeUtil.ToUnix(r.To);
         string Name(long id) => NetReportBuilder.NameOf(apps, settings, id);

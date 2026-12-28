@@ -213,12 +213,12 @@ public sealed partial class NetworkViewModel
     public string NobodyText => Stalled ? Lang.T("Not recorded right now.") : Lang.T("No app is using the internet right now.");
     partial void OnStalledChanged(bool value) => OnPropertyChanged(nameof(NobodyText));
 
-    /// <summary>"Stayed connected", "1 drop", "3 drops".</summary>
+    /// <summary>"No drops recorded", "1 drop", "3 drops".</summary>
     [ObservableProperty] private string _connectionTitle = "";
 
     /// <summary>
-    /// The Connection figure: what was checked and no more (1.24). With no drop it's that the PC stayed connected while it
-    /// was on, beside the usual ping when that was checked, and how long wasn't recorded when some of it wasn't.
+    /// The Connection figure: what was checked and no more (1.24). With no drop it's that none was recorded (not
+    /// that the PC stayed connected: some of the time may not be on record), while the PC was on, beside the usual ping when that was checked, and how long wasn't recorded when some of it wasn't.
     /// </summary>
     internal static (string Title, string Text) Connection(NetReport r, bool stopped)
     {
@@ -232,15 +232,7 @@ public sealed partial class NetworkViewModel
         }
         double missed = r.Unrecorded.Sum(u => (u.End - u.Start).TotalSeconds);
         string was = missed >= 60 ? Lang.T($"{Took(missed)} not recorded") : Lang.T("While the PC was on");
-        return (Lang.T("Stayed connected"), ping.Length > 0 ? $"{was} · {ping}" : was);
-    }
-
-    /// <summary>How much of the time the PC was on and recorded the internet was down, in percent.</summary>
-    internal static double DroppedOf(NetReport r)
-    {
-        double on = r.Link.Where(c => c.State is NetLinkState.Up or NetLinkState.Dropped).Sum(c => (c.End - c.Start).TotalSeconds);
-        double down = r.Drops.Sum(d => d.End - d.Start);
-        return down <= 0 ? 0 : on <= down ? 100 : 100 * down / on;
+        return (Lang.T("No drops recorded"), ping.Length > 0 ? $"{was} · {ping}" : was);
     }
 
     /// <summary>The gaps of a bar with why, for its hover: up to two, then how many more and how long in all.</summary>

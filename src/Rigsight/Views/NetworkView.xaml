@@ -398,7 +398,7 @@
                             <DockPanel Margin="20,14,16,15" AutomationProperties.Name="{ctl:T 'Connection'}">
                                 <StackPanel ToolTip="{Binding DropsTip}">
                                     <TextBlock Text="{ctl:T 'CONNECTION'}" Style="{StaticResource Caption}" />
-                                    <TextBlock FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
+                                    <TextBlock FontSize="{x:Static ctl:TextSize.Display}" FontWeight="SemiBold" Margin="0,2,0,0" TextWrapping="Wrap">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -411,12 +411,8 @@
                                         </TextBlock.Style>
                                         <Run Text="{Binding ConnectionTitle, Mode=OneWay}" />
                                     </TextBlock>
-                                    <!-- The colours of the graph's internet strip: up, and what was lost to drops at its end. -->
-                                    <Grid Height="6" Margin="0,9,0,0">
-                                        <Border CornerRadius="{x:Static ctl:Corner.Mark}" Background="{DynamicResource Surface2Brush}" />
-                                        <ctl:BarPair DownShare="{Binding ConnectedShare}" UpShare="{Binding DroppedShare}" DownBrush="{DynamicResource GoodBrush}" UpBrush="{DynamicResource WarmBrush}" />
-                                    </Grid>
-                                    <TextBlock Text="{Binding ConnectionText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0" TextWrapping="Wrap" />
+                                    <!-- No bar here, a full green one said all of it was fine with time not on record; its room is kept, level with the others. -->
+                                    <TextBlock Text="{Binding ConnectionText}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" Margin="0,22,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -436,6 +432,16 @@
                         </HeaderedContentControl>
                         <ContentControl Content="{Binding DropsTry}" Focusable="False" IsTabStop="False" Margin="0,12,0,0" Visibility="{Binding DropsTry, Converter={StaticResource Vis}}" />
                     </StackPanel>
+                </ctl:SmoothBorder>
+
+                <!-- What stood out most, in one line; gone where nothing did. -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Padding="16,9" Margin="0,0,0,18" DataContext="{Binding Finding}" ToolTip="{Binding DetailOrNull}"
+                                  Visibility="{Binding ., Converter={StaticResource Vis}}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" Width="20" TextAlignment="Center" VerticalAlignment="Center"
+                                   Margin="0,0,12,0" Foreground="{Binding ., Converter={StaticResource InsightBrush}}" />
+                        <TextBlock Text="{Binding Text}" Style="{StaticResource Body}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </DockPanel>
                 </ctl:SmoothBorder>
 
                 <!-- ── Each hour (day, month): its usage or its ping, one graph on one time line; drag across to zoom in. ── -->
@@ -472,7 +478,19 @@
                                 </Button>
                             </StackPanel>
                         </DockPanel>
-                            <ItemsControl ItemsSource="{Binding Legend}" Focusable="False" Margin="0,8,-22,6" MinHeight="22">
+                        <DockPanel Margin="0,8,0,6">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding ChartHint}" VerticalAlignment="Top" Margin="22,2,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Note}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding View}" Value="Ping">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <ItemsControl ItemsSource="{Binding Legend}" Focusable="False" Margin="0,0,-22,0" MinHeight="22">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <WrapPanel />
@@ -494,8 +512,19 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        <!-- The Ping view says the period's ping in a sentence first; both say what dragging and clicking do. -->
-                        <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8">
+                        </DockPanel>
+                        <!-- The Ping view says the period's ping in a sentence first, then what dragging and clicking do. -->
+                        <TextBlock Margin="0,0,0,8">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Note}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding View}" Value="Ping">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
                             <Run Text="{Binding LineText, Mode=OneWay}" Foreground="{DynamicResource TextBrush}" /><Run Text="{Binding ChartHint, Mode=OneWay}" />
                         </TextBlock>
                         <Grid>
