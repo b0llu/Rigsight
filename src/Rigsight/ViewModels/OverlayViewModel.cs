@@ -76,11 +76,12 @@ public sealed partial class OverlayViewModel : ObservableObject
     private readonly SettingsModel _settings;
     private readonly AgentClient _client;
 
-    public OverlayViewModel(SettingsModel settings, AgentClient client, LiveData live)
+    public OverlayViewModel(SettingsModel settings, AgentClient client, LiveData live, ReportService? reports = null)
     {
         _settings = settings;
         _client = client;
         _live = live;
+        _reports = reports;
         _picture = new LivePicture(Draw);
         // The tray menu can switch the overlay on or off while the page is open; the agent notes the screen a game is on.
         settings.Changed += () =>
@@ -109,6 +110,7 @@ public sealed partial class OverlayViewModel : ObservableObject
     }
 
     private readonly LiveData _live;
+    private readonly ReportService? _reports;
 
     private OverlaySettings Config => _settings.Current.Overlay;
 
@@ -627,6 +629,16 @@ public sealed partial class OverlayViewModel : ObservableObject
     [ObservableProperty]
     private string _emptyWord = "";
 
+    /// <summary>
+    /// The last game's own figures from its last play: what the picture's game readings show on the desktop (2026-12-28; a
+    /// picked FPS was missing from it). Null with none recorded, or not read yet.
+    /// </summary>
+    private (string Name, FrameStats Frame)? _lastGame;
+
+    /// <summary>Under the picture on the desktop: whose figures the game readings are, or when they join.</summary>
+    [ObservableProperty]
+    private string _gameNote = "";
+
     /// <summary>Over the whole picture when there are no readings to draw with.</summary>
     [ObservableProperty]
     private string _previewMessage = "";
@@ -677,8 +689,18 @@ public sealed partial class OverlayViewModel : ObservableObject
         PreviewMessage = _client.IsConnected ? "" : Lang.T("Preview appears when RigSight's background agent is running");
         (_from, _to) = (glide ? _to : null, WidgetPictures.OverlayData(_live, Config));
         InGame = _client.IsConnected && _live.GameInFront;
+        bool onDesktop = _client.IsConnected && _to.Frame is null && !InGame;
+        if (onDesktop && _lastGame is { } last)
+        {
+            _to.Frame = last.Frame;
+            _to.FrameTimes = WidgetRenderer.SampleFrameTimes(last.Frame.FrameTimeMs);
+        }
         bool game = Config.Metrics.Any(m => m is OverlayMetric.Fps or OverlayMetric.FrameTime or OverlayMetric.OnePercentLow);
-        ShowGameNote = _client.IsConnected && game && _to.Frame is null && !InGame;
+        ShowGameNote = onDesktop && game;
+        GameNote = _lastGame is not { } g ? Lang.T("Game readings join it once a game is in front.")
+            : Config.Metrics.Any(m => m is OverlayMetric.FrameTime or OverlayMetric.OnePercentLow)
+                ? Lang.T($"Game readings here are from your last {g.Name} session. In a game they're live.")
+                : Lang.T($"FPS here is the average of your last {g.Name} session. In a game it's live.");
         // Its size from the readings themselves, never from a drawing: that's rounded to whole pixels at whatever scale the
         // picture asks for, which is worked out from this size (the two kept changing each other).
         var size = WidgetRenderer.OverlaySize(Config, _to);
@@ -705,6 +727,15 @@ public sealed partial class OverlayViewModel : ObservableObject
     {
         if (Shown) DrawNow(glide: false);
         LoadScreens();
+        _ = LoadLastGameAsync();
+    }
+
+    private async Task LoadLastGameAsync()
+    {
+        if (_reports is null) return;
+        var last = await _reports.QueryAsync((db, s) => Core.Games.GameHistory.LastWithFps(db, s, DateTime.Now));
+        _lastGame = last is { Stats: { Fps: { } fps } stats } found ? (found.Name, new FrameStats(fps, 1000 / fps, stats.FpsLow)) : null;
+        if (Shown) DrawNow(glide: false);
     }
 
     // ── Screens: with two or more, the picture is of the one picked (approved mock-up BrxrxUeSZAHcqXGrxtt4LC) ──

@@ -162,6 +162,17 @@ public static class GameHistory
     private static string NameOf(AppRow app, InstalledGame? game, RigsightSettings s) =>
         s.AppNames.TryGetValue(app.Exe, out var alias) ? alias : app.Name is { Length: > 0 } n ? n : game?.Name ?? app.Exe;
 
+    /// <summary>
+    /// The game played last that has a frame rate for its last play, and that play's figures; null when none of the five
+    /// played last has one.
+    /// </summary>
+    public static (string Name, PlayStats Stats)? LastWithFps(RigsightDb db, RigsightSettings s, DateTime now)
+    {
+        foreach (var game in Library(db, [], s).Where(g => g.HasHistory).OrderByDescending(g => g.LastPlayed).Take(5))
+            if (LastPlay(db, game, s, now)?.Stats is { Fps: > 0 } stats) return (game.Name, stats);
+        return null;
+    }
+
     /// <summary>The launcher a game came from, by where it was installed (for a game that's since been removed).</summary>
     public static Launcher? LauncherOfPath(string? path)
     {

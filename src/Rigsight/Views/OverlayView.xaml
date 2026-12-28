@@ -212,11 +212,11 @@
                                        Text="{ctl:T 'Another program already uses this shortcut, so RigSight can\'t hear it. Pick a different one.'}" />
                         </DockPanel>
                         <!-- Over the desktop and other apps it stays hidden, back as soon as a game is in front (the user, 2026-11-09). -->
-                        <ctl:SettingRow Divider="True" Icon="&#xE7FC;" Title="{ctl:T 'Only over games'}"
+                        <ctl:SettingRow Icon="&#xE7FC;" Title="{ctl:T 'Only over games'}"
                                         Line="{ctl:T 'Hidden over the desktop and other apps, back as soon as a game is in front.'}">
                             <CheckBox Style="{StaticResource PageSwitch}" IsChecked="{Binding OnlyOverGames}" AutomationProperties.Name="{ctl:T 'Only over games'}" />
                         </ctl:SettingRow>
-                        <ctl:SettingRow Divider="True" Icon="&#xE890;" Title="{ctl:T 'Show it now'}" Line="{ctl:T 'It stays until you press the shortcut or hide it here.'}">
+                        <ctl:SettingRow Icon="&#xE890;" Title="{ctl:T 'Show it now'}" Line="{ctl:T 'It stays until you press the shortcut or hide it here.'}">
                             <Button Style="{StaticResource GhostButton}" Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" />
                         </ctl:SettingRow>
                     </StackPanel>
@@ -475,7 +475,7 @@
                                            Preview="{Binding Preview}" PreviewSize="{Binding PreviewSize}" InGame="{Binding InGame}" EmptyWord="{Binding EmptyWord}" Message="{Binding PreviewMessage}"
                                            OverlayScale="{Binding ScaleValue}" Spot="{Binding Spot}" Snap="{Binding SnapPosition}"
                                            ScreenSize="{Binding PickedScreenSize}" />
-                        <TextBlock Text="{ctl:T 'Game readings join it once a game is in front.'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding GameNote}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" TextWrapping="Wrap"
                                    Margin="0,10,0,0" Visibility="{Binding ShowGameNote, Converter={StaticResource Vis}}" />
                         <StackPanel x:Name="PositionSide" Margin="0,14,0,0">
                             <DockPanel Margin="0,0,0,10">
