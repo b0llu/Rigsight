@@ -79,6 +79,29 @@ public sealed partial class RigsightDb
 
     // ── Reader ────────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// Whether an app only ever came to the front beside a game: in every hour it was in front (<see cref="BesideHours"/>
+    /// or more), a game worked the GPU for a minute or longer, and the app itself hardly touched it. That is an overlay or
+    /// a tool for the game. A game whose anti-cheat hides its GPU time has hours to itself.
+    /// </summary>
+    public bool OnlyBesideGames(long app)
+    {
+        if (!HasAppCpu) return false;
+        using var cmd = Cmd("""
+            SELECT count(*), total(u.gpu_ms), total(u.fg_sec), total(EXISTS(
+                SELECT 1 FROM app_cpu_hour o JOIN apps a ON a.id = o.app
+                WHERE o.ts = u.ts AND o.app <> u.app AND a.category = 'Game' AND o.gpu_ms >= 60000))
+            FROM app_cpu_hour u WHERE u.app = $app AND u.fg_sec > 0
+            """, ("$app", app));
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return false;
+        var (hours, gpuMs, frontSec, beside) = (r.GetInt64(0), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3));
+        return hours >= BesideHours && beside >= hours && gpuMs < frontSec * 1000 * 0.02;
+    }
+
+    /// <summary>The fewest hours in front that say an app is only ever beside a game.</summary>
+    private const int BesideHours = 5;
+
     /// <summary>One app's hours from <paramref name="from"/> to <paramref name="to"/> (only those it used the CPU or the GPU in).</summary>
     public List<AppCpuUse> GetAppCpuHours(long app, long from, long to) => ReadAppCpu(
         "SELECT ts, app, cpu_ms, gpu_ms, fg_cpu_ms, fg_sec, 0, 0 FROM app_cpu_hour WHERE app = $app AND ts >= $from AND ts < $to ORDER BY ts",

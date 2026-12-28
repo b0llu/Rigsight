@@ -435,10 +435,10 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
         FrameStore.Append(app.Id, endMs, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_frameBuf), FramesFolder);
     }
 
-    /// <summary>Fullscreen + heavy GPU use for a couple of minutes means it's almost certainly a game.</summary>
+    /// <summary>Fullscreen + heavy GPU use of its own for a couple of minutes means it's almost certainly a game.</summary>
     private void LearnGame(AppInfo app, bool fullscreen, double dt)
     {
-        if (app.AutoCategory != AppCategory.Other || !fullscreen || _lastGpuLoad is not >= 40) return;
+        if (app.AutoCategory != AppCategory.Other || !fullscreen || _lastGpuLoad is not >= 40 || !IsItsWork(app)) return;
         double sec = _fullscreenHeavySec.GetValueOrDefault(app.Id) + dt;
         _fullscreenHeavySec[app.Id] = sec;
         if (sec >= 120)
@@ -447,6 +447,27 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
             Log.Write("tracker", $"Detected {app.Exe} as a game.");
         }
     }
+
+    /// <summary>
+    /// Whether the GPU's load can be this app's: an overlay fills the screen too, over the game doing the work (Exiled
+    /// Exchange 2 over Path of Exile 2, 2026-12-28). Not its work when another app does more of it, or when a known game
+    /// runs and this app does next to none. An app Windows can't read (anti-cheat hides it) still counts with no game
+    /// running; a launcher's share is the hidden game's own (see <see cref="GameWork"/>).
+    /// </summary>
+    private bool IsItsWork(AppInfo app)
+    {
+        double own = _gpuByExe.GetValueOrDefault(app.Exe);
+        foreach (var (exe, share) in _gpuByExe)
+            if (share >= OthersWork && share > own && apps.Known(exe) is var other && (other is null || AppResolver.Category(other, _settings) != AppCategory.Launcher)) return false;
+        return own >= OwnWork || !_gameRuns;
+    }
+
+    /// <summary>Another app this busy on the GPU (%) is the one working it; under the second, an app isn't working it at all.</summary>
+    private const double OthersWork = 20, OwnWork = 5;
+
+    /// <summary>Each app's share of the GPU at the last process sample, by exe, and whether a known game was running.</summary>
+    private Dictionary<string, double> _gpuByExe = new(StringComparer.OrdinalIgnoreCase);
+    private bool _gameRuns;
 
     private ActivityInfo BuildActivity(AppInfo? app, bool present, bool fullscreen)
     {
@@ -678,6 +699,8 @@ internal sealed partial class Tracker(RigsightDb db, AppResolver apps, Func<Date
         _netApps.Prune(snapshot.PidToExe);
         // The app in front's own GPU memory for the GPU page (1.23.0): this sample's map, kept until the next (no copy).
         _vramByExe = snapshot.GpuMemMb;
+        _gpuByExe = snapshot.Gpu;
+        _gameRuns = snapshot.Apps.Keys.Any(exe => apps.Known(exe) is { } a && IsGame(a));
         if (Paused) return;
         RecordLoad(snapshot);
         RecordMinute(snapshot);

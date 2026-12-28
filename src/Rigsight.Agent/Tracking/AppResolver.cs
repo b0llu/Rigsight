@@ -185,6 +185,21 @@ internal sealed class AppResolver
                 }
                 catch (Exception ex) { Log.Error("apps", ex); }
             }
+            // Learned as a game while a game behind it did the GPU's work (until 1.35.1 the whole PC's load counted): Exiled
+            // Exchange 2, an overlay for Path of Exile 2, 40 plays of its own.
+            else if (a.Category == AppCategory.Game && AppCatalog.Decide(a.Exe, a.Path, readFile: false).Category == AppCategory.Other)
+            {
+                try
+                {
+                    if (db.OnlyBesideGames(a.Id))
+                    {
+                        db.Recategorize(a.Id, AppCategory.Other);
+                        Log.Write("apps", $"{name} ({a.Exe}): learned as a game, now Other (in front only beside a game that did the GPU's work); its sessions follow");
+                        category = AppCategory.Other;
+                    }
+                }
+                catch (Exception ex) { Log.Error("apps", ex); }
+            }
             _byExe[a.Exe] = new AppInfo { Id = a.Id, Exe = a.Exe, Name = name, Path = a.Path, AutoCategory = category };
         }
     }
