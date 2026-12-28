@@ -59,6 +59,20 @@ public static class StartupWords
     /// <summary>A part's usual: "usual 8.5 to 8.8s" under 10 seconds, else "usual 17s to 19s".</summary>
     public static string PartUsual(Usual u) => u.Hi < 9.95 ? Lang.T($"usual {u.Lo:0.0} to {u.Hi:0.0}s") : Lang.T($"usual {AppRange(u)}");
 
+    /// <summary>
+    /// A part of the day's only start against its usual: "5s longer than your usual 8.7 to 9.2s", "Quicker than your usual 1m 02s
+    /// to 1m 24s", "As usual, 8.6 to 9.1s". Within a second or a tenth of the usual's edge is as usual.
+    /// </summary>
+    public static string PartAgainst(double seconds, Usual u)
+    {
+        if (seconds > u.Hi + Math.Max(1, u.Hi / 10)) return Lang.T($"{Length(Math.Round(seconds - u.Hi))} longer than your usual {AppRange(u)}");
+        if (seconds < u.Lo - Math.Max(1, u.Lo / 10)) return Lang.T($"Quicker than your usual {AppRange(u)}");
+        return Lang.T($"As usual, {AppRange(u)}");
+    }
+
+    /// <summary>When the day's only start was: "Today, 8:07 AM · the only start this day".</summary>
+    public static string OnlyStart(DateTime t, DateTime today) => Lang.T($"{When(t, today)} · the only start this day");
+
     /// <summary>An app's usual launch: "8.2 to 9.6s" under 10 seconds, else "17s to 19s".
     /// A low end under 10 seconds keeps its tenth ("0.4s to 12s", never "0s to 12s").</summary>
     public static string AppRange(Usual u) => u.Hi < 9.95 ? Lang.T($"{u.Lo:0.0} to {u.Hi:0.0}s") : Lang.T($"{PartLength(u.Lo)} to {Length(u.Hi)}");

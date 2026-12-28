@@ -531,6 +531,11 @@ public sealed class StartHeroBar : FrameworkElement
     public static readonly DependencyProperty WindowsBrushProperty = DependencyProperty.Register(nameof(WindowsBrush), typeof(Brush), typeof(StartHeroBar), new FrameworkPropertyMetadata(Brushes.CornflowerBlue, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty AfterBrushProperty = DependencyProperty.Register(nameof(AfterBrush), typeof(Brush), typeof(StartHeroBar), new FrameworkPropertyMetadata(Brushes.MediumPurple, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    /// <summary>The usual as a stretch between two dashed lines with its name over it, in place of the line at its middle.</summary>
+    public static readonly DependencyProperty BandProperty = DependencyProperty.Register(nameof(Band), typeof(bool), typeof(StartHeroBar),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender, (d, e) => ((StartHeroBar)d).Height = (bool)e.NewValue ? 46 : 26));
+    public bool Band { get => (bool)GetValue(BandProperty); set => SetValue(BandProperty, value); }
+
     public StartHeroBar()
     {
         SetResourceReference(BiosBrushProperty, "PinkBrush");
@@ -548,8 +553,8 @@ public sealed class StartHeroBar : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         if (Start is not { } s || ActualWidth < 20) return;
-        double w = ActualWidth, top = 5, h = 16;
-        double max = Math.Max(Math.Max(90, s.Height), Usual?.Hi ?? 0);
+        double w = ActualWidth, h = 16, top = ActualHeight - h - 5;
+        double max = Math.Max(Math.Max(Band && Usual is not null ? 0 : 90, s.Height), Usual?.Hi ?? 0);
         if (s.Update)
         {
             var stripes = new DrawingBrush(new GeometryDrawing(ChartPaint.Brush(ChartPaint.Res("FaintColor", 0x6B), 0.45), null, new RectangleGeometry(new Rect(0, 0, 3, 6))))
@@ -578,8 +583,18 @@ public sealed class StartHeroBar : FrameworkElement
         {
             var pen = new Pen(ChartPaint.TextBrush, 1.4) { DashStyle = new DashStyle([2, 2], 0) };
             pen.Freeze();
+            if (Band)
+            {
+                double lo = Math.Round(w * u.Lo / max) + 0.5, hi = Math.Round(Math.Min(w - 1, w * u.Hi / max)) + 0.5;
+                dc.DrawRectangle(ChartPaint.Brush(ChartPaint.Res("TextColor", 0xFF), 0.05), null, new Rect(lo, top - 5, Math.Max(0, hi - lo), h + 10));
+                dc.DrawLine(pen, new Point(lo, top - 5), new Point(lo, top + h + 5));
+                dc.DrawLine(pen, new Point(hi, top - 5), new Point(hi, top + h + 5));
+                var name = ChartPaint.Format(this, Lang.T("your usual"), TextSize.Small, ChartPaint.Label);
+                dc.DrawText(name, new Point(Math.Clamp((lo + hi - name.Width) / 2, 0, Math.Max(0, w - name.Width)), top - 7 - name.Height));
+                return;
+            }
             double ux = Math.Round(Math.Min(w - 1, w * u.Middle / max)) + 0.5;
-            dc.DrawLine(pen, new Point(ux, 0), new Point(ux, h + 2 * top));
+            dc.DrawLine(pen, new Point(ux, 0), new Point(ux, ActualHeight));
         }
     }
 }

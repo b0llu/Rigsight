@@ -108,7 +108,7 @@
                 </ctl:SmoothBorder>
 
                 <!-- ── 1. A sentence and four figures ── -->
-                <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding ShowReport, Converter={StaticResource Vis}}">
+                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,0,0,18" Visibility="{Binding ShowSummary, Converter={StaticResource Vis}}">
                     <StackPanel>
                         <DockPanel>
                             <Grid DockPanel.Dock="Left" Width="32" Height="32" Margin="0,0,12,0" VerticalAlignment="Top">
@@ -214,74 +214,80 @@
                     </StackPanel>
                 </ctl:SmoothBorder>
 
-                <!-- ── 2. Every start, the picked one opened under it ── -->
-                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0" Visibility="{Binding ShowChart, Converter={StaticResource Vis}}">
+                <!-- ── 2. Every start, the picked one opened under it (a day's only start: the start alone) ── -->
+                <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding ShowChart, Converter={StaticResource Vis}}">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,8">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding ChartHelp}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="16,0,0,0" />
-                            <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" />
-                        </DockPanel>
-                        <!-- The legend in two groups: the parts | the marks. -->
-                        <WrapPanel>
-                            <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding BeforeTip}">
-                                <Border Style="{StaticResource Swatch}" Background="{DynamicResource PinkBrush}" />
-                                <TextBlock Text="{ctl:T 'Before Windows'}" Style="{StaticResource LegendText}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding WindowsTip}">
-                                <Border Style="{StaticResource Swatch}" Background="{DynamicResource CpuBrush}" />
-                                <TextBlock Text="{ctl:T 'Windows starting'}" Style="{StaticResource LegendText}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding AfterTip}">
-                                <Border Style="{StaticResource Swatch}" Background="{DynamicResource PurpleBrush}" />
-                                <TextBlock Text="{ctl:T 'Getting ready after sign-in'}" Style="{StaticResource LegendText}" />
-                            </StackPanel>
-                            <Border Width="1" Height="14" Background="{DynamicResource StrokeBrush}" Margin="0,0,18,0" VerticalAlignment="Center" />
-                            <!-- The usual's line only where there's a usual to draw. -->
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding HasBands, Converter={StaticResource Vis}}">
-                                <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="3 3" VerticalAlignment="Center" Margin="0,1,7,0" />
-                                <TextBlock Text="{ctl:T 'Your usual full start'}" Style="{StaticResource LegendText}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding ShowLongerMark, Converter={StaticResource Vis}}">
-                                <Ellipse Width="9" Height="9" Fill="{DynamicResource WarmBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{ctl:T 'Longer than your usual'}" Style="{StaticResource LegendText}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding ShowUpdates, Converter={StaticResource Vis}}">
-                                <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Margin="0,0,6,0" VerticalAlignment="Center">
-                                    <Rectangle.Fill>
-                                        <DrawingBrush TileMode="Tile" Viewport="0,0,6,6" ViewportUnits="Absolute">
-                                            <DrawingBrush.Transform>
-                                                <RotateTransform Angle="45" />
-                                            </DrawingBrush.Transform>
-                                            <DrawingBrush.Drawing>
-                                                <DrawingGroup>
-                                                    <GeometryDrawing Brush="{DynamicResource Surface2Brush}" Geometry="M0,0 H6 V6 H0 Z" />
-                                                    <GeometryDrawing Brush="{DynamicResource FaintBrush}" Geometry="M0,0 H3 V6 H0 Z" />
-                                                </DrawingGroup>
-                                            </DrawingBrush.Drawing>
-                                        </DrawingBrush>
-                                    </Rectangle.Fill>
-                                </Rectangle>
-                                <TextBlock Text="{ctl:T 'Restart after an update'}" Style="{StaticResource LegendText}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding ShowFast, Converter={StaticResource Vis}}">
-                                <TextBlock Text="F" FontSize="{x:Static ctl:TextSize.Mini}" Foreground="{DynamicResource FaintBrush}" Margin="1,0,7,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{ctl:T 'Fast Startup'}" Style="{StaticResource LegendText}" />
-                            </StackPanel>
-                        </WrapPanel>
-                        <TextBlock Text="{Binding TooSoon}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="{Binding HasTooSoon, Converter={StaticResource Vis}}" />
-                        <ctl:StartupChart Height="{Binding ChartHeight}" Margin="0,10,0,0" Panel.ZIndex="1" Bars="{Binding Bars}" Top="{Binding Top}" Bands="{Binding Bands}"
-                                          Selected="{Binding Selected, Mode=OneWay}" IsClock="{Binding IsClock}" PickCommand="{Binding PickCommand}"
-                                          AutomationProperties.Name="{Binding ChartTitle}" />
+                        <StackPanel Visibility="{Binding ShowBars, Converter={StaticResource Vis}}">
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding ChartHelp}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                                <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource H2}" />
+                            </DockPanel>
+                            <!-- The legend in two groups: the parts | the marks. -->
+                            <WrapPanel>
+                                <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding BeforeTip}">
+                                    <Border Style="{StaticResource Swatch}" Background="{DynamicResource PinkBrush}" />
+                                    <TextBlock Text="{ctl:T 'Before Windows'}" Style="{StaticResource LegendText}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding WindowsTip}">
+                                    <Border Style="{StaticResource Swatch}" Background="{DynamicResource CpuBrush}" />
+                                    <TextBlock Text="{ctl:T 'Windows starting'}" Style="{StaticResource LegendText}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding AfterTip}">
+                                    <Border Style="{StaticResource Swatch}" Background="{DynamicResource PurpleBrush}" />
+                                    <TextBlock Text="{ctl:T 'Getting ready after sign-in'}" Style="{StaticResource LegendText}" />
+                                </StackPanel>
+                                <Border Width="1" Height="14" Background="{DynamicResource StrokeBrush}" Margin="0,0,18,0" VerticalAlignment="Center" />
+                                <!-- The usual's line only where there's a usual to draw. -->
+                                <StackPanel Orientation="Horizontal" Visibility="{Binding HasBands, Converter={StaticResource Vis}}">
+                                    <Line X1="0" X2="17" Y1="0" Y2="0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" StrokeDashArray="3 3" VerticalAlignment="Center" Margin="0,1,7,0" />
+                                    <TextBlock Text="{ctl:T 'Your usual full start'}" Style="{StaticResource LegendText}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowLongerMark, Converter={StaticResource Vis}}">
+                                    <Ellipse Width="9" Height="9" Fill="{DynamicResource WarmBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{ctl:T 'Longer than your usual'}" Style="{StaticResource LegendText}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowUpdates, Converter={StaticResource Vis}}">
+                                    <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <Rectangle.Fill>
+                                            <DrawingBrush TileMode="Tile" Viewport="0,0,6,6" ViewportUnits="Absolute">
+                                                <DrawingBrush.Transform>
+                                                    <RotateTransform Angle="45" />
+                                                </DrawingBrush.Transform>
+                                                <DrawingBrush.Drawing>
+                                                    <DrawingGroup>
+                                                        <GeometryDrawing Brush="{DynamicResource Surface2Brush}" Geometry="M0,0 H6 V6 H0 Z" />
+                                                        <GeometryDrawing Brush="{DynamicResource FaintBrush}" Geometry="M0,0 H3 V6 H0 Z" />
+                                                    </DrawingGroup>
+                                                </DrawingBrush.Drawing>
+                                            </DrawingBrush>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                    <TextBlock Text="{ctl:T 'Restart after an update'}" Style="{StaticResource LegendText}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowFast, Converter={StaticResource Vis}}">
+                                    <TextBlock Text="F" FontSize="{x:Static ctl:TextSize.Mini}" Foreground="{DynamicResource FaintBrush}" Margin="1,0,7,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{ctl:T 'Fast Startup'}" Style="{StaticResource LegendText}" />
+                                </StackPanel>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding TooSoon}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="{Binding HasTooSoon, Converter={StaticResource Vis}}" />
+                            <ctl:StartupChart Height="{Binding ChartHeight}" Margin="0,10,0,0" Panel.ZIndex="1" Bars="{Binding Bars}" Top="{Binding Top}" Bands="{Binding Bands}"
+                                              Selected="{Binding Selected, Mode=OneWay}" IsClock="{Binding IsClock}" PickCommand="{Binding PickCommand}"
+                                              AutomationProperties.Name="{Binding ChartTitle}" />
+                        </StackPanel>
 
                         <!-- ── The opened start ── -->
                         <StackPanel x:Name="OpenedStart" DataContext="{Binding Opened}" Visibility="{Binding DataContext.Opened, ElementName=Page, Converter={StaticResource Vis}}">
-                            <Border Height="1" Background="{DynamicResource StrokeBrush}" Margin="0,16,0,18" />
+                            <Border Height="1" Background="{DynamicResource StrokeBrush}" Margin="0,16,0,18" Visibility="{Binding DataContext.ShowBars, ElementName=Page, Converter={StaticResource Vis}}" />
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="1.15*" />
-                                    <ColumnDefinition Width="36" />
-                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="{Binding SideGap}" />
+                                    <ColumnDefinition Width="*" MaxWidth="{Binding SideMost}" />
                                 </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal">
                                         <Border Padding="8,3">
@@ -324,7 +330,7 @@
                                             </Run.Style>
                                         </Run><Run Text="   " /><Run Text="{Binding Verdict, Mode=OneWay}" FontSize="{x:Static ctl:TextSize.Lead}" Foreground="{Binding VerdictBrush, Converter={StaticResource ResourceBrush}}" />
                                     </TextBlock>
-                                    <ctl:StartHeroBar Start="{Binding Bar}" Usual="{Binding Usual}" ToolTip="{Binding UsualTip}" Margin="0,12,0,0" />
+                                    <ctl:StartHeroBar Start="{Binding Bar}" Usual="{Binding Usual}" Band="{Binding Only}" ToolTip="{Binding UsualTip}" Margin="0,12,0,0" />
                                     <ItemsControl ItemsSource="{Binding Parts}" Focusable="False" Margin="-6,14,-6,0">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -333,7 +339,7 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="13,11" Margin="6,0">
+                                                <Border Background="{DynamicResource Surface2Brush}" CornerRadius="{x:Static ctl:Corner.Control}" Padding="13,11" Margin="6,0" ToolTip="{Binding Tip}">
                                                     <StackPanel>
                                                         <!-- A DockPanel, not a horizontal StackPanel: the name gets the tile's width and wraps
                                                              ("Getting ready after sign-in" was cut to "sign-i" at 1500 px). -->
@@ -369,48 +375,67 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                </StackPanel>
 
-                                    <!-- The apps Windows launched after sign-in, longest first, each with how long its launch took
-                                         (amber when longer than its own usual): what a long "getting ready" was spent on. -->
-                                    <StackPanel Margin="0,18,0,0" Visibility="{Binding HasLaunched, Converter={StaticResource Vis}}">
-                                        <TextBlock Text="{ctl:T 'APPS STARTED AFTER SIGN-IN'}" Style="{StaticResource Sect}" />
-                                        <ItemsControl ItemsSource="{Binding Launched}" Focusable="False">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <UniformGrid Columns="2" VerticalAlignment="Top" />
-                                                </ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <DockPanel Margin="0,3,18,3" Height="38" ToolTip="{Binding Name}">
-                                                        <ContentPresenter DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource AppSquare}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0">
-                                                            <TextBlock.Style>
-                                                                <Style TargetType="TextBlock">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding Warm}" Value="True">
-                                                                            <Setter Property="Foreground" Value="{DynamicResource WarmBrush}" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </TextBlock.Style>
-                                                        </TextBlock>
-                                                        <StackPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                                                            <ProgressBar Style="{StaticResource Bar}" Height="3" Maximum="1" Value="{Binding Share, Mode=OneWay}" Margin="0,4,0,0" IsHitTestVisible="False"
-                                                                         Foreground="{Binding BarBrush, Converter={StaticResource ResourceBrush}}" />
-                                                        </StackPanel>
-                                                    </DockPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <TextBlock Text="{Binding LaunchedMore}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" Margin="0,4,0,0"
-                                                   Visibility="{Binding HasLaunchedMore, Converter={StaticResource Vis}}" />
-                                    </StackPanel>
+                                <!-- The apps Windows launched after sign-in, longest first, each with how long its launch took
+                                     (amber when longer than its own usual): what a long "getting ready" was spent on. -->
+                                <StackPanel Grid.Row="1" Margin="0,18,0,0" Visibility="{Binding HasLaunched, Converter={StaticResource Vis}}">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Only}" Value="True">
+                                                    <Setter Property="Grid.ColumnSpan" Value="3" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <TextBlock Text="{ctl:T 'APPS STARTED AFTER SIGN-IN'}" Style="{StaticResource Sect}" />
+                                    <ItemsControl ItemsSource="{Binding Launched}" Focusable="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="{Binding LaunchedColumns}" VerticalAlignment="Top" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,3,18,3" Height="38" ToolTip="{Binding Name}">
+                                                    <ContentPresenter DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource AppSquare}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Warm}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource WarmBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                                        <ProgressBar Style="{StaticResource Bar}" Height="3" Maximum="1" Value="{Binding Share, Mode=OneWay}" Margin="0,4,0,0" IsHitTestVisible="False"
+                                                                     Foreground="{Binding BarBrush, Converter={StaticResource ResourceBrush}}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding LaunchedMore}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource FaintBrush}" Margin="0,4,0,0"
+                                               Visibility="{Binding HasLaunchedMore, Converter={StaticResource Vis}}" />
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Grid.RowSpan" Value="2" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Only}" Value="True">
+                                                    <Setter Property="Grid.RowSpan" Value="1" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
                                     <!-- The apps that took clearly longer than their own usual to start, then what Windows itself
                                          named for this start (events 101 to 110, where a PC still writes them), with Windows' own figure. -->
                                     <StackPanel Visibility="{Binding ShowLonger, Converter={StaticResource Vis}}" Margin="0,0,0,14">

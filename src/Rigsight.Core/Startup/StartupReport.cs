@@ -476,15 +476,8 @@ public sealed class StartupReport
             : null;
     }
 
-    /// <summary>"What stands out today" with the longer start said in place of "Day started at …" (the same moment, the news of it).</summary>
-    public static List<Insight> WithStartLine(List<Insight> lines, Insight? start)
-    {
-        if (start is null) return lines;
-        int span = lines.FindIndex(i => i.Key == "span");
-        if (span >= 0) lines[span] = start;
-        else if (lines.Count < 5) lines.Add(start);
-        return lines;
-    }
+    /// <summary>"What stands out today" with the longer start after its other lines.</summary>
+    public static List<Insight> WithStartLine(List<Insight> lines, Insight? start) => start is null || lines.Count >= 5 ? lines : [.. lines, start];
 }
 
 /// <summary>The colour of the sentence's icon: blue, amber for longer, grey with nothing to set it against.</summary>

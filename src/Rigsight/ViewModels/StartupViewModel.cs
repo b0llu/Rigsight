@@ -29,7 +29,11 @@ public sealed record StartupSplitPart(string Brush, string Name, string Value, s
 
 /// <summary>A part of the opened start: its colour, its length (amber when it ran long; small and grey when there's no reading) and its usual.</summary>
 /// <param name="Over">Since 1.24, how far past its usual it ran ("+27s"), amber beside its length; empty when it didn't.</param>
-public sealed record StartupPartTile(string Name, string Brush, string Value, bool Warm, string Usual, bool Quiet = false, string Over = "");
+public sealed record StartupPartTile(string Name, string Brush, string Value, bool Warm, string Usual, bool Quiet = false, string Over = "")
+{
+    /// <summary>What the part covers, in its hover, where the chart's legend isn't there to say it.</summary>
+    public string? Tip { get; init; }
+}
 
 /// <summary>A line of "Apps that took longer to start": an app against its own usual, or what Windows itself named, with its icon where there's one.</summary>
 public sealed record StartupReportedRow(string? IconPath, string Letter, string Glyph, string Text, string? Sub)
@@ -67,6 +71,11 @@ public sealed record StartupAppChip(string Name, string? IconPath, string Letter
 /// <summary>The opened start (approved mock-up's startHero): its kind, length and verdict, its bar against its usual, its parts, its apps, and the two lists.</summary>
 public sealed class StartOpened
 {
+    /// <summary>The day's only start: no chart over it, its parts against their usual, its apps across the card (2026-12-28).</summary>
+    public bool Only { get; init; }
+    public int LaunchedColumns => Only ? 3 : 2;
+    public double SideMost => Only ? 440 : double.PositiveInfinity;
+    public System.Windows.GridLength SideGap => new(Only ? 56 : 36);
     public string Chip { get; init; } = "";
     public bool ChipBlue { get; init; }
     public string When { get; init; } = "";
@@ -162,7 +171,7 @@ public sealed partial class StartupViewModel : ObservableObject
     }
 
     [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowLoading), nameof(ShowReport), nameof(ShowEmptyCard), nameof(ShowEmptyChartCard), nameof(ShowChart))] private bool _loaded;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowLoading), nameof(ShowReport), nameof(ShowSummary), nameof(ShowEmptyCard), nameof(ShowEmptyChartCard), nameof(ShowChart))] private bool _loaded;
     public bool ShowLoading => !Loaded;
 
     /// <summary>The agent runs without admin rights (set by the shell). Nothing on this page needs them; kept for the log and Windows' own record.</summary>
@@ -229,7 +238,7 @@ public sealed partial class StartupViewModel : ObservableObject
 
     // ── The calm card where the period has no start with its length on record ──
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowReport), nameof(ShowEmptyCard), nameof(ShowEmptyChartCard), nameof(ShowChart))] private bool _showEmpty;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowReport), nameof(ShowSummary), nameof(ShowEmptyCard), nameof(ShowEmptyChartCard), nameof(ShowChart))] private bool _showEmpty;
     [ObservableProperty] private string _emptyTitle = "";
     [ObservableProperty] private string _emptyText = "";
     [ObservableProperty] private string _emptyBrush = "CpuBrush";
@@ -238,6 +247,13 @@ public sealed partial class StartupViewModel : ObservableObject
     /// <summary>Nothing on record at all yet (1.24, approved mock-up): the start chart stays, empty, with one line in it.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowEmptyCard), nameof(ShowEmptyChartCard))] private bool _showEmptyChart;
     public bool ShowEmptyChartCard => Loaded && ShowEmpty && ShowEmptyChart;
+    /// <summary>
+    /// A day with one start: the opened start says all of it, so the figures over it and a chart of one bar are left out (they
+    /// said its length four times and its parts three times, 2026-12-28).
+    /// </summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowSummary), nameof(ShowBars))] private bool _onlyStart;
+    public bool ShowSummary => ShowReport && !OnlyStart;
+    public bool ShowBars => !OnlyStart;
     /// <summary>The chart card: the period has starts and at least one with its length on record.</summary>
     public bool ShowChart => ShowReport && HasStarts;
 
@@ -346,6 +362,7 @@ public sealed partial class StartupViewModel : ObservableObject
             new StartupSplitPart(PartBrush(i), StartupWords.Part(i), StartupWords.PartLength(v), StartupWords.PartCovers(i))).Where((_, i) => i != 0 || p.Before > 0)] : [];
         SlowLine = r.Unit != ReportRange.Day && r.SlowestLonger is { } slow ? StartupWords.SlowLine(slow, today) ?? "" : "";
 
+        OnlyStart = IsOnly(r);
         bool year = r.Unit == ReportRange.Year;
         ChartTitle = year ? Lang.T("Every week") : r.Unit == ReportRange.Day ? Lang.T("Starts this day") : Lang.T("Every start");
         ChartHelp = year && r.FirstOnRecord is { } first
@@ -523,25 +540,29 @@ public sealed partial class StartupViewModel : ObservableObject
 
     // ── The opened start ──
 
+    private static bool IsOnly(StartupReport r) => r is { Unit: ReportRange.Day, Starts.Count: 1, HasMeasured: true };
+
     /// <summary>How many of a start's apps the opened start lists before "N more".</summary>
     private const int LaunchedShown = 6;
 
     private static StartOpened Open(StartView s, DateTime today, StartupPage page)
     {
         var bar = BarOf(s, today, page);
+        bool only = IsOnly(page.Report);
         // A partial start's figure is the parts it has; a missing part says so small in its own tile.
         string big = s.AfterUpdate ? (s.Length is double len ? StartupWords.Length(len) : "")
             : s.Measure is double m ? StartupWords.Length(m) : s.NotRecorded ? "" : StartupWords.Length(s.Known);
         var parts = Enumerable.Range(0, 3).Select(p =>
         {
-            string usual = s.PartUsuals[p] is { } pu ? StartupWords.PartUsual(pu) : "";
+            string usual = s.PartUsuals[p] is not { } pu ? "" : only && !s.AfterUpdate && s.PartOf(p) is double at ? StartupWords.PartAgainst(at, pu) : StartupWords.PartUsual(pu);
+            string? tip = only ? StartupWords.PartCovers(p) : null;
             var brush = PartBrush(p);
             // A hyphen that doesn't break: the tile wrapped "sign-" / "in".
             string name = StartupWords.Part(p).Replace('-', '‑');
             return s.PartOf(p) is double v
                 ? new StartupPartTile(name, brush, StartupWords.PartLength(v), s.PartLong(p), usual,
-                    Over: s.PartLong(p) ? $"+{StartupWords.Length(v - s.PartUsuals[p]!.Hi)}" : "")
-                : new StartupPartTile(name, brush, s.Pending && p > 0 ? Lang.T("Still to come") : Wording.NoReading, false, usual, Quiet: true);
+                    Over: s.PartLong(p) && !only ? $"+{StartupWords.Length(v - s.PartUsuals[p]!.Hi)}" : "") { Tip = tip }
+                : new StartupPartTile(name, brush, s.Pending && p > 0 ? Lang.T("Still to come") : Wording.NoReading, false, usual, Quiet: true) { Tip = tip };
         }).ToList();
 
         double longestApp = Math.Max(0.01, s.Apps.Select(a => a.Seconds).DefaultIfEmpty(0).Max());
@@ -570,7 +591,8 @@ public sealed partial class StartupViewModel : ObservableObject
         string subject = s.Measure is double sm && s.Usual is { } su ? StartupWords.HomeLine(sm, su) + "." : verdict;
         return new StartOpened
         {
-            Chip = StartupWords.Chip(s.Kind, s.AfterUpdate), ChipBlue = !s.AfterUpdate, When = StartupWords.When(s.Time, today),
+            Only = only,
+            Chip = StartupWords.Chip(s.Kind, s.AfterUpdate), ChipBlue = !s.AfterUpdate, When = only ? StartupWords.OnlyStart(s.Time, today) : StartupWords.When(s.Time, today),
             Big = big, BigWarm = s.Longer, Verdict = verdict, VerdictBrush = verdictBrush,
             Bar = bar, Usual = s.AfterUpdate || s.Measure is null ? null : s.Usual,
             UsualTip = s.Usual is { } u && !s.AfterUpdate && s.Measure is not null ? StartupWords.UsualBox(s.Kind, u) : null,
