@@ -46,7 +46,7 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
         foreach (var name in new[]
                  {
                      nameof(ActiveLine), nameof(GamesText), nameof(GamesLine), nameof(InternetText), nameof(InternetLine), nameof(HasEnergy), nameof(EnergyText), nameof(EnergyParts),
-                     nameof(TimeSplit), nameof(HasTimeSplit), nameof(TimeSplitNote), nameof(TimeRows), nameof(ShownInsights), nameof(HasMoreInsights), nameof(MoreInsightsText), nameof(UsualRows), nameof(HasUsual), nameof(UsualNow), nameof(ProblemsLine), nameof(ProblemsTone),
+                     nameof(TimeSplit), nameof(HasTimeSplit), nameof(TimeSplitNote), nameof(TimeRows), nameof(ShownInsights), nameof(NoInsightsText), nameof(HasMoreInsights), nameof(MoreInsightsText), nameof(UsualRows), nameof(HasUsual), nameof(UsualNow), nameof(ProblemsLine), nameof(ProblemsTone),
                      nameof(ProblemsText), nameof(UsualHoursName), nameof(HasPeriodTemps), nameof(BarsTitle), nameof(BarsTitleShown), nameof(TempsTitle), nameof(TempsData), nameof(TempsLegend),
                  })
             OnPropertyChanged(name);
@@ -291,6 +291,20 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     internal static readonly HashSet<string> SaidElsewhere = ["screen", "screen-compare", "gaming", "top-app", "net-recap", "crash", "app-crashes", "memory"];
     private List<Insight> _shownInsights = [];
     public List<Insight> ShownInsights => _shownInsights = Kept.Or(_shownInsights, [.. Insights.Where(i => !SaidOnThePage(i))]);
+
+    /// <summary>
+    /// In place of an empty list; null when there's something in it. Another card may have the period's crash or its heat:
+    /// then nothing else stood out.
+    /// </summary>
+    public string? NoInsightsText => Report is not { } r || ShownInsights.Count > 0 ? null
+        : (Insights.Any(HomeCards.NeedsLook), IncludesNow, r.Range == ReportRange.Day) switch
+        {
+            (true, true, _) => Lang.T("Nothing else so far."),
+            (true, false, _) => Lang.T("Nothing else stood out."),
+            (false, true, true) => Lang.T("Nothing yet today."),
+            (false, true, false) => Lang.T("Nothing out of the ordinary so far."),
+            _ => Lang.T("Nothing stood out."),
+        };
 
     /// <summary>How many of them the card has room for, strongest first (see <see cref="Controls.FitRows"/>); the rest are in the hover of "+2 more".</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasMoreInsights), nameof(MoreInsightsText))] private int _insightsFit = int.MaxValue;
@@ -869,6 +883,7 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
         OnPropertyChanged(nameof(ReportAskText));
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(InsightsTitle));
+        OnPropertyChanged(nameof(NoInsightsText));
         OnPropertyChanged(nameof(CoverageNote));
     }
 

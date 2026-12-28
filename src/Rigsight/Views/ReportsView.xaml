@@ -346,6 +346,8 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <TextBlock Grid.Row="1" Text="{Binding NoInsightsText}" Style="{StaticResource Muted}" Margin="0,6,0,0" VerticalAlignment="Top" TextWrapping="Wrap"
+                                       Visibility="{Binding NoInsightsText, Converter={StaticResource Vis}}" />
                             <!-- What there was no room for, in its hover, under the last one shown (see PlaceMore). -->
                             <TextBlock x:Name="MoreInsights" Grid.Row="1" Text="{Binding MoreInsightsText}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Body}" HorizontalAlignment="Left" VerticalAlignment="Top"
                                        Background="Transparent" ctl:RichTips.Make="{Binding MoreInsightsTip, Mode=OneTime}" Visibility="{Binding HasMoreInsights, Converter={StaticResource Vis}}" />
