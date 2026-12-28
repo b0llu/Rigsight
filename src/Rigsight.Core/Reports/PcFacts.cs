@@ -174,12 +174,13 @@ public sealed class PcFacts
             else
                 (f.Results, f.ResultsAt) = (ChangeEffects.Read(db, s), now); // as the pages have them (ReportService.ChangeResultsAsync)
             // As Home: the changes card's lines, and PC health without a change the changes card already says.
-            var lines = HomeCards.Changes(records.Changes, today, f.Results, ListMost);
+            var isNews = HomeNews.Of(s.Try, now);
+            var lines = HomeCards.Changes(records.Changes, today, f.Results, ListMost, isNews);
             f.Changes = lines;
             if ((needs & PcNeeds.Health) != 0)
             {
-                var worse = HomeCards.Worse(f.Results, today);
-                if (worse is not null && HomeCards.Changes(records.Changes, today, f.Results).Any(l => l.ChangeDay == worse.Day)) worse = null;
+                var worse = HomeCards.Worse(f.Results, today, isNews);
+                if (worse is not null && HomeCards.Changes(records.Changes, today, f.Results, isNews: isNews).Any(l => l.ChangeDay == worse.Day)) worse = null;
                 var parts = HomeCards.Health(report, records.Problems, records.Mains, drives ?? [], fullest, records.MainsLikely, records.Wear);
                 var health = parts.Select(i => new HealthLine(i.Icon, i.Line, HomeCards.NeedsLook(i))).ToList();
                 f.Health = HomeCards.HealthOrder(health, worse is null ? null : new HealthLine("", worse.Said, true), HomeCards.HeatSaid(parts), l => l.NeedsLook);

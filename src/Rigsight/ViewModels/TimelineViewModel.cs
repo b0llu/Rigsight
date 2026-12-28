@@ -1326,6 +1326,7 @@ public sealed partial class TimelineViewModel(ReportService reports, Action<Date
     /// <summary>Opens the result of a day's big changes (from this page, Home, Reports or Crashes); false when there is none.</summary>
     public bool OpenChange(DateTime day)
     {
+        Services.TryActions.OpenResult(result);
         if (!_results.TryGetValue(day.Date, out var result)) return false;
         Opened = CaseOf(result);
         ChangeOpened?.Invoke();

@@ -30,7 +30,7 @@ public static class HomeCards
     /// <summary>How many lines each small card holds on Home.</summary>
     public const int Lines = 4;
 
-    /// <summary>How long the latest change that made a difference stays on top of "What changed lately".</summary>
+    /// <summary>How long after a change what it made better or worse can still be on Home (see <see cref="HomeNews"/> for when it leaves sooner).</summary>
     public const int PinDays = ChangeEffects.WindowDays;
 
     /// <summary>What the cards read from the records: the last 30 days' changes, and the last 7 days' problems.</summary>
@@ -87,13 +87,15 @@ public static class HomeCards
 
     /// <summary>
     /// "What changed lately": each change in a few words with when, newest first; the latest big change that made
-    /// something better or worse stays on top for two weeks as what it did ("Crimson Desert runs 10° hotter on the GPU
-    /// since driver 618.10").
+    /// something better or worse stays on top as what it did ("Crimson Desert runs 10° hotter on the GPU since driver
+    /// 618.10") while it's news. An older result doesn't take its place once it's read.
     /// </summary>
-    public static List<ChangeCardLine> Changes(IEnumerable<SystemChange> changes, DateTime today, IReadOnlyDictionary<DateTime, ChangeResult> results, int count = Lines)
+    /// <param name="isNews">Whether a result is still news here (<see cref="HomeNews.Of"/>); null: every one is.</param>
+    public static List<ChangeCardLine> Changes(IEnumerable<SystemChange> changes, DateTime today, IReadOnlyDictionary<DateTime, ChangeResult> results, int count = Lines, Func<ChangeResult, bool>? isNews = null)
     {
         var list = changes.ToList();
         var pinned = results.Values.Where(r => r.Day >= today.AddDays(-PinDays) && list.Contains(r.Main)).MaxBy(r => r.Day);
+        if (pinned is not null && isNews?.Invoke(pinned) == false) pinned = null;
         // Shortened on the saved English, then shown in the language in use.
         var rest = list.Where(c => c != pinned?.Main).OrderByDescending(c => c.Time).Take(pinned is null ? count : count - 1)
             .Select(c => new ChangeCardLine(c, SavedText.Show(Brief(c.Title)), DayWord(c.Time.Date, today))).ToList();
@@ -101,9 +103,10 @@ public static class HomeCards
         return [new ChangeCardLine(pinned.Main, pinned.Said, DayWord(pinned.Day, today), pinned.Tone, pinned.Day), .. rest];
     }
 
-    /// <summary>A change that made things worse, when it's likely the change and still recent: the only result PC health calls out.</summary>
-    public static ChangeResult? Worse(IReadOnlyDictionary<DateTime, ChangeResult> results, DateTime today) =>
-        results.Values.Where(r => r is { Tone: EffectTone.Worse, Sure: Confidence.Likely } && r.Day >= today.AddDays(-PinDays)).MaxBy(r => r.Day);
+    /// <summary>A change that made things worse, when it's likely the change and still news: the only result PC health calls out.</summary>
+    public static ChangeResult? Worse(IReadOnlyDictionary<DateTime, ChangeResult> results, DateTime today, Func<ChangeResult, bool>? isNews = null) =>
+        results.Values.Where(r => r is { Tone: EffectTone.Worse, Sure: Confidence.Likely } && r.Day >= today.AddDays(-PinDays)).MaxBy(r => r.Day) is { } worse
+        && isNews?.Invoke(worse) != false ? worse : null;
 
     /// <summary>
     /// PC health, a statement a line: the PC's own parts against its usual (UsualLines.Health, the same words as the

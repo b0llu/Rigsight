@@ -463,14 +463,16 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
         {
             _tryHooked = true;
             TryActions.Changed += SplitHidden;
+            TryActions.News += () => _ = LoadCardsAsync();
         }
         var now = DateTime.Now;
         var read = await reports.QueryAsync((db, s) => HomeCards.Read(db, s, now));
         var results = await reports.ChangeResultsAsync();
         if (run != _cardsRun) { await _cardsLoad; return; } // a newer load started meanwhile: its lines are the ones shown
-        var changeLines = HomeChangeLines(read?.Changes ?? [], now.Date, results);
+        var isNews = TryActions.Settings is { } settings ? HomeNews.Of(settings.Current.Try, now) : null;
+        var changeLines = HomeChangeLines(read?.Changes ?? [], now.Date, results, isNews);
         // One fact, one line: a change that made things worse, on top of "What changed lately", isn't said again here.
-        var worse = WorseLine(results, now.Date);
+        var worse = WorseLine(results, now.Date, isNews);
         if (worse is not null && changeLines.Any(l => l.ChangeDay == worse.ChangeDay)) worse = null;
         Changes = Kept.Or(Changes, changeLines);
         // Built here and handed over whole: adding the slow line to _allHealth after the wait below added it again for
@@ -483,27 +485,29 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
                 null, true, l => l.TextBrush == "WarmBrush");
         _allHealth = health;
         SplitHidden();
+        foreach (var day in changeLines.Concat(health).Select(l => l.ChangeDay).OfType<DateTime>().Distinct())
+            if (results.TryGetValue(day, out var shown)) TryActions.ShowResult(shown);
     }
 
-    /// <summary>How long the latest change that made a difference stays on top of "What changed lately".</summary>
+    /// <summary>How long after a change what it did can still be on Home (<see cref="HomeCards.PinDays"/>).</summary>
     internal const int PinDays = HomeCards.PinDays;
 
     /// <summary>
-    /// PC health's line for a change that made things worse, when it's likely the change and still recent: the only
+    /// PC health's line for a change that made things worse, when it's likely the change and still news: the only
     /// result Home calls out on its own.
     /// </summary>
-    internal static HomeLine? WorseLine(IReadOnlyDictionary<DateTime, Core.Reports.ChangeResult> results, DateTime today) =>
-        HomeCards.Worse(results, today) is { } r
+    internal static HomeLine? WorseLine(IReadOnlyDictionary<DateTime, Core.Reports.ChangeResult> results, DateTime today, Func<ChangeResult, bool>? isNews = null) =>
+        HomeCards.Worse(results, today, isNews) is { } r
             ? new HomeLine("\uE7BA", "WarmBrush", r.Said) { ChangeDay = r.Day, TextBrush = "WarmBrush" }
             : null;
 
     /// <summary>
     /// "What changed lately" as Home reads it (worked out in <see cref="HomeCards.Changes"/>): each change in a few words
-    /// with when at the right; the latest big change that made something better or worse stays on top for two weeks as
+    /// with when at the right; the latest big change that made something better or worse stays on top while it's news, as
     /// what it did, opening its before and after.
     /// </summary>
-    internal static List<HomeLine> HomeChangeLines(IEnumerable<SystemChange> changes, DateTime today, IReadOnlyDictionary<DateTime, Core.Reports.ChangeResult> results) =>
-        [.. HomeCards.Changes(changes, today, results, CardLines).Select(l => ChangeLines([l.Change], 1, _ => "")[0] with
+    internal static List<HomeLine> HomeChangeLines(IEnumerable<SystemChange> changes, DateTime today, IReadOnlyDictionary<DateTime, Core.Reports.ChangeResult> results, Func<ChangeResult, bool>? isNews = null) =>
+        [.. HomeCards.Changes(changes, today, results, CardLines, isNews).Select(l => ChangeLines([l.Change], 1, _ => "")[0] with
         {
             Text = l.Text, Detail = null, When = l.When, ChangeDay = l.ChangeDay,
             TextBrush = l.Tone is null ? null : l.Tone == Core.Reports.EffectTone.Worse ? "WarmBrush" : "GoodBrush",
@@ -548,6 +552,7 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
     [RelayCommand]
     private void OpenLine(HomeLine line)
     {
+        if (line.Key == Core.Slow.SlowHome.Key) TryActions.OpenSlow();
         if (line.ChangeDay is { } day) OpenChange?.Invoke(day);
         else if (line.Opens == InsightOpens.YourUsual) ShowUsual?.Invoke();
         else if (line.Opens == InsightOpens.Sensors) OpenSensors?.Invoke();

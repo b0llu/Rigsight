@@ -82,6 +82,29 @@ public static class TryActions
         if (!quiet) HiddenChanged();
     }
 
+    /// <summary>Home shows a change's result: the days it stays unopened count from the first time (<see cref="Core.Reports.HomeNews"/>).</summary>
+    public static void ShowResult(Core.Reports.ChangeResult result) =>
+        Settings?.Update(s => Core.Reports.HomeNews.Show(s.Try, result, DateTime.Now));
+
+    /// <summary>A change's before and after was opened, from whichever page: it's no longer news on Home.</summary>
+    public static void OpenResult(Core.Reports.ChangeResult result)
+    {
+        Log.Write("try", $"Opened the before and after of {result.Day:yyyy-MM-dd} ({result.Sure}): off Home");
+        Settings?.Update(s => Core.Reports.HomeNews.Open(s.Try, result, DateTime.Now));
+        News?.Invoke();
+    }
+
+    /// <summary>PC health's line about slow moments was opened: back once it has happened as often again.</summary>
+    public static void OpenSlow()
+    {
+        Log.Write("try", "Opened slow moments from PC health: off Home until they come back");
+        Settings?.Update(s => s.Try.SlowRead = DateTime.Now);
+        News?.Invoke();
+    }
+
+    /// <summary>Something on Home was opened, so it's no longer news there: Home reads its cards again.</summary>
+    public static event Action? News;
+
     /// <summary>How a hidden line read when Home first hid it ("" until then); null when it isn't hidden.</summary>
     public static string? HiddenAs(string homeKey) => Settings?.Current.Try.Hidden is { } h && h.TryGetValue(homeKey, out var was) ? was : null;
 
