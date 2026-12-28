@@ -252,18 +252,6 @@ public sealed partial class HomeViewModel
     [RelayCommand]
     private void OpenApp(AppStat app) => NavigateTo?.Invoke("apps", app.Exe);
 
-    // ── "What stands out today" with nothing behind it yet ──
-
-    /// <summary>Days of history before anything can stand out against the PC's other days.</summary>
-    internal const int StandOutDays = 3;
-
-    private bool TooSoonToStandOut => _firstDay is not { } first || (DateTime.Today - first).TotalDays < StandOutDays;
-
-    /// <summary>In the place of "Nothing out of the ordinary so far." on the first days, which would compare with nothing.</summary>
-    public IReadOnlyList<HomeLine> StandOutSoon => ShowNoInsights && TooSoonToStandOut ? [SoonLine] : [];
-    private static readonly HomeLine SoonLine = new("\uE916", "FaintBrush", Lang.T("Too soon to say what stands out")) { TextBrush = "MutedBrush" };
-    public bool ShowNothingOut => ShowNoInsights && !TooSoonToStandOut;
-
     /// <summary>The hover's own words for where the history can't be compared yet: the two kinds PC health adds in grey.</summary>
     private HealthGaps Gaps(HomeCards.Records? read)
     {

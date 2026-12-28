@@ -52,8 +52,27 @@ public partial class ReportsView : UserControl
         var rows = (Controls.FitRows)sender;
         rows.Fitted -= PlaceMore;
         rows.Fitted += PlaceMore;
+        _standsOut = rows;
+        ShowAllWhenStacked();
         PlaceMore(rows);
     }
+
+    private Controls.FitRows? _standsOut;
+
+    private void TopPair_SizeChanged(object sender, SizeChangedEventArgs e) => ShowAllWhenStacked();
+
+    /// <summary>Under Where the time went (a narrow page) there is no card beside it to end with, so it lists everything.</summary>
+    private void ShowAllWhenStacked()
+    {
+        if (_standsOut is not { } rows) return;
+        int least = TopPair.Stacks(TopPair.ActualWidth) ? int.MaxValue - 1 : LeastBeside;
+        if (rows.Least == least) return;
+        rows.Least = least;
+        rows.InvalidateMeasure();
+    }
+
+    /// <summary>The fewest lines of What stands out beside Where the time went, whatever that card's height.</summary>
+    private const int LeastBeside = 5;
 
     private void PlaceMore(Controls.FitRows rows)
     {

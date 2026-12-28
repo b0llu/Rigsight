@@ -61,7 +61,7 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TodayTopApps), nameof(TodayTopMax), nameof(TodayInsights), nameof(DashboardInsights), nameof(HasTodayData), nameof(ShowLearning),
-        nameof(TodayInternet), nameof(TodayInternetLine), nameof(ShowNoInsights), nameof(StandOutSoon), nameof(ShowNothingOut))]
+        nameof(TodayInternet), nameof(TodayInternetLine), nameof(ShowStandOut), nameof(LowerCards), nameof(DateText))]
     private Report? _today;
 
     /// <summary>What was downloaded today, and by what mostly ("Mostly Google Chrome"); a dash before anything is.</summary>
@@ -103,12 +103,11 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
     private static List<AppStat> TopApps(Report? r, int count = 3) => HomeCards.TopApps(r, count);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLearning), nameof(ShowRecapEmpty), nameof(ShowNoInsights), nameof(ShowNoChanges), nameof(StandOutSoon), nameof(ShowNothingOut))]
+    [NotifyPropertyChangedFor(nameof(ShowLearning), nameof(ShowRecapEmpty), nameof(ShowStandOut), nameof(LowerCards), nameof(ShowNoChanges))]
     private bool _loaded;
 
     // What a card says when it has nothing, only once the history has been read: until then it shows that it's loading.
     public bool ShowRecapEmpty => Loaded && !RecapLoading && !RecapHasData;
-    public bool ShowNoInsights => Loaded && TodayInsights.Count == 0;
     public bool ShowNoChanges => Loaded && !HasChanges;
 
     [ObservableProperty]
@@ -250,7 +249,8 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
         _ => Lang.T("Good evening"),
     };
 
-    public string DateText => DateTime.Now.ToString("dddd, d MMMM");
+    /// <summary>"Monday, 28 December · Day started at 8:13 AM"; the date alone until today has a start.</summary>
+    public string DateText => DateTime.Now.ToString("dddd, d MMMM") + (Today is { } t && InsightEngine.DayStartLine(t) is { } started ? " · " + started : "");
 
     public bool HasTodayData => Today is { HasData: true };
     public List<AppStat> TodayTopApps => HomeCards.TopToday(Today);
@@ -264,8 +264,14 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
     private static readonly HashSet<string> InHealth = ["usual-heat", "usual-problems", "usual-power", "fan-stopped", "fan-slower", "fan-older"];
     public List<Insight> TodayInsights => Core.Startup.StartupReport.WithStartLine(HomeCards.HomeStandOut(Today, InHealth), StartLine);
 
-    /// <summary>Today's first full start, when it was clearly longer than its usual (1.22.0): said in place of "Day started at …".</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(TodayInsights))] private Insight? _startLine;
+    /// <summary>Today's first full start, when it was clearly longer than its usual (1.22.0): said in "What stands out today".</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(TodayInsights), nameof(ShowStandOut), nameof(LowerCards))] private Insight? _startLine;
+
+    /// <summary>The card is there only while it has something the rest of Home doesn't say.</summary>
+    public bool ShowStandOut => Loaded && TodayInsights.Count > 0;
+    /// <summary>The cards along Home's foot, side by side.</summary>
+    public int LowerCards => ShowStandOut ? 3 : 2;
+
     /// <summary>A dashboard's highlights: today's lines with what PC health says on Home (a dashboard has no PC health).</summary>
     public List<Insight> DashboardInsights => HomeCards.StandOut(Today);
 
@@ -381,8 +387,6 @@ public sealed partial class HomeViewModel(ReportService reports, LiveData live) 
         Periods = PeriodsFor(_firstDay, DateTime.Today);
         OnPropertyChanged(nameof(RecapDays));
         OnPropertyChanged(nameof(RecapEmptyText));
-        OnPropertyChanged(nameof(StandOutSoon));
-        OnPropertyChanged(nameof(ShowNothingOut));
         if (!Periods.Contains(Period)) Period = RecapPeriod.Yesterday;
         await LoadRecapAsync();
         YesterdayChanged();

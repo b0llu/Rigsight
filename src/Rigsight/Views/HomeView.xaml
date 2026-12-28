@@ -473,7 +473,7 @@
                             <!-- The days a week, month or year covers, quietly under its title (issue #7). -->
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding RecapTitle}" Style="{StaticResource H2}" />
-                                <TextBlock Text="{Binding RecapDays}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" Margin="0,2,0,0"
+                                <TextBlock Text="{Binding RecapDays}" Style="{StaticResource Muted}" TextWrapping="Wrap" FontSize="{x:Static ctl:TextSize.Detail}" Margin="0,2,0,0"
                                            Visibility="{Binding RecapDays, Converter={StaticResource Vis}}" />
                             </StackPanel>
                         </DockPanel>
@@ -610,18 +610,13 @@
                 </ctl:SmoothBorder>
             </Grid>
 
-            <!-- Three small cards: today's lines, the latest of the Timeline, and a line each on what can go wrong. -->
-            <UniformGrid Columns="3" Margin="-9,0,-9,0">
-                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="9,18,9,0" Padding="20,18,20,14">
+            <!-- Two small cards: the latest of the Timeline, and a line each on what can go wrong; before them today's
+                 lines, on a day with something the rest of the page doesn't say. -->
+            <UniformGrid Columns="{Binding LowerCards}" Margin="-9,0,-9,0">
+                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="9,18,9,0" Padding="20,18,20,14" Visibility="{Binding ShowStandOut, Converter={StaticResource Vis}}">
                     <StackPanel>
                         <TextBlock Text="{ctl:T 'What stands out today'}" Style="{StaticResource H2}" Margin="0,0,0,7" />
                         <ItemsControl ItemsSource="{Binding TodayInsights}" ItemTemplate="{StaticResource InsightLine}" Focusable="False" />
-                        <TextBlock Text="{ctl:T 'Nothing out of the ordinary so far.'}" Style="{StaticResource Muted}" Margin="0,7"
-                                   Visibility="{Binding ShowNothingOut, Converter={StaticResource Vis}}" />
-                        <!-- The first days: there's nothing yet for anything to stand out against (1.24). -->
-                        <ItemsControl ItemsSource="{Binding StandOutSoon}" ItemTemplate="{StaticResource CardLine}" Focusable="False" />
-                        <ctl:Spinner Late="True" Width="20" Height="20" StrokeThickness="2" HorizontalAlignment="Center" Margin="0,22"
-                                     Visibility="{Binding Loaded, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                     </StackPanel>
                 </ctl:SmoothBorder>
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="9,18,9,0" Padding="20,18,20,14">

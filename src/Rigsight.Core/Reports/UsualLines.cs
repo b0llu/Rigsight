@@ -11,7 +11,7 @@ namespace Rigsight.Core.Reports;
 public static class UsualLines
 {
     // Icons (Segoe Fluent), as the insight list has them.
-    private const string IconCompare = "", IconTemp = "", IconWarn = "", IconGood = "", IconFan = "", IconPower = "";
+    private const string IconCompare = "", IconTemp = "", IconWarn = "", IconGood = "", IconFan = "", IconPower = "";
 
     /// <summary>
     /// The span the PC's problems are counted over, after a statement: a day is read with the 6 days before it ("in the
@@ -136,8 +136,8 @@ public static class UsualLines
         else if (gaps?.FansTooSoon == true) list.Add(new Insight(IconFan, Lang.T("Too soon to say for fans"), InsightTone.Neutral, SoonKey));
         else if (gaps?.FansUnread == true) list.Add(new Insight(IconFan, Lang.T("Fans aren't read without admin rights"), InsightTone.Neutral, UnreadKey));
 
-        // The power's shut-offs: said with "No PC problems" in one line (two side by side read as a contradiction, 1.24), on a
-        // line of their own beside problems, and as the insight, in amber, when they jumped far past their usual.
+        // The power's shut-offs: a line of their own, in place of "No PC problems" where there were none (the two side by side
+        // read as a contradiction, 1.24), and as the insight, in amber, when they jumped far past their usual.
         var power = insights.FirstOrDefault(i => i.Key == "usual-power");
         int powerAll = usual?.Problems is { } seen ? seen.PowerNow : cuts, powerLikely = usual?.Problems is { } seen2 ? seen2.PowerLikelyNow : cutsLikely ?? cuts;
         bool powerSaid = power is not null || powerAll == 0;
@@ -147,18 +147,13 @@ public static class UsualLines
             string? words = usual?.Problems is { Now.Count: > 0 } pr ? pr.Words
                 : problems.Count > 0 && usual?.Problems is null ? problems.GroupBy(k => k).OrderByDescending(g => g.Count()).Select(g => Wording.Count(g.Key, g.Count())).Aggregate((a, b) => Lang.T($"{a} and {b}"))
                 : null;
-            if (words is null && !powerSaid)
-            {
-                list.Add(new Insight(IconGood, Lang.T($"No PC problems {week}, apart from {Wording.PowerOffsThat(powerLikely, powerAll)}"), InsightTone.Good, "power-cuts"));
-                powerSaid = true;
-            }
             // Windows' records not read yet (a new install's first seconds): nothing is said, rather than "none".
-            else if (words is not null || gaps?.ProblemsUnread != true) list.Add(words is null
+            if (words is not null || (powerSaid && gaps?.ProblemsUnread != true)) list.Add(words is null
                 ? new Insight(IconGood, Lang.T($"No PC problems {week}"), InsightTone.Good, "no-problems")
                 : new Insight(IconWarn, $"{Wording.Capital(words)} {week}", InsightTone.Neutral, "pc-problems"));
         }
         if (power is not null) list.Add(power);
-        else if (!powerSaid) list.Add(new Insight(IconPower, $"{Wording.Capital(Wording.PowerOffs(powerLikely, powerAll))} {week}", InsightTone.Neutral, "power-cuts"));
+        else if (!powerSaid) list.Add(new Insight(IconPower, Wording.PowerOffsIn(powerLikely, powerAll, week), InsightTone.Neutral, "power-cuts"));
         return InsightLinks.Apply(list);
     }
 

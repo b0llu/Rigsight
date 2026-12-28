@@ -47,7 +47,7 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
                  {
                      nameof(ActiveLine), nameof(GamesText), nameof(GamesLine), nameof(InternetText), nameof(InternetLine), nameof(HasEnergy), nameof(EnergyText), nameof(EnergyParts),
                      nameof(TimeSplit), nameof(HasTimeSplit), nameof(TimeSplitNote), nameof(TimeRows), nameof(ShownInsights), nameof(NoInsightsText), nameof(HasMoreInsights), nameof(MoreInsightsText), nameof(UsualRows), nameof(HasUsual), nameof(UsualNow), nameof(ProblemsLine), nameof(ProblemsTone),
-                     nameof(ProblemsText), nameof(UsualHoursName), nameof(HasPeriodTemps), nameof(BarsTitle), nameof(BarsTitleShown), nameof(TempsTitle), nameof(TempsData), nameof(TempsLegend),
+                     nameof(ProblemsText), nameof(ProblemsTitle), nameof(UsualHoursName), nameof(HasPeriodTemps), nameof(BarsTitle), nameof(BarsTitleShown), nameof(TempsTitle), nameof(TempsData), nameof(TempsLegend),
                  })
             OnPropertyChanged(name);
     }
@@ -156,7 +156,11 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     private int PowerCount => Crashes.Count(c => PcUsual.LooksLikePower(c.Event, c.Finding));
     private int PowerLikelyCount => Crashes.Count(c => PcUsual.ShutOffOf(c.Event, c.Finding) == ShutOff.PowerLikely);
 
-    public string ProblemsText => PcProblems.Count == 0 ? Lang.T("None") : PcProblems.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
+    /// <summary>Nothing went wrong but shut-offs that were possibly the power: the tile counts those, under their own name, in grey.</summary>
+    private bool OnlyPower => PcProblems.Count == 0 && PowerCount > 0;
+    public string ProblemsTitle => !OnlyPower ? Lang.T("PC PROBLEMS") : PowerCount == 1 ? Lang.T("SUDDEN SHUT-OFF") : Lang.T("SUDDEN SHUT-OFFS");
+    public string ProblemsText => OnlyPower ? PowerCount.ToString(System.Globalization.CultureInfo.CurrentCulture)
+        : PcProblems.Count == 0 ? Lang.T("None") : PcProblems.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
     /// <summary>
     /// The number's colour, by the same rule as everywhere in R4: amber only when more than usual (or, where there is no
@@ -174,8 +178,15 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
             // Against the usual where the period has its card (a week, a month); else what they were.
             // ("As usual" only for some: none is said as none, and app crashes after it aren't "usual").
             string? first = pc.Count > 0 && PcUsual.CardRows(Report).FirstOrDefault(r => r.Key == "problems") is { } row ? row.Means
-                : pc.Count > 0 ? string.Join(", ", pc.GroupBy(c => c.Event.Kind).Select(g => Core.Wording.Count(g.Key, g.Count()))) : null;
-            var parts = new[] { first, apps > 0 ? Core.Wording.Count(Core.Stability.CrashKind.AppCrash, apps) : null, PowerCount > 0 ? Core.Wording.PowerCutsApart(PowerLikelyCount, PowerCount) : null }
+                : pc.Count > 0 ? string.Join(", ", pc.GroupBy(c => c.Event.Kind).Select(g => Core.Wording.Count(g.Key, g.Count())))
+                : OnlyPower ? (PowerCount == 1, PowerLikelyCount == PowerCount) switch
+                {
+                    (true, true) => Lang.T("Likely a power cut"),
+                    (true, false) => Lang.T("Possibly a power cut"),
+                    (false, true) => Lang.T("Likely power cuts"),
+                    _ => Lang.T("Possibly power cuts"),
+                } : null;
+            var parts = new[] { first, apps > 0 ? Core.Wording.Count(Core.Stability.CrashKind.AppCrash, apps) : null, PowerCount > 0 && !OnlyPower ? Core.Wording.PowerCutsApart(PowerLikelyCount, PowerCount) : null }
                 .Where(t => t is not null).ToList();
             return parts.Count == 0 ? Lang.T("No PC problems") : string.Join(" · ", parts);
         }
@@ -290,7 +301,29 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     // (the Apps table's Memory peak).
     internal static readonly HashSet<string> SaidElsewhere = ["screen", "screen-compare", "gaming", "top-app", "net-recap", "crash", "app-crashes", "memory"];
     private List<Insight> _shownInsights = [];
-    public List<Insight> ShownInsights => _shownInsights = Kept.Or(_shownInsights, [.. Insights.Where(i => !SaidOnThePage(i))]);
+    public List<Insight> ShownInsights => _shownInsights = Kept.Or(_shownInsights, [.. ShutOffLine, .. Insights.Where(i => !SaidOnThePage(i))]);
+
+    /// <summary>The PC shutting off by itself comes first, and opens on Crashes: its card is far down the page (2026-12-28).</summary>
+    private IEnumerable<Insight> ShutOffLine
+    {
+        get
+        {
+            var offs = Crashes.Where(c => c.Event.Kind == Core.Stability.CrashKind.UnexpectedShutdown && PcUsual.IsPcProblem(c.Event)).OrderByDescending(c => c.Time).ToList();
+            if (offs.Count == 0 || Report is not { } r) return [];
+            string? game = offs.All(c => c.FrontIsGame && c.FrontApp == offs[0].FrontApp) ? offs[0].FrontApp : null;
+            string text = Core.Wording.ShutOffs([.. offs.Select(c => c.Time)], game, offs.All(c => PcUsual.LooksLikePower(c.Event, c.Finding)), DateTime.Today, ReportBuilder.IsDayLike(r.Range, r.From, r.To));
+            return [new Insight("\uE7E8", text, InsightTone.Neutral, "power-cuts") { Opens = InsightOpens.Crashes }];
+        }
+    }
+
+    /// <summary>Opens the Crashes page on this report's period (the shut-offs' line); set by the window.</summary>
+    public Action<DateTime, DateTime>? OpenCrashes { get; set; }
+
+    [RelayCommand]
+    private void OpenInsight(Insight line)
+    {
+        if (line.Opens == InsightOpens.Crashes && Report is { } r) OpenCrashes?.Invoke(r.From, r.To);
+    }
 
     /// <summary>
     /// In place of an empty list; null when there's something in it. Another card may have the period's crash or its heat:
@@ -471,7 +504,8 @@ public sealed partial class ReportsViewModel(ReportService reports) : Observable
     public List<Insight> Insights => _insights = Kept.Or(_insights, Report?.Insights ?? []);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CrashesShown), nameof(HasMoreCrashes), nameof(MoreCrashesText), nameof(ProblemsText), nameof(ProblemsLine), nameof(ProblemsTone))]
+    [NotifyPropertyChangedFor(nameof(CrashesShown), nameof(HasMoreCrashes), nameof(MoreCrashesText), nameof(ProblemsText), nameof(ProblemsTitle), nameof(ProblemsLine), nameof(ProblemsTone),
+        nameof(ShownInsights), nameof(NoInsightsText), nameof(HasMoreInsights), nameof(MoreInsightsText))]
     private List<CrashRow> _crashes = [];
 
     // A month can list dozens of crashes. The list sits mid-page (more sections follow), so it starts short and grows

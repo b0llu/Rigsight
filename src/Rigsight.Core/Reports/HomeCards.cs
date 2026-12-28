@@ -202,9 +202,12 @@ public static class HomeCards
     /// </summary>
     public static List<Insight> StandOut(Report? today) => today?.Insights.Where(i => !ShownElsewhere.Contains(i.Key) && i.Key != "net-recap").Take(5).ToList() ?? [];
 
-    /// <summary>Home's own "What stands out today": as <see cref="StandOut"/>, less what PC health says beside it.</summary>
+    // The most-used list has today's games, and the line under the greeting has when the day started.
+    private static readonly HashSet<string> SaidOnHome = ["gaming", "span"];
+
+    /// <summary>Home's own "What stands out today": as <see cref="StandOut"/>, less what the rest of Home says already.</summary>
     public static List<Insight> HomeStandOut(Report? today, IReadOnlySet<string> inHealth) =>
-        today?.Insights.Where(i => !ShownElsewhere.Contains(i.Key) && !inHealth.Contains(i.Key) && i.Key != "net-recap").Take(5).ToList() ?? [];
+        today?.Insights.Where(i => !ShownElsewhere.Contains(i.Key) && !SaidOnHome.Contains(i.Key) && !inHealth.Contains(i.Key) && i.Key != "net-recap").Take(5).ToList() ?? [];
 
     /// <summary>The apps used most today, as Home lists them: half a minute or more, Windows' own parts left out.</summary>
     public static List<AppStat> TopToday(Report? today, int count = 6) =>

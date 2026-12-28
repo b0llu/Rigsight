@@ -135,10 +135,37 @@ public static class Wording
     public static string PowerOffs(int likely, int all) =>
         all == likely ? PowerCuts(all) : all == 1 ? Lang.T("1 shut-off, possibly the power") : likely == 0 ? Lang.T($"{all} shut-offs, possibly the power") : Lang.T($"{all} shut-offs, likely or possibly the power");
 
-    /// <summary>The same inside a sentence, after "apart from": "1 shut-off that was possibly the power", "2 likely power cuts".</summary>
-    public static string PowerOffsThat(int likely, int all) =>
-        all == likely ? PowerCuts(all) : all == 1 ? Lang.T("1 shut-off that was possibly the power")
-            : likely == 0 ? Lang.T($"{all} shut-offs that were possibly the power") : Lang.T($"{all} shut-offs that were likely or possibly the power");
+    /// <summary>The same with when they were (<paramref name="when"/>: "in the last 7 days"): "2 sudden shut-offs in the last 7 days, possibly power cuts".</summary>
+    public static string PowerOffsIn(int likely, int all, string when) =>
+        all == likely ? $"{PowerCuts(all)} {when}" : all == 1 ? Lang.T($"1 sudden shut-off {when}, possibly a power cut")
+            : likely == 0 ? Lang.T($"{all} sudden shut-offs {when}, possibly power cuts") : Lang.T($"{all} sudden shut-offs {when}, likely or possibly power cuts");
+
+    /// <summary>
+    /// The PC shutting off by itself in a period, as one line: how often, in which game (null: none, or not the same one) and
+    /// when. <paramref name="times"/> newest first; <paramref name="power"/>: every one was possibly a power cut.
+    /// </summary>
+    public static string ShutOffs(IReadOnlyList<DateTime> times, string? game, bool power, DateTime today, bool isDay)
+    {
+        string When(DateTime t) => isDay ? Lang.T($"at {TimeText.Time(t)}")
+            : t.Date == today ? Lang.T("today") : t.Date == today.AddDays(-1) ? Lang.T("yesterday") : Lang.T($"on {TimeText.At(t, "ddd d MMM")}");
+        int n = times.Count;
+        string when = n > 2 ? When(times[0]) : JoinAnd(times.Reverse().Select(When).Distinct());
+        return (n, game, power) switch
+        {
+            (1, null, true) => Lang.T($"The PC shut off suddenly {when}, possibly a power cut."),
+            (1, null, false) => Lang.T($"The PC shut off suddenly {when}."),
+            (1, _, true) => Lang.T($"The PC shut off suddenly in {game} {when}, possibly a power cut."),
+            (1, _, false) => Lang.T($"The PC shut off suddenly in {game} {when}."),
+            (2, null, true) => Lang.T($"The PC shut off suddenly twice, {when}, possibly a power cut each time."),
+            (2, null, false) => Lang.T($"The PC shut off suddenly twice, {when}."),
+            (2, _, true) => Lang.T($"The PC shut off suddenly twice in {game}, {when}, possibly a power cut each time."),
+            (2, _, false) => Lang.T($"The PC shut off suddenly twice in {game}, {when}."),
+            (_, null, true) => Lang.T($"The PC shut off suddenly {n} times, most recently {when}, possibly a power cut each time."),
+            (_, null, false) => Lang.T($"The PC shut off suddenly {n} times, most recently {when}."),
+            (_, _, true) => Lang.T($"The PC shut off suddenly {n} times in {game}, most recently {when}, possibly a power cut each time."),
+            _ => Lang.T($"The PC shut off suddenly {n} times in {game}, most recently {when}."),
+        };
+    }
 
     /// <summary>
     /// Under Reports' PC PROBLEMS, where they're not among them (1.24.0): the shut-offs that were the mains, said as no surer

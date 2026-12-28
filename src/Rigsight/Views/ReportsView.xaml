@@ -133,7 +133,7 @@
                     </Border>
                     <Border Style="{StaticResource Tile}">
                         <StackPanel>
-                            <TextBlock Text="{ctl:T 'PC PROBLEMS'}" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding ProblemsTitle}" Style="{StaticResource Caption}" />
                             <!-- Amber when more than usual, green with none, plain as usual (in the style: a colour set on the element would win over the trigger). -->
                             <TextBlock ctl:CountUp.Text="{Binding ProblemsText}">
                                 <TextBlock.Style>
@@ -157,54 +157,103 @@
 
                 <!-- Where the time went: a row for each kind of app, biggest first, every bar from the same edge (one bar cut into
                      pieces was hard to read past its first piece); its time, its share and its apps. A click shows that kind alone
-                     on the days under it (mock-up FRqgRz6oR4PjbazDL4wt3x, option A). -->
-                <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,13,0,0" Visibility="{Binding HasTimeSplit, Converter={StaticResource Vis}}">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Right" ctl:CountUp.Text="{Binding TimeSplitNote}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" />
-                            <TextBlock Text="{ctl:T 'Where the time went'}" Style="{StaticResource H2}" />
+                     on the days under it (mock-up FRqgRz6oR4PjbazDL4wt3x, option A). What stands out is beside it, on the first
+                     screen (2026-12-28: it was under two big charts). -->
+                <ctl:CardPair x:Name="TopPair" Margin="0,13,0,0" Threshold="900" FirstShare="0.6" SizeChanged="TopPair_SizeChanged">
+                    <ctl:SmoothBorder Style="{StaticResource Card}" Visibility="{Binding HasTimeSplit, Converter={StaticResource Vis}}">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <TextBlock DockPanel.Dock="Right" ctl:CountUp.Text="{Binding TimeSplitNote}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" />
+                                <TextBlock Text="{ctl:T 'Where the time went'}" Style="{StaticResource H2}" />
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding TimeRows}" Grid.IsSharedSizeScope="True" Focusable="False" AutomationProperties.Name="{ctl:T 'Where the time went'}">
+                                <!-- The rows share out the card's height, so it ends with the one beside it. -->
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="1" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource FlatRowButton}" Margin="-8,0" VerticalAlignment="Center" Command="{Binding DataContext.PickKindCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Part.Name}">
+                                            <!-- Its own room inside the hover's background (FlatRowButton draws no padding): the dot sat on its edge. -->
+                                            <Grid Margin="8,6">
+                                                <Grid.Style>
+                                                    <Style TargetType="Grid">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Dim}" Value="True">
+                                                                <Setter Property="Opacity" Value="0.35" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Grid.Style>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" MinWidth="128" MaxWidth="160" SharedSizeGroup="Kind" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="68" />
+                                                    <ColumnDefinition Width="44" />
+                                                    <ColumnDefinition Width="1.5*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Rectangle Width="9" Height="9" RadiusX="2.5" RadiusY="2.5" VerticalAlignment="Center" Margin="0,1,9,0"
+                                                               Fill="{Binding Part.Brush, Converter={StaticResource ResourceBrush}}" />
+                                                    <TextBlock Text="{Binding Part.Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                                                </StackPanel>
+                                                <ProgressBar Grid.Column="1" Style="{StaticResource Bar}" Height="10" Minimum="0" Maximum="1" ctl:SmoothBar.Key="{Binding Part.Name}" ctl:SmoothBar.Value="{Binding Part.OfLargest, Mode=OneWay}"
+                                                             Foreground="{Binding Part.Brush, Converter={StaticResource ResourceBrush}}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Part.Text}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                                           HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Part.ShareText}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="4" Text="{Binding Part.Apps}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="18,0,0,0"
+                                                           TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </DockPanel>
-                        <ItemsControl ItemsSource="{Binding TimeRows}" Focusable="False" AutomationProperties.Name="{ctl:T 'Where the time went'}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource FlatRowButton}" Margin="-8,0" Command="{Binding DataContext.PickKindCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Part.Name}">
-                                        <!-- Its own room inside the hover's background (FlatRowButton draws no padding): the dot sat on its edge. -->
-                                        <Grid Margin="8,6">
-                                            <Grid.Style>
-                                                <Style TargetType="Grid">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Dim}" Value="True">
-                                                            <Setter Property="Opacity" Value="0.35" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Grid.Style>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="190" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="74" />
-                                                <ColumnDefinition Width="48" />
-                                                <ColumnDefinition Width="2*" MaxWidth="300" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Rectangle Width="9" Height="9" RadiusX="2.5" RadiusY="2.5" VerticalAlignment="Center" Margin="0,1,9,0"
-                                                           Fill="{Binding Part.Brush, Converter={StaticResource ResourceBrush}}" />
-                                                <TextBlock Text="{Binding Part.Name}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                            <ProgressBar Grid.Column="1" Style="{StaticResource Bar}" Height="10" Minimum="0" Maximum="1" ctl:SmoothBar.Key="{Binding Part.Name}" ctl:SmoothBar.Value="{Binding Part.OfLargest, Mode=OneWay}"
-                                                         Foreground="{Binding Part.Brush, Converter={StaticResource ResourceBrush}}" VerticalAlignment="Center" Margin="0,0,14,0" />
-                                            <TextBlock Grid.Column="2" Text="{Binding Part.Text}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
-                                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="3" Text="{Binding Part.ShareText}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="4" Text="{Binding Part.Apps}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource MutedBrush}" Margin="18,0,0,0"
-                                                       TextTrimming="CharacterEllipsis" ctl:TrimmedText.ToolTip="True" VerticalAlignment="Center" />
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </ctl:SmoothBorder>
+                    </ctl:SmoothBorder>
+                    <ctl:SmoothBorder Style="{StaticResource Card}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="{Binding InsightsTitle}" Style="{StaticResource H2}" Margin="0,0,0,8" />
+                            <!-- As many as the card has room for beside Where the time went, strongest first. -->
+                            <ItemsControl x:Name="Insights" Grid.Row="1" ItemsSource="{Binding ShownInsights}" Focusable="False" Margin="-8,6,-8,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <ctl:FitRows Loaded="Insights_Loaded" Gap="8" LeastGap="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <!-- The shut-offs' line opens on Crashes; the rest are complete as they stand. -->
+                                        <Button Style="{StaticResource FlatRowButton}" IsEnabled="{Binding CanOpen}" AutomationProperties.Name="{Binding Text}"
+                                                ToolTip="{Binding DetailOrNull}" ToolTipService.ShowOnDisabled="True"
+                                                Command="{Binding DataContext.OpenInsightCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                            <HeaderedContentControl Style="{StaticResource IconRow}" Margin="8,2" Padding="14,0,0,0">
+                                                <HeaderedContentControl.Header>
+                                                    <Border Style="{StaticResource IconBox}">
+                                                        <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center"
+                                                                   Foreground="{Binding ., Converter={StaticResource InsightBrush}}" />
+                                                    </Border>
+                                                </HeaderedContentControl.Header>
+                                                <TextBlock Text="{Binding Text}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                            </HeaderedContentControl>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Grid.Row="1" Text="{Binding NoInsightsText}" Style="{StaticResource Muted}" Margin="0,6,0,0" VerticalAlignment="Top" TextWrapping="Wrap"
+                                       Visibility="{Binding NoInsightsText, Converter={StaticResource Vis}}" />
+                            <!-- What there was no room for, in its hover, under the last one shown (see PlaceMore). -->
+                            <TextBlock x:Name="MoreInsights" Grid.Row="1" Text="{Binding MoreInsightsText}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Body}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                       Background="Transparent" ctl:RichTips.Make="{Binding MoreInsightsTip, Mode=OneTime}" Visibility="{Binding HasMoreInsights, Converter={StaticResource Vis}}" />
+                        </Grid>
+                    </ctl:SmoothBorder>
+                </ctl:CardPair>
 
                 <!-- Active time: an hour a bar on a day (0 to 60 minutes, with the usual for that weekday), a day a bar on a
                      week or a month, a month a bar on a year (issue #9, 2026-11-06). -->
@@ -248,118 +297,83 @@
 
                 <!-- Against your usual: the period's temperatures, fans and problems beside what is normal for this PC. Only
                      what moved is coloured; the rest is said in grey. Not on a day (Home's PC health says that). -->
-                <ctl:SmoothBorder x:Name="UsualCard" Style="{StaticResource Card}" Margin="0,13,0,0" Visibility="{Binding HasUsual, Converter={StaticResource Vis}}">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,12">
-                            <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'This PC\'s own history'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" />
-                            <TextBlock Text="{ctl:T 'Against your usual'}" Style="{StaticResource H2}" />
-                        </DockPanel>
-                        <Grid Margin="0,0,0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.4*" />
-                                <ColumnDefinition Width="1*" />
-                                <ColumnDefinition Width="1.6*" />
-                                <ColumnDefinition Width="1.2*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{ctl:T 'WHAT'}" Style="{StaticResource Caption}" />
-                            <TextBlock Grid.Column="1" Text="{Binding UsualNow}" Style="{StaticResource Caption}" />
-                            <TextBlock Grid.Column="2" Text="{ctl:T 'YOUR USUAL'}" Style="{StaticResource Caption}" />
-                            <TextBlock Grid.Column="3" Text="{ctl:T 'WHAT IT MEANS'}" Style="{StaticResource Caption}" />
-                        </Grid>
-                        <ItemsControl ItemsSource="{Binding UsualRows}" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" Padding="0,10">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="1.4*" />
-                                                <ColumnDefinition Width="1*" />
-                                                <ColumnDefinition Width="1.6*" />
-                                                <ColumnDefinition Width="1.2*" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Margin="0,0,14,0">
-                                                <TextBlock Text="{Binding Label}" Style="{StaticResource Body}" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding Detail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,1,0,0" />
-                                            </StackPanel>
-                                            <TextBlock x:Name="Now" Grid.Column="1" Text="{Binding Now}" Style="{StaticResource Body}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,14,0" />
-                                            <StackPanel Grid.Column="2" Margin="0,0,14,0">
-                                                <TextBlock Text="{Binding Usual}" Style="{StaticResource Body}" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding UsualDetail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,1,0,0" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="3">
-                                                <TextBlock x:Name="Means" Text="{Binding Means}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding MeansDetail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,1,0,0"
-                                                           Visibility="{Binding MeansDetail, Converter={StaticResource Vis}}" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding Tone}" Value="Worse">
-                                            <Setter TargetName="Means" Property="Foreground" Value="{DynamicResource WarmBrush}" />
-                                            <Setter TargetName="Means" Property="FontWeight" Value="SemiBold" />
-                                            <Setter TargetName="Now" Property="Foreground" Value="{DynamicResource WarmBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Tone}" Value="Better">
-                                            <Setter TargetName="Means" Property="Foreground" Value="{DynamicResource GoodBrush}" />
-                                            <Setter TargetName="Means" Property="FontWeight" Value="SemiBold" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </ctl:SmoothBorder>
-
-
-                <!-- Insights + hot moments -->
-                <Grid Margin="0,18,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="3*" />
-                        <ColumnDefinition Width="18" />
-                        <ColumnDefinition Width="2*" />
-                    </Grid.ColumnDefinitions>
-                    <ctl:SmoothBorder Style="{StaticResource Card}">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="{Binding InsightsTitle}" Style="{StaticResource H2}" Margin="0,0,0,8" />
-                            <!-- As many as the card has room for beside Peaks, strongest first. -->
-                            <ItemsControl x:Name="Insights" Grid.Row="1" ItemsSource="{Binding ShownInsights}" Focusable="False" Margin="0,6,0,0">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <ctl:FitRows Loaded="Insights_Loaded" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
+                <!-- Peaks are beside it, or have the row to themselves where there is no usual to go by. -->
+                <ctl:CardPair Margin="0,18,0,0" Threshold="1000" FirstShare="0.6">
+                    <ctl:SmoothBorder x:Name="UsualCard" Style="{StaticResource Card}" Visibility="{Binding HasUsual, Converter={StaticResource Vis}}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,12">
+                                <TextBlock DockPanel.Dock="Right" Text="{ctl:T 'This PC\'s own history'}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Detail}" VerticalAlignment="Center" />
+                                <TextBlock Text="{ctl:T 'Against your usual'}" Style="{StaticResource H2}" />
+                            </DockPanel>
+                            <Grid Margin="0,0,0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.4*" />
+                                    <ColumnDefinition Width="1*" />
+                                    <ColumnDefinition Width="1.6*" />
+                                    <ColumnDefinition Width="1.2*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{ctl:T 'WHAT'}" Style="{StaticResource Caption}" />
+                                <TextBlock Grid.Column="1" Text="{Binding UsualNow}" Style="{StaticResource Caption}" />
+                                <TextBlock Grid.Column="2" Text="{ctl:T 'YOUR USUAL'}" Style="{StaticResource Caption}" />
+                                <TextBlock Grid.Column="3" Text="{ctl:T 'WHAT IT MEANS'}" Style="{StaticResource Caption}" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding UsualRows}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <HeaderedContentControl Style="{StaticResource IconRow}" Padding="14,0,0,0" ToolTip="{Binding DetailOrNull}">
-                                            <HeaderedContentControl.Header>
-                                                <Border Style="{StaticResource IconBox}">
-                                                    <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center"
-                                                               Foreground="{Binding ., Converter={StaticResource InsightBrush}}" />
-                                                </Border>
-                                            </HeaderedContentControl.Header>
-                                            <TextBlock Text="{Binding Text}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                                        </HeaderedContentControl>
+                                        <Border Padding="0,7">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="1.4*" />
+                                                    <ColumnDefinition Width="1*" />
+                                                    <ColumnDefinition Width="1.6*" />
+                                                    <ColumnDefinition Width="1.2*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,14,0">
+                                                    <TextBlock Text="{Binding Label}" Style="{StaticResource Body}" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Detail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,1,0,0" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="Now" Grid.Column="1" Text="{Binding Now}" Style="{StaticResource Body}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,14,0" />
+                                                <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                                                    <TextBlock Text="{Binding Usual}" Style="{StaticResource Body}" FontSize="{x:Static ctl:TextSize.Body}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding UsualDetail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,1,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="3">
+                                                    <TextBlock x:Name="Means" Text="{Binding Means}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding MeansDetail}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" Margin="0,1,0,0"
+                                                               Visibility="{Binding MeansDetail, Converter={StaticResource Vis}}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Tone}" Value="Worse">
+                                                <Setter TargetName="Means" Property="Foreground" Value="{DynamicResource WarmBrush}" />
+                                                <Setter TargetName="Means" Property="FontWeight" Value="SemiBold" />
+                                                <Setter TargetName="Now" Property="Foreground" Value="{DynamicResource WarmBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Tone}" Value="Better">
+                                                <Setter TargetName="Means" Property="Foreground" Value="{DynamicResource GoodBrush}" />
+                                                <Setter TargetName="Means" Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Grid.Row="1" Text="{Binding NoInsightsText}" Style="{StaticResource Muted}" Margin="0,6,0,0" VerticalAlignment="Top" TextWrapping="Wrap"
-                                       Visibility="{Binding NoInsightsText, Converter={StaticResource Vis}}" />
-                            <!-- What there was no room for, in its hover, under the last one shown (see PlaceMore). -->
-                            <TextBlock x:Name="MoreInsights" Grid.Row="1" Text="{Binding MoreInsightsText}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Body}" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                       Background="Transparent" ctl:RichTips.Make="{Binding MoreInsightsTip, Mode=OneTime}" Visibility="{Binding HasMoreInsights, Converter={StaticResource Vis}}" />
-                        </Grid>
-                    </ctl:SmoothBorder>
-                    <ctl:SmoothBorder Grid.Column="2" Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="{ctl:T 'Peaks'}" Style="{StaticResource H2}" Margin="0,0,0,8" />
-                            <ItemsControl ItemsSource="{Binding Peaks}" ItemTemplate="{StaticResource PeakLine}" Focusable="False" />
                         </StackPanel>
                     </ctl:SmoothBorder>
-                </Grid>
+                    <ctl:SmoothBorder Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{ctl:T 'Peaks'}" Style="{StaticResource H2}" Margin="0,0,0,8" />
+                            <!-- One column beside Against your usual, two where it has the row to itself. -->
+                            <ItemsControl ItemsSource="{Binding Peaks}" ItemTemplate="{StaticResource PeakLine}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <ctl:FullRows Most="2" MinCellWidth="390" Gap="48" RowGap="0" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ctl:SmoothBorder>
+                </ctl:CardPair>
 
                 <!-- Apps -->
                 <ctl:SmoothBorder Style="{StaticResource Card}" Margin="0,18,0,0">
