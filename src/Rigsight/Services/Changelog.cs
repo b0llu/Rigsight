@@ -170,6 +170,15 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.36.0", 12, 28,
+            better: [Lang.T("A finding about an update or another change leaves Home once you open it, or within 7 days if you don't."),
+                Lang.T("PC health's line about an app that keeps freezing leaves once you open it, and returns only if the freezes keep coming."),
+                Lang.T("Each of the four figures on Network has a bar, with downloads shown against the period before."),
+                Lang.T("On Games, a ring marks the cover you point at, and the game you're playing says so under its name.")],
+            fixedBugs: [Lang.T("An app that only runs over a game, such as the Exiled Exchange 2 overlay, no longer counts as a game."),
+                Lang.T("The lines of the Right now graph on Network no longer run over its speeds."),
+                Lang.T("What stands out on Reports says so when there's nothing to show, instead of staying empty."),
+                Lang.T("AI answers can offer a button that opens Close-ups, Latency, Start-up or Power, which they couldn't before.")]),
         V("1.35.1", 12, 25,
             fixedBugs: [Lang.T("A crash of the background agent that could happen when a device was plugged in, removed or restarted is fixed.")]),
         V("1.35.0", 12, 25,

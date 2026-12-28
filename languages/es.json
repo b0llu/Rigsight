@@ -8972,7 +8972,15 @@
     "With your own AI key or Ollama, answers end on what was found or what to do next, not on a doubt.": "Con tu propia clave de IA u Ollama, las respuestas terminan con lo que se encontró o qué hacer después, no con una duda.",
     "An old crash shows the memory in use against the RAM your PC had then, not the RAM it has now.": "Un fallo antiguo muestra la memoria en uso frente a la RAM que tu PC tenía entonces, no la que tiene ahora.",
     "Zooming out works from the first step, even when the window had no room for the zoom you chose.": "Reducir el zoom funciona desde el primer paso, aunque la ventana no tuviera espacio para el zoom que elegiste.",
-    "A crash of the background agent that could happen when a device was plugged in, removed or restarted is fixed.": "Se ha corregido un fallo del agente en segundo plano que podía ocurrir al conectar, quitar o reiniciar un dispositivo."
+    "A crash of the background agent that could happen when a device was plugged in, removed or restarted is fixed.": "Se ha corregido un fallo del agente en segundo plano que podía ocurrir al conectar, quitar o reiniciar un dispositivo.",
+    "A finding about an update or another change leaves Home once you open it, or within 7 days if you don't.": "Lo que se detecta tras una actualización u otro cambio desaparece de Inicio cuando lo abres, o en un máximo de 7 días si no lo abres.",
+    "PC health's line about an app that keeps freezing leaves once you open it, and returns only if the freezes keep coming.": "La línea de Salud del PC sobre una aplicación que se congela a menudo desaparece cuando la abres, y solo vuelve si se sigue congelando.",
+    "Each of the four figures on Network has a bar, with downloads shown against the period before.": "Cada una de las cuatro cifras de Red tiene una barra, con las descargas frente al periodo anterior.",
+    "On Games, a ring marks the cover you point at, and the game you're playing says so under its name.": "En Juegos, un anillo marca la portada que señalas, y el juego al que estás jugando lo indica debajo de su nombre.",
+    "An app that only runs over a game, such as the Exiled Exchange 2 overlay, no longer counts as a game.": "Una aplicación que solo funciona sobre un juego, como la superposición Exiled Exchange 2, ya no cuenta como juego.",
+    "The lines of the Right now graph on Network no longer run over its speeds.": "Las líneas del gráfico Ahora mismo en Red ya no pasan por encima de las velocidades.",
+    "What stands out on Reports says so when there's nothing to show, instead of staying empty.": "Lo que destaca en Informes indica cuando no hay nada que mostrar, en lugar de quedarse vacío.",
+    "AI answers can offer a button that opens Close-ups, Latency, Start-up or Power, which they couldn't before.": "Las respuestas de la IA pueden ofrecer un botón que abre Primeros planos, Latencia, Arranque o Potencia, algo que antes no podían."
   },
   "stale": {
     "More {0} {1} {2}: {3}": "Más {0} {1} {2}: {3}",
