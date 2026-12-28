@@ -204,7 +204,7 @@ public sealed partial class LiveData
         else None(peak, Lang.T("PEAK TODAY"), Lang.T("No reading yet today"));
 
         Context(CpuTiles[2], Lang.T("LOAD"), CpuLoad, none);
-        Context(CpuTiles[3], Lang.T("POWER"), CpuPower, none);
+        Context(CpuTiles[3], Lang.T("POWER"), CpuPower, NeedsAdmin ? Lang.T("Not read without admin rights") : none);
     }
 
     private void FillGpu()

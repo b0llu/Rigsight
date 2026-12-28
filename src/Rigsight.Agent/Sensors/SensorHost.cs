@@ -542,7 +542,7 @@ internal sealed class SensorHost
         if (!_indexById.TryGetValue(id, out int i)) return null;
         var s = _sensors[i];
         var kind = KindOf(s);
-        double? value = SensorValue(s) is float f && float.IsFinite(f) && !(_gpusPaused && IsGpu(_sensorHardware[i])) ? f : null;
+        double? value = SensorValue(s) is float f && float.IsFinite(f) && !(_gpusPaused && IsGpu(_sensorHardware[i])) && !IsFalseZero(s, f) ? f : null;
         // The card isn't given its full update while the quick readings are in use (see Watch): those answer for it.
         if (_usingFastValues && _sensorHardware[i] == _fastGpuHardware) value = FastReading(i, _fastCovered, _fastValues, _lastFastFans);
         // Without driver access some temperature sensors report 0 instead of nothing.
@@ -557,7 +557,7 @@ internal sealed class SensorHost
         for (int i = 0; i < values.Length; i++)
         {
             var v = SensorValue(_sensors[i]);
-            values[i] = v is float f && float.IsFinite(f) && !(_gpusPaused && IsGpu(_sensorHardware[i])) ? MathF.Round(f, 3) : null;
+            values[i] = v is float f && float.IsFinite(f) && !(_gpusPaused && IsGpu(_sensorHardware[i])) && !IsFalseZero(_sensors[i], f) ? MathF.Round(f, 3) : null;
         }
         return values;
     }
@@ -612,14 +612,19 @@ internal sealed class SensorHost
         if (!Keys.TryGetValue(key, out var i) || (_gpusPaused && IsGpu(_sensorHardware[i]))) return null;
         var v = _sensors[i].Value;
         if (v is not float f || !float.IsFinite(f)) return null;
-        // Without driver access (no admin rights) some sensors report 0 instead of nothing: any temperature, and a
-        // CPU's clock and power. Kept as nothing, so the history has a gap there and never a false zero. Only the
-        // CPU's: a graphics card that is switched off really is at 0.
+        // Some temperature sensors report 0 instead of nothing without driver access.
         var s = _sensors[i];
-        if (f <= 0 && (s.SensorType == SensorType.Temperature
-            || (NoDriverAccess && s.SensorType is SensorType.Clock or SensorType.Power && s.Hardware.HardwareType == HardwareType.Cpu))) return null;
-        return f;
+        return (f <= 0 && s.SensorType == SensorType.Temperature) || IsFalseZero(s, f) ? null : f;
     }
+
+    private static bool IsFalseZero(ISensor s, float value) => value <= 0 && IsFalseZero(s.SensorType, s.Hardware.HardwareType, value, NoDriverAccess);
+
+    /// <summary>
+    /// A CPU's clock or power of 0 while nothing is read through the driver: no reading, so neither the pages nor the
+    /// history say 0 W. Only the CPU's (a graphics card that is switched off really is at 0), and with the driver a 0 stays.
+    /// </summary>
+    internal static bool IsFalseZero(SensorType type, HardwareType part, float value, bool noDriver) =>
+        noDriver && value <= 0 && type is SensorType.Clock or SensorType.Power && part == HardwareType.Cpu;
 
     public KeyValues ReadKeys() => new()
     {
