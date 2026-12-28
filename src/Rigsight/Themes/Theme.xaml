@@ -450,6 +450,12 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
+    <!-- Behind a widget's picture: a stand-in for a wallpaper, so see-through widgets show as they would. -->
+    <LinearGradientBrush x:Key="WidgetBackdrop" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#2A3350" Offset="0" />
+        <GradientStop Color="#1B3A36" Offset="1" />
+    </LinearGradientBrush>
+
     <!-- ── Surfaces ────────────────────────────────────────────────────── -->
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
@@ -1588,13 +1594,9 @@
                 <StackPanel Grid.Column="2" Margin="14,11,12,11" VerticalAlignment="Center">
                     <WrapPanel>
                         <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Lead}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                        <Border Style="{StaticResource Chip}" Margin="0,1,6,1"
-                                Background="{Binding Severity, Converter={StaticResource SeverityBrush}, ConverterParameter=soft}">
-                            <TextBlock Text="{Binding KindLabel}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="Bold" Foreground="{Binding Severity, Converter={StaticResource SeverityBrush}}" />
-                        </Border>
-                        <Border Style="{StaticResource Chip}" Margin="0,1,6,1" Background="{Binding Sure, Converter={StaticResource SureBrush}, ConverterParameter=soft}"
+                        <Border Style="{StaticResource Chip}" Margin="0,1,6,1" Background="{DynamicResource HoverBrush}"
                                 Visibility="{Binding HasFinding, Converter={StaticResource Vis}}" ToolTip="{ctl:T 'How sure the cause is, and what that rests on'}">
-                            <TextBlock Text="{Binding Chip}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="Bold" Foreground="{Binding Sure, Converter={StaticResource SureBrush}}" />
+                            <TextBlock Text="{Binding Chip}" FontSize="{x:Static ctl:TextSize.Label}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                     </WrapPanel>
                     <TextBlock Text="{Binding Line}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />

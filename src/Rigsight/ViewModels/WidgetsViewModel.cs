@@ -253,6 +253,10 @@ public sealed partial class WidgetChoice(string title, string line, string group
     private ImageSource? _preview;
     private bool _drawn;
 
+    /// <summary>
+    /// The widget with this PC's readings. Drawn after the list is up, one at a time: all of them in one go would hold the
+    /// window while it opens.
+    /// </summary>
     public ImageSource? Preview
     {
         get
@@ -260,13 +264,28 @@ public sealed partial class WidgetChoice(string title, string line, string group
             if (!_drawn)
             {
                 _drawn = true;
-                _preview = page.Draw(Make());
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(Redraw, System.Windows.Threading.DispatcherPriority.Background);
             }
             return _preview;
         }
     }
 
-    /// <summary>Adds it, closes the pop-up, and picks it in the list.</summary>
+    /// <summary>Drawn again too once its tiles from the records are in, while the list is still open.</summary>
+    private void Redraw()
+    {
+        if (!_drawn || !page.AddListOpen) return;
+        _preview = page.Draw(Make(), Redraw);
+        OnPropertyChanged(nameof(Preview));
+    }
+
+    /// <summary>The list closed: its picture goes, and the next opening draws it with the readings of then.</summary>
+    internal void Forget()
+    {
+        _drawn = false;
+        _preview = null;
+    }
+
+    /// <summary>Adds it, closes the list, and picks it on the page.</summary>
     [RelayCommand]
     private void Add() => page.Add(this);
 }
@@ -665,15 +684,23 @@ public sealed partial class WidgetsViewModel : ObservableObject
     /// <summary>The ready-made widgets (today's built-in ones, as tiles) and every tile on its own.</summary>
     public IReadOnlyList<WidgetChoice> Choices { get; }
 
-    /// <summary>The ones the search lets through, in their groups (Ready-made, Everyday, Live, Your day).</summary>
+    /// <summary>The ones the search lets through, in their groups (Ready-made, Everyday, Live, Internet, Your day).</summary>
     public ObservableCollection<WidgetChoice> ChoicesShown { get; } = [];
 
     public System.ComponentModel.ICollectionView ChoiceGroups { get; }
 
-    /// <summary>Whether the Add widget pop-up is open.</summary>
+    /// <summary>Whether Add widget is open over the page (its layer is the window's, see MainWindow.xaml).</summary>
     [ObservableProperty] private bool _addListOpen;
 
-    /// <summary>Opens the Add widget pop-up, its search cleared.</summary>
+    partial void OnAddListOpenChanged(bool value)
+    {
+        if (!value) foreach (var c in Choices) c.Forget();
+    }
+
+    [RelayCommand]
+    private void CloseAddList() => AddListOpen = false;
+
+    /// <summary>Opens Add widget, its search cleared.</summary>
     [RelayCommand(CanExecute = nameof(CanCreate))]
     private void OpenAddList()
     {
@@ -713,13 +740,13 @@ public sealed partial class WidgetsViewModel : ObservableObject
         return list;
     }
 
-    // The map's pictures are drawn again too once the tiles from the records are in.
-    internal ImageSource? Draw(WidgetConfig cfg, float scale = 1.5f) =>
-        WidgetPictures.Draw(cfg, _live, _settings.Current, scale, () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(RedrawMap));
+    /// <param name="again">Told on the window's thread once the widget's tiles from the records are in, to draw it again.</param>
+    internal ImageSource? Draw(WidgetConfig cfg, Action again) =>
+        WidgetPictures.Draw(cfg, _live, _settings.Current, 1.5f, () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(again));
 
     /// <summary>
-    /// Adds a widget from the pop-up: on, on the desktop, placed by the agent at the top right of the main screen; the
-    /// pop-up closes and it's picked in the list, so it's clear where it went.
+    /// Adds a widget from Add widget: on, on the desktop, placed by the agent at the top right of the main screen; the
+    /// list closes and it's picked on the page, so it's clear where it went.
     /// </summary>
     internal void Add(WidgetChoice choice)
     {
@@ -813,7 +840,7 @@ public sealed partial class WidgetsViewModel : ObservableObject
                 var (x, y) = (w.X!.Value, w.Y!.Value);
                 double scale = (Screens.FirstOrDefault(s => x >= s.Left && x < s.Left + s.Width && y >= s.Top && y < s.Top + s.Height)?.Scale ?? 1) * w.Scale;
                 var (pw, ph) = WidgetPictures.SizeOf(w);
-                spots.Add(new WidgetSpot(w.Id, WidgetCatalog.Title(w), x, y, (int)Math.Round(pw * scale), (int)Math.Round(ph * scale), Draw(w)));
+                spots.Add(new WidgetSpot(w.Id, WidgetCatalog.Title(w), x, y, (int)Math.Round(pw * scale), (int)Math.Round(ph * scale), Draw(w, RedrawMap)));
             }
         _onSpots = spots;
         ShowSpots();

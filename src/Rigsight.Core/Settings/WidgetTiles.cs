@@ -55,7 +55,7 @@ public static class WidgetTiles
         new(Shortcuts, Lang.Key("Shortcuts"), Lang.Key("Apps, folders and links you open with one click."), Lang.Key("Everyday"), 6, 2, 2, 1),
         new(Photos, Lang.Key("Photos"), Lang.Key("Pictures from a folder, one after another."), Lang.Key("Everyday"), 6, 4, 3, 2),
         new(Reading, Lang.Key("Any reading"), Lang.Key("One reading or sensor, as a number, a ring, a level or a graph."), Lang.Key("Live"), 3, 2, 2, 1),
-        new(Line, Lang.Key("Line of readings"), Lang.Key("Readings in one slim line, made for the top of the screen."), Lang.Key("Live"), 7, 1, 3, 1),
+        new(Line, Lang.Key("Line of readings"), Lang.Key("Readings in one slim line, for the top of the screen."), Lang.Key("Live"), 7, 1, 3, 1),
         new(CpuGauge, Lang.Key("CPU temperature"), Lang.Key("A big gauge, colored by how hot it is."), Lang.Key("Live"), 3, 4, 3, 3, TileAlign.Center),
         new(GpuGauge, Lang.Key("GPU temperature"), Lang.Key("A big gauge, colored by how hot it is."), Lang.Key("Live"), 3, 4, 3, 3, TileAlign.Center),
         new(Graph, Lang.Key("Temperature graph"), Lang.Key("CPU and GPU temperatures over the last five minutes."), Lang.Key("Live"), 8, 4, 6, 3),

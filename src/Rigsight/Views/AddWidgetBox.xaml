@@ -1,0 +1,58 @@
+<UserControl x:Class="Rigsight.Views.AddWidgetBox"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Rigsight.Controls">
+    <!-- Add widget: every ready-made widget and tile as a picture of itself with this PC's readings, three to a row under
+         their groups. A click adds one. -->
+    <ctl:ShadowBorder MaxWidth="740" MaxHeight="772" Margin="24" Padding="16" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
+                      CornerRadius="{x:Static ctl:Corner.Panel}" Blur="40" Depth="12" AutomationProperties.Name="{ctl:T 'Add widget'}">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top">
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding CloseAddListCommand}" Width="36" Height="36" Margin="8,0,0,0"
+                        ToolTip="{ctl:T 'Close'}" AutomationProperties.Name="{ctl:T 'Close'}">
+                    <TextBlock Text="&#xE711;" FontSize="{x:Static ctl:IconSize.S11}" />
+                </Button>
+                <TextBox x:Name="AddSearch" Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search widgets and tiles'}" Height="36"
+                         Text="{Binding ChoiceQuery, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{ctl:T 'Search widgets and tiles'}" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding NoChoicesText}" Style="{StaticResource Muted}" Margin="0,40" HorizontalAlignment="Center" TextWrapping="Wrap"
+                       Visibility="{Binding NoChoices, Converter={StaticResource Vis}}" />
+            <ScrollViewer Style="{StaticResource CardScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding ChoiceGroups}" Focusable="False" AutomationProperties.Name="{ctl:T 'Widgets and tiles to add'}">
+                    <ItemsControl.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" Margin="0,16,0,9" />
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ItemsControl.GroupStyle>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <ctl:TileWrap Most="3" MinTileWidth="150" Gap="12" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource RowButton}" VerticalContentAlignment="Top" Command="{Binding AddCommand}" AutomationProperties.Name="{Binding Title, StringFormat={ctl:T 'Add {0}'}}">
+                                <StackPanel Margin="10">
+                                    <Border Height="112" CornerRadius="{x:Static ctl:Corner.Choice}" Background="{StaticResource WidgetBackdrop}" Padding="9">
+                                        <Image Source="{Binding Preview}" Stretch="Uniform" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <DockPanel Margin="0,9,0,0">
+                                        <TextBlock DockPanel.Dock="Right" Text="&#xE710;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource MutedBrush}"
+                                                   VerticalAlignment="Center" Margin="8,0,0,0" />
+                                        <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Line}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+    </ctl:ShadowBorder>
+</UserControl>

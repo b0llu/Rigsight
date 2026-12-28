@@ -64,7 +64,9 @@ public sealed partial class ShellViewModel : ObservableObject
         Live.ChartRangeChanged += () => _ = LoadTemperatureHistoryAsync();
         Live.ChartDetailWanted += () => _ = LoadZoomHistoryAsync();
         Home = new HomeViewModel(Reports, Live) { OpenChange = OpenChange, Open = OpenPage, GoTo = page => CurrentPage = page };
-        ReportsPage = new ReportsViewModel(Reports) { OpenCrash = OpenCrash, OpenChange = OpenChange, OpenGame = OpenGame, GoTo = page => CurrentPage = page,
+        ReportsPage = new ReportsViewModel(Reports) { OpenCrash = OpenCrash,
+            OpenCrashes = (from, to) => { Crashes!.ShowDays(from, to.AddTicks(-1), true); CurrentPage = "crashes"; },
+            OpenChange = OpenChange, OpenGame = OpenGame, GoTo = page => CurrentPage = page,
             OpenPower = (range, anchor, customFrom, customTo) => { Power.ShowPeriod(range, anchor, customFrom, customTo); CurrentPage = "power"; } };
         Apps = new AppsViewModel(Reports, Settings) { OpenGame = exe => OpenGame(exe) };
         Crashes = new CrashesViewModel(Reports, Settings) { OpenChange = OpenChange, GoBackTo = page => CurrentPage = page, OpenGame = OpenGame };
@@ -108,7 +110,7 @@ public sealed partial class ShellViewModel : ObservableObject
             CurrentPage = "apps";
         };
         Widgets = new WidgetsViewModel(Settings, client, Live);
-        Overlay = new OverlayViewModel(Settings, client, Live);
+        Overlay = new OverlayViewModel(Settings, client, Live, Reports);
         Taskbar = new TaskbarViewModel(Settings, Live);
         Games = new GamesViewModel(Reports, Settings, Live, Overlay) { GoBackTo = page => CurrentPage = page, RestartWithAdmin = StartAgentCommand };
         Games.OpenLatency = (from, to) => OpenLatency(from: from, to: to, filter: Core.Drivers.LatencyFilter.InGames);
@@ -326,7 +328,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>A screen over the whole window (updating, Plans, Rewind) or a box over the page (What's new, Support, Export, ...).</summary>
     public bool PageCovered => Update.ShowOverlay || Plans.IsOpen || Plans.CancelOpen || Plans.SwitchOpen || Plans.BillingOpen || Rewind.IsOpen
-        || WhatsNew.IsOpen || Support.IsOpen || Export.IsOpen || PageExport.IsOpen || Usual.IsOpen || Presets.IsOpen
+        || WhatsNew.IsOpen || Support.IsOpen || Export.IsOpen || PageExport.IsOpen || Usual.IsOpen || Presets.IsOpen || Widgets.AddListOpen
         || SettingsPage.Ai.Editor.IsOpen || Processes.Question.IsOpen || Sidebar.AskPages;
 
     private void WatchAskBar()
@@ -352,6 +354,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Watch(PageExport, "IsOpen");
         Watch(Usual, nameof(UsualViewModel.IsOpen));
         Watch(Presets, "IsOpen");
+        Watch(Widgets, nameof(WidgetsViewModel.AddListOpen));
         Watch(SettingsPage.Ai.Editor, "IsOpen");
         Watch(Processes.Question, "IsOpen");
         Watch(Sidebar, nameof(SidebarViewModel.AskPages));
@@ -730,6 +733,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private void OnCurrentPageChanged(string value)
     {
         Notices.IsOpen = false;
+        Widgets.AddListOpen = false;
         Tips?.Visit(value);
         OnPropertyChanged(nameof(PageUnreadable));
         Games.IsShown = value == "games";

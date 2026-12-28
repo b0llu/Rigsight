@@ -6,11 +6,6 @@
              xmlns:vm="clr-namespace:Rigsight.ViewModels"
              Focusable="True">
     <UserControl.Resources>
-        <!-- Behind the widget pictures: a stand-in for a wallpaper, so see-through widgets show as they would. -->
-        <LinearGradientBrush x:Key="Backdrop" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#2A3350" Offset="0" />
-            <GradientStop Color="#1B3A36" Offset="1" />
-        </LinearGradientBrush>
         <LinearGradientBrush x:Key="LightBackdrop" StartPoint="0,0" EndPoint="1,1">
             <GradientStop Color="#C9D6F2" Offset="0" />
             <GradientStop Color="#CFE8DD" Offset="1" />
@@ -39,7 +34,7 @@
                         <SolidColorBrush x:Key="HoverBrush" Color="{DynamicResource FaintColor}" Opacity="0.4" />
                     </CheckBox.Resources>
                 </CheckBox>
-                <Border x:Name="Thumb" DockPanel.Dock="Left" Width="56" Height="34" CornerRadius="6" ClipToBounds="True" Background="{StaticResource Backdrop}" Margin="0,0,12,0">
+                <Border x:Name="Thumb" DockPanel.Dock="Left" Width="56" Height="34" CornerRadius="6" ClipToBounds="True" Background="{StaticResource WidgetBackdrop}" Margin="0,0,12,0">
                     <Image Source="{Binding Preview}" Stretch="Uniform" StretchDirection="DownOnly" Margin="4" RenderOptions.BitmapScalingMode="HighQuality" />
                 </Border>
                 <StackPanel x:Name="Words" VerticalAlignment="Center">
@@ -64,27 +59,6 @@
                 <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="{ctl:T 'Undo'}" Command="{Binding UndoCommand}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding Line}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0" />
             </DockPanel>
-        </DataTemplate>
-
-        <!-- A widget or tile to add, in the Add widget pop-up under its group: its picture, its name and what it shows; a click
-             adds it. What it shows wraps, as in the editor's Add tile list (cut short, most lines ended mid-sentence, nearly
-             all of them in Spanish); the picture stays at the top of the row. -->
-        <DataTemplate x:Key="ChoiceRow">
-            <Button Style="{StaticResource RowButton}" HorizontalContentAlignment="Stretch" Margin="0,0,0,4" Command="{Binding AddCommand}"
-                    AutomationProperties.Name="{Binding Title, StringFormat={ctl:T 'Add {0}'}}">
-                <DockPanel Margin="8,6">
-                    <TextBlock DockPanel.Dock="Right" Text="&#xE710;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S12}" Foreground="{DynamicResource MutedBrush}"
-                               VerticalAlignment="Center" Margin="10,0,2,0" />
-                    <Border DockPanel.Dock="Left" Width="56" Height="34" CornerRadius="6" ClipToBounds="True" Background="{StaticResource Backdrop}" Margin="0,0,12,0"
-                            VerticalAlignment="Top">
-                        <Image Source="{Binding Preview}" Stretch="Uniform" StretchDirection="DownOnly" Margin="4" RenderOptions.BitmapScalingMode="HighQuality" />
-                    </Border>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding Line}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </DockPanel>
-            </Button>
         </DataTemplate>
 
         <!-- A short list of choices as segments (a widget's Size): the page's segments, as a list with one picked. -->
@@ -392,34 +366,6 @@
                                                 <TextBlock Text="{ctl:T 'Create widget'}" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Button>
-                                        <!-- The ready-made widgets and every tile, under their groups, opening downward from the button as a menu does
-                                             (the user, 2026-11-11); Windows moves it above only where the screen has no room below. A click adds one. -->
-                                        <Popup IsOpen="{Binding AddListOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=AddWidgetButton}" Placement="Bottom" VerticalOffset="6"
-                                               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" Opened="AddPopup_Opened">
-                                            <ctl:ShadowBorder Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
-                                                              CornerRadius="{x:Static ctl:Corner.Tile}" Padding="10" Margin="0,0,8,8" Width="430">
-                                                <DockPanel Height="480">
-                                                    <TextBox x:Name="AddSearch" DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Tag="{ctl:T 'Search widgets and tiles'}" Height="34"
-                                                             Text="{Binding ChoiceQuery, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{ctl:T 'Search widgets and tiles'}" />
-                                                    <TextBlock DockPanel.Dock="Top" Text="{Binding NoChoicesText}" Style="{StaticResource Muted}" Margin="6,10" TextWrapping="Wrap"
-                                                               Visibility="{Binding NoChoices, Converter={StaticResource Vis}}" />
-                                                    <ScrollViewer Style="{StaticResource CardScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,2,0,0">
-                                                        <ItemsControl ItemsSource="{Binding ChoiceGroups}" ItemTemplate="{StaticResource ChoiceRow}" Focusable="False"
-                                                                      AutomationProperties.Name="{ctl:T 'Widgets and tiles to add'}">
-                                                            <ItemsControl.GroupStyle>
-                                                                <GroupStyle>
-                                                                    <GroupStyle.HeaderTemplate>
-                                                                        <DataTemplate>
-                                                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" Margin="8,10,0,6" />
-                                                                        </DataTemplate>
-                                                                    </GroupStyle.HeaderTemplate>
-                                                                </GroupStyle>
-                                                            </ItemsControl.GroupStyle>
-                                                        </ItemsControl>
-                                                    </ScrollViewer>
-                                                </DockPanel>
-                                            </ctl:ShadowBorder>
-                                        </Popup>
                                     </Grid>
                                     <Grid>
                                         <ListBox x:Name="MineList" Style="{StaticResource CardList}" ItemsSource="{Binding Grid}" SelectedItem="{Binding PickedRow}"
@@ -490,7 +436,7 @@
                                     </Grid>
 
                                     <!-- The widget at its size, on a stand-in for the wallpaper (a big one is fitted). -->
-                                    <Border Margin="0,16,0,0" MinHeight="280" CornerRadius="{x:Static ctl:Corner.Control}" ClipToBounds="True" Background="{StaticResource Backdrop}">
+                                    <Border Margin="0,16,0,0" MinHeight="280" CornerRadius="{x:Static ctl:Corner.Control}" ClipToBounds="True" Background="{StaticResource WidgetBackdrop}">
                                         <Image Source="{Binding Picked.BigPreview}" Stretch="Uniform" StretchDirection="DownOnly" Margin="24" RenderOptions.BitmapScalingMode="HighQuality"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
@@ -577,7 +523,7 @@
                             <Border x:Name="CanvasFrame" Height="{x:Static vm:WidgetEditorViewModel.CanvasHeight}" CornerRadius="15,15,0,0" SizeChanged="CanvasFrame_SizeChanged">
                                 <Border.Style>
                                     <Style TargetType="Border">
-                                        <Setter Property="Background" Value="{StaticResource Backdrop}" />
+                                        <Setter Property="Background" Value="{StaticResource WidgetBackdrop}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding OnLight}" Value="True">
                                                 <Setter Property="Background" Value="{StaticResource LightBackdrop}" />
@@ -663,18 +609,27 @@
                                         </Canvas>
                                     </ScrollViewer>
                                     <!-- An empty widget: three to start from, or a tile from the list. -->
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding IsEmpty, Converter={StaticResource Vis}}">
+                                    <StackPanel VerticalAlignment="Center" Visibility="{Binding IsEmpty, Converter={StaticResource Vis}}">
                                         <TextBlock Text="{ctl:T 'Start from one of these, or add a tile.'}" Foreground="#E4DED4" FontSize="{x:Static ctl:TextSize.Body}" HorizontalAlignment="Center" />
-                                        <ItemsControl ItemsSource="{Binding Starters}" Margin="0,14,0,0" HorizontalAlignment="Center" Focusable="False">
+                                        <ItemsControl ItemsSource="{Binding Starters}" Margin="12,16,12,0" MaxWidth="680" Focusable="False">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
-                                                    <StackPanel Orientation="Horizontal" />
+                                                    <ctl:TileWrap Most="3" MinTileWidth="110" Gap="16" />
                                                 </ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Button Style="{StaticResource GhostButton}" Content="{Binding Name}" Margin="5,0"
-                                                            Command="{Binding DataContext.StartCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                                    <Button Style="{StaticResource RowButton}" VerticalContentAlignment="Top" AutomationProperties.Name="{Binding Name}"
+                                                            Command="{Binding DataContext.StartCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                                                        <StackPanel Margin="10">
+                                                            <Border Height="118">
+                                                                <Image Source="{Binding Picture}" Stretch="Uniform" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <TextBlock Text="{Binding Name}" FontSize="{x:Static ctl:TextSize.Body}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,9,0,0" />
+                                                            <TextBlock Text="{Binding Line}" Style="{StaticResource Muted}" FontSize="{x:Static ctl:TextSize.Small}" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </Button>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
@@ -788,7 +743,8 @@
                             <Grid>
                                 <!-- Nothing picked: the whole widget, in three tabs. -->
                                 <StackPanel Visibility="{Binding HasTile, Converter={StaticResource Vis}, ConverterParameter=Invert}">
-                                    <TextBlock Text="{ctl:T 'Click a tile, here or on the widget, to change just that tile.'}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="16,2,16,10" />
+                                    <TextBlock Text="{ctl:T 'Click a tile, here or on the widget, to change just that tile.'}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="16,2,16,10"
+                                               Visibility="{Binding IsEmpty, Converter={StaticResource Vis}, ConverterParameter=Invert}" />
                                     <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1" Margin="12,0,12,6">
                                         <StackPanel Orientation="Horizontal">
                                             <RadioButton Style="{StaticResource PanelTab}" Content="{ctl:T 'Look'}" GroupName="editor-tab" IsChecked="{Binding PanelTab, Converter={StaticResource Equals}, ConverterParameter=look}" />

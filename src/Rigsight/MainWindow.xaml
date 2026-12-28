@@ -1020,6 +1020,7 @@
                                         </Button.ToolTip>
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
+                                                <Grid>
                                                 <Border x:Name="Bd" Background="Transparent" Padding="18,8">
                                                     <DockPanel>
                                                         <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,2,0,0" VerticalAlignment="Top" />
@@ -1035,7 +1036,7 @@
                                                             <StackPanel>
                                                                 <!-- The count follows the title; a title of two lines keeps it on its last (TextAndSide). -->
                                                                 <WrapPanel>
-                                                                    <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                                                    <TextBlock x:Name="RowTitle" Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                                                                     <Border Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Small}" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
                                                                             Visibility="{Binding Times, Converter={StaticResource Vis}}">
                                                                         <TextBlock Text="{Binding Times}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
@@ -1055,8 +1056,15 @@
                                                         </HeaderedContentControl>
                                                     </DockPanel>
                                                 </Border>
+                                                <!-- The whole PC going down stands out from the games and recaps around it. -->
+                                                <Border x:Name="Edge" Width="3" CornerRadius="{x:Static ctl:Corner.Bar}" Background="{DynamicResource WarmBrush}" HorizontalAlignment="Left" Margin="2,8,0,8" Visibility="Collapsed" />
+                                                </Grid>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
+                                                    <DataTrigger Binding="{Binding IsPcDown}" Value="True">
+                                                        <Setter TargetName="Edge" Property="Visibility" Value="Visible" />
+                                                        <Setter TargetName="RowTitle" Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
                                         </Button.Template>
@@ -2089,6 +2097,30 @@
                                     <Setter.Value>
                                         <DataTemplate>
                                             <views:PageExportBox />
+                                        </DataTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ContentControl.Style>
+            </ContentControl>
+        </Grid>
+
+        <!-- Add widget: opened from the Widgets page. Closed with the x, Esc or a click outside. -->
+        <Grid x:Name="AddWidgetLayer" Grid.ColumnSpan="2" DataContext="{Binding Widgets}" Visibility="{Binding AddListOpen, Converter={StaticResource Vis}}"
+              Focusable="True" FocusVisualStyle="{x:Null}" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle">
+            <Border Background="#99000000" MouseLeftButtonDown="AddWidgetBackdrop_MouseDown" />
+            <ContentControl Content="{Binding}" Focusable="False">
+                <ContentControl.Style>
+                    <Style TargetType="ContentControl">
+                        <Setter Property="ContentTemplate" Value="{x:Null}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding AddListOpen}" Value="True">
+                                <Setter Property="ContentTemplate">
+                                    <Setter.Value>
+                                        <DataTemplate>
+                                            <views:AddWidgetBox />
                                         </DataTemplate>
                                     </Setter.Value>
                                 </Setter>

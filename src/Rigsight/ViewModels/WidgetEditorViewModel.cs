@@ -37,6 +37,9 @@ public sealed record ReadingChoice(string Id, string Name);
 /// <summary>One of a few choices shown by name, its value as stored.</summary>
 public sealed record Choice(string Value, string Name);
 
+/// <summary>A widget to start an empty one from: its name, what's on it, its tiles and its picture.</summary>
+public sealed record StarterChoice(string Name, string Line, Func<List<WidgetTile>> Tiles, System.Windows.Media.ImageSource? Picture);
+
 /// <summary>A reading on a line of readings or a graph, in the editor.</summary>
 public sealed record TileReadingRow(int Index, string Name);
 
@@ -470,28 +473,36 @@ public sealed partial class WidgetEditorViewModel : ObservableObject
 
     // ── Starting from something ─────────────────────────────────────────
 
-    /// <summary>Three widgets to start from, on an empty one.</summary>
-    public IReadOnlyList<Choice> Starters { get; } = [new("desk", Lang.T("Desk")), new("glance", Lang.T("PC at a glance")), new("game", Lang.T("Game night"))];
+    /// <summary>What an empty widget can start from, each as a picture of itself with this PC's readings.</summary>
+    public IReadOnlyList<StarterChoice> Starters => _starters ??=
+    [
+        Starter(Lang.T("Desk"), Lang.T("Clock, date and calendar"),
+            () => [T(WidgetTiles.Clock, 0, 0, 6, 2), T(WidgetTiles.Calendar, 0, 2, 6, 6), T(WidgetTiles.Date, 6, 0, 3, 2)]),
+        Starter(Lang.T("PC at a glance"), Lang.T("Temperatures, load and a graph"),
+            () => [T(WidgetTiles.Reading, 0, 0, 3, 4), T(WidgetTiles.Reading, 3, 0, 3, 4, t => t.Item = nameof(OverlayMetric.GpuTemp)), T(WidgetTiles.Graph, 6, 0, 8, 4),
+             T(WidgetTiles.Line, 0, 4, 14, 1, t => t.Items = WidgetCatalog.Items(OverlayMetric.CpuLoad, OverlayMetric.GpuLoad, OverlayMetric.Ram))]),
+        Starter(Lang.T("Game night"), Lang.T("FPS, temperatures and playtime"),
+            () => [T(WidgetTiles.Fps, 0, 0, 5, 3), T(WidgetTiles.Reading, 5, 0, 3, 3), T(WidgetTiles.Reading, 8, 0, 3, 3, t => t.Item = nameof(OverlayMetric.GpuTemp)), T(WidgetTiles.NowPlaying, 0, 3, 11, 3)]),
+    ];
+
+    private IReadOnlyList<StarterChoice>? _starters;
+
+    private StarterChoice Starter(string name, string line, Func<List<WidgetTile>> tiles) =>
+        new(name, line, tiles, WidgetPictures.Draw(WidgetsViewModel.NewWidget(name, tiles()), _live, _settings.Current, 1.5f));
+
+    private static WidgetTile T(string kind, int x, int y, int w, int h, Action<WidgetTile>? set = null)
+    {
+        var t = WidgetTiles.New(WidgetTiles.Kind(kind)!);
+        (t.X, t.Y, t.W, t.H) = (x, y, w, h);
+        set?.Invoke(t);
+        return t;
+    }
 
     [RelayCommand]
-    private void Start(Choice starter)
+    private void Start(StarterChoice starter)
     {
-        WidgetTile T(string kind, int x, int y, int w, int h, Action<WidgetTile>? set = null)
-        {
-            var t = WidgetTiles.New(WidgetTiles.Kind(kind)!);
-            (t.X, t.Y, t.W, t.H) = (x, y, w, h);
-            set?.Invoke(t);
-            return t;
-        }
-        List<WidgetTile> tiles = starter.Value switch
-        {
-            "desk" => [T(WidgetTiles.Clock, 0, 0, 6, 2), T(WidgetTiles.Calendar, 0, 2, 6, 6), T(WidgetTiles.Date, 6, 0, 3, 2)],
-            "game" => [T(WidgetTiles.Fps, 0, 0, 5, 3), T(WidgetTiles.Reading, 5, 0, 3, 3), T(WidgetTiles.Reading, 8, 0, 3, 3, t => t.Item = nameof(OverlayMetric.GpuTemp)), T(WidgetTiles.NowPlaying, 0, 3, 11, 3)],
-            _ => [T(WidgetTiles.Reading, 0, 0, 3, 4), T(WidgetTiles.Reading, 3, 0, 3, 4, t => t.Item = nameof(OverlayMetric.GpuTemp)), T(WidgetTiles.Graph, 6, 0, 8, 4),
-                  T(WidgetTiles.Line, 0, 4, 14, 1, t => t.Items = WidgetCatalog.Items(OverlayMetric.CpuLoad, OverlayMetric.GpuLoad, OverlayMetric.Ram))],
-        };
         Selected = 0;
-        Change(w => w.Tiles = tiles);
+        Change(w => w.Tiles = starter.Tiles());
     }
 
     // ── The list of tiles to add ────────────────────────────────────────
