@@ -60,11 +60,11 @@ public abstract class NetChartBase : FanChartBase
         return null;
     }
 
-    /// <summary>The plot area, with a dashed grid and labels made by <paramref name="label"/>.</summary>
-    protected Rect Grid(DrawingContext dc, double top, Func<double, string> label)
+    /// <summary>The plot area, with a dashed grid and labels made by <paramref name="label"/>, in <paramref name="axis"/> beside it.</summary>
+    protected Rect Grid(DrawingContext dc, double top, Func<double, string> label, double axis = AxisWidth)
     {
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-        var plot = new Rect(AxisWidth + 12, Top, Math.Max(1, ActualWidth - AxisWidth - 12 - 2), Math.Max(1, ActualHeight - AxisHeight - Top));
+        var plot = new Rect(axis + 12, Top, Math.Max(1, ActualWidth - axis - 12 - 2), Math.Max(1, ActualHeight - AxisHeight - Top));
         var pen = new Pen(GridBrush, 1) { DashStyle = new DashStyle([3, 4], 0) };
         pen.Freeze();
         for (int i = 0; i <= 4; i++)
@@ -834,26 +834,17 @@ public sealed class NetLiveChart : NetChartBase
         ShowTip(null, 0);
     }
 
-    /// <summary>Room over the top line for its label.</summary>
-    private const double LabelRoom = 14;
+    /// <summary>Room for the speeds beside the plot ("12.5 MB/s"), wider only for a longer one.</summary>
+    private const double SpeedWidth = 52;
 
     protected override void OnRender(DrawingContext dc)
     {
         var points = History ?? [];
         double top = NiceTop(points.Select(p => Math.Max(p.Down, p.Up)).DefaultIfEmpty(0).Max());
-        dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-        var plot = new Rect(0, LabelRoom, Math.Max(1, ActualWidth), Math.Max(1, ActualHeight - AxisHeight - LabelRoom));
-        var pen = new Pen(GridBrush, 1) { DashStyle = new DashStyle([3, 4], 0) };
-        pen.Freeze();
-        for (int i = 0; i <= 4; i++)
-        {
-            double y = Math.Round(plot.Bottom - plot.Height * i / 4) + 0.5;
-            dc.DrawLine(pen, new Point(plot.Left, y), new Point(plot.Right, y));
-            // Each line's figure just over it, at the text's edge; "0" goes without saying.
-            if (i > 0) Label(dc, Units.Speed(top * i / 4), new Point(0, y - 8), LabelBrush);
-        }
-        Label(dc, Lang.T("60 seconds"), new Point(0, plot.Bottom + AxisHeight / 2 + 2), LabelBrush);
-        Label(dc, Lang.T("now"), new Point(ActualWidth, plot.Bottom + AxisHeight / 2 + 2), LabelBrush, right: true);
+        double widest = Enumerable.Range(1, 4).Max(i => Text(Units.Speed(top * i / 4), LabelBrush).Width);
+        var plot = Grid(dc, top, Units.Speed, Math.Max(SpeedWidth, Math.Ceiling(widest) - 4));
+        Label(dc, Lang.T("60 seconds"), new Point(plot.Left, plot.Bottom + AxisHeight / 2 + 2), LabelBrush);
+        Label(dc, Lang.T("now"), new Point(plot.Right, plot.Bottom + AxisHeight / 2 + 2), LabelBrush, right: true);
         if (points.Count < 2) return;
 
         long last = points[^1].Time;
@@ -1019,6 +1010,42 @@ public sealed class BarPair : FrameworkElement
         if (down > 0) dc.DrawRectangle(DownBrush, null, new Rect(0, 0, Math.Min(down, total), h));
         if (up > 0) dc.DrawRectangle(UpBrush, null, new Rect(Math.Max(0, total - up), 0, up, h));
         dc.Pop();
+    }
+}
+
+/// <summary>
+/// An amount against the one before it, on one scale: the bar is this one, the paler length behind it the one before. Where
+/// this one is longer, a gap in it marks where the one before ended.
+/// </summary>
+public sealed class AgainstBar : FrameworkElement
+{
+    public static readonly DependencyProperty NowProperty = DependencyProperty.Register(
+        nameof(Now), typeof(double), typeof(AgainstBar), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty BeforeProperty = DependencyProperty.Register(
+        nameof(Before), typeof(double), typeof(AgainstBar), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty BrushProperty = DependencyProperty.Register(
+        nameof(Brush), typeof(Brush), typeof(AgainstBar), new FrameworkPropertyMetadata(Brushes.DeepSkyBlue, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public double Now { get => (double)GetValue(NowProperty); set => SetValue(NowProperty, value); }
+    /// <summary>The amount before; 0: nothing to compare with.</summary>
+    public double Before { get => (double)GetValue(BeforeProperty); set => SetValue(BeforeProperty, value); }
+    public Brush Brush { get => (Brush)GetValue(BrushProperty); set => SetValue(BrushProperty, value); }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth, h = ActualHeight, r = h / 2, most = Math.Max(Now, Before);
+        if (w <= 0 || h <= 0 || most <= 0) return;
+        double now = Now <= 0 ? 0 : Math.Max(h, w * Now / most), before = w * Before / most;
+        if (Before > Now)
+        {
+            dc.PushOpacity(0.3);
+            dc.DrawRoundedRectangle(Brush, null, new Rect(0, 0, before, h), r, r);
+            dc.Pop();
+        }
+        // The gap is cut out of the bar, so the card's own colour shows through it.
+        var bar = new RectangleGeometry(new Rect(0, 0, now, h), r, r);
+        dc.DrawGeometry(Brush, null, Before > 0 && now - before > 6
+            ? new CombinedGeometry(GeometryCombineMode.Exclude, bar, new RectangleGeometry(new Rect(before - 1, 0, 2, h))) : bar);
     }
 }
 

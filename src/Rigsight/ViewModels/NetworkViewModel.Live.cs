@@ -235,6 +235,14 @@ public sealed partial class NetworkViewModel
         return (Lang.T("Stayed connected"), ping.Length > 0 ? $"{was} · {ping}" : was);
     }
 
+    /// <summary>How much of the time the PC was on and recorded the internet was down, in percent.</summary>
+    internal static double DroppedOf(NetReport r)
+    {
+        double on = r.Link.Where(c => c.State is NetLinkState.Up or NetLinkState.Dropped).Sum(c => (c.End - c.Start).TotalSeconds);
+        double down = r.Drops.Sum(d => d.End - d.Start);
+        return down <= 0 ? 0 : on <= down ? 100 : 100 * down / on;
+    }
+
     /// <summary>The gaps of a bar with why, for its hover: up to two, then how many more and how long in all.</summary>
     private string? GapText(NetBin b, DateTime end)
     {

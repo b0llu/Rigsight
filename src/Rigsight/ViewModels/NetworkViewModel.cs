@@ -512,7 +512,12 @@ public sealed partial class NetworkViewModel : ObservableObject
     [ObservableProperty] private string _compareText = "";
     /// <summary>Under the drops: how long the internet was down in all, and the usual ping.</summary>
     [ObservableProperty] private string _connectionText = "";
-    [ObservableProperty] private bool _noDrops;
+    /// <summary>Downloaded and the period before it, for the bar under "Downloaded" (0 before: nothing to compare with).</summary>
+    [ObservableProperty] private double _downThis;
+    [ObservableProperty] private double _downBefore;
+    /// <summary>The time the internet was up and dropped, as shares (0–100) of the time the PC was on and recorded, for the bar under "Connection".</summary>
+    [ObservableProperty] private double _connectedShare;
+    [ObservableProperty] private double _droppedShare;
 
     /// <summary>
     /// Downloaded against the period before, as the What happened line words it (the same comparison, so the page never
@@ -1013,7 +1018,9 @@ public sealed partial class NetworkViewModel : ObservableObject
         AwayText = WholeOnly ? Lang.T("Used while nobody was at the PC")
             : away >= 1 << 20 ? Lang.T($"{Units.Data(away)} while you were away") : Lang.T("Nothing while you were away");
         (CompareChip, CompareText) = Compare(r, r.To > DateTime.Now);
-        NoDrops = r.Drops.Count == 0;
+        (DownThis, DownBefore) = (r.Down, r.PreviousDown ?? 0);
+        DroppedShare = DroppedOf(r);
+        ConnectedShare = 100 - DroppedShare;
         (ConnectionTitle, ConnectionText) = Connection(r, stopped);
         Drops = Models.Kept.Or(Drops, [.. r.Drops.Select(d => new NetDropSpan(TimeUtil.FromUnix(d.Start), TimeUtil.FromUnix(d.End)))]);
 
