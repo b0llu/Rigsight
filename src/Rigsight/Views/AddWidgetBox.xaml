@@ -21,6 +21,21 @@
                 <ItemsControl ItemsSource="{Binding ChoiceGroups}" Focusable="False" AutomationProperties.Name="{ctl:T 'Widgets and tiles to add'}">
                     <ItemsControl.GroupStyle>
                         <GroupStyle>
+                            <!-- WPF's own group insets its items by 5; the tiles start in line with their heading. -->
+                            <GroupStyle.ContainerStyle>
+                                <Style TargetType="GroupItem">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="GroupItem">
+                                                <StackPanel>
+                                                    <ContentPresenter />
+                                                    <ItemsPresenter />
+                                                </StackPanel>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </GroupStyle.ContainerStyle>
                             <GroupStyle.HeaderTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" Margin="0,16,0,9" />
