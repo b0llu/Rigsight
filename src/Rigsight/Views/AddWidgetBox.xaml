@@ -7,7 +7,8 @@
     <ctl:ShadowBorder MaxWidth="740" MaxHeight="772" Margin="24" Padding="16" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
                       CornerRadius="{x:Static ctl:Corner.Panel}" Blur="40" Depth="12" AutomationProperties.Name="{ctl:T 'Add widget'}">
         <DockPanel>
-            <DockPanel DockPanel.Dock="Top">
+            <!-- The box's own padding under the search too, so what scrolls past stays clear of it. -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
                 <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding CloseAddListCommand}" Width="36" Height="36" Margin="8,0,0,0"
                         ToolTip="{ctl:T 'Close'}" AutomationProperties.Name="{ctl:T 'Close'}">
                     <TextBlock Text="&#xE711;" FontSize="{x:Static ctl:IconSize.S11}" />
@@ -18,7 +19,8 @@
             <TextBlock DockPanel.Dock="Top" Text="{Binding NoChoicesText}" Style="{StaticResource Muted}" Margin="0,40" HorizontalAlignment="Center" TextWrapping="Wrap"
                        Visibility="{Binding NoChoices, Converter={StaticResource Vis}}" />
             <ScrollViewer Style="{StaticResource CardScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding ChoiceGroups}" Focusable="False" AutomationProperties.Name="{ctl:T 'Widgets and tiles to add'}">
+                <!-- The first heading's own space above it is the search's padding: not both. -->
+                <ItemsControl ItemsSource="{Binding ChoiceGroups}" Focusable="False" Margin="0,-16,0,0" AutomationProperties.Name="{ctl:T 'Widgets and tiles to add'}">
                     <ItemsControl.GroupStyle>
                         <GroupStyle>
                             <!-- WPF's own group insets its items by 5; the tiles start in line with their heading. -->
