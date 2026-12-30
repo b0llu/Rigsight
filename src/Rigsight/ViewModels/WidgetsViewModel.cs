@@ -252,11 +252,9 @@ public sealed partial class WidgetChoice(string title, string line, string group
 
     private ImageSource? _preview;
     private bool _drawn;
+    private int _drawing;
 
-    /// <summary>
-    /// The widget with this PC's readings. Drawn after the list is up, one at a time: all of them in one go would hold the
-    /// window while it opens.
-    /// </summary>
+    /// <summary>The widget with this PC's readings, drawn once the list is up, away from the window's thread.</summary>
     public ImageSource? Preview
     {
         get
@@ -271,10 +269,13 @@ public sealed partial class WidgetChoice(string title, string line, string group
     }
 
     /// <summary>Drawn again too once its tiles from the records are in, while the list is still open.</summary>
-    private void Redraw()
+    private async void Redraw()
     {
         if (!_drawn || !page.AddListOpen) return;
-        _preview = page.Draw(Make(), Redraw);
+        int drawing = ++_drawing;
+        var picture = await page.DrawAsync(Make(), Redraw);
+        if (drawing != _drawing) return; // drawn again since, or the list closed
+        _preview = picture;
         OnPropertyChanged(nameof(Preview));
     }
 
@@ -282,6 +283,7 @@ public sealed partial class WidgetChoice(string title, string line, string group
     internal void Forget()
     {
         _drawn = false;
+        _drawing++;
         _preview = null;
     }
 
@@ -387,10 +389,10 @@ public sealed partial class WidgetsViewModel : ObservableObject
         ShowSpots();
     }
 
-    /// <summary>The page's second while it's seen: the picked widget's picture is live (the editor draws its own).</summary>
+    /// <summary>The page's second while it's seen: the picked widget's picture is live (the editor draws its own), but not behind Add widget.</summary>
     internal void Tick()
     {
-        if (!IsEditing) Picked?.Tick();
+        if (!IsEditing && !AddListOpen) Picked?.Tick();
     }
 
     /// <summary>The page left, or the window minimized.</summary>
@@ -694,7 +696,8 @@ public sealed partial class WidgetsViewModel : ObservableObject
 
     partial void OnAddListOpenChanged(bool value)
     {
-        if (!value) foreach (var c in Choices) c.Forget();
+        if (value) StopLive();
+        else foreach (var c in Choices) c.Forget();
     }
 
     [RelayCommand]
@@ -740,9 +743,21 @@ public sealed partial class WidgetsViewModel : ObservableObject
         return list;
     }
 
+    private readonly SemaphoreSlim _oneChoice = new(1);
+
+    /// <summary>A picture for Add widget, one at a time, giving way to scrolling and typing; null once the list has closed.</summary>
     /// <param name="again">Told on the window's thread once the widget's tiles from the records are in, to draw it again.</param>
-    internal ImageSource? Draw(WidgetConfig cfg, Action again) =>
-        WidgetPictures.Draw(cfg, _live, _settings.Current, 1.5f, () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(again));
+    internal async Task<ImageSource?> DrawAsync(WidgetConfig cfg, Action again)
+    {
+        await _oneChoice.WaitAsync();
+        try
+        {
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            if (!AddListOpen) return null;
+            return await WidgetPictures.DrawAsync(cfg, _live, _settings.Current, 1.5f, () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(again));
+        }
+        finally { _oneChoice.Release(); }
+    }
 
     /// <summary>
     /// Adds a widget from Add widget: on, on the desktop, placed by the agent at the top right of the main screen; the
@@ -840,7 +855,8 @@ public sealed partial class WidgetsViewModel : ObservableObject
                 var (x, y) = (w.X!.Value, w.Y!.Value);
                 double scale = (Screens.FirstOrDefault(s => x >= s.Left && x < s.Left + s.Width && y >= s.Top && y < s.Top + s.Height)?.Scale ?? 1) * w.Scale;
                 var (pw, ph) = WidgetPictures.SizeOf(w);
-                spots.Add(new WidgetSpot(w.Id, WidgetCatalog.Title(w), x, y, (int)Math.Round(pw * scale), (int)Math.Round(ph * scale), Draw(w, RedrawMap)));
+                spots.Add(new WidgetSpot(w.Id, WidgetCatalog.Title(w), x, y, (int)Math.Round(pw * scale), (int)Math.Round(ph * scale),
+                    WidgetPictures.Draw(w, _live, _settings.Current, 1.5f, () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(RedrawMap))));
             }
         _onSpots = spots;
         ShowSpots();

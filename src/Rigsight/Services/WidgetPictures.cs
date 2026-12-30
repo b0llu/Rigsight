@@ -237,16 +237,52 @@ public static class WidgetPictures
     {
         try
         {
-            WidgetRenderer.UseAppLook(settings.Theme, settings.DarkTheme, settings.LightTheme, settings.Accent);
-            if (cfg.Tiles is { Count: > 0 })
-                KeepFacts([cfg], settings, live is null ? [] : [.. live.Drives.Select(x => new Core.Reports.DriveCheck(x.Name, x.HasHealth, x.HealthReason is not null))], again);
-            using var bmp = WidgetRenderer.Render(cfg, data ?? DataFrom(live), scale, hover: false, out _);
-            return TaskbarBar.ToImage(bmp, scale);
+            Prepare(cfg, live, settings, again);
+            return Render(cfg, data ?? DataFrom(live), scale);
         }
         catch (Exception ex)
         {
             Log.Error("widgets", ex);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Draw(WidgetConfig, LiveData?, RigsightSettings, float, Action?)"/> with only the readings taken on the
+    /// window's thread and the drawing done on another: it reads apps' icons from their files, which can take seconds on a
+    /// drive that has spun down. <paramref name="cfg"/> must be the caller's own, not one in the settings.
+    /// </summary>
+    internal static async Task<ImageSource?> DrawAsync(WidgetConfig cfg, LiveData? live, RigsightSettings settings, float scale, Action? again)
+    {
+        try
+        {
+            Prepare(cfg, live, settings, again);
+            var data = DataFrom(live);
+            return await Task.Run(() => Render(cfg, data, scale));
+        }
+        catch (Exception ex)
+        {
+            Log.Error("widgets", ex);
+            return null;
+        }
+    }
+
+    private static void Prepare(WidgetConfig cfg, LiveData? live, RigsightSettings settings, Action? again)
+    {
+        WidgetRenderer.UseAppLook(settings.Theme, settings.DarkTheme, settings.LightTheme, settings.Accent);
+        if (cfg.Tiles is { Count: > 0 })
+            KeepFacts([cfg], settings, live is null ? [] : [.. live.Drives.Select(x => new Core.Reports.DriveCheck(x.Name, x.HasHealth, x.HealthReason is not null))], again);
+    }
+
+    /// <summary>One widget drawn at a time in the app: the renderer's icon and font caches are shared and not safe from two threads.</summary>
+    internal static readonly Lock Drawing = new();
+
+    private static ImageSource Render(WidgetConfig cfg, WidgetData data, float scale)
+    {
+        lock (Drawing)
+        {
+            using var bmp = WidgetRenderer.Render(cfg, data, scale, hover: false, out _);
+            return TaskbarBar.ToImage(bmp, scale);
         }
     }
 
@@ -269,7 +305,10 @@ public static class WidgetPictures
     public static (int W, int H) SizeOf(WidgetConfig cfg)
     {
         if (cfg.Tiles is { } tiles) return WidgetTiles.BoxPixels(tiles);
-        using var bmp = WidgetRenderer.Render(cfg, null, 1, hover: false, out _);
-        return (bmp.Width, bmp.Height);
+        lock (Drawing)
+        {
+            using var bmp = WidgetRenderer.Render(cfg, null, 1, hover: false, out _);
+            return (bmp.Width, bmp.Height);
+        }
     }
 }
