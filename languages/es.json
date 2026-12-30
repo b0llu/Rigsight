@@ -9059,7 +9059,19 @@
     "In grid cells": "En celdas de la cuadrícula",
     "Narrower": "Más estrecho",
     "Wider": "Más ancho",
-    "Taller": "Más alto"
+    "Taller": "Más alto",
+    "On Widgets, Add widget shows every widget as a live picture, so you see it before it goes on your desktop.": "En Widgets, Añadir widget muestra cada widget como una imagen en vivo, para que lo veas antes de ponerlo en tu escritorio.",
+    "An opened drive on Storage shows how full it is, its health and the apps that use it, all on one page.": "Al abrir una unidad en Almacenamiento ves lo llena que está, su salud y las aplicaciones que la usan, todo en una página.",
+    "Latency counts drivers that were slow in the same minutes as one moment, and lists those just after a start apart.": "Latencia cuenta como un solo momento los controladores que fueron lentos en los mismos minutos, y separa los de justo después de un inicio.",
+    "Crashes groups repeats when you look at a month or longer, and an opened crash lists what was checked.": "Fallos agrupa los que se repiten cuando miras un mes o más, y un fallo abierto indica qué se comprobó.",
+    "When a day has only one start, Start-up compares each part of it with your usual.": "Cuando un día tiene un solo inicio, Arranque compara cada parte con lo habitual.",
+    "Reports shows what stands out beside where your time went, near the top of the page.": "Informes muestra lo que destaca junto a en qué se fue tu tiempo, cerca del principio de la página.",
+    "The preview on Overlay shows the FPS of the last game you played.": "La vista previa de Superposición muestra los FPS del último juego al que jugaste.",
+    "Notifications are shorter, and Settings groups them into problems, worth knowing and recaps.": "Las notificaciones son más cortas, y Ajustes las agrupa en problemas, lo que conviene saber y resúmenes.",
+    "A crash that Windows records twice counts once, including those already in your history.": "Un fallo que Windows registra dos veces cuenta una sola vez, también los que ya están en tu historial.",
+    "Without admin rights, an opened drive on Storage lists only what apps read and wrote on that drive.": "Sin permisos de administrador, una unidad abierta en Almacenamiento muestra solo lo que las aplicaciones leyeron y escribieron en ella.",
+    "CPU power and clock no longer show 0 when they can't be read without admin rights.": "La potencia y la frecuencia de la CPU ya no muestran 0 cuando no se pueden leer sin permisos de administrador.",
+    "Texts wrap onto a second line in a small window or at 200% zoom, instead of being cut off.": "Los textos pasan a una segunda línea en una ventana pequeña o con un zoom del 200%, en lugar de cortarse."
   },
   "stale": {
     "More {0} {1} {2}: {3}": "Más {0} {1} {2}: {3}",

@@ -170,6 +170,19 @@ public static class Changelog
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.37.0", 12, 30,
+            added: [Lang.T("On Widgets, Add widget shows every widget as a live picture, so you see it before it goes on your desktop.")],
+            better: [Lang.T("An opened drive on Storage shows how full it is, its health and the apps that use it, all on one page."),
+                Lang.T("Latency counts drivers that were slow in the same minutes as one moment, and lists those just after a start apart."),
+                Lang.T("Crashes groups repeats when you look at a month or longer, and an opened crash lists what was checked."),
+                Lang.T("When a day has only one start, Start-up compares each part of it with your usual."),
+                Lang.T("Reports shows what stands out beside where your time went, near the top of the page."),
+                Lang.T("The preview on Overlay shows the FPS of the last game you played."),
+                Lang.T("Notifications are shorter, and Settings groups them into problems, worth knowing and recaps.")],
+            fixedBugs: [Lang.T("A crash that Windows records twice counts once, including those already in your history."),
+                Lang.T("Without admin rights, an opened drive on Storage lists only what apps read and wrote on that drive."),
+                Lang.T("CPU power and clock no longer show 0 when they can't be read without admin rights."),
+                Lang.T("Texts wrap onto a second line in a small window or at 200% zoom, instead of being cut off.")]),
         V("1.36.0", 12, 28,
             better: [Lang.T("A finding about an update or another change leaves Home once you open it, or within 7 days if you don't."),
                 Lang.T("PC health's line about an app that keeps freezing leaves once you open it, and returns only if the freezes keep coming."),
