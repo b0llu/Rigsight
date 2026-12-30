@@ -989,10 +989,10 @@
                                 </StackPanel>
                             </Button>
                         </StackPanel>
-                        <!-- One flat list, the days' headings among the rows: only what's on screen is built, however many there are.
-                         Not recycled: a row's box reused for a heading handed the row's button the heading, and its command threw. -->
+                        <!-- One flat list: only what's on screen is built, however many there are, and a row scrolled away is used again
+                             for one coming in. Every row is of one kind, a day's heading part of its first row, as that needs. -->
                         <ItemsControl ItemsSource="{Binding Notices.Items}" Focusable="False" MaxHeight="560"
-                                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard" VirtualizingPanel.ScrollUnit="Pixel"
+                                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
                                       ScrollViewer.CanContentScroll="True">
                             <ItemsControl.Template>
                                 <ControlTemplate TargetType="ItemsControl">
@@ -1007,68 +1007,69 @@
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.Resources>
-                                <DataTemplate DataType="{x:Type vm:NoticeDay}">
-                                    <TextBlock Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" Margin="18,10,18,4" />
-                                </DataTemplate>
                                 <DataTemplate DataType="{x:Type vm:NoticeRow}">
-                                    <Button Command="{Binding DataContext.Notices.OpenRowCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
-                                            Cursor="Hand" AutomationProperties.Name="{Binding Title}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                            ToolTipService.IsEnabled="{Binding HasTip}" ToolTipService.InitialShowDelay="300" ToolTipService.ShowDuration="60000" ToolTipService.Placement="Left">
-                                        <!-- A folded row's hover: each time, and which came as a card (1.24). -->
-                                        <Button.ToolTip>
-                                            <ToolTip Background="Transparent" BorderThickness="0" Padding="0" HasDropShadow="False"><ctl:RichTipBox Tip="{Binding Tip}" /></ToolTip>
-                                        </Button.ToolTip>
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Grid>
-                                                <Border x:Name="Bd" Background="Transparent" Padding="18,8">
-                                                    <DockPanel>
-                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,2,0,0" VerticalAlignment="Top" />
-                                                        <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Margin="-11,12,5,0" VerticalAlignment="Top" Fill="{DynamicResource TextBrush}"
-                                                                 Visibility="{Binding Unseen, Converter={StaticResource Vis}}" />
-                                                        <HeaderedContentControl Style="{StaticResource IconRow}">
-                                                            <HeaderedContentControl.Header>
-                                                                <Border Style="{StaticResource IconBox}">
-                                                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                               Foreground="{Binding BrushKey, Converter={StaticResource ResourceBrush}}" />
-                                                                </Border>
-                                                            </HeaderedContentControl.Header>
-                                                            <StackPanel>
-                                                                <!-- The count follows the title; a title of two lines keeps it on its last (TextAndSide). -->
-                                                                <WrapPanel>
-                                                                    <TextBlock x:Name="RowTitle" Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                                                                    <Border Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Small}" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
-                                                                            Visibility="{Binding Times, Converter={StaticResource Vis}}">
-                                                                        <TextBlock Text="{Binding Times}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DayHeading}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="SemiBold" Foreground="{DynamicResource FaintBrush}" Margin="18,10,18,4"
+                                                   Visibility="{Binding DayHeading, Converter={StaticResource Vis}}" />
+                                        <Button Command="{Binding DataContext.Notices.OpenRowCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                                Cursor="Hand" AutomationProperties.Name="{Binding Title}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                ToolTipService.IsEnabled="{Binding HasTip}" ToolTipService.InitialShowDelay="300" ToolTipService.ShowDuration="60000" ToolTipService.Placement="Left">
+                                            <!-- A folded row's hover: each time, and which came as a card (1.24). -->
+                                            <Button.ToolTip>
+                                                <ToolTip Background="Transparent" BorderThickness="0" Padding="0" HasDropShadow="False"><ctl:RichTipBox Tip="{Binding Tip}" /></ToolTip>
+                                            </Button.ToolTip>
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Grid>
+                                                    <Border x:Name="Bd" Background="Transparent" Padding="18,8">
+                                                        <DockPanel>
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="12,2,0,0" VerticalAlignment="Top" />
+                                                            <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Margin="-11,12,5,0" VerticalAlignment="Top" Fill="{DynamicResource TextBrush}"
+                                                                     Visibility="{Binding Unseen, Converter={StaticResource Vis}}" />
+                                                            <HeaderedContentControl Style="{StaticResource IconRow}">
+                                                                <HeaderedContentControl.Header>
+                                                                    <Border Style="{StaticResource IconBox}">
+                                                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S14}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                                   Foreground="{Binding BrushKey, Converter={StaticResource ResourceBrush}}" />
                                                                     </Border>
-                                                                </WrapPanel>
-                                                                <TextBlock Text="{Binding Body}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                                                <TextBlock Text="{ctl:T 'Kept here, not shown as a card'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,3,0,0"
-                                                                           Visibility="{Binding HeldBack, Converter={StaticResource Vis}}" />
-                                                                <!-- Still so, or over and since when (1.24). -->
-                                                                <TextBlock Text="{Binding StatusText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource WarmBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                                                           Visibility="{Binding StillSo, Converter={StaticResource Vis}}" />
-                                                                <DockPanel Margin="0,4,0,0" Visibility="{Binding IsGone, Converter={StaticResource Vis}}">
-                                                                    <TextBlock Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource FaintBrush}" Margin="0,2,7,0" VerticalAlignment="Top" />
-                                                                    <TextBlock Text="{Binding StatusText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" />
-                                                                </DockPanel>
-                                                            </StackPanel>
-                                                        </HeaderedContentControl>
-                                                    </DockPanel>
-                                                </Border>
-                                                <!-- The whole PC going down stands out from the games and recaps around it. -->
-                                                <Border x:Name="Edge" Width="3" CornerRadius="{x:Static ctl:Corner.Bar}" Background="{DynamicResource WarmBrush}" HorizontalAlignment="Left" Margin="2,8,0,8" Visibility="Collapsed" />
-                                                </Grid>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
-                                                    <DataTrigger Binding="{Binding IsPcDown}" Value="True">
-                                                        <Setter TargetName="Edge" Property="Visibility" Value="Visible" />
-                                                        <Setter TargetName="RowTitle" Property="FontWeight" Value="SemiBold" />
-                                                    </DataTrigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                    </Button>
+                                                                </HeaderedContentControl.Header>
+                                                                <StackPanel>
+                                                                    <!-- The count follows the title; a title of two lines keeps it on its last (TextAndSide). -->
+                                                                    <WrapPanel>
+                                                                        <TextBlock x:Name="RowTitle" Text="{Binding Title}" FontSize="{x:Static ctl:TextSize.Body}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                                                        <Border Background="{DynamicResource HoverBrush}" CornerRadius="{x:Static ctl:Corner.Small}" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                                                Visibility="{Binding Times, Converter={StaticResource Vis}}">
+                                                                            <TextBlock Text="{Binding Times}" FontSize="{x:Static ctl:TextSize.Mini}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
+                                                                        </Border>
+                                                                    </WrapPanel>
+                                                                    <TextBlock Text="{Binding Body}" FontSize="{x:Static ctl:TextSize.Detail}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                                    <TextBlock Text="{ctl:T 'Kept here, not shown as a card'}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" Margin="0,3,0,0"
+                                                                               Visibility="{Binding HeldBack, Converter={StaticResource Vis}}" />
+                                                                    <!-- Still so, or over and since when (1.24). -->
+                                                                    <TextBlock Text="{Binding StatusText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource WarmBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                                               Visibility="{Binding StillSo, Converter={StaticResource Vis}}" />
+                                                                    <DockPanel Margin="0,4,0,0" Visibility="{Binding IsGone, Converter={StaticResource Vis}}">
+                                                                        <TextBlock Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="{x:Static ctl:IconSize.S10}" Foreground="{DynamicResource FaintBrush}" Margin="0,2,7,0" VerticalAlignment="Top" />
+                                                                        <TextBlock Text="{Binding StatusText}" FontSize="{x:Static ctl:TextSize.Small}" Foreground="{DynamicResource FaintBrush}" TextWrapping="Wrap" />
+                                                                    </DockPanel>
+                                                                </StackPanel>
+                                                            </HeaderedContentControl>
+                                                        </DockPanel>
+                                                    </Border>
+                                                    <!-- The whole PC going down stands out from the games and recaps around it. -->
+                                                    <Border x:Name="Edge" Width="3" CornerRadius="{x:Static ctl:Corner.Bar}" Background="{DynamicResource WarmBrush}" HorizontalAlignment="Left" Margin="2,8,0,8" Visibility="Collapsed" />
+                                                    </Grid>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
+                                                        <DataTrigger Binding="{Binding IsPcDown}" Value="True">
+                                                            <Setter TargetName="Edge" Property="Visibility" Value="Visible" />
+                                                            <Setter TargetName="RowTitle" Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.Resources>
                         </ItemsControl>

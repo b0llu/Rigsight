@@ -41,7 +41,12 @@ public partial class MainWindow
         Loaded += (_, _) =>
         {
             var later = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(2) };
-            later.Tick += (_, _) => { later.Stop(); WarmDrop(); };
+            later.Tick += (_, _) =>
+            {
+                later.Stop();
+                WarmDrop();
+                Dispatcher.BeginInvoke(WarmNotices, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            };
             later.Start();
         };
         // Start asking in the drop: it becomes the box to type in, the cursor in it.
@@ -129,6 +134,44 @@ public partial class MainWindow
             if (!_dropClosing && AskDropRoot.Opacity == 0) AskDrop.IsOpen = false;
             AskDropRoot.Opacity = 1;
             AskDropRoot.IsHitTestVisible = true;
+        }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// The bell's list readied the same way, once its rows are read (the user, 2026-12-30: its first opening stuck and the
+    /// fade jumped). Away from the bell's own IsOpen, so the bell doesn't light up; a click on it meanwhile opens the list after.
+    /// </summary>
+    private void WarmNotices()
+    {
+        if (!_vm.Notices.Loaded)
+        {
+            void Read(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+            {
+                if (e.PropertyName != nameof(ViewModels.NoticesViewModel.Loaded)) return;
+                _vm.Notices.PropertyChanged -= Read;
+                Dispatcher.BeginInvoke(WarmNotices, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            }
+            _vm.Notices.PropertyChanged += Read;
+            return;
+        }
+        if (NoticesDrop.IsOpen || !IsVisible || WindowState == WindowState.Minimized) return;
+        var bound = System.Windows.Data.BindingOperations.GetBindingBase(NoticesDrop, Popup.IsOpenProperty);
+        var fade = NoticesDrop.PopupAnimation;
+        System.Windows.Data.BindingOperations.ClearBinding(NoticesDrop, Popup.IsOpenProperty);
+        NoticesDrop.PopupAnimation = PopupAnimation.None;
+        NoticesDrop.StaysOpen = true; // it doesn't take the mouse
+        NoticesDropRoot.Opacity = 0;
+        NoticesDropRoot.IsHitTestVisible = false;
+        NoticesDrop.IsOpen = true;
+        NoticesDropRoot.UpdateLayout();
+        Dispatcher.BeginInvoke(() =>
+        {
+            NoticesDrop.IsOpen = false;
+            NoticesDropRoot.Opacity = 1;
+            NoticesDropRoot.IsHitTestVisible = true;
+            NoticesDrop.StaysOpen = false;
+            NoticesDrop.PopupAnimation = fade;
+            NoticesDrop.SetBinding(Popup.IsOpenProperty, bound);
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
 

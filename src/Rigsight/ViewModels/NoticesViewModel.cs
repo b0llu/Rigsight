@@ -28,6 +28,9 @@ public sealed partial class NoticeRow : ObservableObject
         HasTip = group.All.Count > 1 || group.Back is not null;
     }
 
+    /// <summary>Its day's heading ("Today"), on the day's first row; null on the rest.</summary>
+    public string? DayHeading { get; init; }
+
     public long Id => n.Id;
     /// <summary>Every notification the row stands for, the "back" of a pair too: opening the row reads them all.</summary>
     internal IEnumerable<long> Ids => _group.All.Select(x => x.Id).Concat(_group.Back is { } b ? [b.Id] : []);
@@ -106,10 +109,11 @@ public sealed partial class NoticesViewModel(ReportService reports, SettingsMode
     public ObservableCollection<NoticeDay> Days { get; } = [];
 
     /// <summary>
-    /// The list as the bell draws it: each day's heading, then its rows, in one flat list, so only the rows on screen are
-    /// built (2026-11-26: 30 days held over 100 rows, all built each time the bell opened, and it took a moment to show).
+    /// The list as the bell draws it: every day's rows in one flat list, so only the rows on screen are built (2026-11-26:
+    /// 30 days held over 100 rows, all built each time the bell opened, and it took a moment to show). All of one kind, a
+    /// day's heading on its first row, so a row scrolled away is used again for one coming in.
     /// </summary>
-    public ObservableCollection<object> Items { get; } = [];
+    public ObservableCollection<NoticeRow> Items { get; } = [];
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasUnseen), nameof(UnseenText))] private int _unseen;
     public bool HasUnseen => Unseen > 0;
@@ -119,6 +123,9 @@ public sealed partial class NoticesViewModel(ReportService reports, SettingsMode
     public bool IsEmpty => Loaded && Days.Count == 0;
 
     [ObservableProperty] private bool _isOpen;
+
+    private long _closedAt = long.MinValue / 2;
+    partial void OnIsOpenChanged(bool value) { if (!value) _closedAt = Environment.TickCount64; }
 
     /// <summary>A row clicked: its page (the shell's Navigate), as its card would have.</summary>
     public Action<string?, string?>? Open { get; set; }
@@ -158,13 +165,13 @@ public sealed partial class NoticesViewModel(ReportService reports, SettingsMode
         var now = DateTime.Now;
         bool connected = Connected();
         foreach (var g in NoticeFold.Of(list).GroupBy(n => n.Newest.Time.Date))
-            Days.Add(new NoticeDay(DayTitle(g.Key, today), [.. g.Select(n => new NoticeRow(n, n.All.Any(x => IsUnread(x.Id)) || n.Back is { } back && IsUnread(back.Id), now, connected))]));
-        Items.Clear();
-        foreach (var day in Days)
         {
-            Items.Add(day);
-            foreach (var row in day.Rows) Items.Add(row);
+            string title = DayTitle(g.Key, today);
+            Days.Add(new NoticeDay(title, [.. g.Select((n, i) => new NoticeRow(n, n.All.Any(x => IsUnread(x.Id)) || n.Back is { } back && IsUnread(back.Id), now, connected)
+                { DayHeading = i == 0 ? title : null })]));
         }
+        Items.Clear();
+        foreach (var row in Days.SelectMany(d => d.Rows)) Items.Add(row);
         Count();
         Loaded = true;
         OnPropertyChanged(nameof(IsEmpty));
@@ -208,6 +215,8 @@ public sealed partial class NoticesViewModel(ReportService reports, SettingsMode
     {
         if (!IsOpen)
         {
+            // Pressed while the list was open: the press itself closed it (a press outside it), and must not open it again.
+            if (Environment.TickCount64 - _closedAt < 250) return;
             OnPropertyChanged(nameof(EmptyText));
             OnPropertyChanged(nameof(PreviewText));
         }
@@ -225,9 +234,11 @@ public sealed partial class NoticesViewModel(ReportService reports, SettingsMode
         settings.Update(s => { if (newest > s.NoticesSeen) s.NoticesSeen = newest; s.NoticesRead.Clear(); });
     }
 
+    /// <param name="item">A <see cref="NoticeRow"/>; anything else (WPF's stand-in for a row it has let go of) is left alone.</param>
     [RelayCommand]
-    private void OpenRow(NoticeRow row)
+    private void OpenRow(object? item)
     {
+        if (item is not NoticeRow row) return;
         IsOpen = false;
         if (row.Unseen)
         {
