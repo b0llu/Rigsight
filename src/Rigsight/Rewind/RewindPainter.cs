@@ -527,11 +527,12 @@ public static class RewindPainter
         // The two counts side by side, each with its colour as the key for the bars below.
         var pair = new UniformGrid { Rows = 1, Columns = 2, Margin = new Thickness(-1.5 * u, 4 * u, -1.5 * u, 0) };
         string[] figure = ["#D8C7FF", "#9DB8FF"];
+        double count = FitSize(card.Tiles.Take(2).Select(t => t.Value), 20, u, (CardWidth + 3) / 2 - 3 - 8);
         for (int k = 0; k < card.Tiles.Count && k < 2; k++)
         {
             var t = card.Tiles[k];
             var p = new StackPanel();
-            p.Children.Add(Text(t.Value, 20 * u, FontWeights.ExtraBold, Frozen(new SolidColorBrush(accent ?? RewindLook.C(figure[k]))), Display));
+            p.Children.Add(Text(t.Value, count * u, FontWeights.ExtraBold, Frozen(new SolidColorBrush(accent ?? RewindLook.C(figure[k]))), Display));
             var label = new DockPanel { Margin = new Thickness(0, 2 * u, 0, 0) };
             var key = new Border { Width = 2.6 * u, Height = 2.6 * u, CornerRadius = new CornerRadius(0.6 * u), Background = Frozen(new SolidColorBrush(accent ?? RewindLook.C(t.Hue ?? RewindCards.Purple))), Margin = new Thickness(0, 0.9 * u, 1.4 * u, 0), VerticalAlignment = VerticalAlignment.Top };
             label.Children.Add(key);
@@ -616,10 +617,11 @@ public static class RewindPainter
         ct.Children.Add(Mega(card.Big, 16, u, top: 1.6, bottom: 2.4, wrap: true, width: 72)); // inside the player card's own padding
         ct.Children.Add(Sub(card.Sub, u, size: 4.2));
         var stats = new UniformGrid { Rows = 1, Columns = Math.Max(1, card.Tiles.Count), Margin = new Thickness(-1 * u, 5 * u, -1 * u, 0) };
+        double stat = FitSize(card.Tiles.Select(t => t.Value), 8, u, (CardWidth - 13 + 2) / stats.Columns - 2 - 4.8);
         foreach (var t in card.Tiles)
         {
             var s = new StackPanel();
-            var v = Text(t.Value, 8 * u, FontWeights.ExtraBold, White(1), Display); v.HorizontalAlignment = HorizontalAlignment.Center;
+            var v = Text(t.Value, stat * u, FontWeights.ExtraBold, White(1), Display); v.HorizontalAlignment = HorizontalAlignment.Center;
             var l = Text(t.Label, 2.9 * u, FontWeights.Normal, White(0.75), Ui, trim: true); l.HorizontalAlignment = HorizontalAlignment.Center; l.Margin = new Thickness(0, 1.2 * u, 0, 0);
             s.Children.Add(v); s.Children.Add(l);
             stats.Children.Add(new Border { CornerRadius = new CornerRadius(2.6 * u), Background = White(0.08), Padding = new Thickness(2.4 * u, 3 * u, 2.4 * u, 3 * u), Margin = new Thickness(1 * u, 0, 1 * u, 0), Child = s });
@@ -992,6 +994,7 @@ public static class RewindPainter
     private static FrameworkElement Tiles(IReadOnlyList<RewindTile> tiles, double u, double top, Color? accent, double size = 9.5)
     {
         var grid = new UniformGrid { Columns = 2, Margin = new Thickness(-1.3 * u, top * u, -1.3 * u, 0) };
+        size = FitSize(tiles.Select(t => t.Value), size, u, (CardWidth + 2.6) / 2 - 2.6 - 6.8);
         foreach (var t in tiles)
         {
             var s = new StackPanel();
@@ -1000,6 +1003,21 @@ public static class RewindPainter
             grid.Children.Add(new Border { CornerRadius = new CornerRadius(3 * u), Background = White(0.07), Padding = new Thickness(3.4 * u), Margin = new Thickness(1.3 * u), Child = s });
         }
         return grid;
+    }
+
+    /// <summary>What a card's parts have to their sides, in hundredths of its width: the card less its margins.</summary>
+    private const double CardWidth = 86;
+
+    /// <summary>
+    /// The biggest size up to the asked one at which every one of these figures fits its width on one line: figures side
+    /// by side share a size, and a long one ("1,063 kWh") is set smaller instead of losing its end.
+    /// </summary>
+    private static double FitSize(IEnumerable<string> figures, double size, double u, double width)
+    {
+        var face = new Typeface(Display, FontStyles.Normal, FontWeights.ExtraBold, FontStretches.Normal);
+        double widest = figures.Select(t => new FormattedText(t, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face, size * u, Brushes.White, 1.0).WidthIncludingTrailingWhitespace)
+            .DefaultIfEmpty(0).Max();
+        return widest <= width * u ? size : size * width * u / widest * 0.99;
     }
 
     private static FrameworkElement Axis(DateTime first, DateTime mid, DateTime last, double u, string format)
@@ -1028,7 +1046,7 @@ public static class RewindPainter
     /// at most two lines (one where it may not wrap), and cut with an ellipsis beyond that: it never pushes the card's
     /// other parts off its foot.
     /// </summary>
-    private static TextBlock Mega(string text, double size, double u, double top = 0, double bottom = 0, bool wrap = false, double width = 86)
+    private static TextBlock Mega(string text, double size, double u, double top = 0, double bottom = 0, bool wrap = false, double width = CardWidth)
     {
         // The biggest size up to the asked one at which the words really fit: one line, or two lines broken only between
         // words (counting letters alone once cut "A new graphics driver" to "A new graphics d…").
@@ -1057,6 +1075,7 @@ public static class RewindPainter
 
     private static FrameworkElement BigWithUnit(string big, string? unit, double size, double unitSize, double u)
     {
+        size = FitSize([big], size, u, CardWidth);
         var row = new WrapPanel { Margin = new Thickness(-0.4 * u, 2 * u, 0, 1 * u) };
         row.Children.Add(new TextBlock { Text = big, FontFamily = Display, FontSize = size * u, FontWeight = FontWeights.ExtraBold, Foreground = White(1), VerticalAlignment = VerticalAlignment.Bottom });
         if (unit is not null)
