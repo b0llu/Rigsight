@@ -52,6 +52,7 @@ internal sealed class DownloadsView(DownloadsScene s, RewindStage stage) : Scene
         Title(k);
         k.In(300, () => k.Big(s.Big, s.Unit, 64, 214));
         k.In(600, () => k.Text(s.Sub, 64, 260, Face.Text, 21, Ink.Soft, room: 560));
+        if (s.Most is { } most) k.In(1900, () => k.Text(most, 64, 688, Face.Text, 16, Ink.Quiet, room: 1150));
         for (int i = 0; i < _apps.Count; i++)
         {
             var a = _apps[i];
@@ -98,6 +99,7 @@ internal sealed class ChangesView : SceneView
     public override void Draw(Ink k)
     {
         Title(k);
+        Dates(k, _s.Wrong.Count > 0 ? 580 : 462, X);
         if (_s.Changed.Count > 0) k.In(300, () => Counts(k, _s.Changed, Kinds, 64, 196, 350));
         if (_s.Wrong.Count > 0) k.In(1900, () => Counts(k, _s.Wrong, Wrongs, 64, 632, 1900));
         if (_s.Calm is { } calm) k.In(1900, () => k.Text(calm, 64, 520, Face.Text, 21, Ink.Soft, room: 1150));
@@ -132,7 +134,7 @@ internal sealed class ChangesView : SceneView
             }
         }
         Side(_up, Kinds, -1, Step(_mostUp, 150));
-        Side(_down, Wrongs, 1, Step(_mostDown, 130));
+        Side(_down, Wrongs, 1, Step(_mostDown, 118));
         if (_s.Driver is not { } driver) return;
         double q = k.At(2200), x = X(_s.DriverAt);
         bool right = x > 940;

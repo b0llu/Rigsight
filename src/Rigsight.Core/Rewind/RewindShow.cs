@@ -22,7 +22,7 @@ public sealed record MonthsScene(string Title, string Sub, IReadOnlyList<MonthTo
 /// <summary>The CPU's and GPU's energy as cables; without a reading, the hottest it got in their place.</summary>
 public sealed record PcScene(string Title, string Big, string Unit, string Label, IReadOnlyList<string> Lines, double? CpuWh, double? GpuWh) : RewindScene("pc", Title);
 
-public sealed record DownloadsScene(string Title, string Big, string Unit, string Sub, IReadOnlyList<RewindItem> Apps) : RewindScene("downloads", Title);
+public sealed record DownloadsScene(string Title, string Big, string Unit, string Sub, IReadOnlyList<RewindItem> Apps, string? Most) : RewindScene("downloads", Title);
 
 public sealed record RewindCount(int Count, string Words);
 
@@ -229,7 +229,8 @@ public sealed class RewindShow
         if (f.Down < 1L << 30 || f.TopInternet.Count == 0) return null;
         string data = Units.Data(f.Down);
         int space = data.LastIndexOf(' ');
-        return new DownloadsScene(Lang.T("Your downloads"), data[..space], data[(space + 1)..], Lang.T($"downloaded, and {Units.Data(f.Up)} uploaded"), f.TopInternet);
+        return new DownloadsScene(Lang.T("Your downloads"), data[..space], data[(space + 1)..], Lang.T($"downloaded, and {Units.Data(f.Up)} uploaded"), f.TopInternet,
+            f.TopInternet.Count >= 3 ? Lang.T("These 3 apps downloaded the most.") : null);
     }
 
     private static ChangesScene? Changes(RewindFacts f, int start)
@@ -305,7 +306,7 @@ public sealed class RewindShow
         string line = games.Count == 1
             ? g.Times == 1 ? Lang.T("You played it once.") : g.Times > 1 ? Lang.T($"You played it {g.Times} times.") : ""
             : Lang.T($"That’s {Math.Round(Math.Min(1, g.Sec / f.GamingSec) * 100):0}% of your {Spent(f.GamingSec)} in games.");
-        if (StartedLate(g, f)) line += " " + Lang.T($"You only started it on {Day(f.From.AddDays(g.First))}.");
+        if (StartedLate(g, f)) line += " " + Lang.T($"You first played it on {Day(f.From.AddDays(g.First))}.");
         return new MainGameScene(games.Count == 1 ? Lang.T("The game you played") : Lang.T("The game you played most"), g.Name, Units.Duration(g.Sec), line.Trim(), g);
     }
 
@@ -322,14 +323,14 @@ public sealed class RewindShow
         var runners = all.Where(r => r.Sec >= 3600 && r.Hours.Count > 0).Take(8).ToList();
         if (runners.Count < 3 || runners[0].Sec >= all.Sum(r => r.Sec) * MainShare) return null;
         var (first, second) = (runners[0], runners[1]);
-        double gap = first.Sec - second.Sec;
+        double gap = Apart(first, second);
         bool close = gap < first.Sec * CloseShare;
         int start = f.Story?.Since is { } since ? IndexOf(f, since) : 0;
         if (!close && !new RewindRace(runners, start, f.DayHours.Count).LeadChanges) return null;
         string why = (close, StartedLate(second, f)) switch
         {
             (true, true) => apps ? Lang.T($"{second.Name} came within {Units.Duration(gap)}, and you first used it on {Day(f.From.AddDays(second.First))}.")
-                : Lang.T($"{second.Name} came within {Units.Duration(gap)}, and you only started it on {Day(f.From.AddDays(second.First))}."),
+                : Lang.T($"{second.Name} came within {Units.Duration(gap)}, and you first played it on {Day(f.From.AddDays(second.First))}."),
             (true, false) => Lang.T($"{second.Name} came within {Units.Duration(gap)}."),
             _ => Lang.T($"{second.Name} came second, {Units.Duration(gap)} behind."),
         };
@@ -337,12 +338,16 @@ public sealed class RewindShow
             apps ? Lang.T($"You used {first.Name} the most") : Lang.T($"You played {first.Name} the most"), why, close ? Units.Duration(gap) : null);
     }
 
+    /// <summary>How far apart two times are as they're written, each in whole minutes: 185h 43m and 97h 36m are 88h 07m apart.</summary>
+    private static double Apart(RewindRun first, RewindRun second) =>
+        (Math.Floor(first.Sec / 60) - Math.Floor(second.Sec / 60)) * 60 is > 0 and var minutes ? minutes : first.Sec - second.Sec;
+
     private static RewindPoster Poster(RewindFacts f, bool byGame, IReadOnlyList<RewindRun> games, IReadOnlyList<RewindRun> apps, int start, string recorded)
     {
         var two = (byGame ? games : apps).Take(2).ToList();
         string head = !byGame ? Lang.T($"{Whole(f.ActiveSec / 3600)} hours in use")
             : f.GameCount == 1 ? Lang.T($"1 game, {Whole(f.GamingSec / 3600)} hours played") : Lang.T($"{f.GameCount} games, {Whole(f.GamingSec / 3600)} hours played");
-        string? foot = two.Count == 2 && two[0].Sec - two[1].Sec is var gap && gap < two[0].Sec * CloseShare ? Lang.T($"{Units.Duration(gap)} apart") : null;
+        string? foot = two.Count == 2 && Apart(two[0], two[1]) is var gap && gap < two[0].Sec * CloseShare ? Lang.T($"{Units.Duration(gap)} apart") : null;
         static RewindItem Item(RewindRun r) => new(r.Name, r.Exe, r.Path, r.Sec);
         // A year's figures and a month's letters hold its games; three and six months, the first letter of each month in use and its game.
         var letters = f.Kind switch

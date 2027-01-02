@@ -56,6 +56,19 @@ internal abstract class SceneView(RewindScene scene, RewindStage stage)
     /// <summary>The scene's title, a line of it set smaller where it would reach the close button.</summary>
     protected void Title(Ink k, double y = 112, double start = 0) => k.In(start, () => k.Text(scene.Title, 64, y, Face.Title, 42, room: 1060));
 
+    /// <summary>The months under a line of days, or some of a month's days, from <paramref name="free"/> on.</summary>
+    protected void Dates(Ink k, double y, Func<int, double> x, double free = 0)
+    {
+        bool month = Facts.Kind == RewindKind.Month;
+        for (int d = Start; d < Show.DayCount; d++)
+        {
+            var day = Facts.From.AddDays(d);
+            if ((month ? day.Day is not (1 or 7 or 14 or 21 or 28) : day.Day != 1) || x(d) < free) continue;
+            string name = month ? day.Day.ToString(CultureInfo.CurrentCulture) : day.ToString(Facts.Kind == RewindKind.Year && Start == 0 ? "MMM" : "MMMM", CultureInfo.CurrentCulture);
+            k.With(k.At(500), () => k.Text(name, x(d), y, Face.Text, 15, Ink.C("#98A1C8"), month ? Side.Center : Side.Left));
+        }
+    }
+
     /// <summary>The game's wide art behind a scene, darkened where the words are; its colour where it has none.</summary>
     protected void Behind(Ink k, RewindRun run, double zoom, double alpha = 1, bool deep = false, double light = 0)
     {
@@ -148,17 +161,8 @@ internal sealed class DaysView(DaysScene s, RewindStage stage) : SceneView(s, st
 
         double lead = LeadOf(Show), slot = 1152 / (Count + lead);
         double X(int d) => 64 + (d - Start + lead + 0.5) * slot;
-        bool month = Facts.Kind == RewindKind.Month;
-        double free = lead > 0 ? X(Start) + 4 : 0;
         if (lead > 0) k.With(k.At(700), () => k.Text(Lang.T("Before recording began"), 64, 630, Face.Text, 14, Ink.C("#7B84AB"), room: lead * slot - 6));
-        for (int d = Start; d < Show.DayCount; d++)
-        {
-            var day = Facts.From.AddDays(d);
-            if (month ? day.Day is not (1 or 7 or 14 or 21 or 28) : day.Day != 1) continue;
-            string name = month ? day.Day.ToString(CultureInfo.CurrentCulture) : day.ToString(Facts.Kind == RewindKind.Year && Start == 0 ? "MMM" : "MMMM", CultureInfo.CurrentCulture);
-            if (X(d) < free) continue;
-            k.With(k.At(500), () => k.Text(name, X(d), 630, Face.Text, 15, Ink.C("#98A1C8"), month ? Side.Center : Side.Left));
-        }
+        Dates(k, 630, X, lead > 0 ? X(Start) + 4 : 0);
     }
 
     public override void Front(Ink k)
