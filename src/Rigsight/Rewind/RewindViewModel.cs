@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -25,9 +25,8 @@ public sealed partial class RewindEntry(RewindFacts facts, RewindViewModel owner
     {
         get
         {
-            int cards = RewindCards.Of(Facts).Count;
             string made = Lang.T($"made {Facts.Made.ToString("d MMMM", System.Globalization.CultureInfo.CurrentCulture)}");
-            return $"{RewindCards.KindName(Facts.Kind)} · {(cards == 1 ? Lang.T("1 card") : Lang.T($"{cards} cards"))} · {made}";
+            return $"{RewindCards.KindName(Facts.Kind)} · {made}";
         }
     }
 
@@ -36,19 +35,21 @@ public sealed partial class RewindEntry(RewindFacts facts, RewindViewModel owner
     [RelayCommand] private void Share() => owner.Watch(Facts, toShare: true);
 }
 
-/// <summary>A card in Share's list: ticked to go in the pictures, and the one previewed.</summary>
-public sealed partial class SharePick(RewindCard card, int index) : ObservableObject
+/// <summary>A picture in Share's list: the one the rewind ends on (no card), or a card. Ticked to go in the pictures, and the one previewed.</summary>
+public sealed partial class SharePick(RewindCard? card, int index) : ObservableObject
 {
-    public RewindCard Card { get; } = card;
+    public RewindCard? Card { get; } = card;
+    /// <summary>The card's number among the cards; -1 for the ending's picture.</summary>
     public int Index { get; } = index;
-    public string Name => Card.Name;
-    [ObservableProperty] private bool _included = true;
+    public string Name => Card?.Name ?? Lang.T("The whole rewind");
+    // The ending's picture is what people share; the cards are there to add.
+    [ObservableProperty] private bool _included = card is null;
     [ObservableProperty] private bool _isPreviewed;
 }
 
 /// <summary>
-/// Rewind in the app: the full screen when one is ready, watching it card by card, Share at the end, and the list in
-/// Settings → Rewind. RigSight decides how a rewind looks while watched; shapes and looks are Share's.
+/// Rewind in the app: full screen when one is ready, watched scene by scene, its cards as the full figures, Share, and
+/// the list in Settings → Rewind. RigSight decides how a rewind looks while watched; the shape is Share's.
 /// </summary>
 public sealed partial class RewindViewModel : ObservableObject
 {
@@ -93,10 +94,10 @@ public sealed partial class RewindViewModel : ObservableObject
     public bool HasEntries => Entries.Count > 0;
 
     /// <summary>The newest one not watched yet, for the sidebar's line while it waits.</summary>
-    public RewindEntry? Waiting => IsRevealing || IsWatching ? null : Entries.FirstOrDefault(e => e.IsNew && (e.Facts.Announced || _waitingTurn.Contains(e.Facts.Id)));
+    public RewindEntry? Waiting => IsOpen ? null : Entries.FirstOrDefault(e => e.IsNew && (e.Facts.Announced || _waitingTurn.Contains(e.Facts.Id)));
     public bool HasWaiting => Waiting is not null;
     public string WaitingTitle => Waiting is { } w ? Lang.T($"{RewindCards.Title(w.Facts)} rewind is ready") : "";
-    public string WaitingLine => Waiting is { } w ? (RewindCards.Of(w.Facts).Count is var n && n == 1 ? Lang.T("1 card") : Lang.T($"{RewindCards.Of(w.Facts).Count} cards")) : "";
+    public string WaitingLine => Waiting is { } w ? Lang.T($"{Math.Round(w.Facts.ActiveSec / 3600):N0} hours in use") : "";
 
     public void Reload()
     {
@@ -125,12 +126,14 @@ public sealed partial class RewindViewModel : ObservableObject
         await _reports.QueryAsync((db, s) =>
         {
             RewindStore.MakeDue(db, s, now);
+            RewindStore.FillStories(db, s);
             if (thisMonth)
             {
                 var from = new DateTime(now.Year, now.Month, 1);
                 if (!RewindStore.Exists(RewindBuilder.IdOf(RewindKind.Month, from)))
                 {
                     var real = RewindBuilder.Build(db, RewindKind.Month, from, now.Date.AddDays(1), s, now);
+                    real.Story = RewindStory.Read(db, real, s);
                     RewindStore.Save(real);
                     // Samples from the same history, to see the cases a gaming PC with problems doesn't show.
                     foreach (var sample in RewindSamples.Of(real)) RewindStore.Save(sample);
@@ -138,6 +141,7 @@ public sealed partial class RewindViewModel : ObservableObject
                     foreach (var (kind, start, name) in new[] { (RewindKind.Quarter, from.AddMonths(-1), "3 months"), (RewindKind.Year, new DateTime(now.Year, 1, 1), "Year") })
                     {
                         var longer = RewindBuilder.Build(db, kind, start, start.AddMonths(RewindStore.Months(kind)), s, now);
+                        longer.Story = RewindStory.Read(db, longer, s);
                         (longer.Id, longer.Sample) = ($"{longer.Id}~sample", name);
                         RewindStore.Save(longer);
                     }
@@ -175,35 +179,71 @@ public sealed partial class RewindViewModel : ObservableObject
         catch (Exception ex) { Log.Error("rewind", ex); }
     }
 
-    // ── The full screen when one is ready ────────────────────────────────
-    [ObservableProperty] private bool _isRevealing;
-    [ObservableProperty] private RewindFacts? _revealed;
-    [ObservableProperty] private string _revealTitle = "";
-    [ObservableProperty] private string _revealSub = "";
-    partial void OnIsRevealingChanged(bool value) { RaiseWaiting(); OnPropertyChanged(nameof(IsOpen)); }
+    // ── Watched scene by scene ───────────────────────────────────────────
+    /// <summary>The rewind on the screen, scene by scene; null while none is.</summary>
+    [ObservableProperty] private RewindShow? _show;
+    /// <summary>The scene: 0 is the opening with Watch and Later, the last the ending with Share.</summary>
+    [ObservableProperty] private int _scene;
+    public int SceneCount => Show?.Scenes.Count ?? 0;
+    public bool IsPlaying => Show is not null && !IsWatching;
+    /// <summary>The opening: a rewind that is ready, waiting for Watch or Later.</summary>
+    public bool IsRevealing => IsPlaying && Scene == 0;
+    public bool AtEnding => IsPlaying && Scene == SceneCount - 1;
+    public bool IsBetween => IsPlaying && !IsRevealing;
+    public bool CanSceneNext => IsBetween && !AtEnding;
+    /// <summary>The layer is over the window: a rewind's scenes, or its full figures.</summary>
+    public bool IsOpen => Show is not null;
 
-    /// <summary>The layer is over the window: the full screen, or a rewind being watched.</summary>
-    public bool IsOpen => IsRevealing || IsWatching;
+    partial void OnSceneChanged(int value) => RaisePlaying();
+    partial void OnShowChanged(RewindShow? value) { RaisePlaying(); OnPropertyChanged(nameof(IsOpen), nameof(SceneCount)); RaiseWaiting(); }
+    private void RaisePlaying() => OnPropertyChanged(nameof(IsPlaying), nameof(IsRevealing), nameof(AtEnding), nameof(IsBetween), nameof(CanSceneNext));
 
-    public void Reveal(RewindFacts f)
+    private void Play(RewindFacts f, int scene)
     {
-        Revealed = f;
-        RevealTitle = RewindCards.Ready(f);
-        int n = RewindCards.Of(f).Count;
-        string length = f.Kind switch
-        {
-            RewindKind.Month => Lang.T($"{f.From.Day} to {f.To.AddDays(-1).ToString("d MMMM", System.Globalization.CultureInfo.CurrentCulture)}"),
-            RewindKind.Year => Lang.T("The whole year"),
-            _ => RewindCards.KindName(f.Kind),
-        };
-        RevealSub = $"{length} · {(n == 1 ? Lang.T("1 card") : Lang.T($"{n} cards"))}";
-        IsRevealing = true;
+        IsSharing = IsWatching = false;
+        Watched = f;
+        Cards = RewindCards.Of(f);
+        Index = 0;
+        OnPropertyChanged(nameof(WatchedTitle), nameof(WatchedKind), nameof(EndTitle), nameof(EndSub));
+        Show = null;
+        Scene = 0;
+        Show = RewindShow.Of(f);
+        if (scene > 0) GoTo(scene);
     }
 
-    [RelayCommand] private void WatchRevealed() { if (Revealed is { } f) { IsRevealing = false; Watch(f); } }
-    [RelayCommand] private void Later() => IsRevealing = false;
+    public void Reveal(RewindFacts f) => Play(f, 0);
 
-    // ── Watching ─────────────────────────────────────────────────────────
+    public void Watch(RewindFacts f, bool toShare = false)
+    {
+        Play(f, toShare ? int.MaxValue : 1);
+        if (toShare) OpenShare();
+    }
+
+    /// <summary>The notification's click: that rewind (by its id).</summary>
+    public void Watch(string? id)
+    {
+        if (id is not null && RewindStore.Get(id) is { } f) Watch(f);
+    }
+
+    private void GoTo(int scene)
+    {
+        if (Show is null) return;
+        Scene = Math.Clamp(scene, 0, SceneCount - 1);
+        // Past the opening it has been watched.
+        if (Scene == 0 || Watched is not { } f) return;
+        if (!f.Seen) { f.Seen = true; RewindStore.Save(f); }
+        foreach (var e in Entries.Where(e => e.Facts.Id == f.Id)) e.Facts = f;
+        RaiseWaiting();
+    }
+
+    [RelayCommand] private void WatchRevealed() => GoTo(1);
+    [RelayCommand] private void Later() => Close();
+    [RelayCommand] private void NextScene() { if (!AtEnding) GoTo(Scene + 1); }
+    [RelayCommand] private void PreviousScene() { if (Scene > 0) GoTo(Scene - 1); }
+    [RelayCommand] private void WatchAgain() { IsWatching = false; GoTo(1); }
+    [RelayCommand] private void Close() { IsSharing = false; IsWatching = false; Show = null; }
+
+    // ── The full figures: the same rewind as cards ───────────────────────
     [ObservableProperty] private bool _isWatching;
     [ObservableProperty] private RewindFacts? _watched;
     [ObservableProperty] private IReadOnlyList<RewindCard> _cards = [];
@@ -220,33 +260,14 @@ public sealed partial class RewindViewModel : ObservableObject
     // The cards arriving change where the end is: without this the screen kept "at the end" from before (no cards),
     // so a rewind opened straight onto its end screen with the arrow to the next card greyed out.
     partial void OnCardsChanged(IReadOnlyList<RewindCard> value) => OnPropertyChanged(nameof(AtEnd), nameof(CanGoBack), nameof(CanGoNext), nameof(Current), nameof(EndSub));
-    partial void OnIsWatchingChanged(bool value) { RaiseWaiting(); OnPropertyChanged(nameof(IsOpen)); }
+    partial void OnIsWatchingChanged(bool value) { RaiseWaiting(); RaisePlaying(); }
 
-    public void Watch(RewindFacts f, bool toShare = false)
-    {
-        IsRevealing = false;
-        Watched = f;
-        Cards = RewindCards.Of(f);
-        Index = toShare ? Cards.Count : 0;
-        OnPropertyChanged(nameof(WatchedTitle), nameof(WatchedKind), nameof(EndTitle), nameof(EndSub));
-        IsSharing = false;
-        IsWatching = true;
-        if (!f.Seen) { f.Seen = true; RewindStore.Save(f); }
-        foreach (var e in Entries.Where(e => e.Facts.Id == f.Id)) e.Facts = f;
-        if (toShare) OpenShare();
-        RaiseWaiting();
-    }
-
-    /// <summary>The notification's click: that rewind (by its id).</summary>
-    public void Watch(string? id)
-    {
-        if (id is not null && RewindStore.Get(id) is { } f) Watch(f);
-    }
-
+    [RelayCommand] private void ShowFigures() { Index = 0; IsWatching = true; }
+    /// <summary>Back to the ending the full figures were opened from.</summary>
+    [RelayCommand] private void CloseFigures() { IsSharing = false; IsWatching = false; }
     [RelayCommand] private void Next() { if (Index < Cards.Count) Index++; }
     [RelayCommand] private void Previous() { if (Index > 0) Index--; }
     [RelayCommand] private void Again() => Index = 0;
-    [RelayCommand] private void Close() { IsSharing = false; IsWatching = false; }
 
     // ── Share ────────────────────────────────────────────────────────────
     [ObservableProperty] private bool _isSharing;
@@ -269,9 +290,9 @@ public sealed partial class RewindViewModel : ObservableObject
     private void OpenShare()
     {
         Picks.Clear();
-        for (int i = 0; i < Cards.Count; i++)
+        for (int i = -1; i < Cards.Count; i++)
         {
-            var p = new SharePick(Cards[i], i);
+            var p = new SharePick(i < 0 ? null : Cards[i], i);
             p.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SharePick.Included)) OnPropertyChanged(nameof(IncludedCount), nameof(PickCount), nameof(CopyText)); };
             Picks.Add(p);
         }
@@ -289,8 +310,9 @@ public sealed partial class RewindViewModel : ObservableObject
         Previewed = pick;
     }
 
-    private System.Windows.Media.Imaging.BitmapSource PictureOf(SharePick p) =>
-        RewindPainter.Picture(p.Card, Watched!, p.Index, Cards.Count, Shape, Look);
+    private System.Windows.Media.Imaging.BitmapSource PictureOf(SharePick p) => p.Card is { } card
+        ? RewindPainter.Picture(card, Watched!, p.Index, Cards.Count, Shape, Look)
+        : RewindPosterArt.Picture(Show!, Shape);
 
     /// <summary>Every ticked picture, in order, onto the clipboard: pasted into a post anywhere, they go in as they are.</summary>
     [RelayCommand]
@@ -318,7 +340,7 @@ public sealed partial class RewindViewModel : ObservableObject
         {
             var picture = PictureOf(p);
             first ??= picture;
-            string path = Path.Combine(folder, $"{p.Index + 1:00} {string.Concat(p.Name.Split(Path.GetInvalidFileNameChars()))}.png");
+            string path = Path.Combine(folder, $"{p.Index + 2:00} {string.Concat(p.Name.Split(Path.GetInvalidFileNameChars()))}.png");
             RewindPainter.SavePng(picture, path);
             files.Add(path);
         }

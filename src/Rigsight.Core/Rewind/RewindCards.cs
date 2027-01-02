@@ -109,10 +109,10 @@ public static class RewindCards
         // period showed comes from the whole PC, not from a handful of sittings.
         bool light = games && (f.GamingSec < 5 * 3600 || f.GameCount <= 2);
 
-        // Cover
+        // Cover: the hours in use, as the months count them (the hours it was on are the next card's).
         string coverSub = games
-            ? Lang.T($"{Hours(f.OnSec)} on your PC. {Whole(f.GamingSec / 3600)} of them in {f.GameCount} games.")
-            : Lang.T($"{Hours(f.OnSec)} on your PC, on {f.DaysOn} of its {f.Days} days.");
+            ? Lang.T($"{Hours(f.ActiveSec)} on your PC. {Whole(f.GamingSec / 3600)} of them in {f.GameCount} games.")
+            : Lang.T($"{Hours(f.ActiveSec)} on your PC, on {f.DaysOn} of its {f.Days} days.");
         cards.Add(new("cover", title, Lang.T("Your rewind"), CoverWord(f), coverSub));
 
         if (f.Time && f.OnSec > 0)
@@ -123,12 +123,13 @@ public static class RewindCards
             cards.Add(new("time", Lang.T("PC on for"), Lang.T("Your PC was on for"), Whole(f.OnSec / 3600), sub) { Unit = Lang.T("hours") });
         }
 
-        // A longer rewind, month by month.
-        if (f.Time && f.Months.Count > 1)
+        // A longer rewind, month by month, from the first month with a record.
+        var months = f.Months.SkipWhile(m => m.Hours <= 0).ToList();
+        if (f.Time && months.Count > 1)
         {
-            double most = Math.Max(1, f.Months.Max(m => m.Hours));
+            double most = Math.Max(1, months.Max(m => m.Hours));
             string your = f.Kind switch { RewindKind.Quarter => Lang.T("Your 3 months"), RewindKind.Half => Lang.T("Your 6 months"), _ => Lang.T("Your year") };
-            var rows = f.Months.Select(m => new RewindRow(m.Start.ToString("MMM", CultureInfo.CurrentCulture), $"{Whole(m.Hours)}h", m.Hours / most, 0, m.Top?.Exe, m.Top?.Path)).ToList();
+            var rows = months.Select(m => new RewindRow(m.Start.ToString("MMM", CultureInfo.CurrentCulture), $"{Whole(m.Hours)}h", m.Hours / most, 0, m.Top?.Exe, m.Top?.Path)).ToList();
             cards.Add(new("months", Lang.T("Month by month"), Lang.T("Month by month"), your,
                 games ? Lang.T("Hours on your PC each month, and the game you played most in it.") : Lang.T("Hours on your PC each month, and the app you used most in it."))
             { Wordy = true, Rows = rows });
@@ -169,7 +170,7 @@ public static class RewindCards
                 var (big2, unit2) = Split(longest.Value);
                 var end = f.LongestEnd ?? start.AddSeconds(longest.Value);
                 cards.Add(new("longest", Lang.T("Longest sitting"), Lang.T("Your longest sitting"), big2,
-                    Lang.T($"{longest.Name} without a break, on {Day(start)}."))
+                    Lang.T($"{longest.Name}, on {Day(start)}."))
                 {
                     Unit = unit2,
                     Tag = longest.Path,
@@ -328,7 +329,7 @@ public static class RewindCards
     }
 
     /// <summary>kWh as the card says it: whole from 10 ("54", "612"), a decimal under ("9.4").</summary>
-    private static string Kwh(double wh)
+    public static string Kwh(double wh)
     {
         double k = wh / 1000;
         return k >= 10 ? k.ToString("N0", CultureInfo.CurrentCulture) : k.ToString("0.#", CultureInfo.CurrentCulture);

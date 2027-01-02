@@ -106,4 +106,10 @@ public sealed class RewindFacts
     /// <summary>App crashes and sudden shut-offs on each day of the period, from its first day.</summary>
     public List<int> CrashesByDay { get; set; } = [];
     public List<int> ShutOffsByDay { get; set; } = [];
+
+    /// <summary>The period day by day, for the scenes; null in a rewind saved before 1.38.0 until its history is read.</summary>
+    public RewindStory? Story { get; set; }
+
+    /// <summary>The hottest moment of the three parts'.</summary>
+    public RewindHeat? Hottest() => new[] { HotSpot, GpuHot, CpuHot }.Where(h => h is not null).MaxBy(h => h!.Value);
 }

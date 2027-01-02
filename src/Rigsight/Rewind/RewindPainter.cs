@@ -1183,7 +1183,7 @@ public static class RewindPainter
     }
 
     /// <summary>A game's pictures: its launcher's while it's installed, else what Steam still keeps of it (a month's most played may be gone by its end).</summary>
-    private static Core.Games.GameArt ArtOf(string? exePath)
+    internal static Core.Games.GameArt ArtOf(string? exePath)
     {
         if (exePath is null) return Core.Games.GameArt.None;
         var art = GameLibrary.Find(Core.Apps.AppCatalog.InstalledGames, exePath)?.Art;

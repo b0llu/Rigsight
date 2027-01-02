@@ -27,6 +27,7 @@ public static class RewindSamples
         var none = Copy(real, "no-games", "No games");
         none.GamingSec = 0; none.GameCount = 0; none.Plays = 0; none.TopGames = []; none.LongestGame = null; none.LongestStart = null;
         none.LongestEnd = null; none.PlayHours = new double[24]; none.NightShare = 0;
+        if (none.Story is { } s) { s.Games.Clear(); s.Longest = null; }
         yield return none;
 
         // Plays a little: two games, a few hours.
@@ -36,6 +37,11 @@ public static class RewindSamples
         if (two.TopGames.Count > 0) two.LongestGame = two.TopGames[0] with { Value = 4900 };
         double scale = real.GamingSec > 0 ? two.GamingSec / real.GamingSec : 0;
         two.PlayHours = [.. real.PlayHours.Select(h => h * scale)];
+        if (two.Story is { } story)
+        {
+            story.Games = [.. story.Games.Take(2)];
+            for (int i = 0; i < story.Games.Count && i < two.TopGames.Count; i++) (story.Games[i].Sec, story.Games[i].Times) = (two.TopGames[i].Value, two.TopGames[i].Count);
+        }
         yield return two;
 
         // Nothing went wrong: no crash, no shut-off, nothing changed, and it ran cool.
@@ -43,6 +49,7 @@ public static class RewindSamples
         quiet.AppCrashes = 0; quiet.ShutOffs = 0;
         quiet.CrashesByDay = [.. real.CrashesByDay.Select(_ => 0)]; quiet.ShutOffsByDay = [.. real.ShutOffsByDay.Select(_ => 0)];
         quiet.NewDriver = null; quiet.NewDriverAt = null; quiet.Installed = 0; quiet.Updated = 0; quiet.Removed = 0;
+        if (quiet.Story is { } story2) { story2.Installed = []; story2.Updated = []; story2.Removed = []; }
         if (quiet.HotSpot is { } hs) quiet.HotSpot = hs with { Value = 66 };
         if (quiet.GpuHot is { } g) quiet.GpuHot = g with { Value = 58 };
         if (quiet.CpuHot is { } c) quiet.CpuHot = c with { Value = 61 };

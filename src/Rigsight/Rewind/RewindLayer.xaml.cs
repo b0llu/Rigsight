@@ -9,8 +9,8 @@ using Rigsight.Services;
 namespace Rigsight.Rewind;
 
 /// <summary>
-/// Draws the rewind's cards into the full screen, the viewer and Share. Cards exist only while shown: everything is
-/// let go when the layer closes, so a closed rewind holds no pictures.
+/// Rewind over the window: its scenes (<see cref="RewindStage"/>), its cards as the full figures, and Share. Everything
+/// is let go when the layer closes, so a closed rewind holds no pictures.
 /// </summary>
 public partial class RewindLayer : UserControl
 {
@@ -27,6 +27,7 @@ public partial class RewindLayer : UserControl
         };
         PreviewKeyDown += OnKey;
         PreviewBox.SizeChanged += (_, _) => DrawPreview();
+        Stage.Frame += Stage_Frame;
         // The card's corners: a border's radius doesn't clip the picture inside it.
         RewindPainter.Round(CardHost, 20);
         RewindPainter.Round(PeekPrev, 16);
@@ -39,14 +40,19 @@ public partial class RewindLayer : UserControl
         if (_vm is null) return;
         switch (e.PropertyName)
         {
-            case nameof(RewindViewModel.IsRevealing):
-                if (_vm.IsRevealing) DrawFan(); else Fan.Children.Clear();
-                Focus();
+            case nameof(RewindViewModel.Show):
+                if (_vm.Show is { } show) Stage.Open(show, _vm.Scene); else { Stage.Close(); RewindPosterArt.LetGo(); }
+                DrawProgress();
+                TakeKeys();
+                break;
+            case nameof(RewindViewModel.Scene):
+                if (_vm.Show is not null) Stage.Go(_vm.Scene);
+                DrawProgress();
                 break;
             case nameof(RewindViewModel.IsWatching):
                 if (!_vm.IsWatching) { CardHost.Child = null; PeekPrev.Child = null; PeekNext.Child = null; Thumbs.Children.Clear(); }
                 else DrawCard();
-                Dispatcher.BeginInvoke(() => Focus(), System.Windows.Threading.DispatcherPriority.Input);
+                TakeKeys();
                 break;
             case nameof(RewindViewModel.Index):
             case nameof(RewindViewModel.Cards):
@@ -62,6 +68,45 @@ public partial class RewindLayer : UserControl
         }
     }
 
+    /// <summary>The keys go to the rewind, whatever had them before it opened.</summary>
+    private void TakeKeys() => Dispatcher.BeginInvoke(() => Focus(), System.Windows.Threading.DispatcherPriority.Input);
+
+    // ── The scenes ───────────────────────────────────────────────────────
+
+    /// <summary>A press goes on, except in the middle of a race: there it shows the result first.</summary>
+    private void GoOn()
+    {
+        if (_vm is not { IsPlaying: true }) return;
+        if (!Stage.FinishFirst()) _vm.NextSceneCommand.Execute(null);
+    }
+
+    private void Stage_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm is { IsRevealing: false }) GoOn();
+        Focus();
+    }
+
+    private void Next_Click(object sender, RoutedEventArgs e) => GoOn();
+
+    /// <summary>A short line for each scene after the opening, full up to this one.</summary>
+    private void DrawProgress()
+    {
+        Progress.Children.Clear();
+        int n = (_vm?.SceneCount ?? 0) - 1;
+        if (n < 1) return;
+        double wide = Math.Min(80, (1090 - (n - 1) * 6.0) / n);
+        for (int i = 0; i < n; i++)
+            Progress.Children.Add(new Border { Width = wide, Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 6, 0), Background = Ink.Brush(i < _vm!.Scene ? Colors.White : Color.FromArgb(0x38, 255, 255, 255)) });
+    }
+
+    /// <summary>The opening's and the ending's buttons come in with their scene's words.</summary>
+    private void Stage_Frame()
+    {
+        double t = Stage.Now;
+        OpeningButtons.Opacity = Ink.Out((t - 1900) / 600);
+        EndingButtons.Opacity = Ink.Out((t - 1800) / 600);
+    }
+
     private void OnKey(object sender, KeyEventArgs e)
     {
         if (_vm is null) return;
@@ -74,50 +119,19 @@ public partial class RewindLayer : UserControl
         {
             if (e.Key is Key.Right or Key.Space) { _vm.NextCommand.Execute(null); e.Handled = true; }
             else if (e.Key == Key.Left) { _vm.PreviousCommand.Execute(null); e.Handled = true; }
+            else if (e.Key == Key.Escape) { _vm.CloseFiguresCommand.Execute(null); e.Handled = true; }
+        }
+        else if (_vm.IsPlaying)
+        {
+            // Space on a button reached with Tab presses that button.
+            if (e.Key == Key.Space && Keyboard.FocusedElement is Button) return;
+            if (e.Key is Key.Right or Key.Space) { GoOn(); e.Handled = true; }
+            else if (e.Key == Key.Left) { _vm.PreviousSceneCommand.Execute(null); e.Handled = true; }
             else if (e.Key == Key.Escape) { _vm.CloseCommand.Execute(null); e.Handled = true; }
         }
-        else if (_vm.IsRevealing && e.Key == Key.Escape) { _vm.LaterCommand.Execute(null); e.Handled = true; }
     }
 
     private RewindLook ViewLook => _vm!.Own;
-
-    /// <summary>The full screen's three cards: most played (or the first after the cover) left, the cover in front, the next right.</summary>
-    private void DrawFan()
-    {
-        Fan.Children.Clear();
-        if (_vm?.Revealed is not { } f) return;
-        var cards = RewindCards.Of(f);
-        var cover = cards[0];
-        var left = cards.FirstOrDefault(c => c.Id == "top") ?? cards.ElementAtOrDefault(1);
-        var right = cards.FirstOrDefault(c => c.Id == "games") ?? cards.ElementAtOrDefault(2);
-        void Add(RewindCard? card, double x, double angle, bool dim)
-        {
-            if (card is null) return;
-            int i = cards.IndexOf(card);
-            var face = RewindPainter.Card(card, f, i, cards.Count, "story", ViewLook, 1080, 1920);
-            UIElement inner = new Viewbox { Stretch = Stretch.Fill, Child = face };
-            // The two behind are dimmed, so the cover in front stands out.
-            if (dim) inner = new Grid { Children = { inner, new Border { Background = new SolidColorBrush(Color.FromArgb(115, 0, 0, 0)) } } };
-            var box = new Grid
-            {
-                Width = 168, Height = 298,
-                Children =
-                {
-                    // Behind the card, not an effect on it: that draws the card as a small picture, its text soft.
-                    new Controls.ShadowBorder { CornerRadius = new CornerRadius(12), Background = Brushes.Black, Blur = 40, Depth = 9, Direction = 270, Strength = 0.5 },
-                    new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Child = inner },
-                },
-                RenderTransformOrigin = new Point(0.5, 0.5),
-                RenderTransform = new RotateTransform(angle),
-            };
-            Canvas.SetLeft(box, 210 - 84 + x);
-            Canvas.SetTop(box, dim ? 18 : 0);
-            Fan.Children.Add(box);
-        }
-        Add(left, -120, -9, true);
-        Add(right, 120, 9, true);
-        Add(cover, 0, 0, false);
-    }
 
     /// <summary>The card being watched, as RigSight shows it (wide, the app's look), with the progress and the end's thumbnails.</summary>
     private void DrawCard()
@@ -180,7 +194,17 @@ public partial class RewindLayer : UserControl
         double scale = Math.Min(room / h, across / w);
         PreviewFrame.Width = w * scale;
         PreviewFrame.Height = h * scale;
-        PreviewHost.Child = new Viewbox { Stretch = Stretch.Fill, Child = RewindPainter.Card(p.Card, f, p.Index, _vm.Cards.Count, _vm.Shape, _vm.Look, w, h) };
+        PreviewHost.Child = p.Card is { } card
+            ? new Viewbox { Stretch = Stretch.Fill, Child = RewindPainter.Card(card, f, p.Index, _vm.Cards.Count, _vm.Shape, _vm.Look, w, h) }
+            : Poster(_vm.Shape);
+    }
+
+    /// <summary>The ending's picture, drawn at its full size and shown smaller.</summary>
+    private Image Poster(string shape)
+    {
+        var image = new Image { Source = RewindPosterArt.Picture(_vm!.Show!, shape), Stretch = Stretch.Fill };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        return image;
     }
 
     /// <summary>Anywhere on a row but its tick: that picture in the preview.</summary>
@@ -194,6 +218,6 @@ public partial class RewindLayer : UserControl
     private void PickThumb_Loaded(object sender, RoutedEventArgs e)
     {
         if (_vm?.Watched is not { } f || sender is not Border box || box.Tag is not SharePick p) return;
-        box.Child = new Viewbox { Stretch = Stretch.Fill, Child = RewindPainter.Card(p.Card, f, p.Index, _vm.Cards.Count, "story", _vm.Look, 1080, 1920) };
+        box.Child = p.Card is not { } card ? Poster("story") : new Viewbox { Stretch = Stretch.Fill, Child = RewindPainter.Card(card, f, p.Index, _vm.Cards.Count, "story", _vm.Look, 1080, 1920) };
     }
 }

@@ -1300,6 +1300,17 @@ public sealed partial class RigsightDb : IDisposable
         return list;
     }
 
+    /// <summary>Time in front per app on each (local) day it was in front, from the hourly totals.</summary>
+    public List<(long Day, long AppId, double FgSec)> GetAppDays(long from, long to)
+    {
+        using var cmd = Cmd($"SELECT {DayOf("ts")}, app_id, sum(fg_sec) FROM app_hour WHERE ts >= $from AND ts < $to AND fg_sec > 0 GROUP BY 1, 2",
+            ("$from", from), ("$to", to));
+        using var r = cmd.ExecuteReader();
+        var list = new List<(long, long, double)>();
+        while (r.Read()) list.Add((r.GetInt64(0), r.GetInt64(1), r.GetDouble(2)));
+        return list;
+    }
+
     /// <summary>One app's time in front per hour (app_hour) or per month (app_month) in a range, for its chart.</summary>
     public List<(long Ts, double FgSec)> GetAppTime(long appId, long from, long to, bool monthly)
     {

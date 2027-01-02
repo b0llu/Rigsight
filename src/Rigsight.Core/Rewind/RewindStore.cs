@@ -116,6 +116,30 @@ public static class RewindStore
         return due;
     }
 
+    /// <summary>
+    /// Gives the rewinds saved before 1.38.0 what their scenes need, while history still reaches back to where they
+    /// began; one whose days are gone keeps its figures and plays the scenes those allow.
+    /// </summary>
+    public static int FillStories(RigsightDb db, RigsightSettings settings)
+    {
+        int filled = 0;
+        var first = db.FirstDataTime() is { } t ? TimeUtil.FromUnix(t).Date : DateTime.MaxValue;
+        foreach (var f in All().Where(f => f.Story is null))
+        {
+            // Days already let go of: half a story would show less than the rewind's own figures say.
+            if (f.DayHours.FindIndex(h => h > 0) is var began && (began < 0 || first > f.From.Date.AddDays(began))) continue;
+            try
+            {
+                f.Story = RewindStory.Read(db, f, settings);
+                Save(f);
+                filled++;
+            }
+            catch (Exception ex) { Log.Error("rewind", ex); }
+        }
+        if (filled > 0) Log.Write("rewind", $"Read the days of {filled} saved rewind(s) for their scenes");
+        return filled;
+    }
+
     /// <summary>Makes and saves what is due; the biggest of them is the one to announce, the rest go in the list.</summary>
     public static List<RewindFacts> MakeDue(RigsightDb db, RigsightSettings settings, DateTime now)
     {
@@ -125,6 +149,7 @@ public static class RewindStore
             try
             {
                 var f = RewindBuilder.Build(db, kind, from, to, settings, now);
+                f.Story = RewindStory.Read(db, f, settings);
                 // Same day: the biggest one is announced; the others only go in the list.
                 f.Announced = made.Count > 0;
                 Save(f);
