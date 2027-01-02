@@ -12,22 +12,22 @@ namespace Rigsight.Rewind;
 /// </summary>
 internal sealed class RewindPosterArt(RewindPoster poster, RewindShow show, RewindArt art, RewindStage stage)
 {
-    public Color Light => poster.City ? Ink.C("#8A4478") : Ink.Mix(Ink.C("#1D2A4D"), Of(poster.Letters[0].Art)?.Color ?? Ink.C("#4A628F"), 0.6);
+    public Color Light => poster.City ? Ink.C("#8A4478") : Ink.Mix(Ink.C("#1D2A4D"), Of(poster.Months.Count > 0 ? poster.Months[0].Top : poster.Letters[0].Art)?.Color ?? Ink.C("#4A628F"), 0.6);
 
     private RewindArt.Look? Of(RewindItem? item) => item is null ? null : art.Of(item);
 
-    private readonly Dictionary<(int, double, double), Geometry> _letters = [];
+    private readonly Dictionary<(string, double, double), Geometry> _letters = [];
 
-    /// <summary>A letter stretched to its place, standing at the place's top left.</summary>
-    private Geometry Letter(int i, double w, double h)
+    /// <summary>A letter or a word stretched to its place, standing at the place's top left.</summary>
+    private Geometry Letter(string text, double w, double h)
     {
-        if (_letters.TryGetValue((i, w, h), out var g)) return g;
-        g = Ink.Set(poster.Letters[i].Letter, Face.Black, 600, Ink.White).BuildGeometry(new Point(0, 0));
+        if (_letters.TryGetValue((text, w, h), out var g)) return g;
+        g = Ink.Set(text, Face.Black, 600, Ink.White).BuildGeometry(new Point(0, 0));
         var b = g.Bounds;
         g = g.Clone();
         g.Transform = new MatrixTransform(w / b.Width, 0, 0, h / b.Height, -b.X * w / b.Width, -b.Y * h / b.Height);
         g.Freeze();
-        return _letters[(i, w, h)] = g;
+        return _letters[(text, w, h)] = g;
     }
 
     /// <summary>Drawn for its size: letters over the words, or beside them in a wide one.</summary>
@@ -42,7 +42,8 @@ internal sealed class RewindPosterArt(RewindPoster poster, RewindShow show, Rewi
         if (show.Facts.Kind != RewindKind.Year) k.Text(poster.Name, w - m, 92, Face.Text, 30, Ink.C("#C9CFEA"), Side.Right, w * 0.55);
 
         double words = wide ? 0 : 358, top = 142, across = wide ? w * 0.56 - m : w - 2 * m, tall = h - top - (wide ? 70 : words + 80);
-        Letters(k, new Rect(m, top, across, tall));
+        var area = new Rect(m, top, across, tall);
+        if (poster.Months.Count > 0) Months(k, area); else Letters(k, area);
 
         double x = wide ? w * 0.56 + 60 : m, right = w - m, room = right - x, y = wide ? 300 : h - 358;
         double q = k.At(1250, 700);
@@ -83,17 +84,54 @@ internal sealed class RewindPosterArt(RewindPoster poster, RewindShow show, Rewi
         for (int i = 0; i < n; i++)
         {
             double p = Ink.InOut((k.T - 250 - i * Math.Min(260, 1000.0 / n)) / 700), x = area.X + i % cols * (w + gap), y = area.Y + i / cols * (h + gap);
-            var letter = Letter(i, w, h);
+            var letter = Letter(poster.Letters[i].Letter, w, h);
             int at = i;
             void Fill()
             {
                 // The same picture runs through all the letters; a picture of its own fills its letter.
-                if (poster.City) { k.Clip(letter, () => TimeOfDay(k, at, w, h, letter)); return; }
+                if (poster.City) { k.Clip(letter, () => TimeOfDay(k, at, n, w, h, letter)); return; }
                 var to = one ? new Rect(area.X - x, area.Y - y, area.Width, area.Height) : new Rect(0, 0, w, h);
-                k.Clip(letter, () => Inside(k, at, to));
+                k.Clip(letter, () => Inside(k, poster.Letters[at].Art, to));
             }
             k.With(p >= 1 ? 1 : 0.14, new Matrix(1, 0, 0, 1, x, y), Fill);
             if (p is > 0 and < 1) k.With(1, new Matrix(1, 0, 0, 1, x, y), () => k.Clip(new RectangleGeometry(new Rect(0, h * (1 - p), w, h * p)), Fill));
+        }
+    }
+
+    /// <summary>A row for each month in use: the month, what it was spent on the most and for how long, and its picture.</summary>
+    private void Months(Ink k, Rect area)
+    {
+        int n = poster.Months.Count;
+        double gap = n > 4 ? 16 : 22, h = Math.Min(420, (area.Height - gap * (n - 1)) / n), w = area.Width, y0 = area.Y + (area.Height - n * h - gap * (n - 1)) / 2;
+        for (int i = 0; i < n; i++)
+        {
+            var (month, top) = poster.Months[i];
+            double p = Ink.InOut((k.T - 250 - i * 180) / 700);
+            if (p <= 0) continue;
+            k.With(1, new Matrix(1, 0, 0, 1, area.X, y0 + i * (h + gap)), () => k.Clip(new RectangleGeometry(new Rect(0, 0, w * p, h), 20, 20), () =>
+            {
+                var look = Of(top);
+                var dark = Ink.Mix(look?.Color ?? Ink.C("#4A628F"), Ink.C("#07090F"), 0.78);
+                k.Box(dark, 0, 0, w, h);
+                double from = w * 0.36;
+                if ((look?.Wide ?? look?.Cover) is { } picture)
+                {
+                    var to = new Rect(from, 0, w - from, h);
+                    k.Picture(picture, to, fx: look!.Wide is null ? 0.5 : 0.62, fy: 0.3);
+                    k.Dc.DrawRectangle(Ink.Linear(new Point(from, 0), new Point(from + w * 0.34, 0), (0, dark), (1, Ink.Fade(dark, 0))), null, new Rect(from - 1, 0, w * 0.34 + 2, h));
+                }
+                else if (look is not null)
+                {
+                    k.Dc.DrawRectangle(Ink.Linear(new Point(from, 0), new Point(w, 0), (0, Ink.Fade(look.Color, 0)), (1, Ink.Fade(look.Color, 0.75))), null, new Rect(from, 0, w - from, h));
+                    double icon = Math.Min(150, h * 0.56);
+                    if (look.Icon is { } own) k.Picture(own, new Rect(w - icon - h * 0.24, (h - icon) / 2, icon, icon));
+                }
+                double word = Math.Min(140, h * 0.4), name = Math.Min(46, h * 0.2), x = 34, y = (h - word * 0.72 - name * 2.3) / 2 + word * 0.72;
+                k.Text(month, x, y, Face.Black, word);
+                if (top is null) return;
+                k.Text(top.Name, x, y + name * 1.25, Face.Semi, name, room: w * 0.6);
+                k.Text(Units.Duration(top.Value), x, y + name * 2.35, Face.Figure, name * 1.02, Ink.C("#DDE2F7"));
+            }));
         }
     }
 
@@ -106,9 +144,9 @@ internal sealed class RewindPosterArt(RewindPoster poster, RewindShow show, Rewi
     /// A letter's part of the day, from 5 AM on: its sky, and its hours as buildings, as tall as they were used. One light
     /// stands where the letter shows all of it. (A whole city of lit windows made the letters hard to read, 2027-01-02.)
     /// </summary>
-    private void TimeOfDay(Ink k, int i, double w, double h, Geometry letter)
+    private void TimeOfDay(Ink k, int i, int n, double w, double h, Geometry letter)
     {
-        int n = poster.Letters.Count, each = Math.Max(1, 24 / n), first = 5 + i * 24 / n;
+        int each = Math.Max(1, 24 / n), first = 5 + i * 24 / n;
         double middle = (first + each / 2.0) % 24;
         var sky = middle is >= 4 and < 10 ? Morning : middle is >= 10 and < 16.5 ? Noon : middle is >= 16.5 and < 21 ? Evening : Night;
         k.Dc.DrawRectangle(Ink.Linear(new Point(0, 0), new Point(0, h), (0, Ink.C(sky.High)), (0.55, Ink.C(sky.Mid)), (1, Ink.C(sky.Low))), null, new Rect(0, 0, w, h));
@@ -156,9 +194,9 @@ internal sealed class RewindPosterArt(RewindPoster poster, RewindShow show, Rewi
         return (best.X, best.Y);
     }
 
-    private void Inside(Ink k, int i, Rect to)
+    private void Inside(Ink k, RewindItem? item, Rect to)
     {
-        var look = Of(poster.Letters[i].Art);
+        var look = Of(item);
         var c = look?.Color ?? Ink.C("#4A628F");
         k.Dc.DrawRectangle(Ink.Linear(to.TopLeft, to.BottomRight, (0, c), (1, Ink.Mix(c, Ink.C("#0B0E1C"), 0.55))), null, to);
         if ((look?.Wide ?? look?.Cover) is { } picture) k.Picture(picture, to, fx: look!.Wide is null ? 0.5 : 0.62, fy: 0.3, zoom: 1.15);

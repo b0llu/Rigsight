@@ -47,8 +47,12 @@ public sealed record RaceScene(string Title, IReadOnlyList<RewindRun> Runners, b
 
 public sealed record EndScene(string Title, RewindPoster Poster) : RewindScene("end", Title);
 
-/// <summary>What the picture to share says under its big letters.</summary>
-public sealed record RewindPoster(string Name, string Head, IReadOnlyList<(string Name, string Value)> Rows, string? Foot, string? Since, IReadOnlyList<(string Letter, RewindItem? Art)> Letters, bool City);
+/// <summary>
+/// What the picture to share says: a year's or a month's big letters, each with a game's art, or for three and six
+/// months a row per month in use (<paramref name="Months"/>), with the game or app it was spent on the most and its time.
+/// </summary>
+public sealed record RewindPoster(string Name, string Head, IReadOnlyList<(string Name, string Value)> Rows, string? Foot, string? Since,
+    IReadOnlyList<(string Letter, RewindItem? Art)> Letters, IReadOnlyList<(string Month, RewindItem? Top)> Months, bool City);
 
 /// <summary>
 /// A rewind as it's watched (1.38.0): which scenes, in which order, and what each says. By fixed rules from the
@@ -349,14 +353,21 @@ public sealed class RewindShow
             : f.GameCount == 1 ? Lang.T($"1 game, {Whole(f.GamingSec / 3600)} hours played") : Lang.T($"{f.GameCount} games, {Whole(f.GamingSec / 3600)} hours played");
         string? foot = two.Count == 2 && Apart(two[0], two[1]) is var gap && gap < two[0].Sec * CloseShare ? Lang.T($"{Units.Duration(gap)} apart") : null;
         static RewindItem Item(RewindRun r) => new(r.Name, r.Exe, r.Path, r.Sec);
-        // A year's figures and a month's letters hold its games; three and six months, the first letter of each month in use and its game.
         var letters = f.Kind switch
         {
             RewindKind.Year => f.From.Year.ToString(CultureInfo.InvariantCulture).Select((c, i) => (c.ToString(), games.Count > 0 ? Item(games[i % Math.Min(4, games.Count)]) : null)),
             RewindKind.Month => Short(f.From).Select(c => (c.ToString(), games.Count > 0 ? (RewindItem?)Item(games[0]) : null)),
-            _ => f.Months.Where(m => m.Hours > 0).Select(m => (Short(m.Start)[..1], m.Top ?? (games.Count > 0 ? Item(games[0]) : null))),
+            _ => [],
         };
-        return new RewindPoster($"{RewindCards.TitleWithYear(f)}", head, [.. two.Select(r => (r.Name, Units.Duration(r.Sec)))], foot, start > 0 ? recorded : null, [.. letters], !byGame);
+        RewindItem? TopOf(DateTime month)
+        {
+            int a = IndexOf(f, month), b = IndexOf(f, month.AddMonths(1));
+            return (byGame ? games : apps).Select(r => new RewindItem(r.Name, r.Exe, r.Path, 3600 * r.Hours.Where(h => h.Key >= a && h.Key < b).Sum(h => h.Value)))
+                .Where(r => r.Value >= 60).MaxBy(r => r.Value);
+        }
+        // Their first letters alone ("SOND") read as a word that means nothing (the user, 2027-01-02).
+        var months = f.Kind is RewindKind.Quarter or RewindKind.Half ? f.Months.Where(m => m.Hours > 0).Select(m => (Short(m.Start), TopOf(m.Start))) : [];
+        return new RewindPoster($"{RewindCards.TitleWithYear(f)}", head, [.. two.Select(r => (r.Name, Units.Duration(r.Sec)))], foot, start > 0 ? recorded : null, [.. letters], [.. months], !byGame);
     }
 }
 
