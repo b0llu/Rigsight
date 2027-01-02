@@ -93,8 +93,11 @@ public sealed partial class RewindViewModel : ObservableObject
     public ObservableCollection<RewindEntry> Entries { get; } = [];
     public bool HasEntries => Entries.Count > 0;
 
-    /// <summary>The newest one not watched yet, for the sidebar's line while it waits.</summary>
-    public RewindEntry? Waiting => IsOpen ? null : Entries.FirstOrDefault(e => e.IsNew && (e.Facts.Announced || _waitingTurn.Contains(e.Facts.Id)));
+    /// <summary>
+    /// The one the sidebar suggests while it waits: only the biggest of the last day any ended (the list's first). Once
+    /// it's watched none follows it: the half year, the 3 months and the month are in Settings (2027-01-02).
+    /// </summary>
+    public RewindEntry? Waiting => !IsOpen && Entries.FirstOrDefault() is { IsNew: true } first && (first.Facts.Announced || _waitingTurn.Contains(first.Facts.Id)) ? first : null;
     public bool HasWaiting => Waiting is not null;
     public string WaitingTitle => Waiting is { } w ? Lang.T($"{RewindCards.Title(w.Facts)} rewind is ready") : "";
     public string WaitingLine => Waiting is { } w ? Lang.T($"{Math.Round(w.Facts.ActiveSec / 3600):N0} hours in use") : "";
