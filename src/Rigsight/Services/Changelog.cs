@@ -165,11 +165,22 @@ public sealed partial class ReleaseFeature(string name, string pitch, string[] p
 public static class Changelog
 {
     private static ReleaseNotes V(string version, int month, int day, string[]? added = null, string[]? better = null, string[]? fixedBugs = null,
-        ReleaseFeature? feature = null) =>
-        new(Version.Parse(version), new DateOnly(2026, month, day), added ?? [], better ?? [], fixedBugs ?? []) { Feature = feature };
+        ReleaseFeature? feature = null, int year = 2026) =>
+        new(Version.Parse(version), new DateOnly(year, month, day), added ?? [], better ?? [], fixedBugs ?? []) { Feature = feature };
 
     public static IReadOnlyList<ReleaseNotes> Releases { get; } =
     [
+        V("1.38.0", 1, 2, year: 2027,
+            feature: new(Lang.T("A new Rewind"), Lang.T("Your month or year on this PC now plays scene by scene, and a tap goes to the next."),
+                [Lang.T("Watch the games you played most race each other, day by day."),
+                    Lang.T("If you don't play games, it shows the apps you used most and their hours."),
+                    Lang.T("See when you used your PC, its energy, your downloads, and what was installed or removed."),
+                    Lang.T("Share the whole rewind as one picture, or open the full figures at the end.")],
+                "settings:rewind", "\uE81C", isPage: false) { OpenText = Lang.T("Open Rewind settings") },
+            better: [Lang.T("The bell's list scrolls more smoothly, and pressing the bell again closes it.")],
+            fixedBugs: [Lang.T("A drop from a lost cable or Wi-Fi is no longer listed on Network as your internet's."),
+                Lang.T("On a standard account, Network no longer counts the same traffic more than once."),
+                Lang.T("Covers of Steam games you no longer have installed show again on Games.")]),
         V("1.37.0", 12, 30,
             added: [Lang.T("On Widgets, Add widget shows every widget as a live picture, so you see it before it goes on your desktop.")],
             better: [Lang.T("An opened drive on Storage shows how full it is, its health and the apps that use it, all on one page."),
