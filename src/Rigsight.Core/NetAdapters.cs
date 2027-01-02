@@ -117,19 +117,18 @@ public static unsafe class NetAdapters
 
     /// <summary>
     /// A network card in the PC (Windows' "hardware interface"), rather than a virtual adapter: a VPN's tunnel, Hyper-V's
-    /// switch. Unknown counts as a card, so nothing is ever taken for a tunnel by mistake.
+    /// switch. Unknown counts as a card, so nothing is ever taken for a tunnel by mistake. Asked by the adapter's id, not
+    /// its IP index: .NET 10 lists Windows' hidden adapters too (WAN miniports, a card's filter layers), always up and
+    /// with no index.
     /// </summary>
     public static bool IsHardware(NetworkInterface ni)
     {
         try
         {
-            var ip = ni.GetIPProperties();
-            int index = ni.Supports(NetworkInterfaceComponent.IPv4) ? ip.GetIPv4Properties().Index
-                : ni.Supports(NetworkInterfaceComponent.IPv6) ? ip.GetIPv6Properties().Index : -1;
-            if (index < 0) return true;
+            if (!Guid.TryParse(ni.Id, out var id)) return true;
             byte* row = stackalloc byte[IfRowSize];
             new Span<byte>(row, IfRowSize).Clear();
-            *(uint*)(row + 8) = (uint)index;                 // InterfaceIndex
+            if (ConvertInterfaceGuidToLuid(&id, (ulong*)row) != 0) return true; // InterfaceLuid
             if (GetIfEntry2(row) != 0) return true;
             return (row[1152] & 1) != 0;                     // InterfaceAndOperStatusFlags.HardwareInterface
         }
@@ -175,6 +174,8 @@ public static unsafe class NetAdapters
     }
 
     [DllImport("iphlpapi.dll")] private static extern int GetNetworkConnectivityHint(out ConnectivityHint hint);
+
+    [DllImport("iphlpapi.dll")] private static extern int ConvertInterfaceGuidToLuid(Guid* id, ulong* luid);
 
     [DllImport("iphlpapi.dll")] private static extern int GetIfEntry2(byte* row);
 }
